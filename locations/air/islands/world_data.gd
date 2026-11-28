@@ -2,9 +2,10 @@ class_name NelvarWorldData
 extends RefCounted
 ## Authoritative geometry shared by generation, rendering and physics.
 
-## Shores and bridge sides sit on their own physics layer: they stop enemies but
-## not the player, who can walk off them and fall into the clouds (main.gd).
-const EDGE_LAYER := 128
+## Shores and bridge sides sit on their own physics layer (NelvarGround.EDGE_LAYER): they
+## stop enemies but not the player, who can walk off them and fall into the clouds
+## (islands_main.gd).
+const EDGE_LAYER := NelvarGround.EDGE_LAYER
 const EDGE_LAYER_NUMBER := 8
 
 class Island:

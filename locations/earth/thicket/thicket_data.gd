@@ -46,6 +46,8 @@ enum Wood { OAK, PINE, BIRCH, DEAD }
 ## arch (free ground under it), dipped under a trail (no collision).
 enum Part { HIGH, LOW, ARCH, PASS }
 enum TrapState { OPEN, TRIGGERED, CLOSED, OPENING }
+## What an enemy goes down into (fall_at): the water, a pit.
+enum Fall { NONE, WATER, PIT }
 
 const TREE_NAMES: Array[String] = ["дуб", "сосна", "берёза", "сухостой"]
 
@@ -318,6 +320,9 @@ var start_clearing := 0
 var garden := -1
 ## The world's bounds (the floor and the ring round it).
 var bounds := Rect2()
+## The shared clock (NelvarThicketMain sets it each physics frame): the rafts drift, and
+## fall_at asks the water as it is now.
+var now := 0.0
 
 const _ROOT_CELL := 128.0
 ## Cell -> [root id, sample index] of root segments passing near it.
@@ -481,6 +486,16 @@ func water_at(point: Vector2, time: float, margin: float = 0.0) -> bool:
 	if pond_depth(point) <= margin:
 		return false
 	return lily_at(point, EDGE_TOLERANCE - margin) == null and carrier_at(point, time, EDGE_TOLERANCE - margin) == null
+
+
+## The drop under an enemy (NelvarGround): the water (off the pads and the rafts as they
+## are now), then a pit, DROP_MARGIN in.
+func fall_at(point: Vector2) -> int:
+	if water_at(point, now, DROP_MARGIN):
+		return Fall.WATER
+	if pit_at(point, -DROP_MARGIN) != null:
+		return Fall.PIT
+	return Fall.NONE
 
 
 ## True when the pond can be crossed from its south shore to its north shore over the pads

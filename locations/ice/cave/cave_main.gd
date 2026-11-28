@@ -144,7 +144,7 @@ func _build() -> void:
 	hazards.fell.connect(_update_status.unbind(1))
 	_geyser_stage.resize(data.geysers.size())
 	geysers.setup(data)
-	enemy_spawner.start_on(data)
+	enemy_spawner.start(data)
 	show_seed()
 	_update_status()
 	var zones := NelvarCaveData.Zone
@@ -587,16 +587,14 @@ func _geysers() -> void:
 			geysers.erupt(i)
 			steam.puff(geyser.position + Vector2(0.0, -30.0), 8)
 		if stage == 2:
-			for enemy in get_tree().get_nodes_in_group("enemies"):
-				var body := enemy as Node2D
-				if body == null or _blasted.has(body) or (enemy.has_method("is_airborne") and enemy.call("is_airborne")):
+			for enemy in NelvarEnemy.on_ground(get_tree()):
+				if _blasted.has(enemy):
 					continue
-				var offset := body.global_position - geyser.position
+				var offset := enemy.global_position - geyser.position
 				if offset.length() < BLAST_REACH:
-					_blasted[body] = true
-					if enemy.has_method("apply_knockback"):
-						var away := offset.normalized() if offset.length() > 0.1 else Vector2.from_angle(randf() * TAU)
-						enemy.call("apply_knockback", away * BLAST_PUSH)
+					_blasted[enemy] = true
+					var away := offset.normalized() if offset.length() > 0.1 else Vector2.from_angle(randf() * TAU)
+					enemy.apply_knockback(away * BLAST_PUSH)
 		_geyser_stage[i] = stage
 
 

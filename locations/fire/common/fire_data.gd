@@ -1,10 +1,12 @@
+@abstract
 class_name NelvarFireData
-extends RefCounted
+extends NelvarGround
 ## A fire map: ground of ash and basalt (basin) with lava lakes, roads of cooled lava,
 ## fumarole fields under smoke, and what stands on it: burnt trees, boulders, crystals,
 ## vents and the few plants that live in the heat. A map's data extends it
 ## (NelvarCraterData); the map's generator fills it, its ground shader and painter
-## (NelvarFirePainter) draw it.
+## (NelvarFirePainter) draw it. It is the enemies' ground (NelvarGround): a map adds
+## its drops.
 ##
 ## Lava stops whoever walks (physics layer 7, «Lava»); the flying player passes over it,
 ## and whoever comes down in it burns.
@@ -83,7 +85,6 @@ var flows: Array[NelvarTrail] = []
 ## Fumarole fields: smoke banks gather over them; centre and radius (z).
 var smoke_banks: Array[Vector3] = []
 var things: Array[Thing] = []
-var spawn_position := Vector2.ZERO
 
 const _GRID := 192.0
 const _CELL := 128.0
@@ -152,6 +153,11 @@ func has_clearance(point: Vector2, radius: float) -> bool:
 				if ((point - thing.position) / (thing.footprint() + Vector2.ONE * radius)).length_squared() < 1.0:
 					return false
 	return true
+
+
+## Free ground for a new enemy (NelvarGround): what has_clearance says.
+func can_spawn_at(point: Vector2, radius: float) -> bool:
+	return has_clearance(point, radius)
 
 
 func _cell(point: Vector2) -> Vector2i:

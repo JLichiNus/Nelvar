@@ -703,7 +703,7 @@ func _check_hoppers(game: Node, data: NelvarThicketData, player: NelvarPlayer) -
 			alive += 1
 	_check(alive == 0, "%d hoppers survived the water or a pit" % alive)
 	if stuck != null and is_instance_valid(stuck):
-		_check(float(stuck.get("_hold_time_left")) > 0.0, "A hopper in resin did not stick")
+		_check(stuck.call("is_held"), "A hopper in resin did not stick")
 		stuck.queue_free()
 	data.pits.clear()
 	# One thrown into an open trap is eaten.

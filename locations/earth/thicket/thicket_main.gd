@@ -139,7 +139,7 @@ func _build() -> void:
 	ants.setup(data, player)
 	flytraps.snapped.connect(_on_snap)
 	puffballs.burst.connect(_update_status.unbind(1))
-	enemy_spawner.start_on(data)
+	enemy_spawner.start(data)
 	show_seed()
 	_update_status()
 	print("Nelvar giant forest seed: %d | giants: %d inside, %d in the ring | roots: %d (%d arches) | clearings: %d | trails: %d | ponds: %d (%d lily pads, %d rafts) | fallen giant: %s | flytraps: %d | puffballs: %d | loose: %d | resin: %d | things: %d | %d ms" % [
@@ -704,6 +704,7 @@ func _physics_process(delta: float) -> void:
 	var next := clock + delta
 	_carry(next)
 	clock = next
+	data.now = clock
 	rafts.step(delta, _riding)
 	flytraps.step(delta)
 	puffballs.step(delta)
@@ -753,13 +754,10 @@ func _carry(next: float) -> void:
 			if _riding.small() and not _hinted.has(HINT_SINK) and _riding.sink > 0.2:
 				_hinted[HINT_SINK] = true
 				say(HINT_SINK)
-	for enemy in get_tree().get_nodes_in_group("enemies"):
-		var body := enemy as Node2D
-		if body == null or (enemy.has_method("is_airborne") and enemy.call("is_airborne")):
-			continue
-		var carrier := data.carrier_at(body.global_position, clock, 0.0)
+	for enemy in NelvarEnemy.on_ground(get_tree()):
+		var carrier := data.carrier_at(enemy.global_position, clock, 0.0)
 		if carrier != null:
-			body.global_position += carrier.position_at(next) - carrier.position_at(clock)
+			enemy.global_position += carrier.position_at(next) - carrier.position_at(clock)
 
 
 ## Loose earth: a stander cracks it, then it gives into a pit under them.
@@ -831,22 +829,20 @@ func _fall(tint: Color, damage: float, hint: String) -> void:
 ## Hoppers blown into the water or a pit die; one in resin sticks for a moment.
 func _enemies() -> void:
 	var seen := {}
-	for enemy in get_tree().get_nodes_in_group("enemies"):
-		var body := enemy as Node2D
-		if body == null or (enemy.has_method("is_airborne") and enemy.call("is_airborne")):
-			continue
-		var point := body.global_position
-		if data.water_at(point, clock, 6.0):
+	for enemy in NelvarEnemy.on_ground(get_tree()):
+		var point := enemy.global_position
+		var under := data.fall_at(point)
+		if under == NelvarThicketData.Fall.WATER:
 			_puff(point, Color(0.6, 0.8, 0.74), 12)
-			enemy.call("take_damage", 10000.0)
-		elif data.pit_at(point, -6.0) != null:
+			enemy.fall()
+		elif under == NelvarThicketData.Fall.PIT:
 			_puff(point, Color(0.3, 0.22, 0.14), 10)
-			enemy.call("take_damage", 10000.0)
+			enemy.fall()
 		elif data.resin_at(point):
-			var id := body.get_instance_id()
+			var id := enemy.get_instance_id()
 			seen[id] = true
-			if not _held.has(id) and enemy.has_method("apply_hold"):
-				enemy.call("apply_hold", HOLD)
+			if not _held.has(id):
+				enemy.apply_hold(HOLD)
 	_held = seen
 
 

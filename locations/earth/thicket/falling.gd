@@ -242,12 +242,9 @@ func _strike(drop: Drop) -> void:
 		player.take_damage(PLAYER_DAMAGE if drop.what == What.ACORN else BRANCH_DAMAGE, drop.center)
 		var away := drop.center.direction_to(player.global_position)
 		player.velocity += (away if away != Vector2.ZERO else Vector2.DOWN) * PUSH
-	for enemy in get_tree().get_nodes_in_group("enemies"):
-		var body := enemy as Node2D
-		if body == null or (enemy.has_method("is_airborne") and enemy.call("is_airborne")):
-			continue
-		if drop.hits(body.global_position, 10.0):
-			enemy.call("take_damage", ENEMY_DAMAGE)
+	for enemy in NelvarEnemy.on_ground(get_tree()):
+		if drop.hits(enemy.global_position, 10.0):
+			enemy.take_damage(ENEMY_DAMAGE)
 	if puffballs != null:
 		puffballs.burst_near(drop.center, HIT_RADIUS if drop.what == What.ACORN else drop.size)
 	_dust(drop.center, 10 if drop.what == What.ACORN else 18)

@@ -1,0 +1,205 @@
+@abstract
+class_name NelvarEnemy
+extends CharacterBody2D
+## What every enemy has: health, a hit (a flash and a cry), knockback, the hold of R
+## compression, death and the fall into a drop. A concrete enemy (NelvarHopper,
+## NelvarRunner, NelvarWhistler) adds only how it moves, attacks and looks, through the
+## hooks at the end; it calls super() first in its _ready.
+##
+## The scene needs $Visual (it flashes when hit), $Shadow and $CollisionShape2D, and is in
+## the "enemies" group; $HurtSound is optional. The values that differ from enemy to
+## enemy (health, contact damage, death time, knockback) are set in its scene.
+##
+## The map's hazards find enemies by on_ground(): a map looks for enemies over its drops
+## (NelvarGround.fall_at) and calls fall().
+
+## Kills any enemy at once: a fall into a drop (water, a pit, lava, a crevasse), the
+## jaws of a flytrap.
+const LETHAL_DAMAGE := 10000.0
+
+@export_category("Health")
+@export var max_health: float = 40.0
+## Read by the player's hurtbox (an enemy may change it as it goes).
+@export var contact_damage: float = 10.0
+@export var hit_flash_color := Color(2.0, 2.0, 2.0)
+@export var hit_flash_duration: float = 0.1
+@export var death_duration: float = 0.2
+
+@export_category("Knockback")
+## The share of a push that moves it: a rooted enemy is only rocked.
+@export var knockback_scale: float = 1.0
+@export var knockback_friction: float = 1800.0
+
+@export_category("Sound")
+@export var hurt_stream: AudioStream
+## Played on its own (NelvarOneShotSound): the enemy is freed before it ends.
+@export var death_stream: AudioStream
+## The cry is not repeated sooner than this: a burst of hits is heard as one.
+@export var hurt_gap: float = 0.07
+
+## What is underfoot (the spawner gives the map's ground); null — no map (the test
+## arena): open ground everywhere.
+var ground: NelvarGround
+var health: float
+var _dead := false
+var _hold_left := 0.0
+var _knockback_velocity := Vector2.ZERO
+## 0..1 while it appears (play_spawn_animation): the look scales with it.
+var _appear := 1.0
+var _last_hurt_sound := -INF
+var _flash_tween: Tween
+
+@onready var visual: Node2D = $Visual
+@onready var shadow: Node2D = $Shadow
+@onready var collision_shape: CollisionShape2D = $CollisionShape2D
+@onready var hurt_sound: AudioStreamPlayer2D = get_node_or_null(^"HurtSound")
+
+
+func _ready() -> void:
+	health = max_health
+	if hurt_sound != null:
+		hurt_sound.stream = hurt_stream
+
+
+## The living enemies on the ground, where the map's hazards reach them (not in the air).
+static func on_ground(tree: SceneTree) -> Array[NelvarEnemy]:
+	var found: Array[NelvarEnemy] = []
+	for node in tree.get_nodes_in_group(&"enemies"):
+		var enemy := node as NelvarEnemy
+		if enemy != null and not enemy.is_dead() and not enemy.is_airborne():
+			found.append(enemy)
+	return found
+
+
+# --- public: what attacks, hazards and the spawner call -----------------------
+
+func take_damage(amount: float) -> void:
+	if _dead:
+		return
+	health -= amount
+	_flash()
+	_on_hurt()
+	_play_hurt_sound()
+	if health <= 0.0:
+		_die()
+
+
+## Into a drop the map has found under it.
+func fall() -> void:
+	take_damage(LETHAL_DAMAGE)
+
+
+func apply_knockback(force: Vector2) -> void:
+	if _dead or _hold_left > 0.0:
+		return
+	_knockback_velocity += force * knockback_scale
+	_on_knockback()
+
+
+## R compression: held still for `duration` (a longer hold wins), the push it had is lost.
+func apply_hold(duration: float) -> void:
+	if _dead or duration <= 0.0:
+		return
+	_on_hold()
+	_knockback_velocity = Vector2.ZERO
+	_hold_left = maxf(_hold_left, duration)
+
+
+func play_spawn_animation(duration: float) -> void:
+	if _dead or duration <= 0.0:
+		return
+	_appear_over(duration)
+
+
+func is_dead() -> bool:
+	return _dead
+
+
+func is_held() -> bool:
+	return _hold_left > 0.0
+
+
+## Off the ground (a hopper mid-jump): the hazards on it do not reach it.
+func is_airborne() -> bool:
+	return false
+
+
+# --- for the enemies ------------------------------------------------------------
+
+## The push dies down; `grip` under 1 (ice) lets it slide on longer.
+func _settle_knockback(delta: float, grip: float = 1.0) -> void:
+	_knockback_velocity = _knockback_velocity.move_toward(
+		Vector2.ZERO, knockback_friction * grip * delta)
+
+
+## Counts the hold down, keeping it still; true on the frame it lets go.
+func _count_hold(delta: float) -> bool:
+	_hold_left -= delta
+	_knockback_velocity = Vector2.ZERO
+	if _hold_left > 0.0:
+		return false
+	_hold_left = 0.0
+	return true
+
+
+func _flash() -> void:
+	if _flash_tween != null:
+		_flash_tween.kill()
+	visual.modulate = hit_flash_color
+	_flash_tween = create_tween()
+	_flash_tween.tween_property(visual, "modulate", Color.WHITE, hit_flash_duration)
+
+
+func _play_hurt_sound() -> void:
+	if hurt_sound == null or hurt_sound.stream == null:
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - _last_hurt_sound >= hurt_gap:
+		_last_hurt_sound = now
+		hurt_sound.play()
+
+
+func _die() -> void:
+	_dead = true
+	_break_off()
+	remove_from_group(&"enemies")
+	get_tree().call_group(&"player", &"register_kill")
+	# take_damage comes from a physics signal: the collider is turned off deferred.
+	collision_shape.set_deferred("disabled", true)
+	_knockback_velocity = Vector2.ZERO
+	velocity = Vector2.ZERO
+	NelvarOneShotSound.play(get_parent(), death_stream, global_position, -1.0, 1.0, 0.0)
+	_on_death()
+
+
+# --- hooks: what a concrete enemy adds ------------------------------------------
+
+## Hit and still alive or not: a jolt of its own (the flash and the cry are done).
+func _on_hurt() -> void:
+	pass
+
+
+## Pushed (the push is already added to _knockback_velocity).
+func _on_knockback() -> void:
+	pass
+
+
+## Caught by R compression: break off what it was doing.
+func _on_hold() -> void:
+	pass
+
+
+## Dying, before it is counted as killed: stop what it was doing (a dash, a breath).
+func _break_off() -> void:
+	pass
+
+
+## Grows into the world over `duration`.
+func _appear_over(duration: float) -> void:
+	_appear = 0.0
+	create_tween().tween_property(self, "_appear", 1.0, duration) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## Dead (out of the group, the collider off, the push gone): its own end, which frees it.
+@abstract func _on_death() -> void

@@ -1,5 +1,5 @@
 class_name NelvarRunner
-extends CharacterBody2D
+extends NelvarEnemy
 ## Бегунок: a tiny fluffy bird on long legs that lives to run. It chases the
 ## player, coming round from the side rather than straight on, and — when the
 ## way is clear and the player close enough — dashes:
@@ -25,19 +25,14 @@ const GROUND_ROW := 20
 ## Angles tried, in turn, to get round a trunk when chasing (radians).
 const STEER_ANGLES: Array[float] = [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.3, -2.3]
 
-enum State { CHASE, WINDUP, DASH, SKID, RECOVER, STUNNED, DEAD }
+enum State { CHASE, WINDUP, DASH, SKID, RECOVER, STUNNED }
 enum Pose { STAND, RUN_0, RUN_1, RUN_2, RUN_3, CROUCH, DASH, DIZZY }
 enum Eye { OPEN, BLINK, FOCUS, DIZZY }
 
-@export_category("Health")
-@export var max_health: float = 35.0
-## Read by the player's hurtbox; the Runner changes it as it goes.
-@export var contact_damage: float = 8.0
+@export_category("Contact")
+## contact_damage while it walks and while it dashes.
 @export var walk_contact_damage: float = 8.0
 @export var dash_contact_damage: float = 14.0
-@export var hit_flash_color := Color(2.0, 2.0, 2.0)
-@export var hit_flash_duration: float = 0.1
-@export var death_duration: float = 0.35
 
 @export_category("Chase")
 @export var chase_speed: float = 250.0
@@ -69,9 +64,6 @@ enum Eye { OPEN, BLINK, FOCUS, DIZZY }
 @export var knock_stun: float = 0.9
 @export var bonk_bounce: float = 220.0
 
-@export_category("Knockback")
-@export var knockback_friction: float = 1800.0
-
 @export_category("Visual")
 @export_range(1, 8, 1) var pixel_size: int = 3
 @export var outline_color := Color("3b2a4f")
@@ -97,21 +89,15 @@ enum Eye { OPEN, BLINK, FOCUS, DIZZY }
 @export var dash_stream: AudioStream
 @export var skid_stream: AudioStream
 @export var bonk_stream: AudioStream
-@export var hurt_stream: AudioStream
-@export var death_stream: AudioStream
 @export var step_volume_db: float = -13.0
-@export var hurt_gap: float = 0.07
 
 static var _texture_cache := {}
 
-var health: float
 var _state := State.CHASE
 var _state_time := 0.0
 var _dash_cooldown_left := 0.0
 var _dash_dir := Vector2.RIGHT
 var _move_velocity := Vector2.ZERO
-var _knockback_velocity := Vector2.ZERO
-var _hold_left := 0.0
 var _facing := 1.0
 var _side := 1.0
 var _side_time := 0.0
@@ -120,32 +106,25 @@ var _run_frame := 0
 var _scratch_time := 0.0
 var _pulse := Vector2.ZERO
 var _pulse_velocity := Vector2.ZERO
-var _appear := 1.0
 var _hop := 0.0
 var _blink_left := 0.0
 var _next_blink := 0.0
 var _anim_time := 0.0
 var _pose := -1
 var _eye := -1
-var _last_hurt_sound := -INF
-var _flash_tween: Tween
 var _trail: WindProjectileTrail
 var _dust: NelvarRunnerDust
 var _player: Node2D
 
-@onready var shadow: Node2D = $Shadow
 @onready var shadow_sprite: Sprite2D = $Shadow/Sprite
-@onready var visual: Node2D = $Visual
 @onready var legs: Sprite2D = $Visual/Legs
 @onready var body: Sprite2D = $Visual/Body
 @onready var stars: Node2D = $Stars
-@onready var collision_shape: CollisionShape2D = $CollisionShape2D
 @onready var chirp_sound: AudioStreamPlayer2D = $ChirpSound
-@onready var hurt_sound: AudioStreamPlayer2D = $HurtSound
 
 
 func _ready() -> void:
-	health = max_health
+	super()
 	contact_damage = walk_contact_damage
 	_side = 1.0 if randf() < 0.5 else -1.0
 	_side_time = randf_range(side_switch_time.x, side_switch_time.y)
@@ -161,7 +140,6 @@ func _ready() -> void:
 	shadow_sprite.texture = _cached_texture("shadow", 0, _paint_shadow)
 	shadow_sprite.scale = Vector2.ONE * pixel_size
 	chirp_sound.stream = chirp_stream
-	hurt_sound.stream = hurt_stream
 	stars.draw.connect(_draw_stars)
 	_dust = DUST_SCRIPT.new()
 	add_child(_dust)
@@ -176,7 +154,7 @@ func _exit_tree() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if _state == State.DEAD:
+	if is_dead():
 		return
 	if not is_instance_valid(_player):
 		_player = get_tree().get_first_node_in_group(&"player") as Node2D
@@ -203,13 +181,12 @@ func _physics_process(delta: float) -> void:
 	velocity = _move_velocity + _knockback_velocity
 	move_and_slide()
 	_check_collisions()
-	_knockback_velocity = _knockback_velocity.move_toward(
-		Vector2.ZERO, knockback_friction * delta)
+	_settle_knockback(delta)
 	_count_steps(delta)
 
 
 func _process(delta: float) -> void:
-	if _state == State.DEAD:
+	if is_dead():
 		return
 	_anim_time += delta
 	_update_look(delta)
@@ -219,54 +196,29 @@ func _process(delta: float) -> void:
 		stars.queue_redraw()
 
 
-# --- public: what attacks and the spawner call --------------------------------
+# --- what attacks do to it (NelvarEnemy) ---------------------------------------
 
-func take_damage(amount: float) -> void:
-	if _state == State.DEAD:
-		return
-	health -= amount
-	_flash()
+func _on_hurt() -> void:
 	_kick(Vector2(-0.12, 0.14))
 	_hop = 2.0
-	var now := Time.get_ticks_msec() / 1000.0
-	if now - _last_hurt_sound >= hurt_gap and hurt_sound.stream != null:
-		_last_hurt_sound = now
-		hurt_sound.play()
-	if health <= 0.0:
-		_die()
 
 
-func apply_knockback(force: Vector2) -> void:
-	if _state == State.DEAD or _hold_left > 0.0:
-		return
-	_knockback_velocity += force
+func _on_knockback() -> void:
 	# Caught crouching or mid-dash, it is knocked off its feet.
 	if _state == State.WINDUP or _state == State.DASH:
 		_stun(knock_stun, false)
 
 
 # R compression: held still; a windup or a dash it was in is lost.
-func apply_hold(duration: float) -> void:
-	if _state == State.DEAD or duration <= 0.0:
-		return
+func _on_hold() -> void:
 	if _state in [State.WINDUP, State.DASH, State.SKID]:
 		_cancel_dash()
 		_enter(State.RECOVER, 0.3)
 	_move_velocity = Vector2.ZERO
-	_knockback_velocity = Vector2.ZERO
-	_hold_left = maxf(_hold_left, duration)
-
-
-func play_spawn_animation(duration: float) -> void:
-	if _state == State.DEAD or duration <= 0.0:
-		return
-	_appear = 0.0
-	create_tween().tween_property(self, "_appear", 1.0, duration) \
-		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func is_stunned() -> bool:
-	return _state == State.STUNNED
+	return _state == State.STUNNED and not is_dead()
 
 
 # --- states -------------------------------------------------------------------
@@ -425,16 +377,13 @@ func _end_pause() -> void:
 
 
 func _update_hold(delta: float) -> void:
-	_hold_left -= delta
 	_move_velocity = Vector2.ZERO
-	_knockback_velocity = Vector2.ZERO
-	if _hold_left <= 0.0:
-		_hold_left = 0.0
+	if _count_hold(delta):
 		_kick(Vector2(-0.1, 0.12))
 
 
-# A dash into a trunk or a rock: it bounces off and sits dazed. At the brink of
-# an island or a bridge (NelvarWorldData.EDGE_LAYER) it only brakes.
+# A dash into a trunk or a rock: it bounces off and sits dazed. At a brink
+# (NelvarGround.EDGE_LAYER: an island's shore, a bridge's side) it only brakes.
 func _check_collisions() -> void:
 	if _state != State.DASH:
 		return
@@ -442,7 +391,7 @@ func _check_collisions() -> void:
 		var collision := get_slide_collision(i)
 		var normal := collision.get_normal()
 		var edge := collision.get_collider() as CollisionObject2D
-		if edge != null and edge.collision_layer & NelvarWorldData.EDGE_LAYER != 0:
+		if edge != null and edge.collision_layer & NelvarGround.EDGE_LAYER != 0:
 			_start_skid()
 			return
 		if normal.dot(_dash_dir) < -0.55:
@@ -590,19 +539,11 @@ func _kick(amount: Vector2) -> void:
 	_pulse += amount
 
 
-func _flash() -> void:
-	if _flash_tween != null:
-		_flash_tween.kill()
-	visual.modulate = hit_flash_color
-	_flash_tween = create_tween()
-	_flash_tween.tween_property(visual, "modulate", Color.WHITE, hit_flash_duration)
-
-
 # The dashed arrow on the ground, under the Runner (it is drawn before its
 # children): it grows out during the windup, its dashes run forward, and it
 # turns light once the aim is locked.
 func _draw() -> void:
-	if _state != State.WINDUP:
+	if is_dead() or _state != State.WINDUP:
 		return
 	var progress := 1.0 - clampf(_state_time / maxf(windup_duration, 0.01), 0.0, 1.0)
 	var locked := _state_time <= aim_lock_time
@@ -630,7 +571,7 @@ func _draw() -> void:
 
 # Three little stars circling over its head while it is dazed.
 func _draw_stars() -> void:
-	if _state != State.STUNNED:
+	if is_dead() or _state != State.STUNNED:
 		return
 	var texel := float(pixel_size)
 	var center := Vector2(0.0, (1.0 - ORIGIN.y) * texel)
@@ -646,19 +587,15 @@ func _draw_stars() -> void:
 			stars.draw_rect(Rect2(cell + offset * texel, Vector2(texel, texel)), color)
 
 
-# A puff of feathers and a little jump, and it is gone.
-func _die() -> void:
+func _break_off() -> void:
 	_cancel_dash()
-	_state = State.DEAD
-	remove_from_group(&"enemies")
-	get_tree().call_group(&"player", &"register_kill")
-	collision_shape.set_deferred("disabled", true)
+
+
+# A puff of feathers and a little jump, and it is gone.
+func _on_death() -> void:
 	_move_velocity = Vector2.ZERO
-	_knockback_velocity = Vector2.ZERO
-	velocity = Vector2.ZERO
 	queue_redraw()
 	stars.queue_redraw()
-	NelvarOneShotSound.play(get_parent(), death_stream, global_position, -1.0, 1.0, 0.0)
 	var colors := [base_color, light_color, shade_color, crest_color]
 	for i in 14:
 		var out := Vector2.from_angle(randf() * TAU)

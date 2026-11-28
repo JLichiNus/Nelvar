@@ -62,7 +62,7 @@ func _build() -> void:
 	player.position = world_data.spawn_position
 	_safe_position = player.position
 	player.camera.reset_smoothing()
-	enemy_spawner.start(world_data, forest_data, prop_data)
+	enemy_spawner.start(NelvarIslandsGround.new(world_data, forest_data, prop_data))
 	show_seed()
 	var large := 0
 	for island in world_data.islands:

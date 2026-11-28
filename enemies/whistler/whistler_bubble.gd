@@ -190,7 +190,7 @@ func _on_body_entered(body: Node) -> void:
 				body.call("apply_knockback", direction * deflected_knockback)
 			_pop(true)
 		return
-	if collision_object.collision_layer & LAYER_WORLD != 0 and _blocks(body):
+	if collision_object.collision_layer & LAYER_WORLD != 0 and _blocks(collision_object):
 		_pop(true)
 
 
@@ -204,10 +204,10 @@ func _on_area_entered(area: Area2D) -> void:
 		_pop(true)
 
 
-# Trunks and rocks stop bubbles; island shores and bridge rails are low
-# borders the bubble floats over.
-func _blocks(body: Node) -> bool:
-	return not (body.get_parent() is NelvarWorldChunk)
+# Trunks and rocks stop bubbles; brinks (NelvarGround.EDGE_LAYER: island shores,
+# bridge rails) are low borders the bubble floats over.
+func _blocks(body: CollisionObject2D) -> bool:
+	return body.collision_layer & NelvarGround.EDGE_LAYER == 0
 
 
 func _pop(loud: bool) -> void:

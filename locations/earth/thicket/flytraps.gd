@@ -163,20 +163,14 @@ func _triggered(spec: NelvarThicketData.Flytrap) -> bool:
 	var reach := spec.radius - TRIGGER_INSET
 	if _grounded(player) and player.global_position.distance_to(spec.center) < reach:
 		return true
-	for enemy in player.get_tree().get_nodes_in_group("enemies"):
-		var body := enemy as Node2D
-		if body != null and _enemy_grounded(enemy) and body.global_position.distance_to(spec.center) < reach:
+	for enemy in NelvarEnemy.on_ground(player.get_tree()):
+		if enemy.global_position.distance_to(spec.center) < reach:
 			return true
 	return false
 
 
 func _grounded(who: NelvarPlayer) -> bool:
 	return is_instance_valid(who) and not who.is_airborne() and not who.is_falling() and not who.is_dead()
-
-
-func _enemy_grounded(enemy: Node) -> bool:
-	return not (enemy.has_method("is_airborne") and enemy.call("is_airborne")) \
-		and not (enemy.has_method("is_dead") and enemy.call("is_dead"))
 
 
 ## A shot snaps an open trap at once.
@@ -205,12 +199,9 @@ func snap(trap: Trap) -> void:
 		player.take_damage(DAMAGE, spec.center)
 		player.velocity += away * PUSH
 		hurt = true
-	for enemy in player.get_tree().get_nodes_in_group("enemies"):
-		var body := enemy as Node2D
-		if body == null or not _enemy_grounded(enemy):
-			continue
-		if body.global_position.distance_to(spec.center) < spec.radius:
-			enemy.call("take_damage", 10000.0)
+	for enemy in NelvarEnemy.on_ground(player.get_tree()):
+		if not enemy.is_dead() and enemy.global_position.distance_to(spec.center) < spec.radius:
+			enemy.take_damage(NelvarEnemy.LETHAL_DAMAGE)
 			count += 1
 	if count > 0:
 		spec.fed = true

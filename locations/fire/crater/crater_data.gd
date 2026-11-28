@@ -44,6 +44,9 @@ const COOL := 2.0
 const WARN := 3.0
 const DESCENT := 1.2
 
+## What an enemy goes down into (fall_at): off the summit's edge, the lava.
+enum Fall { NONE, EDGE, LAVA }
+
 
 ## The summit's edge: a radius per direction (a terrace pushes it out locally, which a
 ## few harmonics could not). Every Radial query works on it.
@@ -278,6 +281,16 @@ func lava_depth_at(point: Vector2, time: float) -> float:
 	for floe: Isle in _floes_near(point):
 		depth = minf(depth, -floe.depth_at(point, time))
 	return depth
+
+
+## The drop under an enemy (NelvarGround): past the summit's edge, then the lava between
+## the floes as they are now, DROP_MARGIN in.
+func fall_at(point: Vector2) -> int:
+	if rim_depth(point) < -DROP_MARGIN:
+		return Fall.EDGE
+	if lava_depth_at(point, now) > DROP_MARGIN:
+		return Fall.LAVA
+	return Fall.NONE
 
 
 ## The floe under the point at `time` (it carries whoever stands on it), or null. Ground

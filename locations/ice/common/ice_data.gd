@@ -1,5 +1,5 @@
 class_name NelvarIceData
-extends RefCounted
+extends NelvarGround
 ## An ice map: snow (valley) with frozen lakes, patches of thin ice and creatures frozen
 ## under them, crevasses crossed by snow bridges, and what stands on it: pines under snow,
 ## dead trees, rocks with snow caps, drifts, blocks of ice, petrified creatures. A map's
@@ -220,7 +220,6 @@ var lake_polygons: Array[PackedVector2Array] = []
 var crevasses: Array[Crevasse] = []
 var things: Array[Thing] = []
 var frozen: Array[Frozen] = []
-var spawn_position := Vector2.ZERO
 ## Holes broken in the thin ice so far (NelvarIceHazards keeps them).
 var holes: Array[Hole] = []
 
@@ -360,6 +359,11 @@ func fall_kind(point: Vector2, margin: float = 0.0) -> int:
 	return Fall.NONE
 
 
+## The drop under an enemy (NelvarGround): fall_kind, DROP_MARGIN in.
+func fall_at(point: Vector2) -> int:
+	return fall_kind(point, DROP_MARGIN)
+
+
 ## Ground a fall brings the player back to: snow away from the ice, the crevasses and
 ## the mountains.
 func is_safe_spot(point: Vector2) -> bool:
@@ -389,6 +393,11 @@ func has_clearance(point: Vector2, radius: float) -> bool:
 				if ((point - thing.position) / (thing.footprint() + Vector2.ONE * radius)).length_squared() < 1.0:
 					return false
 	return true
+
+
+## Free ground for a new enemy (NelvarGround): what has_clearance says.
+func can_spawn_at(point: Vector2, radius: float) -> bool:
+	return has_clearance(point, radius)
 
 
 # --- Indexes ---------------------------------------------------------------------------

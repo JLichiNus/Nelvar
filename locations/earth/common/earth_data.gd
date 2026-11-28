@@ -1,8 +1,10 @@
+@abstract
 class_name NelvarEarthData
-extends RefCounted
+extends NelvarGround
 ## An earth map: a floor of a bent oval (valley) with ponds, trails, clearings and the
 ## things that stand on it. A map's data extends it (NelvarThicketData); the map's
-## generator fills it, its ground shader and painter (NelvarEarthPainter) draw it.
+## generator fills it, its ground shader and painter (NelvarEarthPainter) draw it. It is
+## the enemies' ground (NelvarGround): a map adds its drops and where a hopper may land.
 
 ## World units per art pixel, as on the air map.
 const PIXEL := NelvarPixelArt.PIXEL
@@ -60,7 +62,6 @@ var pond_polygons: Array[PackedVector2Array] = []
 var trails: Array[NelvarTrail] = []
 var clearings: Array[Clearing] = []
 var things: Array[Thing] = []
-var spawn_position := Vector2.ZERO
 
 const _GRID := 192.0
 const _TRAIL_CELL := 128.0
@@ -140,6 +141,11 @@ func has_clearance(point: Vector2, radius: float) -> bool:
 				if ((point - thing.position) / (thing.footprint() + Vector2.ONE * radius)).length_squared() < 1.0:
 					return false
 	return true
+
+
+## Free ground for a new enemy (NelvarGround): what has_clearance says.
+func can_spawn_at(point: Vector2, radius: float) -> bool:
+	return has_clearance(point, radius)
 
 
 ## Called once the things are final: numbers them and indexes the solid ones.

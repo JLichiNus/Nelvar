@@ -117,7 +117,7 @@ func _build() -> void:
 	for node in isle_nodes:
 		splashes.isle_nodes[node.isle.id] = node
 	splashes.struck.connect(_on_splash)
-	enemy_spawner.start_on(data)
+	enemy_spawner.start(data)
 	show_seed()
 	_update_status()
 	print("Nelvar volcano seed: %d | floes: %d (%d sink) | capes: %d | geysers: %d | boils: %d | things: %d | %d ms" % [
@@ -469,13 +469,10 @@ func _carry(next: float) -> void:
 		_riding = data.carrier_at(player.global_position, clock)
 		if _riding != null:
 			player.global_position += _riding.position_at(next) - _riding.position_at(clock)
-	for enemy in get_tree().get_nodes_in_group("enemies"):
-		var body := enemy as Node2D
-		if body == null or (enemy.has_method("is_airborne") and enemy.call("is_airborne")):
-			continue
-		var carrier := data.carrier_at(body.global_position, clock, 0.0)
+	for enemy in NelvarEnemy.on_ground(get_tree()):
+		var carrier := data.carrier_at(enemy.global_position, clock, 0.0)
 		if carrier != null:
-			body.global_position += carrier.position_at(next) - carrier.position_at(clock)
+			enemy.global_position += carrier.position_at(next) - carrier.position_at(clock)
 
 
 ## Firm ground: the rim, away from the lava, the edge, the geysers and any splash.
@@ -539,18 +536,16 @@ func _geysers() -> void:
 				# The damage first: in the air nothing hurts.
 				player.take_damage(GEYSER_DAMAGE, geyser.position)
 				player.launch(player.velocity * LAUNCH_BOOST, LAUNCH_HEIGHT, LAUNCH_TIME)
-			for enemy in get_tree().get_nodes_in_group("enemies"):
-				var body := enemy as Node2D
-				if body == null or _geyser_thrown.has(body) or (enemy.has_method("is_airborne") and enemy.call("is_airborne")):
+			for enemy in NelvarEnemy.on_ground(get_tree()):
+				if _geyser_thrown.has(enemy):
 					continue
-				if body.global_position.distance_to(geyser.position) < geyser.radius + 22.0:
-					_geyser_thrown[body] = true
-					enemy.call("take_damage", GEYSER_ENEMY_DAMAGE)
-					if enemy.has_method("apply_knockback"):
-						var away := geyser.position.direction_to(body.global_position)
-						if away == Vector2.ZERO:
-							away = Vector2.from_angle(randf() * TAU)
-						enemy.call("apply_knockback", away * 320.0)
+				if enemy.global_position.distance_to(geyser.position) < geyser.radius + 22.0:
+					_geyser_thrown[enemy] = true
+					enemy.take_damage(GEYSER_ENEMY_DAMAGE)
+					var away := geyser.position.direction_to(enemy.global_position)
+					if away == Vector2.ZERO:
+						away = Vector2.from_angle(randf() * TAU)
+					enemy.apply_knockback(away * 320.0)
 		_geyser_stage[i] = stage
 
 
@@ -565,14 +560,10 @@ func _on_splash(splash: NelvarLavaSplashes.Splash) -> void:
 	if not player.is_airborne() and not player.is_falling() and splash.covers(player.global_position, clock):
 		player.take_damage(SPLASH_DAMAGE, origin)
 		player.velocity += splash.direction * SPLASH_PUSH
-	for enemy in get_tree().get_nodes_in_group("enemies"):
-		var body := enemy as Node2D
-		if body == null or (enemy.has_method("is_airborne") and enemy.call("is_airborne")):
-			continue
-		if splash.covers(body.global_position, clock, 10.0):
-			enemy.call("take_damage", SPLASH_DAMAGE)
-			if enemy.has_method("apply_knockback"):
-				enemy.call("apply_knockback", splash.direction * SPLASH_PUSH * 0.6)
+	for enemy in NelvarEnemy.on_ground(get_tree()):
+		if splash.covers(enemy.global_position, clock, 10.0):
+			enemy.take_damage(SPLASH_DAMAGE)
+			enemy.apply_knockback(splash.direction * SPLASH_PUSH * 0.6)
 
 
 ## Where lava is about to come over, sparks rise from the rock and the lava bubbles up.
@@ -605,18 +596,16 @@ func _fresh_lava(delta: float) -> void:
 
 ## Hoppers in the lava burn up (floes hold them); off the edge they are gone.
 func _enemies(_delta: float) -> void:
-	for enemy in get_tree().get_nodes_in_group("enemies"):
-		var body := enemy as Node2D
-		if body == null or (enemy.has_method("is_airborne") and enemy.call("is_airborne")):
-			continue
-		var point := body.global_position
-		if data.rim_depth(point) < -6.0:
+	for enemy in NelvarEnemy.on_ground(get_tree()):
+		var point := enemy.global_position
+		var under := data.fall_at(point)
+		if under == NelvarCraterData.Fall.EDGE:
 			smoke.puff(point, 3)
-			enemy.call("take_damage", 10000.0)
-		elif data.lava_depth_at(point, clock) > 6.0:
+			enemy.fall()
+		elif under == NelvarCraterData.Fall.LAVA:
 			embers.burst(point, 18, 1.0)
 			embers.flame(point, 4, 10.0)
-			enemy.call("take_damage", 10000.0)
+			enemy.fall()
 
 
 ## Into the lava: the player sinks in a flash of sparks and comes back on safe ground,

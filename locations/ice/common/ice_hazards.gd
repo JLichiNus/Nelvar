@@ -213,24 +213,24 @@ func update_holes(delta: float) -> void:
 ## snow leaves a dent.
 func enemies() -> void:
 	var seen := {}
-	for enemy in host.get_tree().get_nodes_in_group("enemies"):
-		var body := enemy as Node2D
-		if body == null:
+	for node in host.get_tree().get_nodes_in_group(&"enemies"):
+		var enemy := node as NelvarEnemy
+		if enemy == null:
 			continue
-		var id := body.get_instance_id()
-		var airborne: bool = enemy.has_method("is_airborne") and enemy.call("is_airborne")
+		var id := enemy.get_instance_id()
+		var airborne := enemy.is_airborne()
 		seen[id] = airborne
 		if airborne:
 			continue
 		if _airborne_enemies.get(id, false) and marks != null:
-			marks.stamp_dent(body.global_position)
-		var kind := data.fall_kind(body.global_position, 6.0)
+			marks.stamp_dent(enemy.global_position)
+		var kind := data.fall_at(enemy.global_position)
 		if kind == Fall.WATER:
-			splash(body.global_position, 14)
-			enemy.call("take_damage", 10000.0)
+			splash(enemy.global_position, 14)
+			enemy.fall()
 		elif kind != Fall.NONE:
-			puff(body.global_position, Color(0.86, 0.92, 1.0), 12)
-			enemy.call("take_damage", 10000.0)
+			puff(enemy.global_position, Color(0.86, 0.92, 1.0), 12)
+			enemy.fall()
 	_airborne_enemies = seen
 
 

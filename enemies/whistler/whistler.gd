@@ -1,5 +1,5 @@
 class_name NelvarWhistler
-extends CharacterBody2D
+extends NelvarEnemy
 ## Свистун: a hollow sack of dry reed (straw-coloured, so it stands out from
 ## the green islands) rooted in the ground, with a tube for a mouth
 ## that turns after the player. It hardly moves. It draws air in — swells,
@@ -29,16 +29,9 @@ const FEET := 16.0
 ## Height of the mouth above the ground: bubbles float at it.
 const MOUTH_HEIGHT := 19.0
 
-enum State { IDLE, INHALE, BLOW, RECOVER, DEAD }
+enum State { IDLE, INHALE, BLOW, RECOVER }
 enum Pattern { FAN, TRILL }
 enum Eyes { LEFT, CENTER, RIGHT, CLOSED }
-
-@export_category("Health")
-@export var max_health: float = 45.0
-@export var contact_damage: float = 6.0
-@export var hit_flash_color := Color(2.0, 2.0, 2.0)
-@export var hit_flash_duration: float = 0.1
-@export var death_duration: float = 0.5
 
 @export_category("Attack")
 ## The player must be this close (from the feet) for it to start a breath.
@@ -58,11 +51,6 @@ enum Eyes { LEFT, CENTER, RIGHT, CLOSED }
 @export var bubble_speed: float = 170.0
 @export var trill_bubble_speed: float = 215.0
 @export var bubble_damage: float = 10.0
-
-@export_category("Knockback")
-## Rooted: a wave only rocks it.
-@export var knockback_scale: float = 0.3
-@export var knockback_friction: float = 2400.0
 
 @export_category("Visual")
 @export_range(1, 8, 1) var pixel_size: int = 3
@@ -89,13 +77,9 @@ enum Eyes { LEFT, CENTER, RIGHT, CLOSED }
 @export var inhale_stream: AudioStream
 @export var blow_stream: AudioStream
 @export var toot_stream: AudioStream
-@export var hurt_stream: AudioStream
-@export var death_stream: AudioStream
-@export var hurt_gap: float = 0.07
 
 static var _texture_cache := {}
 
-var health: float
 var _state := State.IDLE
 var _pattern := Pattern.FAN
 var _state_time := 0.0
@@ -107,34 +91,25 @@ var _nozzle_in_front := true
 var _eyes := Eyes.CENTER
 var _blink_left := 0.0
 var _next_blink := 0.0
-var _hold_left := 0.0
-var _knockback_velocity := Vector2.ZERO
 var _swell := 0.0
 var _pulse := Vector2.ZERO
 var _pulse_velocity := Vector2.ZERO
-var _appear := 1.0
 var _breath_phase := 0.0
 var _quiver := Vector2.ZERO
 var _quiver_time := 0.0
 var _air_carry := 0.0
-var _last_hurt_sound := -INF
-var _flash_tween: Tween
 var _air: WindProjectileTrail
 var _player: Node2D
 var _idle_target := 0.0
 
-@onready var shadow: Node2D = $Shadow
 @onready var shadow_sprite: Sprite2D = $Shadow/Sprite
-@onready var visual: Node2D = $Visual
 @onready var body: Sprite2D = $Visual/Body
 @onready var nozzle: Sprite2D = $Visual/Nozzle
-@onready var collision_shape: CollisionShape2D = $CollisionShape2D
 @onready var inhale_sound: AudioStreamPlayer2D = $InhaleSound
-@onready var hurt_sound: AudioStreamPlayer2D = $HurtSound
 
 
 func _ready() -> void:
-	health = max_health
+	super()
 	_breath_phase = randf() * TAU
 	_next_blink = randf_range(1.5, 4.0)
 	var texel_scale := Vector2.ONE * pixel_size
@@ -149,7 +124,6 @@ func _ready() -> void:
 	shadow_sprite.texture = _cached_texture("shadow", 0, _paint_shadow)
 	shadow_sprite.scale = texel_scale
 	inhale_sound.stream = inhale_stream
-	hurt_sound.stream = hurt_stream
 	_air = TRAIL_SCRIPT.new()
 	_air.lifetime = Vector2(0.28, 0.4)
 	_air.curl_radius = 2.2
@@ -163,7 +137,7 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if _state == State.DEAD:
+	if is_dead():
 		return
 	if not is_instance_valid(_player):
 		_player = get_tree().get_first_node_in_group(&"player") as Node2D
@@ -188,57 +162,31 @@ func _physics_process(delta: float) -> void:
 		var normal := get_slide_collision(i).get_normal()
 		if _knockback_velocity.dot(normal) < 0.0:
 			_knockback_velocity = _knockback_velocity.bounce(normal) * 0.5
-	_knockback_velocity = _knockback_velocity.move_toward(
-		Vector2.ZERO, knockback_friction * delta)
+	_settle_knockback(delta)
 
 
 func _process(delta: float) -> void:
-	if _state == State.DEAD:
+	if is_dead():
 		return
 	_update_blink(delta)
 	_update_body(delta)
 
 
-# --- public: what attacks and the spawner call --------------------------------
+# --- what attacks do to it (NelvarEnemy; rooted: knockback_scale in the scene) --
 
-func take_damage(amount: float) -> void:
-	if _state == State.DEAD:
-		return
-	health -= amount
-	_flash()
+func _on_hurt() -> void:
 	_kick(Vector2(0.1, -0.1))
-	var now := Time.get_ticks_msec() / 1000.0
-	if now - _last_hurt_sound >= hurt_gap and hurt_sound.stream != null:
-		_last_hurt_sound = now
-		hurt_sound.play()
-	if health <= 0.0:
-		_die()
 
 
-func apply_knockback(force: Vector2) -> void:
-	if _state == State.DEAD or _hold_left > 0.0:
-		return
-	_knockback_velocity += force * knockback_scale
+func _on_knockback() -> void:
 	_kick(Vector2(-0.08, 0.08))
 
 
 # R compression: held and squeezed, the breath it was drawing is lost.
-func apply_hold(duration: float) -> void:
-	if _state == State.DEAD or duration <= 0.0:
-		return
+func _on_hold() -> void:
 	if _state == State.INHALE or _state == State.BLOW:
 		_stop_inhale_sound()
 		_enter(State.RECOVER, randf_range(recover_time.x, recover_time.y) * 0.6)
-	_knockback_velocity = Vector2.ZERO
-	_hold_left = maxf(_hold_left, duration)
-
-
-func play_spawn_animation(duration: float) -> void:
-	if _state == State.DEAD or duration <= 0.0:
-		return
-	_appear = 0.0
-	create_tween().tween_property(self, "_appear", 1.0, duration) \
-		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 # --- states -------------------------------------------------------------------
@@ -328,11 +276,8 @@ func _update_blow(delta: float) -> void:
 
 
 func _update_hold(delta: float) -> void:
-	_hold_left -= delta
-	_knockback_velocity = Vector2.ZERO
 	_swell = move_toward(_swell, 0.0, delta * 4.0)
-	if _hold_left <= 0.0:
-		_hold_left = 0.0
+	if _count_hold(delta):
 		_kick(Vector2(-0.12, 0.15))
 
 
@@ -482,25 +427,13 @@ func _set_nozzle(angle: float) -> void:
 		visual.move_child(nozzle, -1 if in_front else 0)
 
 
-func _flash() -> void:
-	if _flash_tween != null:
-		_flash_tween.kill()
-	visual.modulate = hit_flash_color
-	_flash_tween = create_tween()
-	_flash_tween.tween_property(visual, "modulate", Color.WHITE, hit_flash_duration)
+func _break_off() -> void:
+	_stop_inhale_sound()
 
 
 # The sack deflates with a wheeze — flattening, air escaping from the tube —
 # and fades.
-func _die() -> void:
-	_state = State.DEAD
-	remove_from_group(&"enemies")
-	get_tree().call_group(&"player", &"register_kill")
-	collision_shape.set_deferred("disabled", true)
-	_knockback_velocity = Vector2.ZERO
-	velocity = Vector2.ZERO
-	_stop_inhale_sound()
-	NelvarOneShotSound.play(get_parent(), death_stream, global_position, -1.0, 1.0, 0.0)
+func _on_death() -> void:
 	_set_eyes(Eyes.CLOSED)
 	var start_scale := visual.scale
 	var tween := create_tween()

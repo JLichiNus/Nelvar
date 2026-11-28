@@ -163,6 +163,22 @@ and behaviour are in `GDD.md` §4.
   trail; a stunned Runner has stars over its head; it dies in a puff of
   feathers.
 
+Every enemy extends `NelvarEnemy` (`enemies/enemy.gd`): health, a hit (flash and
+cry), knockback, the hold of R compression, death and the fall into a drop. A kind
+adds only its own behaviour through hooks (`_on_hurt`, `_on_knockback`, `_on_hold`,
+`_break_off`, `_on_death`, `_appear_over`); its numbers (health, contact damage,
+death time, knockback) are set in its scene.
+
+What is underfoot is `NelvarGround` (`locations/shared/ground.gd`), the only thing
+enemies and the spawner know of a map: `fall_at` (the map's own kind of drop),
+`is_safe_landing` and `can_spawn_at` are abstract, so a map's data that leaves one
+out does not load; `is_walkable`, `grip_at` (ice) and `path_distance` (the cave's
+maze) have answers for open ground. The earth, fire and ice kits extend it; the air
+islands wrap their data in `NelvarIslandsGround`. A map hands its ground to
+`enemy_spawner.start(ground)`; its hazards reach enemies through
+`NelvarEnemy.on_ground()` and drop them with `fall()`. Brinks that stop enemies but
+not the player are on `NelvarGround.EDGE_LAYER`.
+
 Enemy sounds are positional (`AudioStreamPlayer2D`). Sounds that must outlive
 their source (a popped bubble, a dead Whistler) are played by
 `NelvarOneShotSound`, which also skips the same sound repeated within 40 ms.
