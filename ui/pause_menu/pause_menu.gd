@@ -312,7 +312,7 @@ func _take_back_question() -> void:
 
 
 func _return_to_menu() -> void:
-	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+	get_tree().change_scene_to_file("res://ui/main_menu/main_menu.tscn")
 
 
 # --- Sounds ------------------------------------------------------------------

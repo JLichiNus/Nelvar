@@ -1,5 +1,5 @@
 extends SceneTree
-## The giant forest, Земля 2: the layout (the clearings joined by the trails, roots crossing
+## The giant forest: the layout (the clearings joined by the trails, roots crossing
 ## the trails only where they dip under them, room for a hopper between any two solid
 ## things, the floor walkable everywhere from the start, the start on a clearing with a
 ## giant right north of it, the hazards off the trails and the clearings' middles, the ponds
@@ -404,7 +404,7 @@ func _check_art(data: NelvarThicketData) -> void:
 # --- The scene -------------------------------------------------------------------------------
 
 func _check_scene() -> void:
-	var game = load("res://scenes/earth2.tscn").instantiate()
+	var game = load("res://locations/earth/thicket/thicket.tscn").instantiate()
 	game.set_meta("seed_override", SCENE_SEED)
 	root.add_child(game)
 	# The player's attacks join the current scene.
@@ -474,7 +474,7 @@ func _check_loose(game: Node, data: NelvarThicketData, player: NelvarPlayer) -> 
 		and player.global_position.distance_to(spot) > 60.0, "The player did not come back hurt from the pit")
 	# A run across stays up.
 	await _heal(player)
-	var patch: NelvarEarthData.Radial = null
+	var patch: NelvarRadial = null
 	for candidate in data.loose:
 		if candidate.center.distance_to(spot) > candidate.reach() + 100.0:
 			patch = candidate

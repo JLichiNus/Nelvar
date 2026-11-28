@@ -102,7 +102,7 @@ func _check_world(data: NelvarWorldData, config: NelvarWorldConfig) -> void:
 
 
 func _check_gameplay() -> void:
-	var packed: PackedScene = load("res://scenes/main.tscn")
+	var packed: PackedScene = load("res://locations/air/islands/islands.tscn")
 	var game := packed.instantiate()
 	root.add_child(game)
 	await physics_frame

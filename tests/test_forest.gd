@@ -72,7 +72,7 @@ func _run() -> void:
 
 
 func _physics_check() -> void:
-	var game = load("res://scenes/main.tscn").instantiate()
+	var game = load("res://locations/air/islands/islands.tscn").instantiate()
 	root.add_child(game)
 	await physics_frame
 	await physics_frame

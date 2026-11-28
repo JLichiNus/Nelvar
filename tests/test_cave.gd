@@ -1,5 +1,5 @@
 extends SceneTree
-## The ice cave, Лёд 2: the layout (halls and their ways out, loops, the start, geysers,
+## The ice cave: the layout (halls and their ways out, loops, the start, geysers,
 ## snow and pines under the sun, things and creatures where they belong, melting ice and
 ## open water never on the only way), walking everywhere from the start and the passages
 ## wide enough, the wall over every south face, the walls' one boundary (collision,
@@ -360,7 +360,7 @@ func _check_art(data: NelvarCaveData) -> void:
 # --- The scene -----------------------------------------------------------------------------
 
 func _check_scene() -> void:
-	var game = load("res://scenes/ice2.tscn").instantiate()
+	var game = load("res://locations/ice/cave/cave.tscn").instantiate()
 	game.set_meta("seed_override", 20261126)
 	root.add_child(game)
 	game.finish_painting()
@@ -536,7 +536,7 @@ func _check_falls(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> voi
 			return (player.global_position - (narrow[2] as Vector2)).dot(narrow[1]) > 0.0 or player.is_falling())
 		_check(game.falls == before and not player.is_falling(), "A run did not get over a narrow place of a chasm")
 		await create_timer(game.FALL_TIME + 0.6).timeout
-	var patch: NelvarEarthData.Radial = null
+	var patch: NelvarRadial = null
 	for l in data.lakes.size():
 		for candidate in data.lakes[l].thin:
 			if data.thin_depth(candidate.center) > 20.0 and data.has_clearance(candidate.center, BODY + 6.0):

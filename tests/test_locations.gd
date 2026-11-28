@@ -10,7 +10,7 @@ extends SceneTree
 ## Maps without a debug view on F3.
 const NO_DEBUG: Array[StringName] = [&"void"]
 ## The maps «Играть» picks among.
-const RANDOM_STARTS: Array[StringName] = [&"air_islands", &"fire_volcano", &"ice_cave", &"earth_forest"]
+const RANDOM_STARTS: Array[StringName] = [&"air_islands", &"fire_crater", &"ice_cave", &"earth_thicket"]
 const SEED := 20261128
 
 var _failures: Array[String] = []
@@ -97,11 +97,9 @@ func _check_catalog(catalog: NelvarLocationCatalog) -> void:
 		_check(ResourceLoader.exists(location.scene), "%s: no scene at %s" % [location.id, location.scene])
 		_check(location.reality != null and not location.title.is_empty() and not location.dev_label.is_empty()
 			and not location.dev_hint.is_empty(), "%s: reality, title or developer option missing" % location.id)
-	var scenes := Array(DirAccess.get_files_at("res://scenes")).filter(
-		func(file: String) -> bool: return file.ends_with(".tscn") and file != "main_menu.tscn")
-	for file: String in scenes:
-		_check(catalog.locations.any(func(location: NelvarLocationDef) -> bool: return location.scene == "res://scenes/" + file),
-			"scenes/%s is not in the catalog" % file)
+	for path in _scenes_under("res://locations"):
+		_check(catalog.locations.any(func(location: NelvarLocationDef) -> bool: return location.scene == path),
+			"%s is not in the catalog" % path)
 	var random := catalog.random_starts().map(func(location: NelvarLocationDef) -> StringName: return location.id)
 	_check(random == RANDOM_STARTS, "«Играть» picks among %s" % [random])
 	_check(catalog.start_location(&"ice_cave").id == &"ice_cave", "The developer start is not where «Играть» opens")
@@ -109,6 +107,17 @@ func _check_catalog(catalog: NelvarLocationCatalog) -> void:
 		for i in 20:
 			_check(RANDOM_STARTS.has(catalog.start_location(dev_start).id),
 				"Without a developer start «Играть» opened a map off the random list")
+
+
+## Every scene under `folder`, its subfolders too: each is a map.
+func _scenes_under(folder: String) -> Array[String]:
+	var found: Array[String] = []
+	for file in DirAccess.get_files_at(folder):
+		if file.ends_with(".tscn"):
+			found.append(folder.path_join(file))
+	for sub in DirAccess.get_directories_at(folder):
+		found.append_array(_scenes_under(folder.path_join(sub)))
+	return found
 
 
 ## One setting, any map of the catalog; the old flags carry over; the developer menu shows
@@ -125,24 +134,27 @@ func _check_dev_start(catalog: NelvarLocationCatalog) -> void:
 	legacy.set_value("dev", "start_in_air", false)
 	legacy.set_value("dev", "start_on_ice2", true)
 	_check(settings._load_dev_start(legacy) == &"ice_cave", "An old saved start flag did not carry over")
+	var gone := ConfigFile.new()
+	gone.set_value("dev", "start_on_earth", true)
+	_check(settings._load_dev_start(gone).is_empty(), "The flag of a removed map still starts somewhere")
 	var panel: Control = load("res://ui/main_menu/settings_panel.tscn").instantiate()
 	root.add_child(panel)
 	await process_frame
 	var page: Node = panel.get_node("%DevPage")
 	var checks := page.get_children().filter(func(child: Node) -> bool: return child is CheckButton)
 	_check(checks.size() == catalog.locations.size(), "The developer menu has %d start options" % checks.size())
-	var forge: CheckButton = page.get_node_or_null("Start_fire_forge")
+	var crater: CheckButton = page.get_node_or_null("Start_fire_crater")
 	var cave: CheckButton = page.get_node_or_null("Start_ice_cave")
-	if forge != null and cave != null:
+	if crater != null and cave != null:
 		cave.button_pressed = true
-		forge.button_pressed = true
-		_check(settings.dev_start == &"fire_forge" and forge.button_pressed and not cave.button_pressed,
+		crater.button_pressed = true
+		_check(settings.dev_start == &"fire_crater" and crater.button_pressed and not cave.button_pressed,
 			"The developer start options do not exclude each other")
-		_check(forge.get_meta(&"hint") == catalog.find(&"fire_forge").dev_hint, "A start option has no hint")
-		forge.button_pressed = false
+		_check(crater.get_meta(&"hint") == catalog.find(&"fire_crater").dev_hint, "A start option has no hint")
+		crater.button_pressed = false
 		_check(settings.dev_start.is_empty(), "Turning the option off did not go back to a random map")
 	else:
-		_check(false, "The developer menu has no forge or cave start")
+		_check(false, "The developer menu has no crater or cave start")
 	panel.queue_free()
 	await process_frame
 	settings.dev_start = was

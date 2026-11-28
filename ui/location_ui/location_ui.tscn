@@ -6,7 +6,7 @@
 [ext_resource type="Script" path="res://ui/ability_bar.gd" id="ability_bar"]
 [ext_resource type="Script" path="res://ui/level_line.gd" id="level_line"]
 [ext_resource type="PackedScene" path="res://ui/pause_menu/pause_menu.tscn" id="pause_menu"]
-[ext_resource type="Script" path="res://scripts/location_cursor.gd" id="location_cursor"]
+[ext_resource type="Script" path="res://ui/location_ui/location_cursor.gd" id="location_cursor"]
 [ext_resource type="PackedScene" path="res://ui/mutations/mutation_hud.tscn" id="mutation_hud"]
 
 [node name="Interface" type="Node"]

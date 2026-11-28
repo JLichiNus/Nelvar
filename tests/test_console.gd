@@ -6,7 +6,7 @@ extends SceneTree
 
 # Loaded at run time: the arena's scripts use autoloads, which a preload
 # here would compile before they exist.
-const ARENA := "res://test_world.tscn"
+const ARENA := "res://tests/test_arena.tscn"
 
 var _failures: Array[String] = []
 var _checks := 0

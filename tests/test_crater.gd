@@ -1,5 +1,5 @@
 extends SceneTree
-## The volcano (Огонь 2): layout rules (the rim, the capes, broad floes of crust sharing
+## The volcano: layout rules (the rim, the capes, broad floes of crust sharing
 ## out most of the lake and stones between them, never touching the shore or each other,
 ## drifting slowly and making a way on foot from the shore to the middle, some stones
 ## sinking; geysers and things on the rock), the ground and light maps, the floes' masks,
@@ -295,15 +295,15 @@ func _check_art(data: NelvarCraterData) -> void:
 		var art := painter.paint(thing)
 		_check(art != null and not art.image.is_invisible(), "%s has no art" % Kind.keys()[thing.kind])
 	# Shaders compile (a broken one would print errors; it also must load).
-	for path in ["res://scripts/crater/crater_ground.gdshader", "res://scripts/crater/crater_below.gdshader",
-			"res://scripts/crater/crater_island.gdshader", "res://scripts/crater/lava_splashes.gdshader"]:
+	for path in ["res://locations/fire/crater/crater_ground.gdshader", "res://locations/fire/crater/crater_below.gdshader",
+			"res://locations/fire/crater/crater_island.gdshader", "res://locations/fire/crater/lava_splashes.gdshader"]:
 		_check(load(path) is Shader, path + " does not load")
 
 
 # --- The scene ---------------------------------------------------------------------
 
 func _check_scene() -> void:
-	var game = load("res://scenes/fire2.tscn").instantiate()
+	var game = load("res://locations/fire/crater/crater.tscn").instantiate()
 	game.set_meta("seed_override", 20261125)
 	root.add_child(game)
 	await physics_frame

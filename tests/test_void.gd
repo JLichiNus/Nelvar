@@ -385,7 +385,7 @@ func _check_boss() -> void:
 	var next := NelvarRun.start_over(over)
 	_check(next != over and next.void_checkpoint == 777 and next.player.level == 1,
 		"The run after a lost fight is not a fresh one with the checkpoint")
-	var retry = (load("res://scenes/void.tscn") as PackedScene).instantiate()
+	var retry = (load("res://locations/void/void.tscn") as PackedScene).instantiate()
 	root.add_child(retry)
 	await _wait_frames(2)
 	_check(next.void_checkpoint == -1, "The checkpoint was not used up")
@@ -400,7 +400,7 @@ func _check_boss() -> void:
 
 ## Untyped: the scene script uses autoloads, which tests cannot name at compile time.
 func _spawn(world_seed: int):
-	var game = (load("res://scenes/void.tscn") as PackedScene).instantiate()
+	var game = (load("res://locations/void/void.tscn") as PackedScene).instantiate()
 	game.set_meta("seed_override", world_seed)
 	root.add_child(game)
 	await _wait_frames(2)
