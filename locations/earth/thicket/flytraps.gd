@@ -29,7 +29,7 @@ const SNAP := preload("res://assets/audio/sfx/flytrap_snap.tres")
 class Trap extends Node2D:
 	var spec: NelvarThicketData.Flytrap
 	## Open, trembling, shut, shut over prey.
-	var arts: Array[NelvarEarthArt] = []
+	var arts: Array[NelvarSpriteArt] = []
 	var body: StaticBody2D
 	var hit: Hit
 	var snap_left := 0.0
@@ -88,7 +88,7 @@ func setup(thicket: NelvarThicketData, arts: Array, the_player: NelvarPlayer, pa
 		trap.spec = spec
 		trap.position = spec.center
 		trap.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		for art: NelvarEarthArt in arts[i]:
+		for art: NelvarSpriteArt in arts[i]:
 			art.bake()
 			trap.arts.append(art)
 		trap.z_index = -1

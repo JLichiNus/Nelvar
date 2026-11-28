@@ -18,7 +18,7 @@ const RIPPLE := Color(0.78, 0.9, 0.86, 0.35)
 
 class Leaf extends Node2D:
 	var raft: NelvarThicketData.Raft
-	var art: NelvarEarthArt
+	var art: NelvarSpriteArt
 	## Seconds of the player's weight (small ones), seconds under.
 	var weight := 0.0
 	var under := 0.0

@@ -1,15 +1,14 @@
 class_name NelvarEarthThing
 extends StaticBody2D
-## Anything standing in the earth valley, or a peak round it. The origin is the ground
-## point: it drives Y-sorting against the player and centres the collider.
+## Anything standing on an earth map. The origin is the ground point: it drives
+## Y-sorting against the player and centres the collider.
 ##
-## Plants sway: their upper part leans one art pixel (two for tall grass and willows)
+## Plants sway: their upper part leans one art pixel (art.sway: two for the tallest)
 ## while a gust passes — whole pixels, drawn as shifted bands of the texture.
 ## A petrified creature opens its eye while the player is near and watches them.
 
 const Kind = NelvarEarthData.Kind
 const STEP := NelvarEarthData.PIXEL
-const DEBUG_COLOR := Color("ff6470")
 ## Statues: the eye opens within this distance and closes beyond the next.
 const EYE_OPEN_DISTANCE := 260.0
 const EYE_CLOSE_DISTANCE := 320.0
@@ -18,7 +17,7 @@ const EYE_WHITE := Color8(232, 222, 168)
 const EYE_PUPIL := Color8(36, 22, 26)
 
 var thing: NelvarEarthData.Thing
-var art: NelvarEarthArt
+var art: NelvarSpriteArt
 var show_collision := false
 ## Current lean of a plant's top, art pixels.
 var lean := 0
@@ -31,7 +30,7 @@ var _look := 0
 var _eye_timer := 0.0
 
 
-func setup(spec: NelvarEarthData.Thing, artwork: NelvarEarthArt) -> void:
+func setup(spec: NelvarEarthData.Thing, artwork: NelvarSpriteArt) -> void:
 	thing = spec
 	art = artwork
 	name = "%s_%d" % [(Kind.keys()[spec.kind] as String).capitalize().replace(" ", ""), spec.id]
@@ -51,19 +50,14 @@ func setup(spec: NelvarEarthData.Thing, artwork: NelvarEarthArt) -> void:
 	collision_mask = 2
 	var collider := CollisionShape2D.new()
 	collider.name = "Collision"
-	if spec.kind == Kind.TREE or spec.kind == Kind.STUMP:
-		var circle := CircleShape2D.new()
-		circle.radius = spec.radius
-		collider.shape = circle
-	else:
-		var shape := ConvexPolygonShape2D.new()
-		shape.points = NelvarProp.footprint_polygon(spec.footprint())
-		collider.shape = shape
+	var shape := ConvexPolygonShape2D.new()
+	shape.points = NelvarProp.footprint_polygon(spec.footprint())
+	collider.shape = shape
 	add_child(collider)
 
 
 ## The art painted after the node went up (the collision stood from the start).
-func set_art(artwork: NelvarEarthArt) -> void:
+func set_art(artwork: NelvarSpriteArt) -> void:
 	art = artwork
 	if is_inside_tree():
 		_add_occluder()
@@ -72,7 +66,7 @@ func set_art(artwork: NelvarEarthArt) -> void:
 
 ## Tiny things on the ground never hide the player.
 func occludes() -> bool:
-	return thing.kind not in [Kind.LILY, Kind.MUSHROOMS, Kind.FLOWERS]
+	return thing.kind != Kind.LILY
 
 
 func _enter_tree() -> void:
@@ -89,7 +83,7 @@ func _exit_tree() -> void:
 	NelvarOcclusionOutline.remove_occluder(self)
 
 
-## Called with the wind's strength here (NelvarEarthMain.gust); redraws on a change.
+## Called with the wind's strength here (the map's gust()); redraws on a change.
 func set_gust(value: float) -> void:
 	var amount := art.sway
 	var next := 0
@@ -122,10 +116,6 @@ func _process(delta: float) -> void:
 			queue_redraw()
 
 
-func is_eye_open() -> bool:
-	return _eye == 2
-
-
 func _draw() -> void:
 	if art == null or art.texture == null:
 		return
@@ -136,12 +126,9 @@ func _draw() -> void:
 	if _eye > 0:
 		_draw_eye()
 	if show_collision and thing.solid:
-		if thing.kind == Kind.TREE or thing.kind == Kind.STUMP:
-			draw_circle(Vector2.ZERO, thing.radius, DEBUG_COLOR, false, 2.0)
-		else:
-			var outline := NelvarProp.footprint_polygon(thing.footprint())
-			outline.append(outline[0])
-			draw_polyline(outline, DEBUG_COLOR, 2.0)
+		var outline := NelvarProp.footprint_polygon(thing.footprint())
+		outline.append(outline[0])
+		draw_polyline(outline, NelvarProp.DEBUG_COLOR, 2.0)
 
 
 ## The top of the art leans by `lean`, the middle by half of it, the rest stands still.

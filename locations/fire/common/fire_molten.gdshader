@@ -1,6 +1,6 @@
 shader_type canvas_item;
 
-// Glowing pixels of the fire forge's sprites (NelvarFireArt keys them by alpha):
+// Glowing pixels of the fire maps' sprites (NelvarFireArt keys them by alpha):
 //   FLOW  — lava running down a volcano or a lavafall, in bright and dark streaks that
 //           fall, darker along its edges;
 //   HOT   — the hottest spots (crater pools, seams, flower hearts): they churn and flicker;

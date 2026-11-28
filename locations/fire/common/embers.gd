@@ -1,23 +1,23 @@
 class_name NelvarEmbers
 extends Node2D
-## Ash and sparks over the fire forge. Grey flakes of ash drift down across the view
+## Ash and sparks over a fire map. Grey flakes of ash drift down across the view
 ## with the wind; sparks rise from the lava's edge, from glowing cracks in stone and
 ## bark and from the volcanoes' craters, flicker and die; eruptions and things falling
 ## into the lava throw up bursts of them. The player's wind (projectiles and waves,
-## found by NelvarEmbers.gusts) blows both away, and fans the sparks brighter.
+## found by NelvarWind.gusts_in()) blows both away, and fans the sparks brighter.
 ## On the volcano (flame_rate, flame_spots, flame()) little tongues of flame lick up
 ## from the lava by its shores, over the boiling patches and wherever lava splashes.
 ## Drawn in whole art pixels of the world grid.
 
-const STEP := NelvarFireData.PIXEL
+const STEP := NelvarPixelArt.PIXEL
 const ASH_COLORS: Array[Color] = [Color8(150, 142, 136), Color8(112, 104, 100), Color8(186, 178, 168)]
 const SPARK_COLORS: Array[Color] = [Color8(255, 236, 160), Color8(255, 196, 96), Color8(246, 130, 52),
 	Color8(212, 76, 34), Color8(120, 36, 24)]
 ## A tongue of flame, its root to its tip.
 const FLAME_COLORS: Array[Color] = [Color8(255, 236, 160), Color8(255, 196, 96), Color8(246, 130, 52),
 	Color8(212, 76, 34)]
-## The drift of the air: the same as the smoke's.
-const WIND := Vector2(16.0, 5.0)
+## The drift of the air.
+const WIND := NelvarWind.DRIFT
 
 enum Kind { ASH, SPARK, FLAME }
 
@@ -38,7 +38,7 @@ class Mote:
 ## Sparks rising from the lava's edge per second over the view.
 @export var spark_rate := 26.0
 ## Tongues of flame licking up from the lava near its shores, per second over the view
-## (none in the forge).
+## (none by default).
 @export var flame_rate := 0.0
 
 var data: NelvarFireData
@@ -60,25 +60,6 @@ func setup(fire: NelvarFireData, spark_sources: PackedVector2Array) -> void:
 	sources = spark_sources
 	_rng.seed = ("%d:embers" % fire.world_seed).hash()
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-
-
-## The player's wind attacks now flying in `scene`: [position, velocity, radius].
-static func gusts_in(scene: Node) -> Array:
-	var result := []
-	if scene == null:
-		return result
-	for child in scene.get_children():
-		if not child is Area2D or not "direction" in child:
-			continue
-		var area := child as Area2D
-		var direction: Vector2 = child.get("direction")
-		if "speed" in child:
-			result.append([area.global_position, direction * float(child.get("speed")), 34.0])
-		elif "travel_distance" in child:
-			var reach := 40.0 * area.scale.x
-			result.append([area.global_position,
-				direction * float(child.get("travel_distance")) / maxf(0.1, float(child.get("duration"))), reach])
-	return result
 
 
 ## A burst of sparks thrown up at `at` (an eruption, something falling into the lava).

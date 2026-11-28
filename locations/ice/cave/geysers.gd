@@ -138,7 +138,7 @@ func _process(delta: float) -> void:
 			continue
 		if puff.age >= puff.life:
 			continue
-		puff.velocity = puff.velocity.lerp(Vector2(NelvarEmbers.WIND.x, -26.0), minf(1.0, delta * 1.6))
+		puff.velocity = puff.velocity.lerp(Vector2(NelvarWind.DRIFT.x, -26.0), minf(1.0, delta * 1.6))
 		puff.position += puff.velocity * delta
 		puff.radius = minf(puff.radius + puff.grow * delta, MAX_RADIUS)
 		keep.append(puff)

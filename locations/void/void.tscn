@@ -1,14 +1,14 @@
 [gd_scene load_steps=11 format=3]
 
-[ext_resource type="Script" path="res://scripts/void/void_main.gd" id="1"]
-[ext_resource type="Script" path="res://scripts/world/cloud_sea.gd" id="2"]
-[ext_resource type="Shader" path="res://scripts/void/void_sky.gdshader" id="3"]
+[ext_resource type="Script" path="res://locations/void/void_main.gd" id="1"]
+[ext_resource type="Script" path="res://locations/shared/cloud_sea.gd" id="2"]
+[ext_resource type="Shader" path="res://locations/void/void_sky.gdshader" id="3"]
 [ext_resource type="PackedScene" path="res://player/player.tscn" id="4"]
-[ext_resource type="Script" path="res://scripts/void/void_arena.gd" id="5"]
-[ext_resource type="Script" path="res://scripts/fx/wind_particles.gd" id="6"]
-[ext_resource type="Shader" path="res://scripts/void/void_vignette.gdshader" id="7"]
+[ext_resource type="Script" path="res://locations/void/void_arena.gd" id="5"]
+[ext_resource type="Script" path="res://fx/wind_particles.gd" id="6"]
+[ext_resource type="Shader" path="res://locations/void/void_vignette.gdshader" id="7"]
 [ext_resource type="PackedScene" path="res://ui/location_ui/location_ui.tscn" id="location_ui"]
-[ext_resource type="Resource" path="res://locations/void.tres" id="definition"]
+[ext_resource type="Resource" path="res://locations/void/void.tres" id="definition"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_vignette"]
 shader = ExtResource("7")

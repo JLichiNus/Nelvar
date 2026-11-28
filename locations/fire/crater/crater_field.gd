@@ -12,7 +12,7 @@ extends NelvarFireField
 ##   R — the lava's light: moderate over the open lake, strong along its shores and over
 ##       the vent, falling off over GLOW_REACH on the rock, gone past the edge;
 ##   G — the boiling patches' and the vent's glow;
-##   B — where the air shimmers (heat_haze.gdshader with use_haze_mask): over the vent,
+##   B — where the air shimmers (heat_haze.gdshader): over the vent,
 ##       the boiling patches and the smoke banks only; the open lake stays still.
 ## A lookup table, `edge`: the summit's radius in each of its profile's directions (R),
 ## world units; the shader finds the edge and the mountain's side under it from it.

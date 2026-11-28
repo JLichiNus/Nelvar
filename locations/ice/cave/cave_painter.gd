@@ -1,6 +1,6 @@
 class_name NelvarCavePainter
 extends NelvarIcePainter
-## Bakes what the ice cave adds to the valley's things: crystals — shards, druses,
+## Bakes what the ice cave adds to the ice's things (NelvarIcePainter): crystals — shards, druses,
 ## hexagonal columns, slabs and fans, clear blue, deep blue or now and then pale violet,
 ## some glowing — smooth boulders of ice with a pebble or bubbles inside, stalagmites of
 ## ice or of mineral under the drips, bones half frozen into the floor, creatures caught
@@ -76,7 +76,7 @@ func _crystal_palette(thing: NelvarIceData.Thing) -> Array[Color]:
 
 func _crystal(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> NelvarIceArt:
 	var r := maxf(1.6, thing.radius / STEP)
-	var canvas := NelvarEarthCanvas.new(thing.position, Rect2(-r * 2.6 - 4.0, -r * 4.4 - 5.0, r * 5.2 + 8.0,
+	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-r * 2.6 - 4.0, -r * 4.4 - 5.0, r * 5.2 + 8.0,
 		r * 5.0 + 8.0))
 	_shadow(canvas, Vector2(-r * 0.2, 0.3), Vector2(r * 1.1 + 0.5, r * 0.35 + 0.8))
 	var palette := _crystal_palette(thing)
@@ -136,7 +136,7 @@ func _crystal(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> NelvarI
 
 ## One pointed shard: a narrow six-sided block tapering to a point, leaning by `lean`
 ## (a share of its height).
-func _shard(canvas: NelvarEarthCanvas, rng: RandomNumberGenerator, at: Vector2, r: float, tall: float, lean: float,
+func _shard(canvas: NelvarSpriteCanvas, rng: RandomNumberGenerator, at: Vector2, r: float, tall: float, lean: float,
 		palette: Array[Color], glints: Array[Vector2]) -> void:
 	var height := r * tall
 	_block(canvas, rng, at, Vector2(r * 0.42, r * 0.28) + Vector2.ONE * 0.4, height, rng.randf_range(0.12, 0.3),
@@ -157,13 +157,13 @@ func _brighter(palette: Array[Color]) -> Array[Color]:
 func _ice_stone(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> NelvarIceArt:
 	var r := thing.radius / STEP
 	var tall := rng.randf_range(0.72, 1.0)
-	var canvas := NelvarEarthCanvas.new(thing.position, Rect2(-r * 1.4 - 3.0, -r * 1.9 - 4.0, r * 2.8 + 6.0, r * 2.3 + 6.0))
+	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-r * 1.4 - 3.0, -r * 1.9 - 4.0, r * 2.8 + 6.0, r * 2.3 + 6.0))
 	_shadow(canvas, Vector2(-r * 0.1, r * 0.1), Vector2(r * 1.15, r * 0.45 + 0.5))
 	var base := 0.5 - 0.72 * tall
 	if r >= 6.0 and rng.randf() < 0.5:
-		canvas.blob(NelvarEarthCanvas.make_blob(rng, Vector2(rng.randf_range(-0.4, 0.4), 0.0) * r,
+		canvas.blob(NelvarSpriteCanvas.make_blob(rng, Vector2(rng.randf_range(-0.4, 0.4), 0.0) * r,
 			Vector2(0.5, 0.45) * r, -0.05, 0.06, 0.75, 0.08), ICE_STONE)
-	canvas.blob(NelvarEarthCanvas.make_blob(rng, Vector2(0.0, base) * r, Vector2(0.94, tall) * r, 0.04, 0.05, 0.7, 0.08),
+	canvas.blob(NelvarSpriteCanvas.make_blob(rng, Vector2(0.0, base) * r, Vector2(0.94, tall) * r, 0.04, 0.05, 0.7, 0.08),
 		ICE_STONE)
 	# What is caught inside: a dark pebble seen through the ice, or bubbles.
 	var inner := canvas.interior()
@@ -201,7 +201,7 @@ func _ice_stone(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> Nelva
 func _stalagmite(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> NelvarIceArt:
 	var w := maxf(1.5, thing.radius / STEP * 0.5)
 	var height := maxf(5.0, thing.size.y / STEP)
-	var canvas := NelvarEarthCanvas.new(thing.position, Rect2(-w * 3.0 - 3.0, -height - 4.0, w * 6.0 + 6.0, height + 7.0))
+	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-w * 3.0 - 3.0, -height - 4.0, w * 6.0 + 6.0, height + 7.0))
 	var mineral := thing.variant == 1
 	var palette := TRAVERTINE if mineral else ICE_STONE
 	var outline := TRAVERTINE_OUTLINE if mineral else ICE_OUTLINE
@@ -240,7 +240,7 @@ func _stalagmite(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> Nelv
 ## side.
 func _bones(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> NelvarIceArt:
 	var r := thing.radius / STEP
-	var canvas := NelvarEarthCanvas.new(thing.position, Rect2(-r * 1.5 - 3.0, -r * 1.2 - 3.0, r * 3.0 + 6.0, r * 2.0 + 6.0))
+	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-r * 1.5 - 3.0, -r * 1.2 - 3.0, r * 3.0 + 6.0, r * 2.0 + 6.0))
 	var facing := -1.0 if rng.randf() < 0.5 else 1.0
 	match thing.variant:
 		0:
@@ -258,9 +258,9 @@ func _bones(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> NelvarIce
 					_line(canvas, at, mid, BONE[3 if side < 0.0 else 2], 0.7)
 					_line(canvas, mid, tip, BONE[2], 0.6)
 		1:
-			var skull := NelvarEarthCanvas.make_blob(rng, Vector2(0.0, -r * 0.15), Vector2(r * 0.7, r * 0.5), 0.05, 0.08, 2.0, 0.08)
+			var skull := NelvarSpriteCanvas.make_blob(rng, Vector2(0.0, -r * 0.15), Vector2(r * 0.7, r * 0.5), 0.05, 0.08, 2.0, 0.08)
 			canvas.blob(skull, BONE)
-			canvas.blob(NelvarEarthCanvas.make_blob(rng, Vector2(facing * r * 0.62, r * 0.05), Vector2(r * 0.42, r * 0.26),
+			canvas.blob(NelvarSpriteCanvas.make_blob(rng, Vector2(facing * r * 0.62, r * 0.05), Vector2(r * 0.42, r * 0.26),
 				0.0, 0.08, 2.0, 0.08), BONE)
 			for side: float in [-1.0, 1.0]:
 				var socket := canvas.pixel(Vector2(facing * r * 0.18 + side * r * 0.22, -r * 0.2))
@@ -308,9 +308,9 @@ func _bones(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> NelvarIce
 func _embedded(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> NelvarIceArt:
 	var r := thing.radius / STEP
 	var tall := float(NelvarCaveData.FACE) + 5.0
-	var canvas := NelvarEarthCanvas.new(thing.position, Rect2(-r * 1.5 - 3.0, -tall - 6.0, r * 3.0 + 6.0, tall + 9.0))
+	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-r * 1.5 - 3.0, -tall - 6.0, r * 3.0 + 6.0, tall + 9.0))
 	_shadow(canvas, Vector2(0.0, 0.0), Vector2(r * 1.0, 1.5))
-	var flow := NelvarEarthCanvas.make_blob(rng, Vector2(0.0, -tall * 0.55), Vector2(r * 1.05, tall * 0.62), 0.08, 0.06, 0.88, 0.1)
+	var flow := NelvarSpriteCanvas.make_blob(rng, Vector2(0.0, -tall * 0.55), Vector2(r * 1.05, tall * 0.62), 0.08, 0.06, 0.88, 0.1)
 	canvas.blob(flow, FLOW)
 	var facing := -1.0 if rng.randf() < 0.5 else 1.0
 	var eye := Vector2.INF
@@ -390,12 +390,12 @@ func _embedded(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> Nelvar
 ## below, round a pool of boiling water; wet stone round its foot.
 func _vent(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> NelvarIceArt:
 	var r := thing.radius / STEP
-	var canvas := NelvarEarthCanvas.new(thing.position, Rect2(-r * 1.9 - 3.0, -r * 1.4 - 4.0, r * 3.8 + 6.0, r * 2.2 + 7.0))
+	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-r * 1.9 - 3.0, -r * 1.4 - 4.0, r * 3.8 + 6.0, r * 2.2 + 7.0))
 	_shadow(canvas, Vector2(-r * 0.1, r * 0.1), Vector2(r * 1.6, r * 0.55 + 0.5))
 	var tiers := 3
 	for i in tiers:
 		var scale := 1.0 - float(i) * 0.24
-		var lip := NelvarEarthCanvas.make_blob(rng, Vector2(rng.randf_range(-0.08, 0.08) * r, -r * 0.1 - float(i) * r * 0.16),
+		var lip := NelvarSpriteCanvas.make_blob(rng, Vector2(rng.randf_range(-0.08, 0.08) * r, -r * 0.1 - float(i) * r * 0.16),
 			Vector2(r * 1.45 * scale, r * 0.62 * scale), 0.08 + i * 0.05, 0.12, 0.5, 0.1)
 		lip.rim = TRAVERTINE[4]
 		lip.rim_level = 0.62

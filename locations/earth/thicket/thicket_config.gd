@@ -1,7 +1,7 @@
 class_name NelvarThicketConfig
 extends Resource
-## Generation parameters of the giant forest, Земля 2 (developer setting "Запускать игру
-## на Земле"). Distances are world units; the forest floor is centred on the origin.
+## Generation parameters of the giant forest (developer setting "Запускать игру на
+## Земле"). Distances are world units; the forest floor is centred on the origin.
 ## The player is a beetle here: a trunk is wider than the screen, a grass blade taller
 ## than the player, an acorn a boulder.
 

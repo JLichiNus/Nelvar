@@ -1,12 +1,11 @@
 class_name NelvarFireThing
 extends StaticBody2D
-## Anything standing in the fire forge. The origin is the ground point: it drives
+## Anything standing on a fire map. The origin is the ground point: it drives
 ## Y-sorting against the player and centres the collider. Plants lean in the hot gusts
-## in whole art pixels (as on the earth map).
+## in whole art pixels.
 
 const Kind = NelvarFireData.Kind
 const STEP := NelvarFireData.PIXEL
-const DEBUG_COLOR := Color("ff6470")
 
 var thing: NelvarFireData.Thing
 var art: NelvarFireArt
@@ -110,8 +109,8 @@ func _draw() -> void:
 			draw_texture_rect_region(art.texture, target, source)
 	if show_collision and thing.solid:
 		if thing.kind == Kind.TREE or thing.kind == Kind.SNAG:
-			draw_circle(Vector2.ZERO, thing.radius, DEBUG_COLOR, false, 2.0)
+			draw_circle(Vector2.ZERO, thing.radius, NelvarProp.DEBUG_COLOR, false, 2.0)
 		else:
 			var outline := NelvarProp.footprint_polygon(thing.footprint())
 			outline.append(outline[0])
-			draw_polyline(outline, DEBUG_COLOR, 2.0)
+			draw_polyline(outline, NelvarProp.DEBUG_COLOR, 2.0)

@@ -7,7 +7,7 @@ extends Node2D
 ## world's art pixel grid.
 
 const STEP := NelvarFireData.PIXEL
-const WIND := NelvarEmbers.WIND
+const WIND := NelvarWind.DRIFT
 const STEAM: Array[Color] = [Color8(138, 128, 128), Color8(176, 168, 164), Color8(212, 206, 200),
 	Color8(240, 236, 230)]
 const FIRE: Array[Color] = [Color8(170, 44, 24), Color8(226, 92, 40), Color8(255, 168, 70),

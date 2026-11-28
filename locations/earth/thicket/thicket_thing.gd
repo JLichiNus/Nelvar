@@ -14,7 +14,7 @@ var fade := 0.0
 var _fade_material: ShaderMaterial
 
 
-func setup(spec: NelvarEarthData.Thing, artwork: NelvarEarthArt) -> void:
+func setup(spec: NelvarEarthData.Thing, artwork: NelvarSpriteArt) -> void:
 	super.setup(spec, artwork)
 	if spec is NelvarThicketData.Item and (spec as NelvarThicketData.Item).low and spec.solid:
 		collision_layer = NelvarProp.LOW_OBSTACLE_LAYER
@@ -28,7 +28,7 @@ func setup(spec: NelvarEarthData.Thing, artwork: NelvarEarthArt) -> void:
 		material = _fade_material
 
 
-func set_art(artwork: NelvarEarthArt) -> void:
+func set_art(artwork: NelvarSpriteArt) -> void:
 	super.set_art(artwork)
 	if thing.kind == Kind.AMBER and artwork.eye.is_finite():
 		set_process(true)

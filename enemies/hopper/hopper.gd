@@ -198,8 +198,6 @@ func _update_idle(delta: float) -> void:
 func _start_jump() -> void:
 	var direction := Vector2.from_angle(randf() * TAU)
 	var distance := randf_range(jump_distance_min, jump_distance_max)
-	if ground != null and ground.has_method("jump_scale_at"):
-		distance *= ground.call("jump_scale_at", global_position)
 	if ground != null and ground.has_method("is_safe_landing"):
 		# Несколько попыток в разные стороны; если опасно везде — пропускаем прыжок.
 		var found := false

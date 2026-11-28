@@ -1,12 +1,11 @@
-// Shared by the floors of the ice maps (ice_ground.gdshader — the valley — and the cave's
-// cave_ground.gdshader): the palette of the "Лёд" menu, noise and ordered dithering, and
+// Shared by the floors of the ice maps (the cave's cave_ground.gdshader): the palette of the "Лёд" menu, noise and ordered dithering, and
 // the surfaces themselves — snow with sastrugi and sparkles, dry stems, the marks left
 // in the snow, lake ice with white veins and drifting glints, thin ice, crevasses (the
 // north wall of blue ice dropping into the dark, a snow cornice on the near edge), snow
 // bridges, and during play the cracks spreading on thin ice and the holes freezing over.
 //
-// Include it after defining `vec4 field_at(vec2 pixel)`: the floor map of NelvarIceField's
-// layout — R lake (128 + art pixels into the ice), B crevasse (128 + art pixels into the
+// Include it after defining `vec4 field_at(vec2 pixel)`: the floor map's layout
+// (NelvarCaveField) — R lake (128 + art pixels into the ice), B crevasse (128 + art pixels into the
 // crack, bridges ignored), A 255 on a bridge's deck. It declares the uniforms below.
 
 uniform float texel_size = 4.0;      // world units per art pixel
@@ -36,7 +35,6 @@ const float TUFT_CELL = 7.0;
 // Palettes, dark to light (tools/gen_menu_backgrounds.py, ice()).
 const int SNOW = 0;      // 5
 const int PATH = 5;      // 3
-const int PATH_EDGE = 8;
 const int DENT = 9;      // 2
 const int ICE = 11;      // 4
 const int ICE_CRACK = 15;
@@ -48,8 +46,6 @@ const int WATER = 33;    // 4
 const int GLINT = 37;
 const int SLUSH = 38;    // 3
 const int SCREE = 41;    // 3
-const int FIR = 44;      // 3
-const int FIR_CAP = 47;
 const vec3 PAL[48] = vec3[48](
 	vec3(176.0, 182.0, 194.0) / 255.0, vec3(198.0, 204.0, 214.0) / 255.0, vec3(218.0, 222.0, 230.0) / 255.0,
 	vec3(236.0, 238.0, 242.0) / 255.0, vec3(250.0, 251.0, 252.0) / 255.0,
@@ -125,7 +121,7 @@ float byte_of(float channel) {
 	return floor(channel * 255.0 + 0.5);
 }
 
-// The wind over the valley (NelvarIceMain.gust): gusts run from the left.
+// The wind over the map (its gust()): gusts run from the left.
 float gust(vec2 world) {
 	return 0.65 * sin(world.x * 0.0045 + world.y * 0.0012 - time * 1.7)
 		+ 0.35 * sin(world.x * 0.011 - world.y * 0.006 - time * 2.6);

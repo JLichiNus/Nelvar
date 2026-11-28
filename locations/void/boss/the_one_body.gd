@@ -17,9 +17,9 @@ extends Node2D
 ## The boss (NelvarTheOne) sets `pose`, `aim` and `phase`; the origin is the ground
 ## between its feet.
 
-const ATMOSPHERE := preload("res://scripts/void/boss/the_one_body_atmosphere.gd")
-const FORM_SHADER := preload("res://scripts/void/boss/the_one_form.gdshader")
-const WINDOW_SHADER := preload("res://scripts/void/boss/the_one_window.gdshader")
+const ATMOSPHERE := preload("res://locations/void/boss/the_one_body_atmosphere.gd")
+const FORM_SHADER := preload("res://locations/void/boss/the_one_form.gdshader")
+const WINDOW_SHADER := preload("res://locations/void/boss/the_one_window.gdshader")
 ## Light it casts on the arena, per phase; sparks rising from its cracks, per phase.
 const LIGHT_ENERGY: Array[float] = [0.85, 1.0, 1.15, 1.3]
 ## The glowing rim along its silhouette, per phase.

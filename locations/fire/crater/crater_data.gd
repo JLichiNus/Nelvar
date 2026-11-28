@@ -1,6 +1,6 @@
 class_name NelvarCraterData
 extends NelvarFireData
-## The volcano (Огонь 2): the top of one huge mountain. A broad rim of rock runs round
+## The volcano: the top of one huge mountain. A broad rim of rock runs round
 ## the crater; the crater is a lake of lava filled almost to the brim, with the vent in
 ## its middle. Beyond the rim's outer edge is a sheer drop into clouds of ash far below;
 ## the camera, looking down from the south, sees the mountain's side under the southern
@@ -47,7 +47,7 @@ const DESCENT := 1.2
 
 ## The summit's edge: a radius per direction (a terrace pushes it out locally, which a
 ## few harmonics could not). Every Radial query works on it.
-class Profile extends NelvarEarthData.Radial:
+class Profile extends NelvarRadial:
 	## Radii at TAU * i / size directions; linear in between.
 	var radii := PackedFloat32Array()
 
@@ -229,7 +229,7 @@ class Geyser:
 
 ## The summit's outer edge (the same object as `basin`) and the crater lake (`lakes[0]`).
 var summit: Profile
-var lake: NelvarEarthData.Radial
+var lake: NelvarRadial
 var vent := Vector2.ZERO
 var vent_radius := 72.0
 var capes: Array[Cape] = []

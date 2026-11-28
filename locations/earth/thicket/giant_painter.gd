@@ -1,6 +1,6 @@
 class_name NelvarGiantPainter
 extends RefCounted
-## Paints the giants of the forest (Земля 2) in the style of the valley's art: lit from the
+## Paints the giants of the forest in the style of the earth's art: lit from the
 ## upper right, Bayer-dithered palettes on the world's art pixel grid, dark outlines on the
 ## shaded edges. A trunk is a wall wider than the screen: its foot with the flare and the
 ## solid bark going up out of the top of the screen, its top fading out smoothly. The
@@ -142,7 +142,7 @@ class PlatePlan extends Plan:
 ## A piece of something long, sorted by its own lowest point (`origin`, world units).
 class Piece:
 	var origin := Vector2.ZERO
-	var art: NelvarEarthArt
+	var art: NelvarSpriteArt
 	## Along its root or trunk, from the start (world units).
 	var along := 0.0
 
@@ -246,7 +246,7 @@ class Sheet:
 			var piece := Piece.new()
 			piece.origin = origins[k]
 			piece.along = alongs[k]
-			piece.art = NelvarEarthArt.new()
+			piece.art = NelvarSpriteArt.new()
 			piece.art.image = Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, bytes)
 			piece.art.local_rect = Rect2(Vector2(corner + from[k]) * STEP - piece.origin, Vector2(w, h) * STEP)
 			result.append(piece)
@@ -273,7 +273,7 @@ static func trunk_top(giant: NelvarThicketData.Giant) -> float:
 ## a hollow; plain bark above the seen height up to trunk_top(). `eye` is the hollow's
 ## middle. In one go here; plan_trunk(), paint_trunk_rows() for each band of
 ## TrunkPlan.bands() (on any threads) and finish_trunk() paint the same.
-func paint_trunk(giant: NelvarThicketData.Giant) -> NelvarEarthArt:
+func paint_trunk(giant: NelvarThicketData.Giant) -> NelvarSpriteArt:
 	var plan := plan_trunk(giant)
 	var bands := []
 	for rows in plan.bands():
@@ -406,10 +406,10 @@ func paint_trunk_rows(plan: TrunkPlan, rows: Vector2i) -> Sheet:
 
 
 ## The trunk from its bands (in order): the marks on its bark, its hollow.
-func finish_trunk(plan: TrunkPlan, bands: Array) -> NelvarEarthArt:
+func finish_trunk(plan: TrunkPlan, bands: Array) -> NelvarSpriteArt:
 	var giant := plan.giant
 	var sheet := plan.sheet(bands)
-	var art := NelvarEarthArt.new()
+	var art := NelvarSpriteArt.new()
 	_trunk_marks(sheet, giant, plan.rng, plan.r, plan.h, plan.center, plan.salt)
 	art.image = sheet.image()
 	art.local_rect = Rect2(Vector2(sheet.corner) * STEP - giant.center, Vector2(sheet.size) * STEP)

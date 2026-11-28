@@ -1,7 +1,6 @@
 class_name NelvarCaveConfig
 extends Resource
-## Generation parameters of the ice cave, Лёд 2 (developer setting "Запускать игру на
-## Льду"). Distances are world units; the cave is centred on the origin.
+## Generation parameters of the ice cave (developer setting "Запускать игру на Льду"). Distances are world units; the cave is centred on the origin.
 
 @export_group("Cave")
 ## The whole cave: solid ice all round it.

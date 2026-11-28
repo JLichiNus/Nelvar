@@ -6,7 +6,7 @@ extends StaticBody2D
 ## comes back in FADE_OUT; NelvarThicketMain decides when. Now and then two eyes glint in
 ## its hollow; a few beetles crawl slowly up the bark into the dark of the crown.
 
-const SHADER := preload("res://scripts/thicket/giant_trunk.gdshader")
+const SHADER := preload("res://locations/earth/thicket/giant_trunk.gdshader")
 const STEP := NelvarEarthData.PIXEL
 const FADE_IN := 0.25
 const FADE_OUT := 0.4
@@ -17,7 +17,7 @@ const BEETLE_SHINE := Color8(92, 110, 120)
 const CRAWL := 9.0
 
 var giant: NelvarThicketData.Giant
-var art: NelvarEarthArt
+var art: NelvarSpriteArt
 var show_collision := false
 ## 0 solid .. 1 thinned out.
 var fade := 0.0
@@ -33,7 +33,7 @@ var _beetles: Array[Vector3] = []
 ## A piece of something long lying on the ground (a root, the fallen giant), sorted by its
 ## own lowest point. Pieces of the fallen giant share one material and thin out together.
 class Piece extends Node2D:
-	var art: NelvarEarthArt
+	var art: NelvarSpriteArt
 	var along := 0.0
 
 	func setup(piece: NelvarGiantPainter.Piece, shared: Material = null) -> void:
@@ -50,7 +50,7 @@ class Piece extends Node2D:
 
 
 ## The art may come later (set_art): the collision stands from the start.
-func setup(spec: NelvarThicketData.Giant, artwork: NelvarEarthArt = null) -> void:
+func setup(spec: NelvarThicketData.Giant, artwork: NelvarSpriteArt = null) -> void:
 	giant = spec
 	name = "Giant_%d" % spec.id
 	position = spec.center
@@ -76,7 +76,7 @@ func setup(spec: NelvarThicketData.Giant, artwork: NelvarEarthArt = null) -> voi
 		set_art(artwork)
 
 
-func set_art(artwork: NelvarEarthArt) -> void:
+func set_art(artwork: NelvarSpriteArt) -> void:
 	art = artwork
 	_material.set_shader_parameter("top_fade", NelvarGiantPainter.TOP_FADE / art.local_rect.size.y)
 	set_process(art.eye.is_finite())
@@ -153,4 +153,4 @@ func _draw() -> void:
 		for dx: float in [-2.0, 1.0]:
 			draw_rect(Rect2((art.eye + Vector2(dx, 1.0)) * STEP, cell), EYE)
 	if show_collision:
-		draw_circle(Vector2.ZERO, giant.radius, NelvarEarthThing.DEBUG_COLOR, false, 3.0)
+		draw_circle(Vector2.ZERO, giant.radius, NelvarProp.DEBUG_COLOR, false, 3.0)

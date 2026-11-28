@@ -1,6 +1,6 @@
 class_name NelvarIceHazards
 extends RefCounted
-## The hazards of the ice maps, shared by the valley (NelvarIceMain) and the cave
+## The hazards of the ice maps (the cave: NelvarCaveMain)
 ## (NelvarCaveMain). A step over a fall — a crevasse, an open hole or open water, the
 ## cave's chasms — holds for a moment (COYOTE_TIME: narrow ones are crossed at a run,
 ## wide ones by flight), then the player drops and comes back where they last stood

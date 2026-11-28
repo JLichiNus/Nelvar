@@ -1,11 +1,10 @@
 class_name NelvarIcePainter
 extends RefCounted
-## Bakes everything that stands in the ice valley in the style of the "Лёд" menu
+## Bakes everything that stands on an ice map in the style of the "Лёд" menu
 ## background: pines under snow with caps on every tier, grey dead trees, rocks and the
 ## petrified creature in cool stone with snow caps and icicles, low drifts, blocks of blue
 ## ice with lit facets, dry stems and bare shrubs poking out of the snow; soft bluish
 ## shadows on the snow. Also the creatures frozen into the lakes, seen through the ice.
-## Peaks are NelvarFrostPainter's; the plateau's boulders are rocks (paint_boulder).
 ##
 ## Stateless: one painter can paint from many worker threads at once.
 
@@ -81,17 +80,10 @@ func paint(thing: NelvarIceData.Thing) -> NelvarIceArt:
 	return _rock(thing.position, thing.radius, false, rng)
 
 
-## A boulder on the plateau beyond the mountains.
-func paint_boulder(peak: NelvarEarthData.Thing) -> NelvarIceArt:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = peak.appearance_seed
-	return _rock(peak.position, peak.radius, peak.accent, rng)
-
-
 # --- Shared --------------------------------------------------------------------------
 
 ## Soft bluish shadow on the snow: a dithered ellipse that only darkens empty pixels.
-static func _shadow(canvas: NelvarEarthCanvas, center: Vector2, reach: Vector2) -> void:
+static func _shadow(canvas: NelvarSpriteCanvas, center: Vector2, reach: Vector2) -> void:
 	var from := canvas.pixel(center - reach)
 	var to := canvas.pixel(center + reach)
 	for y in range(maxi(0, from.y), mini(canvas.size.y, to.y + 1)):
@@ -104,7 +96,7 @@ static func _shadow(canvas: NelvarEarthCanvas, center: Vector2, reach: Vector2) 
 
 
 ## A one-pixel line; returns the pixels it covers.
-static func _line(canvas: NelvarEarthCanvas, from: Vector2, to: Vector2, color: Color,
+static func _line(canvas: NelvarSpriteCanvas, from: Vector2, to: Vector2, color: Color,
 		level: float) -> Array[Vector2i]:
 	var steps := maxi(1, ceili(from.distance_to(to) * 1.5))
 	var pixels: Array[Vector2i] = []
@@ -117,12 +109,12 @@ static func _line(canvas: NelvarEarthCanvas, from: Vector2, to: Vector2, color: 
 
 
 ## Top-left corner of a pixel, art pixels from the origin (the eye's and sparkles' frame).
-static func _corner(canvas: NelvarEarthCanvas, p: Vector2i) -> Vector2:
+static func _corner(canvas: NelvarSpriteCanvas, p: Vector2i) -> Vector2:
 	return canvas.center_of(p.x, p.y) - Vector2(0.5, 0.5)
 
 
 ## Topmost painted pixel of a column, -1 for none.
-static func _surface(canvas: NelvarEarthCanvas, x: int) -> int:
+static func _surface(canvas: NelvarSpriteCanvas, x: int) -> int:
 	if x < 0 or x >= canvas.size.x:
 		return -1
 	for y in canvas.size.y:
@@ -134,7 +126,7 @@ static func _surface(canvas: NelvarEarthCanvas, x: int) -> int:
 ## Snow lying over the top of everything painted, `depth` pixels at most; its upper
 ## edge is pale on the shaded left and bright on the lit right. Icicles hang from its
 ## lower edge now and then (their tips glint). `cap`: the snow's palette (RIME: frost).
-func _snow_cap(canvas: NelvarEarthCanvas, rng: RandomNumberGenerator, depth: float, icicles: bool,
+func _snow_cap(canvas: NelvarSpriteCanvas, rng: RandomNumberGenerator, depth: float, icicles: bool,
 		art_sparkles: Array, cap: Array[Color] = SNOWCAP) -> void:
 	var salt := rng.randi() & 0xffff
 	var left := canvas.size.x
@@ -174,7 +166,7 @@ func _snow_cap(canvas: NelvarEarthCanvas, rng: RandomNumberGenerator, depth: flo
 			art_sparkles.append(_corner(canvas, Vector2i(x, y + length - 1)))
 
 
-func _finish(canvas: NelvarEarthCanvas, sparkles: Array = [], sway: int = 0) -> NelvarIceArt:
+func _finish(canvas: NelvarSpriteCanvas, sparkles: Array = [], sway: int = 0) -> NelvarIceArt:
 	var art := NelvarIceArt.of(canvas)
 	art.sway = sway
 	for point: Vector2 in sparkles:
@@ -189,7 +181,7 @@ func _finish(canvas: NelvarEarthCanvas, sparkles: Array = [], sway: int = 0) -> 
 func _pine(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> NelvarIceArt:
 	var half := thing.size.x / STEP
 	var total := thing.size.y / STEP
-	var canvas := NelvarEarthCanvas.new(thing.position,
+	var canvas := NelvarSpriteCanvas.new(thing.position,
 		Rect2(-half - 4.0, -total - 4.0, half * 2.0 + 8.0, total + 8.0))
 	_shadow(canvas, Vector2(-1.5, 0.5), Vector2(half * 0.9, 3.0))
 	var trunk_height := total * 0.14
@@ -243,7 +235,7 @@ func _pine(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> NelvarIceA
 			for k in rng.randi_range(1, 3 if deep else 2):
 				canvas.put(ex, bottom + 1 + k, SNOWCAP[2], 0.9)
 	# A heap of snow round the foot of the trunk.
-	var heap := NelvarEarthCanvas.make_blob(rng, Vector2(rng.randf_range(-0.5, 0.5), -0.6),
+	var heap := NelvarSpriteCanvas.make_blob(rng, Vector2(rng.randf_range(-0.5, 0.5), -0.6),
 		Vector2(maxf(2.5, half * 0.32), 1.6), 0.15, 0.06, 0.4, 0.15)
 	heap.rim = SNOW_RIM
 	heap.rim_level = 0.4
@@ -256,7 +248,7 @@ func _pine(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> NelvarIceA
 func _dead_tree(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> NelvarIceArt:
 	var reach := thing.size.x / STEP
 	var total := thing.size.y / STEP
-	var canvas := NelvarEarthCanvas.new(thing.position,
+	var canvas := NelvarSpriteCanvas.new(thing.position,
 		Rect2(-reach - 4.0, -total - 4.0, reach * 2.0 + 8.0, total + 8.0))
 	_shadow(canvas, Vector2(-1.5, 0.5), Vector2(maxf(4.0, reach * 0.6), 2.4))
 	var salt := rng.randi() & 0xffff
@@ -292,7 +284,7 @@ func _dead_tree(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> Nelva
 	for p in wood:
 		if not canvas.is_body(p.x, p.y - 1) and rng.randf() < 0.6:
 			canvas.put(p.x, p.y - 1, SNOWCAP[2] if rng.randf() < 0.7 else SNOWCAP[1], 0.9)
-	var heap := NelvarEarthCanvas.make_blob(rng, Vector2(0.0, -0.5), Vector2(half_width + 2.5, 1.4),
+	var heap := NelvarSpriteCanvas.make_blob(rng, Vector2(0.0, -0.5), Vector2(half_width + 2.5, 1.4),
 		0.15, 0.06, 0.4, 0.15)
 	heap.rim = SNOW_RIM
 	heap.rim_level = 0.4
@@ -307,19 +299,19 @@ func _dead_tree(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> Nelva
 ## thin cap of frost instead, frost glittering on the stone, no snow at the foot.
 func _rock(origin: Vector2, radius: float, big: bool, rng: RandomNumberGenerator, rime: bool = false) -> NelvarIceArt:
 	var r := radius / STEP
-	var canvas := NelvarEarthCanvas.new(origin, Rect2(-r * 1.4 - 3.0, -r * 2.0 - 4.0,
+	var canvas := NelvarSpriteCanvas.new(origin, Rect2(-r * 1.4 - 3.0, -r * 2.0 - 4.0,
 		r * 2.8 + 6.0, r * 2.4 + 6.0))
 	_shadow(canvas, Vector2(-r * 0.12, r * 0.08), Vector2(r * 1.15, r * 0.5 + 0.5))
 	var side := -1.0 if rng.randf() < 0.5 else 1.0
 	var tall := rng.randf_range(0.85, 1.1)
 	var base := 0.5 - 0.72 * tall
 	if r >= 5.0 and rng.randf() < 0.6:
-		canvas.blob(NelvarEarthCanvas.make_blob(rng, Vector2(-side * 0.42, 0.0) * r,
+		canvas.blob(NelvarSpriteCanvas.make_blob(rng, Vector2(-side * 0.42, 0.0) * r,
 			Vector2(0.55, 0.55) * r, -0.12, 0.14, 0.7), STONE)
-	canvas.blob(NelvarEarthCanvas.make_blob(rng, Vector2(rng.randf_range(-0.06, 0.06), base) * r,
+	canvas.blob(NelvarSpriteCanvas.make_blob(rng, Vector2(rng.randf_range(-0.06, 0.06), base) * r,
 		Vector2(0.92, tall) * r, -0.06, 0.14, 0.72), STONE)
 	if r >= 6.0 and rng.randf() < 0.45:
-		canvas.blob(NelvarEarthCanvas.make_blob(rng, Vector2(side * 0.28, base - tall * 0.8) * r,
+		canvas.blob(NelvarSpriteCanvas.make_blob(rng, Vector2(side * 0.28, base - tall * 0.8) * r,
 			Vector2(0.46, 0.4) * r, 0.04, 0.12, 0.85), STONE)
 	canvas.outline_silhouette(STONE_OUTLINE, 0.7)
 	if r >= 5.0:
@@ -331,7 +323,7 @@ func _rock(origin: Vector2, radius: float, big: bool, rng: RandomNumberGenerator
 		return _finish(canvas, glints.slice(0, 3))
 	_snow_cap(canvas, rng, clampf(r * (0.42 if big else 0.2), 1.5, 9.0), r >= 6.0, glints)
 	if r >= 4.0 and rng.randf() < 0.65:
-		var bank := NelvarEarthCanvas.make_blob(rng, Vector2(side * r * 0.45, -r * 0.12),
+		var bank := NelvarSpriteCanvas.make_blob(rng, Vector2(side * r * 0.45, -r * 0.12),
 			Vector2(r * 0.6, maxf(1.5, r * 0.26)), 0.12, 0.06, 0.55, 0.14)
 		bank.rim = SNOW_RIM
 		bank.rim_level = 0.42
@@ -340,13 +332,13 @@ func _rock(origin: Vector2, radius: float, big: bool, rng: RandomNumberGenerator
 
 
 ## Specks of frost on the lit parts of everything painted.
-func _frost(canvas: NelvarEarthCanvas, rng: RandomNumberGenerator, share: float) -> void:
+func _frost(canvas: NelvarSpriteCanvas, rng: RandomNumberGenerator, share: float) -> void:
 	for p in canvas.interior():
 		if canvas.levels[p.y * canvas.size.x + p.x] > 0.45 and rng.randf() < share:
 			canvas.image.set_pixelv(p, RIME[2] if rng.randf() < 0.6 else RIME[3])
 
 
-func _cracks(canvas: NelvarEarthCanvas, rng: RandomNumberGenerator, count: int) -> void:
+func _cracks(canvas: NelvarSpriteCanvas, rng: RandomNumberGenerator, count: int) -> void:
 	var inner := canvas.interior()
 	if inner.is_empty():
 		return
@@ -366,14 +358,14 @@ func _statue(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> NelvarIc
 	var r := thing.radius / STEP
 	var s := r / 17.0
 	var facing := -1.0 if thing.accent else 1.0
-	var canvas := NelvarEarthCanvas.new(thing.position, Rect2(-46.0 * s - 3.0, -50.0 * s - 4.0,
+	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-46.0 * s - 3.0, -50.0 * s - 4.0,
 		92.0 * s + 6.0, 56.0 * s + 6.0))
 	_shadow(canvas, Vector2(-2.0 * s, 1.0), Vector2(36.0 * s, 7.0 * s))
-	canvas.blob(NelvarEarthCanvas.make_blob(rng, Vector2(-16.0 * facing, -20.0) * s, Vector2(13, 11) * s,
+	canvas.blob(NelvarSpriteCanvas.make_blob(rng, Vector2(-16.0 * facing, -20.0) * s, Vector2(13, 11) * s,
 		-0.06, 0.14, 2.0, 0.12), STONE)
-	canvas.blob(NelvarEarthCanvas.make_blob(rng, Vector2(0.0, -15.0) * s, Vector2(29, 18) * s,
+	canvas.blob(NelvarSpriteCanvas.make_blob(rng, Vector2(0.0, -15.0) * s, Vector2(29, 18) * s,
 		0.0, 0.14, 0.85, 0.12), STONE)
-	canvas.blob(NelvarEarthCanvas.make_blob(rng, Vector2(18.0 * facing, -34.0) * s, Vector2(12, 10) * s,
+	canvas.blob(NelvarSpriteCanvas.make_blob(rng, Vector2(18.0 * facing, -34.0) * s, Vector2(12, 10) * s,
 		0.0, 0.12, 2.0, 0.12), STONE)
 	canvas.outline_silhouette(STONE_OUTLINE, 0.62)
 	_cracks(canvas, rng, 3)
@@ -399,18 +391,18 @@ func _statue(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> NelvarIc
 func _drift(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> NelvarIceArt:
 	var r := thing.radius / STEP
 	var h := r * rng.randf_range(0.36, 0.48)
-	var canvas := NelvarEarthCanvas.new(thing.position, Rect2(-r * 1.3 - 3.0, -h * 1.7 - 8.0,
+	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-r * 1.3 - 3.0, -h * 1.7 - 8.0,
 		r * 2.6 + 6.0, h * 1.7 + 11.0))
 	_shadow(canvas, Vector2(-r * 0.15, 0.4), Vector2(r * 1.1, r * 0.3 + 1.0))
 	var lumps := rng.randi_range(1, 2)
 	for i in lumps:
 		var side := -1.0 if (i == 0) == (rng.randf() < 0.5) else 1.0
-		var lump := NelvarEarthCanvas.make_blob(rng, Vector2(side * r * rng.randf_range(0.4, 0.6), -h * 0.3),
+		var lump := NelvarSpriteCanvas.make_blob(rng, Vector2(side * r * rng.randf_range(0.4, 0.6), -h * 0.3),
 			Vector2(r * rng.randf_range(0.42, 0.55), h * rng.randf_range(0.6, 0.8)), 0.1, 0.06, 0.45, 0.16)
 		lump.rim = SNOW_RIM
 		lump.rim_level = 0.42
 		canvas.blob(lump, SNOW)
-	var main := NelvarEarthCanvas.make_blob(rng, Vector2(rng.randf_range(-0.1, 0.1) * r, -h * 0.55),
+	var main := NelvarSpriteCanvas.make_blob(rng, Vector2(rng.randf_range(-0.1, 0.1) * r, -h * 0.55),
 		Vector2(r * 0.82, h), 0.12, 0.06, 0.55, 0.14)
 	main.rim = SNOW_RIM
 	main.rim_level = 0.42
@@ -445,7 +437,7 @@ func _ice_block(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> Nelva
 	var r := thing.radius / STEP
 	var ridge := thing.variant == Block.RIDGE
 	var height := r * (1.2 if ridge else 1.5)
-	var canvas := NelvarEarthCanvas.new(thing.position, Rect2(-r * 1.5 - 4.0, -height - r - 6.0,
+	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-r * 1.5 - 4.0, -height - r - 6.0,
 		r * 3.0 + 8.0, height + r * 1.7 + 10.0))
 	_shadow(canvas, Vector2(-r * 0.15, r * 0.1), Vector2(r * 1.2, r * 0.6 + 0.5))
 	var glints: Array[Vector2] = []
@@ -483,7 +475,7 @@ func _ice_block(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> Nelva
 ## to a smaller top shifted sideways by `tilt`. Facets back to front, then the top.
 ## `palette`: the ice's (the cave's crystals have their own); `dust`: snow on the top;
 ## `corners`: of the base (5–7 at random when 0).
-func _block(canvas: NelvarEarthCanvas, rng: RandomNumberGenerator, center: Vector2, axes: Vector2,
+func _block(canvas: NelvarSpriteCanvas, rng: RandomNumberGenerator, center: Vector2, axes: Vector2,
 		height: float, taper: float, tilt: float, glints: Array[Vector2], palette: Array[Color] = ICE,
 		dust: bool = true, corners: int = 0) -> void:
 	var count := rng.randi_range(5, 7) if corners <= 0 else corners
@@ -524,7 +516,7 @@ func _block(canvas: NelvarEarthCanvas, rng: RandomNumberGenerator, center: Vecto
 
 ## Fills a facet of a block: the ice brighter towards its top, with upright streaks
 ## where the light runs through; the top facet carries a dusting of snow.
-func _facet(canvas: NelvarEarthCanvas, polygon: PackedVector2Array, level: float, height: float,
+func _facet(canvas: NelvarSpriteCanvas, polygon: PackedVector2Array, level: float, height: float,
 		salt: int, upper: bool, palette: Array[Color] = ICE) -> void:
 	var low := polygon[0]
 	var high := polygon[0]
@@ -553,7 +545,7 @@ func _facet(canvas: NelvarEarthCanvas, polygon: PackedVector2Array, level: float
 func _dry_grass(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> NelvarIceArt:
 	var r := thing.radius / STEP
 	var height := r * rng.randf_range(1.6, 2.5)
-	var canvas := NelvarEarthCanvas.new(thing.position, Rect2(-r * 1.6 - 3.0, -height - 3.0,
+	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-r * 1.6 - 3.0, -height - 3.0,
 		r * 3.2 + 6.0, height + 6.0))
 	_shadow(canvas, Vector2(-0.5, 0.5), Vector2(r * 0.8, 1.4))
 	var specs: Array[Vector3] = []
@@ -589,7 +581,7 @@ func _dry_grass(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> Nelva
 func _shrub(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> NelvarIceArt:
 	var r := thing.radius / STEP
 	var h := r * rng.randf_range(1.0, 1.35)
-	var canvas := NelvarEarthCanvas.new(thing.position, Rect2(-r * 1.5 - 3.0, -h * 1.4 - 4.0,
+	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-r * 1.5 - 3.0, -h * 1.4 - 4.0,
 		r * 3.0 + 6.0, h * 1.4 + 7.0))
 	_shadow(canvas, Vector2(-1.0, 0.5), Vector2(r * 0.95, r * 0.22 + 1.0))
 	var wood: Array[Vector2i] = []
@@ -609,7 +601,7 @@ func _shrub(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> NelvarIce
 			canvas.put(p.x, p.y, BERRY, 0.6)
 			if rng.randf() < 0.5:
 				canvas.put(p.x + 1, p.y, BERRY_LIGHT, 0.8)
-	var heap := NelvarEarthCanvas.make_blob(rng, Vector2(0.0, -0.6), Vector2(r * 0.6, maxf(1.4, r * 0.22)),
+	var heap := NelvarSpriteCanvas.make_blob(rng, Vector2(0.0, -0.6), Vector2(r * 0.6, maxf(1.4, r * 0.22)),
 		0.15, 0.06, 0.45, 0.15)
 	heap.rim = SNOW_RIM
 	heap.rim_level = 0.4
@@ -617,7 +609,7 @@ func _shrub(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> NelvarIce
 	return _finish(canvas, [], 1)
 
 
-func _twig(canvas: NelvarEarthCanvas, rng: RandomNumberGenerator, from: Vector2, angle: float,
+func _twig(canvas: NelvarSpriteCanvas, rng: RandomNumberGenerator, from: Vector2, angle: float,
 		length: float, forks: int, wood: Array[Vector2i], tips: Array[Vector2]) -> void:
 	var to := from + Vector2.from_angle(angle) * length
 	var color := TWIG[2] if cos(angle) > 0.0 else TWIG[1]
@@ -644,7 +636,7 @@ func paint_frozen(creature: NelvarIceData.Frozen) -> NelvarIceArt:
 	rng.seed = creature.appearance_seed
 	var r := creature.radius / STEP
 	var facing := -1.0 if creature.facing_left else 1.0
-	var canvas := NelvarEarthCanvas.new(creature.position, Rect2(-r * 1.35 - 3.0, -r * 0.95 - 3.0,
+	var canvas := NelvarSpriteCanvas.new(creature.position, Rect2(-r * 1.35 - 3.0, -r * 0.95 - 3.0,
 		r * 2.7 + 6.0, r * 1.9 + 6.0))
 	var eye := Vector2.ZERO
 	match creature.variant:
@@ -676,14 +668,14 @@ func paint_frozen(creature: NelvarIceData.Frozen) -> NelvarIceArt:
 	return art
 
 
-func _frozen_blob(canvas: NelvarEarthCanvas, rng: RandomNumberGenerator, center: Vector2, axes: Vector2,
+func _frozen_blob(canvas: NelvarSpriteCanvas, rng: RandomNumberGenerator, center: Vector2, axes: Vector2,
 		bias: float = 0.0) -> void:
-	canvas.blob(NelvarEarthCanvas.make_blob(rng, center, axes, bias - 0.08, 0.12, 2.0, 0.1), FROZEN)
+	canvas.blob(NelvarSpriteCanvas.make_blob(rng, center, axes, bias - 0.08, 0.12, 2.0, 0.1), FROZEN)
 
 
 ## A beast curled on its side: a tail, a hind paw, the body with a hump of a back, a
 ## forepaw reaching out with pale claws, the big head with a snout and horns.
-func _beast(canvas: NelvarEarthCanvas, rng: RandomNumberGenerator, r: float, f: float) -> Vector2:
+func _beast(canvas: NelvarSpriteCanvas, rng: RandomNumberGenerator, r: float, f: float) -> Vector2:
 	var curl := rng.randf_range(0.6, 1.2)
 	for k in 6:
 		var t := float(k) / 5.0
@@ -707,7 +699,7 @@ func _beast(canvas: NelvarEarthCanvas, rng: RandomNumberGenerator, r: float, f: 
 
 
 ## A great fish: a spindle of a body, a forked tail, spines along its back and a fin.
-func _fish(canvas: NelvarEarthCanvas, rng: RandomNumberGenerator, r: float, f: float) -> Vector2:
+func _fish(canvas: NelvarSpriteCanvas, rng: RandomNumberGenerator, r: float, f: float) -> Vector2:
 	var tail := Vector2(-0.6 * f, 0.0) * r
 	var spread := rng.randf_range(0.24, 0.34) * r
 	var from := canvas.pixel(Vector2(-0.98, -0.4) * r)
@@ -733,7 +725,7 @@ func _fish(canvas: NelvarEarthCanvas, rng: RandomNumberGenerator, r: float, f: f
 
 
 ## A serpent: a long body winding back from a heavy head, spines along it.
-func _serpent(canvas: NelvarEarthCanvas, rng: RandomNumberGenerator, r: float, f: float) -> Vector2:
+func _serpent(canvas: NelvarSpriteCanvas, rng: RandomNumberGenerator, r: float, f: float) -> Vector2:
 	var phase := rng.randf() * TAU
 	var waves := rng.randf_range(1.8, 2.6)
 	var count := 18
@@ -756,7 +748,7 @@ func _serpent(canvas: NelvarEarthCanvas, rng: RandomNumberGenerator, r: float, f
 
 ## A winged one, wings spread as it froze: two broad wings of ribbed membrane, a slim
 ## body, a long neck to a horned head, a whip of a tail.
-func _winged(canvas: NelvarEarthCanvas, rng: RandomNumberGenerator, r: float, f: float) -> Vector2:
+func _winged(canvas: NelvarSpriteCanvas, rng: RandomNumberGenerator, r: float, f: float) -> Vector2:
 	var lift := rng.randf_range(-0.15, 0.1)
 	for side: float in [-1.0, 1.0]:
 		var root := Vector2(-0.05 * f, -0.05) * r
@@ -786,7 +778,7 @@ func _winged(canvas: NelvarEarthCanvas, rng: RandomNumberGenerator, r: float, f:
 
 
 ## A crawler: a long segmented body, many thin legs bent at the knee, feelers.
-func _crawler(canvas: NelvarEarthCanvas, rng: RandomNumberGenerator, r: float, f: float) -> Vector2:
+func _crawler(canvas: NelvarSpriteCanvas, rng: RandomNumberGenerator, r: float, f: float) -> Vector2:
 	var count := rng.randi_range(6, 9)
 	var curve := rng.randf_range(-0.25, 0.25)
 	var spots: Array[Vector2] = []

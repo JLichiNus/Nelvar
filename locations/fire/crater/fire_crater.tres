@@ -5,10 +5,10 @@
 
 [resource]
 script = ExtResource("1")
-id = &"fire_volcano"
+id = &"fire_crater"
 reality = ExtResource("2")
-title = "ОГОНЬ 2 · ВУЛКАН"
-scene = "res://scenes/fire2.tscn"
+title = "ОГОНЬ · ВУЛКАН"
+scene = "res://locations/fire/crater/crater.tscn"
 random_start = true
 dev_label = "Запускать игру в Огне"
-dev_hint = "«Играть» откроет вулкан (Огонь 2) вместо случайной карты"
+dev_hint = "«Играть» откроет вулкан вместо случайной карты"

@@ -4,7 +4,7 @@ shader_type canvas_item;
 // abyss) show through.
 render_mode unshaded, blend_disabled;
 
-// The floor of the ice cave, Лёд 2. The walls are the cave's distance field
+// The floor of the ice cave. The walls are the cave's distance field
 // (NelvarCaveData.sdf, sampled bilinearly per art pixel exactly as wall_depth() does, so
 // the collision, the logic and this see one boundary): where the floor lies within FACE
 // art pixels straight down, the wall shows its south face — layers of blue ice, darker
@@ -14,9 +14,9 @@ render_mode unshaded, blend_disabled;
 // floor: stone in frost, here and there a patch of ice, frost flowers in the cold halls,
 // pebbles thicker by the walls; snow under the holes in the roof (with the marks and
 // sparkles of ice_common); wet dark stone, puddles and travertine round the geysers;
-// smooth ice in the icy passages; frozen lakes as on the valley, murky melting ice,
+// smooth ice in the icy passages; frozen lakes, murky melting ice,
 // black open water with slush and ripples round the bodies floating on it; crevasses and
-// snow bridges as on the valley; chasms — the far wall of layered ice dropping into the
+// snow bridges; chasms — the far wall of layered ice dropping into the
 // dark, then nothing (the abyss below shows), a ledge of ice on the near edge — and the
 // ice arches over them with their shadow on the depth.
 //
@@ -57,7 +57,7 @@ vec4 field_at(vec2 pixel) {
 	return texelFetch(field_tex, ivec2(f), 0);
 }
 
-#include "res://scripts/ice/ice_common.gdshaderinc"
+#include "res://locations/ice/common/ice_common.gdshaderinc"
 
 const float FACE = 12.0;
 

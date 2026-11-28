@@ -1,13 +1,13 @@
 class_name NelvarThicketMain
 extends NelvarLocation
-## The giant forest, Земля 2 (developer setting "Запускать игру на Земле"): the floor of a
+## The giant forest (developer setting "Запускать игру на Земле"): the floor of a
 ## forest of giants, the player the size of a beetle. Trunks wider than the screen go up
 ## into the dark of the crowns; grass blades are taller than the player, an acorn is a
 ## boulder, a mushroom's cap a roof. The sun comes through the crowns in flecks and in rays
 ## over the clearings. The plants are alive and dangerous: flytraps snap, puffballs burst
 ## into clouds of spores, acorns and branches fall from the oaks, resin pools at the pines'
 ## feet, loose earth over the hollows under the roots gives way. The player's wind turns it
-## all against the enemies. The valley (Земля 1) stays as it is; both maps live side by side.
+## all against the enemies.
 ##
 ## The ring of giants closes the floor in (a low bank of roots on the south side). Roots are
 ## walls near their trunk (layer 1), low further out (layer 6: the flight passes over), lift
@@ -18,7 +18,7 @@ extends NelvarLocation
 ## halves the speed and grips. A trunk, the fallen giant and a mushroom's cap thin out while
 ## the player is behind or under them.
 ##
-## Loading paints everything on several cores (as on the valley); the floor, the crowns'
+## Loading paints everything on several cores (NelvarPaintQueue); the floor, the crowns'
 ## shade and the light are drawn on the GPU. The game starts once the floor's maps, the
 ## traps' looks and the art near the start are painted; the trunks and the things stand and
 ## collide from the start, the rest of the art comes in nearest first while the game runs.
@@ -58,7 +58,7 @@ const CRUMBLE := preload("res://assets/audio/sfx/earth_crumble.tres")
 ## Behind a trunk, the fallen giant or a mushroom (a little past their edge).
 const BEHIND_MARGIN := 12.0
 
-@export var config: NelvarThicketConfig = preload("res://resources/earth_thicket_config.tres")
+@export var config: NelvarThicketConfig = preload("res://locations/earth/thicket/thicket_config.tres")
 
 var data: NelvarThicketData
 var thing_nodes: Array[NelvarThicketThing] = []
@@ -274,9 +274,9 @@ func _draw_outlines() -> void:
 		var line := polygon.duplicate()
 		line.append(polygon[0])
 		return line
-	_outlines.draw_polyline(closed.call(data.boundary), NelvarEarthThing.DEBUG_COLOR, 3.0)
+	_outlines.draw_polyline(closed.call(data.boundary), NelvarProp.DEBUG_COLOR, 3.0)
 	for giant in data.giants:
-		_outlines.draw_arc(giant.center, giant.radius, 0.0, TAU, 64, NelvarEarthThing.DEBUG_COLOR, 3.0)
+		_outlines.draw_arc(giant.center, giant.radius, 0.0, TAU, 64, NelvarProp.DEBUG_COLOR, 3.0)
 		if giant.species == NelvarThicketData.Wood.OAK and not giant.ring:
 			_outlines.draw_arc(giant.center, giant.crown, 0.0, TAU, 96, Color(0.8, 0.6, 0.2, 0.6), 2.0)
 	var part_colors: Array[Color] = [Color.RED, Color.ORANGE, Color.CYAN, Color.YELLOW]
@@ -422,7 +422,7 @@ func _paint_job(job: Array) -> Variant:
 		"thing":
 			return _painter.paint(job[1])
 		"trap":
-			var arts: Array[NelvarEarthArt] = []
+			var arts: Array[NelvarSpriteArt] = []
 			for state in 4:
 				arts.append(_painter.paint_flytrap(job[1], state))
 			return arts
@@ -446,7 +446,7 @@ func _lay(job: Array, result: Variant, late: bool) -> void:
 		"finish":
 			var plan: NelvarGiantPainter.Plan = job[1]
 			if plan is NelvarGiantPainter.TrunkPlan:
-				var art: NelvarEarthArt = result
+				var art: NelvarSpriteArt = result
 				art.bake()
 				var node: NelvarGiantTrunk = _plans[plan][2]
 				node.set_art(art)
@@ -485,7 +485,7 @@ func _lay(job: Array, result: Variant, late: bool) -> void:
 			var node: NelvarThicketThing = job[2]
 			if not is_instance_valid(node) or node.is_queued_for_deletion():
 				return
-			var art: NelvarEarthArt = result
+			var art: NelvarSpriteArt = result
 			if art == null:
 				thing_nodes.erase(node)
 				_mushrooms.erase(node)
@@ -632,7 +632,7 @@ func _process(delta: float) -> void:
 		_pollen[i].emitting = view.grow(data.clearings[i].radius).has_point(data.clearings[i].center)
 	rafts.sync(clock)
 	_fade(delta)
-	var gusts := NelvarEmbers.gusts_in(self)
+	var gusts := NelvarWind.gusts_in(self)
 	puffballs.gusts = gusts
 	spores.gusts = gusts
 	_pop_dew(gusts)

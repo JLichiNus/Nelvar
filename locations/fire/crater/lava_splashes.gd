@@ -12,7 +12,7 @@ extends Node2D
 
 signal struck(splash: Splash)
 
-const SHADER := preload("res://scripts/crater/lava_splashes.gdshader")
+const SHADER := preload("res://locations/fire/crater/lava_splashes.gdshader")
 const STEP := NelvarFireData.PIXEL
 const INTERVAL := Vector2(7.0, 12.0)
 const RANGE := Vector2(250.0, 800.0)

@@ -15,7 +15,7 @@ uniform float width_px = 30.0;
 uniform float size_px = 41.0;
 uniform vec2 seed_offset;
 
-#include "res://scripts/fire/fire_common.gdshaderinc"
+#include "res://locations/fire/common/fire_common.gdshaderinc"
 
 const float WARN_TIME = 1.3;
 const float FRESH_TIME = 3.0;

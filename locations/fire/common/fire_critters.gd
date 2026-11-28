@@ -1,6 +1,6 @@
 class_name NelvarFireCritters
 extends Node2D
-## The little life of the fire forge. Ember moths flutter over the lava's edge, the ash
+## The little life of a fire map. Ember moths flutter over the lava's edge, the ash
 ## flowers and the ember grass, glowing as they go, and scatter from the player.
 ## Salamanders bask on the lava shores; when the player comes close they run for the
 ## lava and dive in with a splash of sparks, to come out on another shore later.
@@ -63,15 +63,6 @@ func setup(fire: NelvarFireData, watched: Node2D, embers: NelvarEmbers) -> void:
 			var point := lake.point_at(TAU * i / 24.0, -34.0)
 			if fire.has_clearance(point, 10.0):
 				_shores.append(point)
-	for stream in fire.streams:
-		var along := 60.0
-		while along < stream.length():
-			var side := stream.direction_at(along).orthogonal() * (stream.half_width + 30.0)
-			for sign: float in [-1.0, 1.0]:
-				var point := stream.point_at(along) + side * sign
-				if fire.has_clearance(point, 10.0) and fire.lava_depth(point) > -60.0:
-					_shores.append(point)
-			along += 140.0
 	_perches.append_array(_shores)
 	if _perches.is_empty():
 		_perches.append(fire.spawn_position)

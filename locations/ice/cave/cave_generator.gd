@@ -110,22 +110,22 @@ func _rng(stage: String) -> RandomNumberGenerator:
 
 ## Slow bends: harmonic k gets a share of `depth` falling with k; the sum stays below
 ## `limit`, so the shape never pinches.
-static func bend(shape: NelvarEarthData.Radial, rng: RandomNumberGenerator, depth: float, limit: float) -> void:
-	shape.amplitudes.resize(NelvarEarthData.HARMONICS)
-	shape.phases.resize(NelvarEarthData.HARMONICS)
+static func bend(shape: NelvarRadial, rng: RandomNumberGenerator, depth: float, limit: float) -> void:
+	shape.amplitudes.resize(NelvarRadial.HARMONICS)
+	shape.phases.resize(NelvarRadial.HARMONICS)
 	var total := 0.0
-	for i in NelvarEarthData.HARMONICS:
+	for i in NelvarRadial.HARMONICS:
 		shape.amplitudes[i] = depth * rng.randf_range(0.3, 1.0) / pow(float(i + 1), 0.9)
 		shape.phases[i] = rng.randf() * TAU
 		total += shape.amplitudes[i]
 	if total > limit:
-		for i in NelvarEarthData.HARMONICS:
+		for i in NelvarRadial.HARMONICS:
 			shape.amplitudes[i] *= limit / total
 
 
 static func radial(center: Vector2, axes: Vector2, rng: RandomNumberGenerator, depth: float,
-		limit: float) -> NelvarEarthData.Radial:
-	var shape := NelvarEarthData.Radial.new()
+		limit: float) -> NelvarRadial:
+	var shape := NelvarRadial.new()
 	shape.center = center
 	shape.axes = axes
 	bend(shape, rng, depth, limit)
@@ -153,7 +153,7 @@ func _place_hall(rng: RandomNumberGenerator, zone: Zone, radii: Vector2, needed:
 	var inner := _data.bounds.grow(-_config.margin)
 	for round_index in (6 if needed else 2):
 		var shrink := 1.0 - 0.16 * round_index
-		var best: NelvarEarthData.Radial = null
+		var best: NelvarRadial = null
 		var best_room := -INF
 		for attempt in 14:
 			var radius := lerpf(radii.x, radii.y, rng.randf() * maxf(shrink, 0.0))
@@ -276,7 +276,7 @@ func _edge_length(edge: Vector2i) -> float:
 
 ## Ice between two outlines along the line joining their centres (a little less to the
 ## sides: their bends).
-static func _between(a: NelvarEarthData.Radial, b: NelvarEarthData.Radial) -> float:
+static func _between(a: NelvarRadial, b: NelvarRadial) -> float:
 	var angle := a.center.angle_to_point(b.center)
 	var straight := a.center.distance_to(b.center) - a.radius_at(angle) - b.radius_at(angle + PI)
 	var side := a.center.distance_to(b.center) - maxf(a.radius_at(angle + 0.3), a.radius_at(angle - 0.3)) \
@@ -432,7 +432,7 @@ func _grottos(rng: RandomNumberGenerator) -> void:
 			if other == passage:
 				continue
 			for i in range(passage.points.size() / 3, passage.points.size()):
-				if NelvarFireData.polyline_distance(other.points, passage.points[i]) \
+				if NelvarTrail.polyline_distance(other.points, passage.points[i]) \
 						< other.widest() + passage.widest() + 60.0:
 					touching = true
 					break
@@ -492,7 +492,7 @@ func _columns(rng: RandomNumberGenerator) -> void:
 			var free := true
 			for exit in hall.exits:
 				var passage := _data.passages[exit]
-				if NelvarFireData.polyline_distance(passage.points, center) < passage.widest() + radius + 80.0:
+				if NelvarTrail.polyline_distance(passage.points, center) < passage.widest() + radius + 80.0:
 					free = false
 			for other in hall.columns:
 				if center.distance_to(other.center) < radius + other.reach() + 140.0:
@@ -555,7 +555,7 @@ func _shape_box(shape: Array) -> Rect2:
 			var b: Vector2 = shape[2]
 			var reach := maxf(shape[3], shape[4]) + BAND + CELL
 			return Rect2(a.min(b) - Vector2.ONE * reach, (a.max(b) - a.min(b)) + Vector2.ONE * reach * 2.0)
-	var radial_shape: NelvarEarthData.Radial = shape[1]
+	var radial_shape: NelvarRadial = shape[1]
 	var r := radial_shape.reach() + BAND + CELL
 	return Rect2(radial_shape.center - Vector2.ONE * r, Vector2.ONE * r * 2.0)
 
@@ -574,7 +574,7 @@ func _carve_row(y: int) -> void:
 		var x1 := clampi(int((box.end.x - _data.sdf_origin.x) / CELL) + 1, 0, _size.x - 1)
 		match shape[0]:
 			0:
-				var hall: NelvarEarthData.Radial = shape[1]
+				var hall: NelvarRadial = shape[1]
 				for x in range(x0, x1 + 1):
 					var d := hall.signed_distance(Vector2(_data.sdf_origin.x + x * CELL, py))
 					if d > _floor[row + x]:
@@ -595,7 +595,7 @@ func _carve_row(y: int) -> void:
 			2:
 				columns.append(shape)
 	for shape: Array in columns:
-		var column: NelvarEarthData.Radial = shape[1]
+		var column: NelvarRadial = shape[1]
 		var box := _shape_box(shape)
 		var x0 := clampi(int((box.position.x - _data.sdf_origin.x) / CELL), 0, _size.x - 1)
 		var x1 := clampi(int((box.end.x - _data.sdf_origin.x) / CELL) + 1, 0, _size.x - 1)
@@ -1191,7 +1191,7 @@ func _chasm_fits(chasm: NelvarCaveData.Chasm) -> bool:
 		if point.distance_to(_data.spawn_position) < half + 320.0:
 			return false
 		for other in _data.chasms:
-			if NelvarFireData.polyline_distance(other.points, point) < half + other.widest() + 120.0:
+			if NelvarTrail.polyline_distance(other.points, point) < half + other.widest() + 120.0:
 				return false
 	return true
 
@@ -1305,7 +1305,7 @@ func _crevasses(rng: RandomNumberGenerator) -> void:
 				if _chasm_depth_of(chasm, point, false) > -(crevasse.half_widths[i] + 90.0):
 					clear = false
 			for other in _data.crevasses:
-				if NelvarFireData.polyline_distance(other.points, point) < other.widest() + 150.0:
+				if NelvarTrail.polyline_distance(other.points, point) < other.widest() + 150.0:
 					clear = false
 		if not clear:
 			continue

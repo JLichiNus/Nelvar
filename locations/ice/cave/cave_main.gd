@@ -1,15 +1,14 @@
 class_name NelvarCaveMain
 extends NelvarLocation
-## The ice cave, Лёд 2 (developer setting "Запускать игру на Льду"): a maze of halls and
+## The ice cave (developer setting "Запускать игру на Льду"): a maze of halls and
 ## winding passages cut into blue ice with dead creatures frozen into it. Mostly dusk (an
 ## overlay multiplies it in; the player carries their own soft light); under holes in the
 ## roof the sun shines in slanting shafts, snow falls and lies, pines grow. The big halls
-## are cold — frost, mist, ice pillars, geysers. The valley (Лёд 1) stays as it is; both
-## maps live side by side.
+## are cold — frost, mist, ice pillars, geysers.
 ##
 ## The walls are solid: the cave's distance field gives the collision, the logic and the
 ## floor one boundary; the flight does not pass over them (it passes over the chasms, the
-## water and the low things). The valley's hazards hold here (NelvarIceHazards): a step
+## water and the low things). The ice's hazards hold here (NelvarIceHazards): a step
 ## over a crevasse, a chasm or open water holds for a moment, then the player falls and
 ## comes back where they last stood safely, hurt; thin ice of the frozen lakes cracks under
 ## a standing player. Melting ice gives even under a walker: the strain grows while they
@@ -22,7 +21,7 @@ extends NelvarLocation
 ## wave does not reach through the walls.
 ##
 ## Loading builds the floor's maps first, then paints what stands near the start on several
-## cores (NelvarPaintQueue, as on the valley); the rest is painted while the game runs. The
+## cores (NelvarPaintQueue); the rest is painted while the game runs. The
 ## floor, the depths, the abyss and the light are drawn on the GPU.
 
 const STEP := NelvarIceData.PIXEL
@@ -62,10 +61,10 @@ const STEAM: Array[Color] = [Color8(150, 168, 184), Color8(186, 202, 214), Color
 const STEAM_PLUME: Array[Color] = [Color8(164, 180, 194), Color8(196, 210, 220), Color8(222, 232, 240),
 	Color8(246, 250, 252)]
 
-@export var config: NelvarCaveConfig = preload("res://resources/ice_cave_config.tres")
+@export var config: NelvarCaveConfig = preload("res://locations/ice/cave/cave_config.tres")
 
 var data: NelvarCaveData
-## The falls, the thin ice and the holes (shared with the valley).
+## The falls, the thin ice and the holes (the ice kit's).
 var hazards: NelvarIceHazards
 var thing_nodes: Array[NelvarIceThing] = []
 var wall_bodies: Array[StaticBody2D] = []
@@ -194,7 +193,7 @@ func _draw_outlines() -> void:
 		return line
 	for key: Vector2i in _wall_lines:
 		if view.intersects(Rect2(Vector2(key) * NelvarCaveWalls.CHUNK, Vector2.ONE * NelvarCaveWalls.CHUNK)):
-			_outlines.draw_multiline(_wall_lines[key], NelvarEarthThing.DEBUG_COLOR, 2.0)
+			_outlines.draw_multiline(_wall_lines[key], NelvarProp.DEBUG_COLOR, 2.0)
 	var colors: Array[Color] = [Color.SLATE_GRAY, Color.GOLD, Color.DEEP_SKY_BLUE, Color.MEDIUM_PURPLE]
 	for hall in data.halls:
 		_outlines.draw_polyline(closed.call(hall.shape.polygon(64)), colors[hall.zone], 2.0)
@@ -212,7 +211,7 @@ func _draw_outlines() -> void:
 			_outlines.draw_line(arch.a, arch.b, Color.LIGHT_CYAN, arch.half_width * 2.0)
 	for crevasse in data.crevasses:
 		for edge in NelvarIceData.crevasse_edges(crevasse):
-			_outlines.draw_polyline(edge, NelvarEarthThing.DEBUG_COLOR, 2.0)
+			_outlines.draw_polyline(edge, NelvarProp.DEBUG_COLOR, 2.0)
 		for bridge in crevasse.bridges:
 			var side := bridge.direction.orthogonal() * (crevasse.half_width_at(bridge.along) + 8.0)
 			for end in [-1.0, 1.0]:
@@ -459,7 +458,7 @@ func _process(delta: float) -> void:
 		var spot := data.skylights[i].spot
 		_snowfalls[i].emitting = view.grow(spot.reach() + 200.0).has_point(spot.center)
 	geysers.clock = clock
-	steam.gusts = NelvarEmbers.gusts_in(self)
+	steam.gusts = NelvarWind.gusts_in(self)
 	var material := ground.backdrop_material()
 	material.set_shader_parameter("time", _time)
 	material.set_shader_parameter("snow_clock", snow_clock)

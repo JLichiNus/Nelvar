@@ -1,9 +1,8 @@
 class_name NelvarFireArt
-extends NelvarEarthArt
-## One baked sprite of the fire forge. Glowing pixels are keyed by alpha
+extends NelvarSpriteArt
+## One baked sprite of a fire map. Glowing pixels are keyed by alpha
 ## (fire_molten.gdshader animates them): FLOW streams downwards like lava down a slope,
-## HOT churns and flickers, EMBER breathes slowly. Painted on a worker thread like the
-## earth's art.
+## HOT churns and flickers, EMBER breathes slowly. Painted on a worker thread.
 
 const FLOW_KEY := 250
 const HOT_KEY := 251
@@ -18,21 +17,10 @@ var vent := Vector2.INF
 var sparks := PackedVector2Array()
 
 
-static func of(canvas: NelvarEarthCanvas) -> NelvarFireArt:
+static func of(canvas: NelvarSpriteCanvas) -> NelvarFireArt:
 	var art := NelvarFireArt.new()
 	art.local_rect = canvas.local_rect()
 	art.image = canvas.image
-	return art
-
-
-## The same sprite as an earth art (a peak painted by NelvarMountainPainter).
-static func adopt(earth: NelvarEarthArt) -> NelvarFireArt:
-	var art := NelvarFireArt.new()
-	art.local_rect = earth.local_rect
-	art.image = earth.image
-	art.sway = earth.sway
-	art.relief = earth.relief
-	art.waterfall = earth.waterfall
 	return art
 
 

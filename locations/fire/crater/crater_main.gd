@@ -1,6 +1,6 @@
 class_name NelvarCraterMain
 extends NelvarLocation
-## The volcano, Огонь 2 (developer setting "Запускать игру в Огне"): the top of one
+## The volcano (developer setting "Запускать игру в Огне"): the top of one
 ## huge mountain. The player runs round the crater's broad rim; the crater is a lake of
 ## lava crowded with floes of magma crust; below the summit's edge clouds of ash drift
 ## far down.
@@ -15,13 +15,13 @@ extends NelvarLocation
 ## splashes over the shores: the fresh lava burns and slows, then sets into a safe crust.
 ## Hoppers burn in the lava and die off the edge, the wind can blow them either way.
 ##
-## Loading paints the things on several cores (as the forge does); the floor, the clouds
+## Loading paints the things on several cores (NelvarPaintQueue); the floor, the clouds
 ## below, the floes, the light and the heat haze are drawn on the GPU.
 
 const STEP := NelvarFireData.PIXEL
 ## Floes this far outside the view are still kept in place on screen.
 const FLOE_VIEW_MARGIN := 400.0
-const MOLTEN_SHADER := preload("res://scripts/fire/fire_molten.gdshader")
+const MOLTEN_SHADER := preload("res://locations/fire/common/fire_molten.gdshader")
 ## Burning in the lava.
 const LAVA_DAMAGE := 20.0
 const SINK_TIME := 0.45
@@ -47,7 +47,7 @@ const HINT_FAR := "Лава не держит. Иди по плитам магм
 const MAX_GEYSERS := 10
 const MAX_FLARES := 8
 
-@export var config: NelvarCraterConfig = preload("res://resources/fire_crater_config.tres")
+@export var config: NelvarCraterConfig = preload("res://locations/fire/crater/crater_config.tres")
 
 var data: NelvarCraterData
 var thing_nodes: Array[NelvarFireThing] = []
@@ -148,7 +148,7 @@ func _draw_outlines() -> void:
 		var line := polygon.duplicate()
 		line.append(polygon[0])
 		return line
-	_outlines.draw_polyline(closed.call(data.boundary), NelvarEarthThing.DEBUG_COLOR, 3.0)
+	_outlines.draw_polyline(closed.call(data.boundary), NelvarProp.DEBUG_COLOR, 3.0)
 	_outlines.draw_polyline(closed.call(data.lake_polygons[0]), Color.ORANGE, 2.0)
 	for cape in data.capes:
 		var outline := PackedVector2Array()
@@ -307,11 +307,6 @@ func _setup_ground() -> void:
 	light.set_shader_parameter("glow_origin", Vector2(_field.glow_origin))
 	light.set_shader_parameter("glow_size", Vector2(_field.glow_size))
 	light.set_shader_parameter("glow_scale", float(NelvarFireField.GLOW_SCALE))
-	# No land beyond to light: the glow's rivers of the forge stay out.
-	light.set_shader_parameter("basin_center", Vector2.ZERO)
-	light.set_shader_parameter("basin_axes", Vector2(1.0e6, 1.0e6))
-	light.set_shader_parameter("basin_amp", PackedFloat32Array([0, 0, 0, 0, 0, 0]))
-	light.set_shader_parameter("basin_phase", PackedFloat32Array([0, 0, 0, 0, 0, 0]))
 	glow.texel_size = STEP
 	var add := CanvasItemMaterial.new()
 	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
@@ -322,7 +317,6 @@ func _setup_ground() -> void:
 	haze.set_shader_parameter("glow_size", Vector2(_field.glow_size))
 	haze.set_shader_parameter("glow_scale", float(NelvarFireField.GLOW_SCALE))
 	haze.set_shader_parameter("texel_size", float(STEP))
-	haze.set_shader_parameter("use_haze_mask", true)
 	_field = null
 
 
@@ -363,7 +357,7 @@ func _process(delta: float) -> void:
 	for node in isle_nodes:
 		if floe_view.has_point(node.position):
 			node.sync(clock, _time)
-	var gusts := NelvarEmbers.gusts_in(self)
+	var gusts := NelvarWind.gusts_in(self)
 	embers.gusts = gusts
 	smoke.gusts = gusts
 	geysers.clock = clock

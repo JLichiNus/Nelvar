@@ -1,6 +1,6 @@
 class_name NelvarThicketGenerator
 extends RefCounted
-## Lays out the giant forest (Земля 2) from a seed: the floor and the ring of giants round
+## Lays out the giant forest from a seed: the floor and the ring of giants round
 ## it, the start on a southern clearing with a giant right north of it, the giants inside,
 ## the ponds, the fallen giant, the clearings, the ant trails between them (a spanning tree
 ## and a few loops, found round the trunks, the ponds and the fallen giant), the roots
@@ -118,17 +118,17 @@ func _finish_giant(giant: NelvarThicketData.Giant, rng: RandomNumberGenerator) -
 	_data.giants.append(giant)
 
 
-## Slow bends of a Radial (as on the valley).
-func _bend(shape: NelvarEarthData.Radial, rng: RandomNumberGenerator, depth: float, limit: float) -> void:
-	shape.amplitudes.resize(NelvarEarthData.HARMONICS)
-	shape.phases.resize(NelvarEarthData.HARMONICS)
+## Slow bends of a NelvarRadial.
+func _bend(shape: NelvarRadial, rng: RandomNumberGenerator, depth: float, limit: float) -> void:
+	shape.amplitudes.resize(NelvarRadial.HARMONICS)
+	shape.phases.resize(NelvarRadial.HARMONICS)
 	var total := 0.0
-	for i in NelvarEarthData.HARMONICS:
+	for i in NelvarRadial.HARMONICS:
 		shape.amplitudes[i] = depth * rng.randf_range(0.3, 1.0) / pow(float(i + 1), 0.9)
 		shape.phases[i] = rng.randf() * TAU
 		total += shape.amplitudes[i]
 	if total > limit:
-		for i in NelvarEarthData.HARMONICS:
+		for i in NelvarRadial.HARMONICS:
 			shape.amplitudes[i] *= limit / total
 
 
@@ -236,7 +236,7 @@ func _ponds(rng: RandomNumberGenerator) -> void:
 			apart = false
 		if not apart:
 			continue
-		var pond := NelvarEarthData.Radial.new()
+		var pond := NelvarRadial.new()
 		pond.center = center
 		pond.axes = Vector2(radius, radius * rng.randf_range(0.82, 0.94))
 		_bend(pond, rng, 0.04, 0.06)
@@ -412,7 +412,7 @@ func _trails(rng: RandomNumberGenerator) -> void:
 			push_warning("Thicket seed %d: no way for a trail between clearings %d and %d" % [
 				_data.world_seed, edge.x, edge.y])
 			continue
-		var trail := NelvarEarthData.Trail.new()
+		var trail := NelvarTrail.new()
 		trail.half_width = rng.randf_range(_config.trail_half_width.x, _config.trail_half_width.y)
 		trail.points = points
 		_data.trails.append(trail)
@@ -851,7 +851,7 @@ func _water(rng: RandomNumberGenerator) -> void:
 			_data.lilies.append(lily)
 
 
-func _make_rafts(pond: NelvarEarthData.Radial, index: int, loop: NelvarThicketData.PondLoop,
+func _make_rafts(pond: NelvarRadial, index: int, loop: NelvarThicketData.PondLoop,
 		rng: RandomNumberGenerator) -> Array[NelvarThicketData.Raft]:
 	var rafts: Array[NelvarThicketData.Raft] = []
 	var count := rng.randi_range(_config.rafts_per_pond.x, _config.rafts_per_pond.y)
@@ -914,7 +914,7 @@ func _make_rafts(pond: NelvarEarthData.Radial, index: int, loop: NelvarThicketDa
 	return kept
 
 
-func _make_lilies(pond: NelvarEarthData.Radial, index: int, loop: NelvarThicketData.PondLoop,
+func _make_lilies(pond: NelvarRadial, index: int, loop: NelvarThicketData.PondLoop,
 		rafts: Array[NelvarThicketData.Raft], rng: RandomNumberGenerator) -> Array[NelvarThicketData.Lily]:
 	var lilies: Array[NelvarThicketData.Lily] = []
 	if rafts.is_empty():
@@ -970,7 +970,7 @@ func _make_lilies(pond: NelvarEarthData.Radial, index: int, loop: NelvarThicketD
 
 
 ## Room left round a pad: negative where the shore or a passing raft would touch it.
-func _lily_room(center: Vector2, radius: float, pond: NelvarEarthData.Radial,
+func _lily_room(center: Vector2, radius: float, pond: NelvarRadial,
 		rafts: Array[NelvarThicketData.Raft]) -> float:
 	var room := pond.signed_distance(center) - radius - 8.0
 	for raft in rafts:
@@ -1032,7 +1032,7 @@ func _loose(rng: RandomNumberGenerator) -> void:
 			point = root.points[k] + side * (root.widths[k] * 0.5 + radius * 0.55) * (1.0 if rng.randf() < 0.5 else -1.0)
 		if not _hazard_room(point, radius * 1.2, 30.0):
 			continue
-		var patch := NelvarEarthData.Radial.new()
+		var patch := NelvarRadial.new()
 		patch.center = point
 		patch.axes = Vector2(radius, radius * rng.randf_range(0.78, 1.0))
 		_bend(patch, rng, 0.12, 0.2)

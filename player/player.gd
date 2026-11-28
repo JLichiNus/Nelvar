@@ -134,7 +134,7 @@ var god_mode := false
 ## Console (/cooldowns off): abilities are ready again right after use.
 var no_cooldowns := false
 var aim_direction := Vector2.RIGHT
-## Grip on the ground: 1 — ordinary ground, less — slippery (the ice valley's lakes).
+## Grip on the ground: 1 — ordinary ground, less — slippery (the ice maps' lakes).
 ## The map sets it every physics frame; it scales how fast the player speeds up and
 ## slows down.
 var traction := 1.0
@@ -142,7 +142,7 @@ var traction := 1.0
 ## the compression only reach enemies the player can see. 0 (every other map): no check.
 ## The location sets it on its own player.
 var sight_mask := 0
-## Shared modifiers (the ice valley's blizzard; mutations later): a multiplier of the
+## Shared modifiers (the volcano's fresh lava; mutations later): a multiplier of the
 ## movement speed, and of the rate of attacks (cooldowns, animations, projectiles).
 var move_scale := 1.0
 var attack_rate := 1.0

@@ -1,11 +1,11 @@
 class_name NelvarThicketPainter
 extends NelvarEarthPainter
-## Bakes the small things of the giant forest, grown huge (Земля 2): acorns like boulders,
+## Bakes the small things of the giant forest, grown huge: acorns like boulders,
 ## mushrooms with caps like roofs, grass blades taller than the player, clover, flowers,
 ## fallen leaves like rafts, twigs like logs, snail shells, feathers, dew drops, amber with
 ## creatures caught in it, bones, the flytraps and the puffballs. Everything familiar is
-## painted with more pixels than in the valley, never stretched; the valley's own kinds
-## (rocks, statues) come from NelvarEarthPainter.
+## painted with more pixels, never stretched; the earth's own kinds (rocks, statues)
+## come from NelvarEarthPainter.
 ##
 ## Stateless: one painter can paint from many worker threads at once.
 
@@ -53,7 +53,7 @@ const PUFF_SKIN: Array[Color] = [Color8(88, 70, 48), Color8(124, 102, 72), Color
 const REED_GREEN: Array[Color] = [Color8(34, 78, 50), Color8(50, 102, 56), Color8(84, 138, 72), Color8(150, 176, 106)]
 
 
-func paint(thing: NelvarEarthData.Thing) -> NelvarEarthArt:
+func paint(thing: NelvarEarthData.Thing) -> NelvarSpriteArt:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = thing.appearance_seed
 	match thing.kind:
@@ -101,14 +101,14 @@ func paint(thing: NelvarEarthData.Thing) -> NelvarEarthArt:
 
 ## An acorn lying on its side like a boulder: glossy, its scaly cup at one end; cracked,
 ## sprouted (a pink root curling out), or only the cup lying apart.
-func _acorn(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarEarthArt:
+func _acorn(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarSpriteArt:
 	var r := thing.radius / STEP
-	var canvas := NelvarEarthCanvas.new(thing.position, Rect2(-r * 1.4 - 4.0, -r * 1.6 - 6.0, r * 2.8 + 8.0, r * 2.2 + 8.0))
+	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-r * 1.4 - 4.0, -r * 1.6 - 6.0, r * 2.8 + 8.0, r * 2.2 + 8.0))
 	var facing := -1.0 if rng.randf() < 0.5 else 1.0
 	if thing.variant == 3:
 		# The cup alone, lying on its side, its hollow towards us.
 		canvas.shadow(Vector2(-1.0, 0.5), Vector2(r * 0.8, r * 0.25 + 0.5))
-		var cup := NelvarEarthCanvas.make_blob(rng, Vector2(0.0, -r * 0.35), Vector2(r * 0.75, r * 0.4), 0.0, 0.3, 0.6)
+		var cup := NelvarSpriteCanvas.make_blob(rng, Vector2(0.0, -r * 0.35), Vector2(r * 0.75, r * 0.4), 0.0, 0.3, 0.6)
 		canvas.blob(cup, CUP)
 		_scales(canvas, rng)
 		for y in range(-int(r * 0.3), 1):
@@ -117,13 +117,13 @@ func _acorn(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarE
 				if q.length() < 1.0:
 					canvas.put_at(Vector2(x, y - r * 0.35), ramp_at(canvas, CUP, 0.1 + q.y * 0.15, x, y))
 		canvas.outline_silhouette(OUTLINE, 0.45)
-		return NelvarEarthArt.from_canvas(canvas)
+		return NelvarSpriteArt.from_canvas(canvas)
 	canvas.shadow(Vector2(-1.0, 0.5), Vector2(r * 1.05, r * 0.32 + 0.5))
-	var body := NelvarEarthCanvas.make_blob(rng, Vector2(-facing * r * 0.12, -r * 0.62), Vector2(r * 0.95, r * 0.6),
+	var body := NelvarSpriteCanvas.make_blob(rng, Vector2(-facing * r * 0.12, -r * 0.62), Vector2(r * 0.95, r * 0.6),
 		0.05, 0.08, 2.0, 0.04)
 	canvas.blob(body, ACORN if rng.randf() < 0.75 else ACORN_GREEN)
 	# The cup over the end toward `facing`.
-	var cup := NelvarEarthCanvas.make_blob(rng, Vector2(facing * r * 0.62, -r * 0.64), Vector2(r * 0.42, r * 0.66), -0.05, 0.35, 2.0, 0.1)
+	var cup := NelvarSpriteCanvas.make_blob(rng, Vector2(facing * r * 0.62, -r * 0.64), Vector2(r * 0.42, r * 0.66), -0.05, 0.35, 2.0, 0.1)
 	canvas.blob(cup, CUP)
 	_scales(canvas, rng, facing * r * 0.62, r * 0.42)
 	# A glossy highlight.
@@ -157,15 +157,15 @@ func _acorn(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarE
 		for k in 4:
 			canvas.put_at(leaf + Vector2(-facing * k * 0.7, -k * 0.6), BLADE[3], 0.8)
 			canvas.put_at(leaf + Vector2(-facing * k * 0.7, -k * 0.6 + 1), BLADE[2], 0.6)
-	return NelvarEarthArt.from_canvas(canvas)
+	return NelvarSpriteArt.from_canvas(canvas)
 
 
-func ramp_at(canvas: NelvarEarthCanvas, colors: Array[Color], level: float, x: int, y: int) -> Color:
+func ramp_at(canvas: NelvarSpriteCanvas, colors: Array[Color], level: float, x: int, y: int) -> Color:
 	return canvas.ramp(colors, level, x, y)
 
 
 ## The scales of an acorn cup: dark pixel edges in rows over what is painted with CUP.
-func _scales(canvas: NelvarEarthCanvas, rng: RandomNumberGenerator, center_x: float = 0.0, reach: float = 1e6) -> void:
+func _scales(canvas: NelvarSpriteCanvas, rng: RandomNumberGenerator, center_x: float = 0.0, reach: float = 1e6) -> void:
 	for y in canvas.size.y:
 		for x in canvas.size.x:
 			if not canvas.is_body(x, y):
@@ -183,11 +183,11 @@ func _scales(canvas: NelvarEarthCanvas, rng: RandomNumberGenerator, center_x: fl
 
 ## A giant mushroom: a stem one can walk round, a cap high above like a roof (the cap thins
 ## out while the player is under or behind it). The tunnel's small ones glow.
-func _giant_mushroom(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarEarthArt:
+func _giant_mushroom(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarSpriteArt:
 	var cap := thing.size.x / STEP
 	var height := thing.size.y / STEP
 	var stem := maxf(1.5, thing.radius / STEP)
-	var canvas := NelvarEarthCanvas.new(thing.position, Rect2(-cap - 4.0, -height - cap * 0.6 - 4.0, cap * 2.0 + 8.0, height + cap * 0.6 + 8.0))
+	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-cap - 4.0, -height - cap * 0.6 - 4.0, cap * 2.0 + 8.0, height + cap * 0.6 + 8.0))
 	var glowing := thing.variant == 2
 	canvas.shadow(Vector2(-cap * 0.25, 1.0), Vector2(cap * (0.5 if glowing else 0.9), maxf(2.0, cap * 0.22)))
 	var salt := rng.randi() & 0xffff
@@ -235,7 +235,7 @@ func _giant_mushroom(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -
 			if canvas.is_body(x, y) and canvas.center_of(x, y).y < top.y + dome.y * 0.35 and not glowing:
 				var c := canvas.image.get_pixel(x, y)
 				canvas.image.set_pixel(x, y, Color(c, FADES / 255.0))
-	var art := NelvarEarthArt.from_canvas(canvas)
+	var art := NelvarSpriteArt.from_canvas(canvas)
 	return art
 
 
@@ -243,10 +243,10 @@ func _giant_mushroom(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -
 
 ## A clump of grass blades taller than the player: a few broad blades bending outwards,
 ## dark at the foot, light at the tips; some carry a seed head.
-func _blades(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarEarthArt:
+func _blades(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarSpriteArt:
 	var r := thing.radius / STEP
 	var height := thing.size.y / STEP
-	var canvas := NelvarEarthCanvas.new(thing.position, Rect2(-r * 2.4 - 4.0, -height - 6.0, r * 4.8 + 8.0, height + 9.0))
+	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-r * 2.4 - 4.0, -height - 6.0, r * 4.8 + 8.0, height + 9.0))
 	canvas.shadow(Vector2(-1.0, 0.5), Vector2(r * 1.2, 2.5))
 	var blades: Array[Vector4] = []
 	for i in rng.randi_range(4, 7):
@@ -279,16 +279,16 @@ func _blades(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> Nelvar
 			for k in 5:
 				canvas.put_at(tip + Vector2(0, -k), SEED_HEAD[1] if k % 2 else SEED_HEAD[0], 0.8)
 				canvas.put_at(tip + Vector2(1, -k), SEED_HEAD[0], 0.6)
-	var art := NelvarEarthArt.from_canvas(canvas)
+	var art := NelvarSpriteArt.from_canvas(canvas)
 	art.sway = 2
 	return art
 
 
 ## A clover: three heart-shaped leaflets with a pale mark, on a short stem.
-func _clover(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarEarthArt:
+func _clover(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarSpriteArt:
 	var r := thing.radius / STEP
 	var stem := r * rng.randf_range(0.5, 0.8)
-	var canvas := NelvarEarthCanvas.new(thing.position, Rect2(-r * 1.6 - 4.0, -stem - r * 1.4 - 6.0, r * 3.2 + 8.0, stem + r * 1.4 + 9.0))
+	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-r * 1.6 - 4.0, -stem - r * 1.4 - 6.0, r * 3.2 + 8.0, stem + r * 1.4 + 9.0))
 	canvas.shadow(Vector2(-1.0, 0.5), Vector2(r * 1.1, 2.0))
 	for k in int(stem):
 		canvas.put_at(Vector2(sin(k * 0.3) * 0.5, -0.5 - k), CLOVER[1], 0.3)
@@ -300,23 +300,23 @@ func _clover(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> Nelvar
 		leaflets.append(top + Vector2(cos(angle), sin(angle) * 0.55) * r * 0.55)
 	leaflets.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.y < b.y)
 	for leaf in leaflets:
-		var b := NelvarEarthCanvas.make_blob(rng, leaf, Vector2(r * 0.55, r * 0.38), 0.0, 0.12, 2.0, 0.18)
+		var b := NelvarSpriteCanvas.make_blob(rng, leaf, Vector2(r * 0.55, r * 0.38), 0.0, 0.12, 2.0, 0.18)
 		b.rim = CLOVER[0]
 		canvas.blob(b, CLOVER)
 		# The pale chevron across the leaflet.
 		var mark := canvas.pixel(leaf)
 		for dx in range(-2, 3):
 			canvas.image.set_pixel(clampi(mark.x + dx, 0, canvas.size.x - 1), clampi(mark.y - absi(dx) / 2, 0, canvas.size.y - 1), CLOVER_MARK)
-	var art := NelvarEarthArt.from_canvas(canvas)
+	var art := NelvarSpriteArt.from_canvas(canvas)
 	art.sway = 1
 	return art
 
 
 ## A flower taller than the player: a dandelion, a bluebell or a daisy; leaves at its foot.
-func _giant_flower(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarEarthArt:
+func _giant_flower(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarSpriteArt:
 	var height := thing.size.y / STEP
 	var head := height * 0.18 + 4.0
-	var canvas := NelvarEarthCanvas.new(thing.position, Rect2(-head * 2.2 - 8.0, -height - head * 1.6 - 6.0, head * 4.4 + 16.0, height + head * 1.6 + 9.0))
+	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-head * 2.2 - 8.0, -height - head * 1.6 - 6.0, head * 4.4 + 16.0, height + head * 1.6 + 9.0))
 	canvas.shadow(Vector2(-head * 0.4, 0.5), Vector2(head * 1.2, 2.5))
 	var lean := rng.randf_range(-0.12, 0.12) * height
 	var salt := rng.randi() & 0xffff
@@ -384,16 +384,16 @@ func _giant_flower(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> 
 					if Vector2(x / (head * 0.4), y / (head * 0.3)).length() < 1.0:
 						canvas.put_at(crown + Vector2(x, y), canvas.ramp(DISC, 0.5 + x / head - y / head, x, y), 0.8)
 	canvas.outline_silhouette(OUTLINE, 0.25)
-	var art := NelvarEarthArt.from_canvas(canvas)
+	var art := NelvarSpriteArt.from_canvas(canvas)
 	art.sway = 1
 	return art
 
 
 ## Reeds taller than the player at the shore; some carry brown heads.
-func _tall_reeds(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarEarthArt:
+func _tall_reeds(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarSpriteArt:
 	var r := thing.radius / STEP
 	var height := thing.size.y / STEP
-	var canvas := NelvarEarthCanvas.new(thing.position, Rect2(-r * 1.6 - 4.0, -height - 6.0, r * 3.2 + 8.0, height + 9.0))
+	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-r * 1.6 - 4.0, -height - 6.0, r * 3.2 + 8.0, height + 9.0))
 	for dx in range(-int(r) - 1, int(r) + 2):
 		if absi(dx) > 1 and rng.randf() < 0.6:
 			var p := canvas.pixel(Vector2(dx, 0.5))
@@ -413,16 +413,16 @@ func _tall_reeds(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> Ne
 			canvas.put_at(point, color, t)
 			if k < tall * 0.7:
 				canvas.put_at(point + Vector2(1, 0), REED_GREEN[0 if k % 3 else 1], t)
-	var art := NelvarEarthArt.from_canvas(canvas)
+	var art := NelvarSpriteArt.from_canvas(canvas)
 	art.sway = 1
 	return art
 
 
 ## A lily pad as big as a room: a disc with its notch, veins from the middle, a rim; now
 ## and then a flower or a drop of dew on it.
-func _pad(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarEarthArt:
+func _pad(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarSpriteArt:
 	var r := thing.radius / STEP
-	var canvas := NelvarEarthCanvas.new(thing.position, Rect2(-r - 3.0, -r - 6.0, r * 2.0 + 6.0, r * 2.0 + 9.0))
+	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-r - 3.0, -r - 6.0, r * 2.0 + 6.0, r * 2.0 + 9.0))
 	var notch := rng.randf() * TAU
 	var salt := rng.randi() & 0xffff
 	var from := canvas.pixel(-Vector2.ONE * (r + 1.0))
@@ -455,16 +455,16 @@ func _pad(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarEar
 	for i in rng.randi_range(0, 2):
 		var drop := Vector2(rng.randf_range(-0.5, 0.5), rng.randf_range(-0.5, 0.5)) * r
 		_drop_pixels(canvas, drop, rng.randf_range(1.5, 2.5))
-	return NelvarEarthArt.from_canvas(canvas)
+	return NelvarSpriteArt.from_canvas(canvas)
 
 
 # --- Litter ---------------------------------------------------------------------------------
 
 ## A fallen leaf as big as a raft, flat on the ground: an oak's lobed leaf, a birch's, or a
 ## tuft of pine needles; veins, a curled edge throwing a little shadow.
-func _leaf(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarEarthArt:
+func _leaf(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarSpriteArt:
 	var r := thing.radius / STEP
-	var canvas := NelvarEarthCanvas.new(thing.position, Rect2(-r - 4.0, -r - 4.0, r * 2.0 + 8.0, r * 2.0 + 8.0))
+	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-r - 4.0, -r - 4.0, r * 2.0 + 8.0, r * 2.0 + 8.0))
 	var angle := rng.randf() * TAU
 	var axis := Vector2.from_angle(angle)
 	var salt := rng.randi() & 0xffff
@@ -477,7 +477,7 @@ func _leaf(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarEa
 			for k in int(length):
 				var p := root + direction * (k - length * 0.4)
 				canvas.put_at(p, canvas.ramp(NEEDLE, 0.3 + k / length * 0.5, 0, 0), 0.5)
-		return NelvarEarthArt.from_canvas(canvas)
+		return NelvarSpriteArt.from_canvas(canvas)
 	var colors := OAK_LEAF if thing.variant == 0 else BIRCH_LEAF
 	var from := canvas.pixel(-Vector2.ONE * (r + 1.0))
 	var to := canvas.pixel(Vector2.ONE * (r + 1.0))
@@ -508,13 +508,13 @@ func _leaf(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarEa
 	# The stalk.
 	for k in int(r * 0.25):
 		canvas.put_at(-axis * (r + k * 0.8), VEIN, 0.3)
-	return NelvarEarthArt.from_canvas(canvas)
+	return NelvarSpriteArt.from_canvas(canvas)
 
 
 ## A twig lying like a log: bark, a couple of side shoots, a broken end.
-func _twig(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarEarthArt:
+func _twig(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarSpriteArt:
 	var art := _log(thing, rng)
-	var canvas := NelvarEarthCanvas.new(thing.position, Rect2(art.local_rect.position / STEP - Vector2(0, 8),
+	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(art.local_rect.position / STEP - Vector2(0, 8),
 		art.local_rect.size / STEP + Vector2(0, 8)))
 	canvas.image.blit_rect(art.image, Rect2i(Vector2i.ZERO, art.image.get_size()), Vector2i(0, 8))
 	for y in canvas.size.y:
@@ -533,13 +533,13 @@ func _twig(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarEa
 			if canvas.inside(px.x, px.y) and not canvas.is_body(px.x, px.y):
 				canvas.put(px.x, px.y, BARK[1] if k % 2 else BARK[2], 0.5)
 				canvas.put(px.x + 1, px.y, OUTLINE, 0.2)
-	return NelvarEarthArt.from_canvas(canvas)
+	return NelvarSpriteArt.from_canvas(canvas)
 
 
 ## An empty snail shell as big as a boulder: a spiral of brown bands, the dark mouth.
-func _shell(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarEarthArt:
+func _shell(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarSpriteArt:
 	var r := thing.radius / STEP
-	var canvas := NelvarEarthCanvas.new(thing.position, Rect2(-r * 1.3 - 4.0, -r * 1.8 - 5.0, r * 2.6 + 8.0, r * 2.2 + 8.0))
+	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-r * 1.3 - 4.0, -r * 1.8 - 5.0, r * 2.6 + 8.0, r * 2.2 + 8.0))
 	canvas.shadow(Vector2(-1.0, 0.5), Vector2(r * 1.05, r * 0.3 + 0.5))
 	var center := Vector2(rng.randf_range(-0.1, 0.1) * r, -r * 0.85)
 	var facing := -1.0 if rng.randf() < 0.5 else 1.0
@@ -571,15 +571,15 @@ func _shell(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarE
 			if q.length() < 1.0:
 				canvas.put_at(mouth + Vector2(x, y), HOLLOW_DARK if q.length() < 0.7 else SHELL[3], 0.1)
 	canvas.outline_silhouette(OUTLINE, 0.4)
-	return NelvarEarthArt.from_canvas(canvas)
+	return NelvarSpriteArt.from_canvas(canvas)
 
 const HOLLOW_DARK := Color8(30, 20, 16)
 
 
 ## A feather lying flat: the shaft and the vane with its barred pattern.
-func _feather(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarEarthArt:
+func _feather(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarSpriteArt:
 	var length := thing.radius / STEP
-	var canvas := NelvarEarthCanvas.new(thing.position, Rect2(-length - 4.0, -length - 4.0, length * 2.0 + 8.0, length * 2.0 + 8.0))
+	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-length - 4.0, -length - 4.0, length * 2.0 + 8.0, length * 2.0 + 8.0))
 	var axis := Vector2.from_angle(rng.randf() * TAU)
 	var normal := axis.orthogonal()
 	var curve := rng.randf_range(-0.15, 0.15)
@@ -595,18 +595,18 @@ func _feather(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> Nelva
 				var level := 0.4 + side * 0.15 + canvas.grain(k, j, 0.4, salt) * 0.3 - (0.2 if bar else 0.0)
 				canvas.put_at(p, canvas.ramp(FEATHER, level, k, j), level)
 		canvas.put_at(spine, FEATHER[4], 0.8)
-	return NelvarEarthArt.from_canvas(canvas)
+	return NelvarSpriteArt.from_canvas(canvas)
 
 
 ## A drop of dew the size of the player's head: clear, a bright highlight, a dark rim below.
-func _dew(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarEarthArt:
+func _dew(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarSpriteArt:
 	var r := thing.radius / STEP
-	var canvas := NelvarEarthCanvas.new(thing.position, Rect2(-r - 3.0, -r * 2.0 - 3.0, r * 2.0 + 6.0, r * 2.0 + 5.0))
+	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-r - 3.0, -r * 2.0 - 3.0, r * 2.0 + 6.0, r * 2.0 + 5.0))
 	_drop_pixels(canvas, Vector2(0.0, -r * 0.9), r)
-	return NelvarEarthArt.from_canvas(canvas)
+	return NelvarSpriteArt.from_canvas(canvas)
 
 
-func _drop_pixels(canvas: NelvarEarthCanvas, center: Vector2, r: float) -> void:
+func _drop_pixels(canvas: NelvarSpriteCanvas, center: Vector2, r: float) -> void:
 	for y in range(-int(ceil(r)) - 1, int(ceil(r)) + 2):
 		for x in range(-int(ceil(r)) - 1, int(ceil(r)) + 2):
 			var q := Vector2(x + 0.5, y + 0.5) / r
@@ -622,12 +622,12 @@ func _drop_pixels(canvas: NelvarEarthCanvas, center: Vector2, r: float) -> void:
 
 ## A drop of amber, translucent gold, with a creature caught in it: a beetle, a centipede
 ## or a lizard; `accent`: the creature's eye watches (the thing's eye).
-func _amber(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarEarthArt:
+func _amber(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarSpriteArt:
 	var r := thing.radius / STEP
-	var canvas := NelvarEarthCanvas.new(thing.position, Rect2(-r * 1.3 - 4.0, -r * 2.2 - 4.0, r * 2.6 + 8.0, r * 2.6 + 7.0))
+	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-r * 1.3 - 4.0, -r * 2.2 - 4.0, r * 2.6 + 8.0, r * 2.6 + 7.0))
 	canvas.shadow(Vector2(-1.0, 0.5), Vector2(r * 1.05, r * 0.3 + 0.5))
 	var center := Vector2(0.0, -r * 0.95)
-	var b := NelvarEarthCanvas.make_blob(rng, center, Vector2(r, r * 0.95), 0.05, 0.05, 2.0, 0.08)
+	var b := NelvarSpriteCanvas.make_blob(rng, center, Vector2(r, r * 0.95), 0.05, 0.05, 2.0, 0.08)
 	canvas.blob(b, AMBER)
 	# The creature, dark through the gold.
 	var head := Vector2.INF
@@ -662,7 +662,7 @@ func _amber(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarE
 	canvas.put_at(shine, Color(1, 0.98, 0.86, 0.95), 1.0)
 	canvas.put_at(shine + Vector2(1, 0), Color(1, 0.94, 0.7, 0.9), 1.0)
 	canvas.put_at(shine + Vector2(0, 1), Color(1, 0.94, 0.7, 0.9), 1.0)
-	var art := NelvarEarthArt.from_canvas(canvas)
+	var art := NelvarSpriteArt.from_canvas(canvas)
 	if thing.accent and head.is_finite():
 		var p := canvas.pixel(head)
 		art.eye = canvas.center_of(p.x, p.y) - Vector2(0.5, 0.5)
@@ -671,10 +671,10 @@ func _amber(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarE
 
 ## Bones lying about: a few ribs, a skull, a row of vertebrae, or the spine under the arch
 ## of ribs.
-func _bones(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarEarthArt:
+func _bones(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarSpriteArt:
 	var r := thing.radius / STEP
 	var reach := maxf(r, thing.size.x / STEP * 0.55 + 4.0)
-	var canvas := NelvarEarthCanvas.new(thing.position, Rect2(-reach - 4.0, -r - 6.0, reach * 2.0 + 8.0, r * 2.0 + 10.0))
+	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-reach - 4.0, -r - 6.0, reach * 2.0 + 8.0, r * 2.0 + 10.0))
 	match thing.variant:
 		0:
 			for i in rng.randi_range(3, 5):
@@ -687,7 +687,7 @@ func _bones(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarE
 					canvas.put_at(p, canvas.ramp(BONE, 0.6 - t * 0.2, 0, 0), 0.6)
 					canvas.put_at(p + Vector2(0, 1), BONE_SHADE, 0.2)
 		1:
-			var b := NelvarEarthCanvas.make_blob(rng, Vector2(0.0, -r * 0.5), Vector2(r * 0.7, r * 0.55), 0.1, 0.05, 2.0, 0.05)
+			var b := NelvarSpriteCanvas.make_blob(rng, Vector2(0.0, -r * 0.5), Vector2(r * 0.7, r * 0.55), 0.1, 0.05, 2.0, 0.05)
 			canvas.blob(b, BONE)
 			for side: float in [-1.0, 1.0]:
 				for y in range(-1, 2):
@@ -706,16 +706,16 @@ func _bones(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarE
 						if Vector2(x + 0.5, y).length() < 2.4:
 							canvas.put_at(p + Vector2(x, y), canvas.ramp(BONE, 0.6 + x * 0.1 - y * 0.1, x, y), 0.6)
 				canvas.put_at(p + Vector2(0, -3), BONE[1], 0.5)
-	return NelvarEarthArt.from_canvas(canvas)
+	return NelvarSpriteArt.from_canvas(canvas)
 
 
 ## One rib of something enormous standing out of the ground and curving over, roots
 ## wound round it.
-func _rib(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarEarthArt:
+func _rib(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarSpriteArt:
 	var height := thing.size.y / STEP
 	var w := thing.radius / STEP * 0.6 + 1.0
 	var side := -1.0 if thing.variant == 0 else 1.0
-	var canvas := NelvarEarthCanvas.new(thing.position, Rect2(-height * 0.6 - w - 4.0, -height - 6.0, height * 1.2 + w * 2.0 + 8.0, height + 10.0))
+	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-height * 0.6 - w - 4.0, -height - 6.0, height * 1.2 + w * 2.0 + 8.0, height + 10.0))
 	canvas.shadow(Vector2(-2.0, 0.5), Vector2(w * 2.0 + 2.0, 2.0))
 	var salt := rng.randi() & 0xffff
 	for k in int(height * 1.2):
@@ -735,12 +735,12 @@ func _rib(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarEar
 			var y := -from - k
 			var x := sin(k * 0.45 + i) * w * 1.2
 			canvas.put_at(Vector2(x, y), ROOT_BARK[1 if k % 3 else 0], 0.3)
-	return NelvarEarthArt.from_canvas(canvas)
+	return NelvarSpriteArt.from_canvas(canvas)
 
 
 ## Roots grown over a petrified creature (it has sat here long), wood on the wanderer in
 ## the fallen giant.
-func _overgrow(art: NelvarEarthArt, thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> void:
+func _overgrow(art: NelvarSpriteArt, thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> void:
 	var image := art.image
 	var w := image.get_width()
 	var h := image.get_height()
@@ -759,12 +759,12 @@ func _overgrow(art: NelvarEarthArt, thing: NelvarEarthData.Thing, rng: RandomNum
 
 ## A fallen leaf drifting on a pond as a raft: green or turning yellow, its veins, its edge
 ## curled up a little (a lit rim, a dark line where it meets the water).
-func paint_raft(raft: NelvarThicketData.Raft) -> NelvarEarthArt:
+func paint_raft(raft: NelvarThicketData.Raft) -> NelvarSpriteArt:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = raft.appearance_seed
 	var half := Vector2(raft.length, raft.width) * 0.5 / STEP
 	var reach := half.x + 3.0
-	var canvas := NelvarEarthCanvas.new(Vector2.ZERO, Rect2(-reach, -reach, reach * 2.0, reach * 2.0))
+	var canvas := NelvarSpriteCanvas.new(Vector2.ZERO, Rect2(-reach, -reach, reach * 2.0, reach * 2.0))
 	var axis := Vector2.from_angle(raft.angle)
 	var colors := PAD if rng.randf() < 0.55 else BIRCH_LEAF
 	var salt := rng.randi() & 0xffff
@@ -783,7 +783,7 @@ func paint_raft(raft: NelvarThicketData.Raft) -> NelvarEarthArt:
 			if edge > 0.86:
 				color = colors[colors.size() - 1] if local.y < 0.0 else PAD_RIM
 			canvas.put(x, y, color, level)
-	return NelvarEarthArt.from_canvas(canvas)
+	return NelvarSpriteArt.from_canvas(canvas)
 
 
 # --- The hazards' sprites -------------------------------------------------------------------
@@ -791,11 +791,11 @@ func paint_raft(raft: NelvarThicketData.Raft) -> NelvarEarthArt:
 ## A flytrap in one of its states: 0 open (flat on the ground, red inside, its teeth round
 ## the rim, three hairs in each lobe), 1 trembling (the hairs up, the lobes lifting), 2 shut
 ## (the lobes stood up and closed), 3 shut over prey (swollen).
-func paint_flytrap(trap: NelvarThicketData.Flytrap, state: int) -> NelvarEarthArt:
+func paint_flytrap(trap: NelvarThicketData.Flytrap, state: int) -> NelvarSpriteArt:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = trap.appearance_seed
 	var r := trap.radius / STEP
-	var canvas := NelvarEarthCanvas.new(trap.center, Rect2(-r - 6.0, -r * 1.6 - 6.0, r * 2.0 + 12.0, r * 2.6 + 12.0))
+	var canvas := NelvarSpriteCanvas.new(trap.center, Rect2(-r - 6.0, -r * 1.6 - 6.0, r * 2.0 + 12.0, r * 2.6 + 12.0))
 	var salt := rng.randi() & 0xffff
 	# Leaves of the rosette under it.
 	for i in 6:
@@ -837,7 +837,7 @@ func paint_flytrap(trap: NelvarThicketData.Flytrap, state: int) -> NelvarEarthAr
 				if state == 1:
 					canvas.put_at(at + Vector2(0, -1), TRAP_HAIR, 0.9)
 					canvas.put_at(at + Vector2(0, -2), TRAP_HAIR, 0.9)
-		return NelvarEarthArt.from_canvas(canvas)
+		return NelvarSpriteArt.from_canvas(canvas)
 	# Shut: the two lobes standing together, the teeth meshed along the top.
 	var swell := 1.25 if state == 3 else 1.0
 	var tall := r * 1.15 * swell
@@ -860,26 +860,26 @@ func paint_flytrap(trap: NelvarThicketData.Flytrap, state: int) -> NelvarEarthAr
 		for j in 3:
 			canvas.put_at(Vector2(side * (j + 1), y - j * 0.3), TRAP_GREEN[3] if j == 2 else TRAP_GREEN[2], 0.7)
 	canvas.outline_silhouette(OUTLINE, 0.4)
-	return NelvarEarthArt.from_canvas(canvas)
+	return NelvarSpriteArt.from_canvas(canvas)
 
 
 ## A puffball: whole (a pale ball with fine warts), or burst (a crumpled brown skin).
-func paint_puffball(puffball: NelvarThicketData.Puffball, burst: bool) -> NelvarEarthArt:
+func paint_puffball(puffball: NelvarThicketData.Puffball, burst: bool) -> NelvarSpriteArt:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = puffball.appearance_seed
 	var r := puffball.radius / STEP
-	var canvas := NelvarEarthCanvas.new(puffball.center, Rect2(-r * 1.3 - 4.0, -r * 2.2 - 5.0, r * 2.6 + 8.0, r * 2.6 + 8.0))
+	var canvas := NelvarSpriteCanvas.new(puffball.center, Rect2(-r * 1.3 - 4.0, -r * 2.2 - 5.0, r * 2.6 + 8.0, r * 2.6 + 8.0))
 	canvas.shadow(Vector2(-1.0, 0.5), Vector2(r * 1.05, r * 0.3 + 0.5))
 	if burst:
-		var skin := NelvarEarthCanvas.make_blob(rng, Vector2(0.0, -r * 0.35), Vector2(r * 0.95, r * 0.4), -0.1, 0.4, 2.0, 0.25)
+		var skin := NelvarSpriteCanvas.make_blob(rng, Vector2(0.0, -r * 0.35), Vector2(r * 0.95, r * 0.4), -0.1, 0.4, 2.0, 0.25)
 		canvas.blob(skin, PUFF_SKIN)
 		for y in range(-int(r * 0.25) - 1, 1):
 			for x in range(-int(r * 0.3), int(r * 0.3) + 1):
 				if Vector2(x / (r * 0.3), y / (r * 0.18)).length() < 1.0:
 					canvas.put_at(Vector2(x, y - r * 0.55), HOLLOW_DARK, 0.1)
 		canvas.outline_silhouette(OUTLINE, 0.45)
-		return NelvarEarthArt.from_canvas(canvas)
-	var ball := NelvarEarthCanvas.make_blob(rng, Vector2(0.0, -r * 0.95), Vector2(r, r * 0.92), 0.05, 0.12, 2.0, 0.06)
+		return NelvarSpriteArt.from_canvas(canvas)
+	var ball := NelvarSpriteCanvas.make_blob(rng, Vector2(0.0, -r * 0.95), Vector2(r, r * 0.92), 0.05, 0.12, 2.0, 0.06)
 	canvas.blob(ball, PUFF)
 	var inner := canvas.interior()
 	for i in int(inner.size() * 0.06):
@@ -888,4 +888,4 @@ func paint_puffball(puffball: NelvarThicketData.Puffball, burst: bool) -> Nelvar
 	canvas.outline_silhouette(PUFF_SKIN[0], 0.42)
 	# The little mouth at the top it bursts from.
 	canvas.put_at(Vector2(0.0, -r * 1.82), PUFF_SKIN[1], 0.4)
-	return NelvarEarthArt.from_canvas(canvas)
+	return NelvarSpriteArt.from_canvas(canvas)

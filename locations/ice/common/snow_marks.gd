@@ -43,7 +43,7 @@ var _travel := 0.0
 var _swirl := 0.0
 
 
-## `origin` and `size`: the floor map's, art pixels (NelvarIceField).
+## `origin` and `size`: the floor map's, art pixels (the map's field).
 func setup(data: NelvarIceData, origin: Vector2i, size: Vector2i) -> void:
 	_data = data
 	_origin = origin
@@ -68,7 +68,7 @@ func texture() -> Texture2D:
 	return _viewport.get_texture() if _viewport != null else null
 
 
-## The snow clock (NelvarIceMain advances it).
+## The snow clock (the map advances it).
 func set_clock(clock: float) -> void:
 	_clock = clock
 

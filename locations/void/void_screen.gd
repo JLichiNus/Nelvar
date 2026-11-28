@@ -5,7 +5,7 @@ extends CanvasLayer
 ## drawn while one of them runs. Found by others through the group "void_screen"
 ## (see NelvarVoidFx).
 
-const SHADER := preload("res://scripts/void/void_screen.gdshader")
+const SHADER := preload("res://locations/void/void_screen.gdshader")
 const SHOCK_TIME := 0.75
 
 var _rect: ColorRect

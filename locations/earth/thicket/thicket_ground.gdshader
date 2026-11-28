@@ -1,7 +1,7 @@
 shader_type canvas_item;
 render_mode unshaded;
 
-// The floor of the giant forest (Земля 2) under the player the size of a beetle: forest
+// The floor of the giant forest under the player the size of a beetle: forest
 // litter in broad patches with pine needles as long as a stick (thick under a pine),
 // grains of soil the size of pebbles, cushions of moss and
 // white threads of mycelium on the damp ground, now and then the glistening trail of a
@@ -14,7 +14,7 @@ render_mode unshaded;
 //
 // Runs through NelvarCloudSea with parallax 1: one fragment per art pixel of the world grid.
 // NelvarThicketField supplies the floor map (ponds, trails, roots) and the coarse light map
-// (sun, damp, loose earth, resin); the floor's outline is NelvarEarthData.Radial again.
+// (sun, damp, loose earth, resin); the floor's outline is NelvarRadial again.
 
 uniform vec2 base_pixel;
 uniform vec2 sea_size;

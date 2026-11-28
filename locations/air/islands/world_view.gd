@@ -3,9 +3,9 @@ extends Node2D
 ## Island surfaces (one node per occupied chunk), island undersides and bridges.
 ## The sky below is NelvarCloudSea on its own canvas layer.
 
-const BridgeDetails = preload("res://scripts/world/bridge_details.gd")
+const BridgeDetails = preload("res://locations/air/islands/bridge_details.gd")
 
-@export var terrain_style: NelvarTerrainStyle = preload("res://resources/earth_terrain_style.tres")
+@export var terrain_style: NelvarTerrainStyle = preload("res://locations/air/islands/terrain_style.tres")
 
 var world: NelvarWorldData
 var terrain_art: Array[NelvarIslandArt] = []

@@ -1,16 +1,16 @@
 class_name NelvarThicketData
 extends NelvarEarthData
-## The giant forest, Земля 2: the floor of a forest of giants with the player the size of
+## The giant forest: the floor of a forest of giants with the player the size of
 ## a beetle. A ring of trunks wider than the screen closes the floor in (on the south side
 ## a low bank of roots instead, so nothing stands between the camera and the floor);
 ## inside stand a few more giants with skirts of roots round them. Clearings in the
 ## crowns are the arenas, ant trails join them; ponds with lily pads and leaves drifting
 ## round them as rafts; one fallen giant with a tunnel through it.
 ##
-## Built on the valley's data (NelvarEarthData): the floor's outline is its Radial
+## Built on the earth's data (NelvarEarthData): the floor's outline is its NelvarRadial
 ## `valley`, the trails, clearings and ponds are its own, the things are its Things (the
-## kinds of this map are at the end of Kind), so NelvarEarthThing, the spawner
-## and the valley's painter work with it unchanged.
+## kinds of this map are in its Kind), so NelvarEarthThing, the spawner and the earth's
+## painter work with it unchanged.
 ##
 ## NelvarThicketGenerator builds it; the floor shader, NelvarGiantPainter and
 ## NelvarThicketPainter draw it. Everything here is static except the few runtime states
@@ -279,7 +279,7 @@ class Pit:
 	var age := 0.0
 
 
-## Extra things this map knows about beside the valley's: a flag for low obstacles and
+## Extra things this map knows about beside the earth's: a flag for low obstacles and
 ## the footprints of the long ones.
 class Item extends NelvarEarthData.Thing:
 	## Stands on layer 6 (low obstacles): the flight and the dash pass over it.
@@ -309,7 +309,7 @@ var fallen: Fallen
 var flytraps: Array[Flytrap] = []
 var puffballs: Array[Puffball] = []
 var resin: Array[Resin] = []
-var loose: Array[NelvarEarthData.Radial] = []
+var loose: Array[NelvarRadial] = []
 ## Small openings in the crowns beside the clearings: (x, y, radius).
 var windows: Array[Vector3] = []
 var pits: Array[Pit] = []
@@ -486,7 +486,7 @@ func water_at(point: Vector2, time: float, margin: float = 0.0) -> bool:
 ## True when the pond can be crossed from its south shore to its north shore over the pads
 ## and the rafts, with no step longer than RUN_GAP, waiting on the pads (or riding a raft
 ## that holds) as long as it takes. Small rafts only count for the moment they pass.
-static func crossable(pond: NelvarEarthData.Radial, lilies: Array[Lily], rafts: Array[Raft]) -> bool:
+static func crossable(pond: NelvarRadial, lilies: Array[Lily], rafts: Array[Raft]) -> bool:
 	if lilies.is_empty() and rafts.is_empty():
 		return false
 	var period := rafts[0].period if not rafts.is_empty() else 1.0
@@ -543,7 +543,7 @@ static func crossable(pond: NelvarEarthData.Radial, lilies: Array[Lily], rafts: 
 
 ## The gap between a pad or a raft (at `point`) and the shore beyond it, along the ray
 ## from the pond's middle.
-static func _shore_gap(pond: NelvarEarthData.Radial, point: Vector2, raft: Raft, lily: Lily) -> float:
+static func _shore_gap(pond: NelvarRadial, point: Vector2, raft: Raft, lily: Lily) -> float:
 	var offset := point - pond.center
 	var direction := offset.normalized() if offset.length() > 0.001 else Vector2.DOWN
 	var extent := lily.radius if lily != null else raft.support(direction)
@@ -551,7 +551,7 @@ static func _shore_gap(pond: NelvarEarthData.Radial, point: Vector2, raft: Raft,
 
 
 ## 1 on the south side of the pond, -1 on the north, 0 at the sides.
-static func _shore_side(pond: NelvarEarthData.Radial, point: Vector2) -> int:
+static func _shore_side(pond: NelvarRadial, point: Vector2) -> int:
 	var offset := point - pond.center
 	if offset.length() < 0.001:
 		return 0

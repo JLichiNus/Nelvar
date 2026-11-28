@@ -1,6 +1,6 @@
 class_name NelvarCaveData
 extends NelvarIceData
-## The ice cave, Лёд 2: halls joined by winding passages, with loops and dead ends, cut
+## The ice cave: halls joined by winding passages, with loops and dead ends, cut
 ## into a mass of blue ice with dead creatures frozen into it. Mostly dusk; under holes
 ## in the roof the sun shines, snow falls and lies, pines grow. The biggest halls are
 ## cold, with frost, mist, pillars and geysers. Lakes — frozen, melting, open water —
@@ -14,8 +14,8 @@ extends NelvarIceData
 ## per art pixel) all read it, so they see one boundary.
 ##
 ## It is built on NelvarIceData: the lakes, the thin ice, the crevasses and their bridges,
-## the holes, the things and the creatures under the ice are the valley's, so the
-## valley's painter, depths, marks and hazards work on it as they are.
+## the holes, the things and the creatures under the ice are the ice kit's, so its
+## painter, depths, marks and hazards work on it as they are.
 
 const CELL := 8.0
 ## Height of a south face (the wall turned to the camera), art pixels; every wall keeps
@@ -52,11 +52,11 @@ enum Part { HEAD, PAW, TAIL, WING }
 
 ## A hall: its outline, its kind, its exits and the ice pillars standing in it.
 class Hall:
-	var shape := NelvarEarthData.Radial.new()
+	var shape := NelvarRadial.new()
 	var zone := Zone.DARK
 	## Passages leaving it (indices).
 	var exits: Array[int] = []
-	var columns: Array[NelvarEarthData.Radial] = []
+	var columns: Array[NelvarRadial] = []
 
 	func is_main() -> bool:
 		return zone != Zone.GROTTO
@@ -72,12 +72,12 @@ class Passage extends NelvarIceData.Crevasse:
 	var from := -1
 	var to := -1
 	var icy := false
-	var niches: Array[NelvarEarthData.Radial] = []
+	var niches: Array[NelvarRadial] = []
 
 
 ## A hole in the roof over a sunny hall: the patch of sunlight.
 class Skylight:
-	var spot := NelvarEarthData.Radial.new()
+	var spot := NelvarRadial.new()
 	var hall := -1
 	## Snow lies this much further round the spot.
 	var reach := 90.0

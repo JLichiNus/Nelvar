@@ -37,7 +37,7 @@ uniform vec2 noise_offset;
 uniform sampler2D field_tex : filter_nearest, repeat_disable;
 uniform vec2 field_origin;
 uniform vec2 field_size;
-// The lake (a NelvarEarthData.Radial).
+// The lake (a NelvarRadial).
 uniform vec2 lake_center;
 uniform vec2 lake_axes = vec2(1640.0, 1540.0);
 uniform float lake_amp[6];
@@ -70,8 +70,8 @@ uniform float below_breath = 0.0;
 uniform vec2 view_center;
 uniform float below_parallax = 0.6;
 
-#include "res://scripts/fire/fire_common.gdshaderinc"
-#include "res://scripts/crater/crater_clouds.gdshaderinc"
+#include "res://locations/fire/common/fire_common.gdshaderinc"
+#include "res://locations/fire/crater/crater_clouds.gdshaderinc"
 
 // The mountain's side. The camera looks down from the south: a point of the side d art
 // pixels below the summit lies d further down the screen, and the side flares out
@@ -134,7 +134,7 @@ float smooth_max(float a, float b, float k) {
 	return max(a, b) + h * h * k * 0.25;
 }
 
-// NelvarEarthData.Radial.signed_distance of the lake.
+// NelvarRadial.signed_distance of the lake.
 float lake_sd(vec2 world) {
 	vec2 offset = world - lake_center;
 	float angle = atan(offset.y, offset.x);

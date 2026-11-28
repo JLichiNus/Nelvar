@@ -1,7 +1,7 @@
-// Shared by the floors of the fire maps (fire_ground.gdshader — the forge — and the
-// volcano's crater_ground.gdshader, its islands and lava splashes): the palette of the
-// "Огонь" menu, noise, ordered dithering, cracked cells, and the surfaces themselves —
-// bare basalt and ash, black plates with glowing seams, lava, roads of cooled lava.
+// Shared by the floors of the fire maps (the volcano's crater_ground.gdshader, its
+// islands and lava splashes): the palette of the "Огонь" menu, noise, ordered dithering,
+// cracked cells, and the surfaces themselves — bare basalt and ash, black plates with
+// glowing seams, roads of cooled lava.
 //
 // Include it after declaring `uniform float time;` (everything molten moves with it).
 
@@ -181,36 +181,6 @@ vec3 plates(vec2 pixel, vec2 np, float lava) {
 	}
 	if (lava > -1.5) {
 		color = PAL[LAVA + 4];
-	}
-	return color;
-}
-
-// Lava: crust drifting with the flow (or churning slowly in a lake), bright seams
-// between the floes, a hot rim at the shore, bubbles bursting now and then.
-vec3 lava_color(vec2 pixel, vec2 np, float depth, float way) {
-	vec2 q = np;
-	if (way < 254.5) {
-		float angle = way / 254.0 * 6.2831853;
-		q -= vec2(cos(angle), sin(angle)) * time * 4.0;
-	} else {
-		q += vec2(sin(time * 0.13 + np.y * 0.02), cos(time * 0.11 + np.x * 0.02)) * 3.0
-			+ vec2(time * 0.5, time * 0.2);
-	}
-	vec3 floe = cells(q / 7.0);
-	float heat = clamp(depth / 14.0, 0.0, 1.0);
-	float t = 0.28 + heat * 0.24 + (value_noise(q * 0.12) - 0.5) * 0.36;
-	vec3 color = ramp(LAVA, 6, t, pixel);
-	if (floe.z < 0.48 && floe.y > 0.1) {
-		// A floe of crust, red at its edge.
-		color = floe.y < 0.17 ? PAL[LAVA + 1] : ramp(CRUST, 3, 0.3 + floe.z, pixel);
-	} else if (floe.y < 0.05) {
-		color = PAL[LAVA + 4];
-	}
-	if (hash12(floor(np / 3.0) + floor(time * 1.4) * 7.0) < 0.003) {
-		color = PAL[LAVA + 5];
-	}
-	if (depth < 1.0) {
-		color = PAL[LAVA + 3];
 	}
 	return color;
 }

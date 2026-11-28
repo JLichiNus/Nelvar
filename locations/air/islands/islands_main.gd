@@ -18,8 +18,8 @@ const SAFE_CLEARANCE := NelvarPlayer.BODY_RADIUS + 10.0
 const FALL_TINT := Color(0.86, 0.92, 1.0, 0.0)
 
 @export var world_config: NelvarWorldConfig
-@export var forest_config: NelvarForestConfig = preload("res://resources/earth_forest_config.tres")
-@export var prop_config: NelvarPropConfig = preload("res://resources/earth_prop_config.tres")
+@export var forest_config: NelvarForestConfig = preload("res://locations/air/islands/forest_config.tres")
+@export var prop_config: NelvarPropConfig = preload("res://locations/air/islands/prop_config.tres")
 
 var world_data: NelvarWorldData
 var forest_data: NelvarForestData

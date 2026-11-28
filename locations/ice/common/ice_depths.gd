@@ -14,9 +14,9 @@ extends CanvasLayer
 ##
 ## The cave gives it a mask (set_mask): under the walls' translucent tops it shows deep
 ## blue ice with bubbles and layers instead of water, under the chasms nothing (the
-## abyss below shows). Without a mask it is all water, as on the valley.
+## abyss below shows). Without a mask it is all water.
 
-const SHADER := preload("res://scripts/ice/ice_depths.gdshader")
+const SHADER := preload("res://locations/ice/common/ice_depths.gdshader")
 const STEP := NelvarIceData.PIXEL
 ## 1 = moves with the floor, 0 = fixed on screen.
 const PARALLAX := 0.85
@@ -69,9 +69,6 @@ class FrozenNode extends Node2D:
 			look = next
 			if eye > 0:
 				queue_redraw()
-
-	func is_eye_open() -> bool:
-		return eye == 2
 
 	func _draw() -> void:
 		if art == null or art.texture == null:

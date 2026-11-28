@@ -1,19 +1,17 @@
 class_name NelvarIceData
 extends RefCounted
-## The ice valley: a snowy plain ringed by snowy mountains. Frozen lakes lie in it with
-## patches of thin ice and creatures frozen under them; crevasses cut the snow from the
-## mountain foot, crossed by snow bridges; trodden trails join the clearings; pines under
-## snow, dead trees, rocks with snow caps, drifts, blocks of ice and petrified creatures
-## stand between them. NelvarIceGenerator builds it; the ground shader, NelvarIcePainter
-## and NelvarFrostPainter draw it.
+## An ice map: snow (valley) with frozen lakes, patches of thin ice and creatures frozen
+## under them, crevasses crossed by snow bridges, and what stands on it: pines under snow,
+## dead trees, rocks with snow caps, drifts, blocks of ice, petrified creatures. A map's
+## data extends it (NelvarCaveData); the map's generator fills it, its ground shader and
+## painter (NelvarIcePainter) draw it.
 ##
-## There are no walls but the mountain foot: the lakes are walked on (and slid on), a
-## step into a crevasse or an open hole is a fall. Holes are broken during play
-## (NelvarIceMain keeps `holes`); the queries below see them, so hoppers keep out of them
-## too.
+## The lakes are walked on (and slid on), a step into a crevasse or an open hole is a
+## fall. Holes are broken during play (NelvarIceHazards keeps `holes`); the queries below
+## see them, so hoppers keep out of them too.
 
 ## World units per art pixel, as on the other maps.
-const PIXEL := NelvarEarthData.PIXEL
+const PIXEL := NelvarPixelArt.PIXEL
 ## Grip of the ice: how fast the player speeds up and slows down there (snow is 1).
 const ICE_GRIP := 0.15
 ## A hole is open water, then slush, until this share of its freezing; then thin ice.
@@ -21,7 +19,8 @@ const SLUSH_END := 0.8
 ## Safe ground (where a fall brings the player back) keeps this much from any danger.
 const SAFE_MARGIN := 18.0
 
-## The last six are the ice cave's (NelvarCaveData): the valley never makes them.
+## What a thing is, on every ice map (an enum can't grow in a subclass, so the maps'
+## kinds are all here; the last six are the cave's).
 enum Kind { PINE, DEAD_TREE, ROCK, STATUE, DRIFT, ICE_BLOCK, DRY_GRASS, SHRUB,
 	ICE_STONE, CRYSTAL, STALAGMITE, BONES, EMBEDDED, VENT }
 ## What lies under a point (ice_at). The cave adds bare stone, melting ice and open water.
@@ -36,8 +35,8 @@ enum Block { CHUNK, RIDGE }
 
 ## A frozen lake and the patches of thin ice in it.
 class Lake:
-	var shape := NelvarEarthData.Radial.new()
-	var thin: Array[NelvarEarthData.Radial] = []
+	var shape := NelvarRadial.new()
+	var thin: Array[NelvarRadial] = []
 
 
 ## Where snow has drifted over a crevasse thick enough to walk across: `half_length`
@@ -51,7 +50,7 @@ class Bridge:
 
 
 ## A crack in the snow: a bending centre line whose half width changes along it. It runs
-## from under the mountains into the valley, or branches off another crevasse.
+## across the snow, or branches off another crevasse.
 class Crevasse:
 	var points := PackedVector2Array()
 	## Half width at each point.
@@ -152,7 +151,7 @@ class Hole:
 		return freeze < SLUSH_END
 
 
-## Anything standing in the valley. The position is the ground origin: it drives
+## Anything standing on the ground. The position is the ground origin: it drives
 ## Y-sorting and the collider's centre.
 class Thing:
 	var id := 0
@@ -213,27 +212,17 @@ class Thing:
 
 
 var world_seed := 0
-## The walkable valley: the mountain foot is its outline.
-var valley := NelvarEarthData.Radial.new()
+## The walkable ground: its outline stops everyone.
+var valley := NelvarRadial.new()
 var boundary := PackedVector2Array()
 var lakes: Array[Lake] = []
 var lake_polygons: Array[PackedVector2Array] = []
 var crevasses: Array[Crevasse] = []
-var trails: Array[NelvarEarthData.Trail] = []
-var clearings: Array[NelvarEarthData.Clearing] = []
 var things: Array[Thing] = []
 var frozen: Array[Frozen] = []
-## Fields of wind-blown snow: centre and radius (z). The floor shows them.
-var snow_banks: Array[Vector3] = []
-## The rows of peaks and the plateau's crags and boulders round the valley
-## (NelvarEarthData.Thing, kind PEAK: NelvarFrostPainter paints them).
-var peaks: Array[NelvarEarthData.Thing] = []
 var spawn_position := Vector2.ZERO
-## Holes broken in the thin ice so far (NelvarIceMain keeps them).
+## Holes broken in the thin ice so far (NelvarIceHazards keeps them).
 var holes: Array[Hole] = []
-## Blizzards over the valley now: centre (x, y), radius (z), strength (w). NelvarIceMain
-## keeps them; hoppers jump a little shorter inside.
-var storms: Array[Vector4] = []
 
 const _GRID := 192.0
 const _CELL := 128.0
@@ -242,8 +231,6 @@ const _CELL := 128.0
 const _CREVASSE_REACH := 180.0
 const _FAR := -1000.0
 var _solid_grid := {}
-## Cell -> trail segments [a, b, half width] passing near it.
-var _trail_grid := {}
 ## Cell -> crevasse segments [crevasse index, segment index].
 var _crevasse_grid := {}
 
@@ -253,13 +240,6 @@ func count(kind: Kind) -> int:
 	for thing in things:
 		if thing.kind == kind:
 			total += 1
-	return total
-
-
-func bridge_count() -> int:
-	var total := 0
-	for crevasse in crevasses:
-		total += crevasse.bridges.size()
 	return total
 
 
@@ -397,21 +377,7 @@ func depth_anchors() -> PackedVector2Array:
 	return anchors
 
 
-## How hard a blizzard blows here, 0..1.
-func storm_at(point: Vector2) -> float:
-	var best := 0.0
-	for storm in storms:
-		var distance := point.distance_to(Vector2(storm.x, storm.y)) / maxf(storm.z, 1.0)
-		best = maxf(best, storm.w * (1.0 - smoothstep(0.55, 1.0, distance)))
-	return best
-
-
-## Hoppers jump a little shorter in a blizzard (NelvarHopper asks).
-func jump_scale_at(point: Vector2) -> float:
-	return 1.0 - 0.15 * storm_at(point)
-
-
-## Free ground for a body of `radius`: in the valley, out of crevasses and holes, clear
+## Free ground for a body of `radius`: on the ground, out of crevasses and holes, clear
 ## of trunks, rocks and other solid things. The enemy spawner uses it too.
 func has_clearance(point: Vector2, radius: float) -> bool:
 	if not is_open_ground(point, radius):
@@ -425,45 +391,10 @@ func has_clearance(point: Vector2, radius: float) -> bool:
 	return true
 
 
-# --- Trails --------------------------------------------------------------------------
-
-func distance_to_trails(point: Vector2) -> float:
-	var best := INF
-	for trail in trails:
-		best = minf(best, NelvarEarthData.trail_distance(trail, point))
-	return best
-
-
-## Like distance_to_trails, but only sees trails within about a hundred units (INF
-## further away); fast, for placement checks.
-func trail_clearance(point: Vector2) -> float:
-	var best := INF
-	for segment: Array in _trail_grid.get(_cell(point), []):
-		var closest := Geometry2D.get_closest_point_to_segment(point, segment[0], segment[1])
-		best = minf(best, point.distance_to(closest) - segment[2])
-	return best
-
-
 # --- Indexes ---------------------------------------------------------------------------
 
 func _cell(point: Vector2) -> Vector2i:
 	return Vector2i((point / _CELL).floor())
-
-
-func index_trails() -> void:
-	_trail_grid.clear()
-	for trail in trails:
-		for i in trail.points.size() - 1:
-			var a := trail.points[i]
-			var b := trail.points[i + 1]
-			var from := _cell(a.min(b)) - Vector2i.ONE
-			var to := _cell(a.max(b)) + Vector2i.ONE
-			for y in range(from.y, to.y + 1):
-				for x in range(from.x, to.x + 1):
-					var key := Vector2i(x, y)
-					if not _trail_grid.has(key):
-						_trail_grid[key] = []
-					_trail_grid[key].append([a, b, trail.half_width])
 
 
 ## Lists every crevasse segment in the cells round its crack (crevasses measured first).
@@ -506,7 +437,6 @@ static func crevasse_edges(crevasse: Crevasse) -> Array[PackedVector2Array]:
 
 ## Called once the things are final: numbers them and indexes the solid ones.
 func finish() -> void:
-	index_trails()
 	index_crevasses()
 	for i in frozen.size():
 		frozen[i].id = i

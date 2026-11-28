@@ -1,15 +1,15 @@
-[gd_resource type="Theme" load_steps=17 format=3]
+[gd_resource type="Theme" format=3 uid="uid://bvjghst6fjr5m"]
 
-[ext_resource type="FontFile" path="res://assets/fonts/nelvar_pixel.fnt" id="1"]
-[ext_resource type="Texture2D" path="res://assets/textures/ui/button.png" id="2"]
-[ext_resource type="Texture2D" path="res://assets/textures/ui/button_hi.png" id="3"]
-[ext_resource type="Texture2D" path="res://assets/textures/ui/button_pressed.png" id="4"]
-[ext_resource type="Texture2D" path="res://assets/textures/ui/focus.png" id="5"]
-[ext_resource type="Texture2D" path="res://assets/textures/ui/panel.png" id="6"]
-[ext_resource type="Texture2D" path="res://assets/textures/ui/toggle_on.png" id="7"]
-[ext_resource type="Texture2D" path="res://assets/textures/ui/toggle_off.png" id="8"]
+[ext_resource type="FontFile" uid="uid://cwi4f10ts20ki" path="res://assets/fonts/nelvar_pixel.fnt" id="1"]
+[ext_resource type="Texture2D" uid="uid://bujgbqrqhjg77" path="res://assets/textures/ui/button.png" id="2"]
+[ext_resource type="Texture2D" uid="uid://c2tamirihocbv" path="res://assets/textures/ui/button_hi.png" id="3"]
+[ext_resource type="Texture2D" uid="uid://ccbawk0g5pr1h" path="res://assets/textures/ui/button_pressed.png" id="4"]
+[ext_resource type="Texture2D" uid="uid://dtdiui122tcsh" path="res://assets/textures/ui/focus.png" id="5"]
+[ext_resource type="Texture2D" uid="uid://csx62agks31t" path="res://assets/textures/ui/panel.png" id="6"]
+[ext_resource type="Texture2D" uid="uid://m16uxva0c6v" path="res://assets/textures/ui/toggle_on.png" id="7"]
+[ext_resource type="Texture2D" uid="uid://bv6tta6yihloa" path="res://assets/textures/ui/toggle_off.png" id="8"]
 
-[sub_resource type="StyleBoxTexture" id="button_normal"]
+[sub_resource type="StyleBoxTexture" id="button_disabled"]
 content_margin_left = 24.0
 content_margin_top = 9.0
 content_margin_right = 24.0
@@ -19,6 +19,15 @@ texture_margin_left = 9.0
 texture_margin_top = 9.0
 texture_margin_right = 9.0
 texture_margin_bottom = 9.0
+modulate_color = Color(0.6, 0.6, 0.6, 0.8)
+
+[sub_resource type="StyleBoxTexture" id="focus"]
+texture = ExtResource("5")
+texture_margin_left = 6.0
+texture_margin_top = 6.0
+texture_margin_right = 6.0
+texture_margin_bottom = 6.0
+draw_center = false
 
 [sub_resource type="StyleBoxTexture" id="button_hover"]
 content_margin_left = 27.0
@@ -44,7 +53,7 @@ texture_margin_right = 9.0
 texture_margin_bottom = 9.0
 modulate_color = Color(0.78, 0.72, 0.62, 1)
 
-[sub_resource type="StyleBoxTexture" id="button_disabled"]
+[sub_resource type="StyleBoxTexture" id="button_normal"]
 content_margin_left = 24.0
 content_margin_top = 9.0
 content_margin_right = 24.0
@@ -54,15 +63,12 @@ texture_margin_left = 9.0
 texture_margin_top = 9.0
 texture_margin_right = 9.0
 texture_margin_bottom = 9.0
-modulate_color = Color(0.6, 0.6, 0.6, 0.8)
 
-[sub_resource type="StyleBoxTexture" id="focus"]
-texture = ExtResource("5")
-texture_margin_left = 6.0
-texture_margin_top = 6.0
-texture_margin_right = 6.0
-texture_margin_bottom = 6.0
-draw_center = false
+[sub_resource type="StyleBoxEmpty" id="check_normal"]
+content_margin_left = 6.0
+content_margin_top = 6.0
+content_margin_right = 6.0
+content_margin_bottom = 6.0
 
 [sub_resource type="StyleBoxTexture" id="panel"]
 content_margin_left = 33.0
@@ -85,12 +91,6 @@ texture_margin_left = 12.0
 texture_margin_top = 12.0
 texture_margin_right = 12.0
 texture_margin_bottom = 12.0
-
-[sub_resource type="StyleBoxEmpty" id="check_normal"]
-content_margin_left = 6.0
-content_margin_top = 6.0
-content_margin_right = 6.0
-content_margin_bottom = 6.0
 
 [resource]
 default_font = ExtResource("1")

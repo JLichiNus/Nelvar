@@ -70,7 +70,7 @@ class Drop:
 
 ## Something lying where it fell: an acorn (a low obstacle) or a branch (solid cover).
 class Lying extends StaticBody2D:
-	var art: NelvarEarthArt
+	var art: NelvarSpriteArt
 	var age := 0.0
 	var life := LIE
 
@@ -95,8 +95,8 @@ var branches := 0
 var _rng := RandomNumberGenerator.new()
 var _next := 0.0
 var _next_branch := 0.0
-var _acorn_art: NelvarEarthArt
-var _branch_art: NelvarEarthArt
+var _acorn_art: NelvarSpriteArt
+var _branch_art: NelvarSpriteArt
 var _above: Node2D
 var _actors: Node2D
 var _time := 0.0

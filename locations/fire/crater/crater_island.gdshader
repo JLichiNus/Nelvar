@@ -21,7 +21,7 @@ uniform float warn = 0.0;
 // 1 just come up, 0 cooled.
 uniform float hot = 0.0;
 
-#include "res://scripts/fire/fire_common.gdshaderinc"
+#include "res://locations/fire/common/fire_common.gdshaderinc"
 
 void fragment() {
 	vec4 m = texture(TEXTURE, UV);

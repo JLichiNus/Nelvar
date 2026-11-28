@@ -5,7 +5,7 @@ extends RefCounted
 ##   G — distance from a trail's centre line in its half widths × 64, 255 far away;
 ##   B — shade cast by the roots (south-west of a high root, under an arch);
 ##   A — churned soil along the roots' flanks (255 at the flank).
-## And a coarse light map, one texel per LIGHT_SCALE art pixels (as the forge's glow):
+## And a coarse light map, one texel per LIGHT_SCALE art pixels:
 ##   R — sun through the crowns (NelvarThicketData.sun_at);
 ##   G — damp (damp_at);
 ##   B — loose earth, a signed distance: 128 + world units / 2 (above 128 is loose);

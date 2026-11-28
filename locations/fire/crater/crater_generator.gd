@@ -108,23 +108,23 @@ func _rng(stage: String) -> RandomNumberGenerator:
 
 ## Slow bends: harmonic k gets a share of `depth` falling with k; the sum stays below
 ## `limit`, so the shape never pinches.
-static func _bend(shape: NelvarEarthData.Radial, rng: RandomNumberGenerator, depth: float, limit: float) -> void:
-	shape.amplitudes.resize(NelvarEarthData.HARMONICS)
-	shape.phases.resize(NelvarEarthData.HARMONICS)
+static func _bend(shape: NelvarRadial, rng: RandomNumberGenerator, depth: float, limit: float) -> void:
+	shape.amplitudes.resize(NelvarRadial.HARMONICS)
+	shape.phases.resize(NelvarRadial.HARMONICS)
 	var total := 0.0
-	for i in NelvarEarthData.HARMONICS:
+	for i in NelvarRadial.HARMONICS:
 		shape.amplitudes[i] = depth * rng.randf_range(0.3, 1.0) / pow(float(i + 1), 0.9)
 		shape.phases[i] = rng.randf() * TAU
 		total += shape.amplitudes[i]
 	if total > limit:
-		for i in NelvarEarthData.HARMONICS:
+		for i in NelvarRadial.HARMONICS:
 			shape.amplitudes[i] *= limit / total
 
 
 # --- The lake and its floes ------------------------------------------------------
 
 func _lake(rng: RandomNumberGenerator) -> void:
-	var lake := NelvarEarthData.Radial.new()
+	var lake := NelvarRadial.new()
 	lake.center = Vector2.ZERO
 	lake.axes = _config.lake_radius * Vector2(rng.randf_range(0.97, 1.03), rng.randf_range(0.97, 1.03))
 	_bend(lake, rng, _config.lake_wobble, _config.lake_wobble * 1.6)
@@ -670,10 +670,10 @@ func _floes_around(floe: NelvarCraterData.Isle, cells: Dictionary) -> Array[Nelv
 func _floe_shape(rng: RandomNumberGenerator) -> NelvarCraterData.Isle:
 	var floe := NelvarCraterData.Isle.new()
 	var radius := lerpf(_config.floe_radius.x, _config.floe_radius.y, pow(rng.randf(), 1.2))
-	var shape := NelvarEarthData.Radial.new()
+	var shape := NelvarRadial.new()
 	shape.axes = Vector2(radius, radius)
-	shape.amplitudes.resize(NelvarEarthData.HARMONICS)
-	shape.phases.resize(NelvarEarthData.HARMONICS)
+	shape.amplitudes.resize(NelvarRadial.HARMONICS)
+	shape.phases.resize(NelvarRadial.HARMONICS)
 	var stretch := 0.0
 	var corners := 0.0
 	match rng.randi() % 5:
@@ -686,7 +686,7 @@ func _floe_shape(rng: RandomNumberGenerator) -> NelvarCraterData.Isle:
 		4:
 			stretch = rng.randf_range(0.1, 0.2)
 			corners = rng.randf_range(0.06, 0.11)
-	for i in NelvarEarthData.HARMONICS:
+	for i in NelvarRadial.HARMONICS:
 		var amplitude := rng.randf_range(0.0, 0.05 / float(i))
 		if i == 0:
 			amplitude = stretch + rng.randf_range(0.0, 0.05)
@@ -844,7 +844,7 @@ func _boils(rng: RandomNumberGenerator) -> void:
 ## A ring of cooled lava along the rim, wandering from side to side (never quite to an
 ## edge), and spurs from it to the capes' roots and out onto the terraces.
 func _flows(rng: RandomNumberGenerator) -> void:
-	var ring := NelvarEarthData.Trail.new()
+	var ring := NelvarTrail.new()
 	ring.half_width = rng.randf_range(_config.flow_half_width.x, _config.flow_half_width.y)
 	var k1 := rng.randi_range(3, 5)
 	var k2 := rng.randi_range(7, 10)
@@ -868,7 +868,7 @@ func _flows(rng: RandomNumberGenerator) -> void:
 		_spur(rng, from, shore)
 
 
-func _nearest_on(flow: NelvarEarthData.Trail, point: Vector2) -> Vector2:
+func _nearest_on(flow: NelvarTrail, point: Vector2) -> Vector2:
 	var best := flow.points[0]
 	for i in flow.points.size() - 1:
 		var closest := Geometry2D.get_closest_point_to_segment(point, flow.points[i], flow.points[i + 1])
@@ -879,7 +879,7 @@ func _nearest_on(flow: NelvarEarthData.Trail, point: Vector2) -> Vector2:
 
 ## A short road from `a` to `b` with a gentle bend; dropped if it would leave the rock.
 func _spur(rng: RandomNumberGenerator, a: Vector2, b: Vector2) -> void:
-	var flow := NelvarEarthData.Trail.new()
+	var flow := NelvarTrail.new()
 	flow.half_width = rng.randf_range(_config.flow_half_width.x, _config.flow_half_width.y) * 0.85
 	var normal := a.direction_to(b).orthogonal()
 	var bend := rng.randf_range(-0.12, 0.12) * a.distance_to(b)

@@ -1,15 +1,14 @@
 class_name NelvarIceThing
 extends StaticBody2D
-## Anything standing in the ice valley. The origin is the ground point: it drives
+## Anything standing on an ice map. The origin is the ground point: it drives
 ## Y-sorting against the player and centres the collider. Plants lean in the wind in
 ## whole art pixels (as on the earth map); ice glints now and then; a petrified creature
 ## opens its eye while the player is near and watches them (as on the earth map).
 
 const Kind = NelvarIceData.Kind
 const STEP := NelvarIceData.PIXEL
-const DEBUG_COLOR := Color("ff6470")
-const EYE_OPEN_DISTANCE := NelvarEarthThing.EYE_OPEN_DISTANCE
-const EYE_CLOSE_DISTANCE := NelvarEarthThing.EYE_CLOSE_DISTANCE
+const EYE_OPEN_DISTANCE := 260.0
+const EYE_CLOSE_DISTANCE := 320.0
 const EYE_OUTLINE := Color8(58, 62, 70)
 const EYE_WHITE := Color8(214, 236, 244)
 const EYE_PUPIL := Color8(22, 34, 58)
@@ -89,7 +88,7 @@ func _exit_tree() -> void:
 	NelvarOcclusionOutline.remove_occluder(self)
 
 
-## Called with the wind's strength here (NelvarIceMain.gust); redraws on a change.
+## Called with the wind's strength here (the map's gust()); redraws on a change.
 func set_gust(value: float) -> void:
 	var amount := art.sway
 	var next := 0
@@ -135,10 +134,6 @@ func _process(delta: float) -> void:
 			queue_redraw()
 
 
-func is_eye_open() -> bool:
-	return _eye == 2
-
-
 func _draw() -> void:
 	if art == null or art.texture == null:
 		return
@@ -167,11 +162,11 @@ func _draw() -> void:
 		_draw_eye()
 	if show_collision and thing.solid:
 		if thing.is_tree():
-			draw_circle(Vector2.ZERO, thing.radius, DEBUG_COLOR, false, 2.0)
+			draw_circle(Vector2.ZERO, thing.radius, NelvarProp.DEBUG_COLOR, false, 2.0)
 		else:
 			var outline := NelvarProp.footprint_polygon(thing.footprint())
 			outline.append(outline[0])
-			draw_polyline(outline, DEBUG_COLOR, 2.0)
+			draw_polyline(outline, NelvarProp.DEBUG_COLOR, 2.0)
 
 
 ## The open eye over the baked lid: a pale slit, then a full eye looking at the player.

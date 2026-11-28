@@ -1,10 +1,10 @@
 class_name NelvarHeatHaze
 extends CanvasLayer
-## Heat haze of the fire forge: a full-screen pass (heat_haze.gdshader) over the world
-## that makes the air shimmer above the lava, the fissures and the eruptions. Drawn
-## under the HUD; reads the light map NelvarFireMain gives it.
+## Heat haze of a fire map: a full-screen pass (heat_haze.gdshader) over the world that
+## makes the air shimmer where the map's light map says (its B channel) and over the
+## eruptions. Drawn under the HUD; the map gives it the light map.
 
-const SHADER := preload("res://scripts/fire/heat_haze.gdshader")
+const SHADER := preload("res://locations/fire/common/heat_haze.gdshader")
 
 var _rect: ColorRect
 var _material: ShaderMaterial

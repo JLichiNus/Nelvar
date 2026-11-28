@@ -119,7 +119,7 @@ vec3 land(vec2 p, vec2 pixel) {
 	return color;
 }
 
-#include "res://scripts/crater/crater_clouds.gdshaderinc"
+#include "res://locations/fire/crater/crater_clouds.gdshaderinc"
 
 void fragment() {
 	vec2 pixel = base_pixel + floor(UV * sea_size) + seed_offset;

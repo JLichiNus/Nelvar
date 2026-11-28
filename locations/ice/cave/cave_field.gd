@@ -1,8 +1,8 @@
 class_name NelvarCaveField
 extends RefCounted
 ## What the cave's shaders need to know about the floor, one pixel per art pixel:
-##   field — the layout NelvarIceField uses for the valley, so ice_common.gdshaderinc
-##   draws the lakes, the crevasses and the bridges as they are there:
+##   field — the layout ice_common.gdshaderinc reads (field_at()), so it draws the
+##   lakes, the crevasses and the bridges:
 ##     R  lake: 128 + art pixels into it (any kind), down to 128 - BAND by its shore;
 ##     G  the lake's kind (Pool, bits 0–1), smooth ice of an icy passage (bit 2), snow
 ##        (bits 3–7: 0 none, 1..31 deeper and deeper);
@@ -163,13 +163,13 @@ func _flatten_cave() -> void:
 	_sdf = _cave.sdf
 	_sdf_origin = _cave.sdf_origin
 	_sdf_size = _cave.sdf_size
-	var spots: Array[NelvarEarthData.Radial] = []
+	var spots: Array[NelvarRadial] = []
 	for skylight in _cave.skylights:
 		spots.append(skylight.spot)
 		_spot_reaches.append(skylight.reach)
 		_spot_limits.append(pow(skylight.spot.reach() + skylight.reach + 300.0, 2.0))
 	_spots = _flatten(spots)
-	var shapes: Array[NelvarEarthData.Radial] = []
+	var shapes: Array[NelvarRadial] = []
 	for hall in _cave.halls:
 		shapes.append(hall.shape)
 		_hall_zones.append(hall.zone)
@@ -187,9 +187,9 @@ func _flatten_cave() -> void:
 
 
 ## Radial shapes as [centres, axes, amplitudes, phases, from]: shape j's harmonics are
-## from[j]..from[j + 1]. The row tasks write NelvarEarthData.Radial.signed_distance out
+## from[j]..from[j + 1]. The row tasks write NelvarRadial.signed_distance out
 ## over these, term for term, so the result is the same to the bit.
-static func _flatten(shapes: Array[NelvarEarthData.Radial]) -> Array:
+static func _flatten(shapes: Array[NelvarRadial]) -> Array:
 	var centers := PackedVector2Array()
 	var axes := PackedVector2Array()
 	var amplitudes := PackedFloat32Array()

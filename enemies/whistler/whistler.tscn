@@ -1,7 +1,7 @@
 [gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://enemies/whistler/whistler.gd" id="1_script"]
-[ext_resource type="Script" path="res://scripts/fx/occlusion_outline.gd" id="2_outline"]
+[ext_resource type="Script" path="res://fx/occlusion_outline.gd" id="2_outline"]
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/whistler_inhale.tres" id="3_inhale"]
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/whistler_blow.tres" id="4_blow"]
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/whistler_toot.tres" id="5_toot"]

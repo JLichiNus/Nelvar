@@ -54,8 +54,8 @@ class Cloud:
 ## One puffball on screen: its collision (low or solid by its size) while whole.
 class Ball extends StaticBody2D:
 	var spec: NelvarThicketData.Puffball
-	var whole: NelvarEarthArt
-	var skin: NelvarEarthArt
+	var whole: NelvarSpriteArt
+	var skin: NelvarSpriteArt
 	var hit: Hit
 	var layer := 0
 	var show_collision := false
@@ -67,7 +67,7 @@ class Ball extends StaticBody2D:
 		if art != null and art.texture != null:
 			draw_texture_rect(art.texture, art.local_rect, false)
 		if show_collision and spec.whole():
-			draw_arc(Vector2.ZERO, spec.radius, 0.0, TAU, 24, NelvarEarthThing.DEBUG_COLOR, 2.0)
+			draw_arc(Vector2.ZERO, spec.radius, 0.0, TAU, 24, NelvarProp.DEBUG_COLOR, 2.0)
 
 
 ## What the player's shot and wind wave hit.
@@ -86,7 +86,7 @@ var balls: Array[Ball] = []
 var clouds: Array[Cloud] = []
 ## Bursts so far.
 var bursts := 0
-## Wind attacks this frame (NelvarEmbers.gusts_in).
+## Wind attacks this frame (NelvarWind.gusts_in).
 var gusts: Array = []
 
 var _rng := RandomNumberGenerator.new()

@@ -11,7 +11,7 @@ extends Node2D
 ## pixels (the floe's exact place is the logic's); NelvarCraterMain syncs it with the
 ## shared clock every frame.
 
-const SHADER := preload("res://scripts/crater/crater_island.gdshader")
+const SHADER := preload("res://locations/fire/crater/crater_island.gdshader")
 const STEP := NelvarFireData.PIXEL
 
 var isle: NelvarCraterData.Isle
