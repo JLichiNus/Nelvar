@@ -182,12 +182,22 @@ ui/          console/, location_ui/, main_menu/ (+ main_menu.tscn), mutations/, 
 сиде 20365853 («1 falls on the way»), но точно так же падает и на чистом HEAD, то есть
 это не регрессия.
 
-### 2.4. ⬜ Общая отладочная обводка F3
+### 2.4. ✅ Общая отладочная обводка F3
 
-В `thicket_main`, `crater_main`, `cave_main` повторяется один шаблон: `_outlines: Node2D`,
-`_build_debug()`, `_draw_outlines()`, `_set_debug()`. Можно вынести в
-`locations/shared/debug_outlines.gd`: узел с `draw.connect(...)`, который базовый
-`NelvarLocation._set_debug` включает сам. Тогда карта отдаёт только функцию рисования.
+Сделано. `locations/shared/debug_outlines.gd` (`NelvarDebugOutlines`, Node2D) заменил
+повторявшиеся в `thicket_main`, `crater_main` и `cave_main` `_outlines`, `_build_debug()`,
+перерисовку в `_process` и показ в `_set_debug()`:
+
+- карта в `_build()` вызывает `add_outlines(_draw_outlines)`, а `_draw_outlines(on)` рисует
+  на переданном узле; `on.draw_loop(polygon, color, width)` заменил три копии лямбды `closed`;
+- `NelvarLocation` держит узел в `outlines` и сам показывает/прячет его по F3, даже если
+  `_set_debug()` карты вернул false; у карт в `_set_debug()` остались только коллайдеры;
+- пока обводка видна, узел перерисовывает себя каждый кадр (`_process` включён только
+  в это время), поэтому строки `if show_debug: _outlines.queue_redraw()` из карт убраны.
+
+Тесты обращаются к `game.outlines` вместо `game.get("_outlines")`. Итог: в картах −54 строки,
+в `location.gd` +15, новый файл на 43 строки. Тесты (headless): `crater`, `cave`, `thicket`,
+`locations` проходят.
 
 ### 2.5. ⬜ Общие «покачивание и часы» карт
 
@@ -260,7 +270,7 @@ console-only методы (`set_health`, `teleport`, `god_mode`…), котор�
 | 2.1 | Тег `alpha-maps` | ✅ (нужен push) |
 | 2.2 | Вулкан на `NelvarPaintQueue` | ✅ |
 | 2.3 | Общий `NelvarFallGuard` | ✅ |
-| 2.4 | Общая обводка F3 | ⬜ |
+| 2.4 | Общая обводка F3 | ✅ |
 | 2.5 | Общее покачивание и часы | ⬜ |
 | 2.6 | UI босса из `void_main` в `ui/` | ⬜ |
 | 2.7 | Кэш `on_ground()` на кадр | ⬜ |

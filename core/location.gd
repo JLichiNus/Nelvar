@@ -13,7 +13,8 @@ extends Node2D
 ## HUD, mutations, pause, cursor). This class hands the player its run and wires the
 ## interface to the player and the reality before anything is ready, puts the player at
 ## the visit's entry (enter_player()), and handles the keys all maps share: the mouse
-## wheel zooms, F3 toggles the map's debug view (_set_debug()).
+## wheel zooms, F3 toggles the map's debug view (its outlines, add_outlines(), and
+## _set_debug()).
 
 const ZOOM_STEP := 1.15
 
@@ -38,6 +39,8 @@ var visit: NelvarVisit
 var world_seed := 0
 ## F3 view on.
 var show_debug := false
+## The map's F3 outlines (add_outlines()), null if it draws none.
+var outlines: NelvarDebugOutlines
 ## The interface's message line (the tests read it) and the info panel's status line.
 var message: Label:
 	get:
@@ -115,8 +118,16 @@ func say(text: String, hold := -1.0) -> void:
 	ui.say(text, hold if hold >= 0.0 else message_hold)
 
 
-## F3: the map shows (or hides) its colliders and outlines. False if the map has no debug
-## view (the key is left to others).
+## Gives the map F3 outlines: `paint` ((NelvarDebugOutlines) -> void) draws them on the
+## node, every frame while they are shown.
+func add_outlines(paint: Callable) -> void:
+	outlines = NelvarDebugOutlines.new(paint)
+	add_child(outlines)
+
+
+## F3: the map shows (or hides) the rest of its debug view, its colliders and the like (the
+## outlines show on their own). False if the map has nothing more (with no outlines, the
+## key is then left to others).
 func _set_debug(_shown: bool) -> bool:
 	return false
 
@@ -125,7 +136,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key != null and key.pressed and not key.echo and key.keycode == KEY_F3:
 		show_debug = not show_debug
-		if _set_debug(show_debug):
+		var handled := _set_debug(show_debug)
+		if outlines != null:
+			outlines.set_shown(show_debug)
+			handled = true
+		if handled:
 			get_viewport().set_input_as_handled()
 		else:
 			show_debug = false

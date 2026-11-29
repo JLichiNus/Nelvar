@@ -82,7 +82,6 @@ var _riding: NelvarCraterData.Isle
 var _geyser_stage := PackedInt32Array()
 var _geyser_thrown := {}
 var _fresh_timer := 0.0
-var _outlines: Node2D
 
 @onready var below: NelvarCloudSea = $Below
 @onready var ground: NelvarCloudSea = $Ground
@@ -110,7 +109,7 @@ func _build() -> void:
 	if data == null:
 		fail("Вулкан не сложился")
 		return
-	_build_debug()
+	add_outlines(_draw_outlines)
 	splashes.setup(data)
 	_paint_world()
 	_setup_ground()
@@ -141,24 +140,11 @@ func _update_status() -> void:
 
 # --- Building -------------------------------------------------------------------
 
-func _build_debug() -> void:
-	_outlines = Node2D.new()
-	_outlines.name = "Outlines"
-	_outlines.visible = false
-	_outlines.z_index = 30
-	_outlines.draw.connect(_draw_outlines)
-	add_child(_outlines)
-
-
 ## F3: the summit's edge and the shore, the floes as they are now (sunk parts left out;
 ## the ones that sink in cyan), the geysers' mouths and the splashes' tongues.
-func _draw_outlines() -> void:
-	var closed := func(polygon: PackedVector2Array) -> PackedVector2Array:
-		var line := polygon.duplicate()
-		line.append(polygon[0])
-		return line
-	_outlines.draw_polyline(closed.call(data.boundary), NelvarProp.DEBUG_COLOR, 3.0)
-	_outlines.draw_polyline(closed.call(data.lake_polygons[0]), Color.ORANGE, 2.0)
+func _draw_outlines(on: NelvarDebugOutlines) -> void:
+	on.draw_loop(data.boundary, NelvarProp.DEBUG_COLOR, 3.0)
+	on.draw_loop(data.lake_polygons[0], Color.ORANGE, 2.0)
 	for cape in data.capes:
 		var outline := PackedVector2Array()
 		var axis := cape.tip - cape.base
@@ -171,7 +157,7 @@ func _draw_outlines() -> void:
 		for i in 13:
 			var t := 1.0 - i / 12.0
 			outline.append(cape.base + axis * t - side * cape.width_at(t))
-		_outlines.draw_polyline(outline, Color.ORANGE, 2.0)
+		on.draw_polyline(outline, Color.ORANGE, 2.0)
 	for isle in data.floes:
 		var at := isle.position_at(clock)
 		var sink := isle.sink_at(clock) * isle.sink_depth()
@@ -179,9 +165,9 @@ func _draw_outlines() -> void:
 		for i in isle.radii.size() + 1:
 			var k := i % isle.radii.size()
 			outline.append(at + Vector2.from_angle(TAU * k / isle.radii.size()) * maxf(0.0, isle.radii[k] - sink))
-		_outlines.draw_polyline(outline, Color.CYAN if isle.sinks() else Color.ORANGE_RED, 2.0)
+		on.draw_polyline(outline, Color.CYAN if isle.sinks() else Color.ORANGE_RED, 2.0)
 	for geyser in data.geysers:
-		_outlines.draw_arc(geyser.position, geyser.radius + NelvarPlayer.BODY_RADIUS, 0.0, TAU, 24,
+		on.draw_arc(geyser.position, geyser.radius + NelvarPlayer.BODY_RADIUS, 0.0, TAU, 24,
 			Color.YELLOW if geyser.stage_at(clock) == 2 else Color.KHAKI, 2.0)
 	for splash in splashes.splashes:
 		var origin := splash.world_origin(clock)
@@ -190,7 +176,7 @@ func _draw_outlines() -> void:
 			var angle := -PI * 0.5 + PI * i / 16.0
 			outline.append(origin + splash.direction * cos(angle) * splash.reach
 				+ splash.direction.orthogonal() * sin(angle) * splash.width * 0.5)
-		_outlines.draw_polyline(outline, Color.RED, 2.0)
+		on.draw_polyline(outline, Color.RED, 2.0)
 
 
 ## The ground map, and the things and the floes' masks within READY_REACH of the start, on
@@ -437,8 +423,6 @@ func _process(delta: float) -> void:
 	glow.backdrop_material().set_shader_parameter("time", _time)
 	glow.backdrop_material().set_shader_parameter("flares", lit)
 	glow.backdrop_material().set_shader_parameter("flare_count", lit_count)
-	if show_debug:
-		_outlines.queue_redraw()
 
 
 func _physics_process(delta: float) -> void:
@@ -651,10 +635,8 @@ func _burn() -> void:
 	_update_status()
 
 
-## F3: the colliders and the outlines.
+## F3: the colliders (the outlines show on their own).
 func _set_debug(shown: bool) -> bool:
-	_outlines.visible = shown
-	_outlines.queue_redraw()
 	for node in thing_nodes:
 		if node.thing.solid:
 			node.show_collision = shown

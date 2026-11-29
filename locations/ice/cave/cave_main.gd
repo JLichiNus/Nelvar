@@ -100,7 +100,6 @@ var _geyser_stage := PackedInt32Array()
 var _blasted := {}
 var _snowfalls: Array[CPUParticles2D] = []
 var _hinted := {}
-var _outlines: Node2D
 var _wall_lines := {}
 
 @onready var abyss: NelvarCloudSea = $Abyss
@@ -131,7 +130,7 @@ func _build() -> void:
 		return
 	_wall_lines = NelvarCaveWalls.segments(data)
 	wall_bodies = NelvarCaveWalls.build(_wall_lines, world_layer)
-	_build_debug()
+	add_outlines(_draw_outlines)
 	_paint_world()
 	_setup_ground()
 	_setup_light()
@@ -173,71 +172,58 @@ func _update_status() -> void:
 
 # --- Building -------------------------------------------------------------------
 
-func _build_debug() -> void:
-	_outlines = Node2D.new()
-	_outlines.name = "Outlines"
-	_outlines.visible = false
-	_outlines.z_index = 30
-	_outlines.draw.connect(_draw_outlines)
-	add_child(_outlines)
-
-
 ## F3: the walls' outline (the collision), the halls in the colour of their kind and the
 ## graph of the passages, the chasms with their arches and the crevasses with their
 ## bridges, the lakes by kind with their thin ice, the geysers' warmth, the edges of the
 ## cold, the sunny spots, the holes, and the spawner's path grid round the player.
-func _draw_outlines() -> void:
+func _draw_outlines(on: NelvarDebugOutlines) -> void:
 	var viewport := get_viewport()
 	var to_world := viewport.get_canvas_transform().affine_inverse()
 	var view := Rect2(to_world * Vector2.ZERO, to_world.basis_xform(viewport.get_visible_rect().size)).grow(100.0)
-	var closed := func(polygon: PackedVector2Array) -> PackedVector2Array:
-		var line := polygon.duplicate()
-		line.append(polygon[0])
-		return line
 	for key: Vector2i in _wall_lines:
 		if view.intersects(Rect2(Vector2(key) * NelvarCaveWalls.CHUNK, Vector2.ONE * NelvarCaveWalls.CHUNK)):
-			_outlines.draw_multiline(_wall_lines[key], NelvarProp.DEBUG_COLOR, 2.0)
+			on.draw_multiline(_wall_lines[key], NelvarProp.DEBUG_COLOR, 2.0)
 	var colors: Array[Color] = [Color.SLATE_GRAY, Color.GOLD, Color.DEEP_SKY_BLUE, Color.MEDIUM_PURPLE]
 	for hall in data.halls:
-		_outlines.draw_polyline(closed.call(hall.shape.polygon(64)), colors[hall.zone], 2.0)
+		on.draw_loop(hall.shape.polygon(64), colors[hall.zone], 2.0)
 		if hall.zone == NelvarCaveData.Zone.COLD:
 			var edge := PackedVector2Array()
 			for i in 65:
 				edge.append(hall.shape.point_at(TAU * i / 64.0, -NelvarCaveData.COLD_EDGE))
-			_outlines.draw_polyline(edge, Color(0.6, 0.8, 1.0, 0.5), 1.0)
+			on.draw_polyline(edge, Color(0.6, 0.8, 1.0, 0.5), 1.0)
 	for passage in data.passages:
-		_outlines.draw_polyline(passage.points, Color.AQUAMARINE if passage.icy else Color(1, 1, 1, 0.5), 2.0)
+		on.draw_polyline(passage.points, Color.AQUAMARINE if passage.icy else Color(1, 1, 1, 0.5), 2.0)
 	for chasm in data.chasms:
 		for edge in NelvarIceData.crevasse_edges(chasm):
-			_outlines.draw_polyline(edge, Color.BLACK, 3.0)
+			on.draw_polyline(edge, Color.BLACK, 3.0)
 		for arch in chasm.arches:
-			_outlines.draw_line(arch.a, arch.b, Color.LIGHT_CYAN, arch.half_width * 2.0)
+			on.draw_line(arch.a, arch.b, Color.LIGHT_CYAN, arch.half_width * 2.0)
 	for crevasse in data.crevasses:
 		for edge in NelvarIceData.crevasse_edges(crevasse):
-			_outlines.draw_polyline(edge, NelvarProp.DEBUG_COLOR, 2.0)
+			on.draw_polyline(edge, NelvarProp.DEBUG_COLOR, 2.0)
 		for bridge in crevasse.bridges:
 			var side := bridge.direction.orthogonal() * (crevasse.half_width_at(bridge.along) + 8.0)
 			for end in [-1.0, 1.0]:
 				var at: Vector2 = bridge.center + bridge.direction * bridge.half_length * end
-				_outlines.draw_line(at - side, at + side, Color.GREEN, 3.0)
+				on.draw_line(at - side, at + side, Color.GREEN, 3.0)
 	var pool_colors: Array[Color] = [Color.CYAN, Color.LIGHT_SLATE_GRAY, Color.NAVY_BLUE]
 	for l in data.lakes.size():
-		_outlines.draw_polyline(closed.call(data.lake_polygons[l]), pool_colors[data.pools[l]], 2.0)
+		on.draw_loop(data.lake_polygons[l], pool_colors[data.pools[l]], 2.0)
 		for patch in data.lakes[l].thin:
-			_outlines.draw_polyline(closed.call(patch.polygon(32)), Color.DODGER_BLUE, 2.0)
+			on.draw_loop(patch.polygon(32), Color.DODGER_BLUE, 2.0)
 		if data.pools[l] == NelvarCaveData.Pool.OPEN:
 			var water := PackedVector2Array()
 			for i in 49:
 				water.append(data.lakes[l].shape.point_at(TAU * i / 48.0, data.rims[l]))
-			_outlines.draw_polyline(water, Color.BLUE, 2.0)
+			on.draw_polyline(water, Color.BLUE, 2.0)
 	for geyser in data.geysers:
-		_outlines.draw_arc(geyser.position, geyser.radius * geyser.heat_scale(clock), 0.0, TAU, 40, Color.ORANGE, 2.0)
-		_outlines.draw_arc(geyser.position, BLAST_REACH, 0.0, TAU, 24,
+		on.draw_arc(geyser.position, geyser.radius * geyser.heat_scale(clock), 0.0, TAU, 40, Color.ORANGE, 2.0)
+		on.draw_arc(geyser.position, BLAST_REACH, 0.0, TAU, 24,
 			Color.RED if geyser.stage_at(clock) == 2 else Color.KHAKI, 1.0)
 	for skylight in data.skylights:
-		_outlines.draw_polyline(closed.call(skylight.spot.polygon(48)), Color.YELLOW, 2.0)
+		on.draw_loop(skylight.spot.polygon(48), Color.YELLOW, 2.0)
 	for hole in data.holes:
-		_outlines.draw_arc(hole.center, hole.radius, 0.0, TAU, 32, Color.AQUA, 2.0)
+		on.draw_arc(hole.center, hole.radius, 0.0, TAU, 32, Color.AQUA, 2.0)
 	# The spawner's way on foot from the player: reachable cells, warmer further.
 	var cell := NelvarCaveData.PATH_CELL
 	var from := ((view.position - data.bounds.position) / cell).floor()
@@ -247,7 +233,7 @@ func _draw_outlines() -> void:
 			var center := data.bounds.position + (Vector2(x, y) + Vector2(0.5, 0.5)) * cell
 			var distance := data.path_distance(center)
 			if distance < INF:
-				_outlines.draw_rect(Rect2(center - Vector2.ONE * 2.0, Vector2.ONE * 4.0),
+				on.draw_rect(Rect2(center - Vector2.ONE * 2.0, Vector2.ONE * 4.0),
 					Color.from_hsv(clampf(distance / 2400.0, 0.0, 1.0) * 0.6, 0.8, 1.0, 0.8))
 
 
@@ -528,8 +514,6 @@ func _process(delta: float) -> void:
 	glow.set_shader_parameter("flare_count", flare_count)
 	glow.set_shader_parameter("heat", heat)
 	glow.set_shader_parameter("heat_count", heat_count)
-	if show_debug:
-		_outlines.queue_redraw()
 
 
 func _physics_process(delta: float) -> void:
@@ -601,10 +585,8 @@ func _geysers() -> void:
 		_geyser_stage[i] = stage
 
 
-## F3: the colliders and the outlines.
+## F3: the colliders (the outlines show on their own).
 func _set_debug(shown: bool) -> bool:
-	_outlines.visible = shown
-	_outlines.queue_redraw()
 	for node in thing_nodes:
 		if node.thing.solid:
 			node.show_collision = shown

@@ -101,7 +101,6 @@ var crack_stage := 0.0
 var _held := {}
 var _hinted := {}
 var _pollen: Array[CPUParticles2D] = []
-var _outlines: Node2D
 
 @onready var ground: NelvarCloudSea = $Ground
 @onready var world_layer: Node2D = $World
@@ -129,7 +128,7 @@ func _build() -> void:
 		fail("Лес не сложился")
 		return
 	_build_walls()
-	_build_debug()
+	add_outlines(_draw_outlines)
 	_paint_world()
 	_setup_ground()
 	_setup_light()
@@ -259,52 +258,39 @@ func _fallen_body(fallen: NelvarThicketData.Fallen) -> StaticBody2D:
 	return body
 
 
-func _build_debug() -> void:
-	_outlines = Node2D.new()
-	_outlines.name = "Outlines"
-	_outlines.visible = false
-	_outlines.z_index = 30
-	_outlines.draw.connect(_draw_outlines)
-	add_child(_outlines)
-
-
 ## F3: the ring's edge and the trunks' circles, the roots coloured by part (wall, low, arch,
 ## under a trail), the clearings and the trails, the oaks' reach, resin, loose earth and the
 ## pits, the traps (their own), the spore clouds, the rafts now, the tunnel's walls.
-func _draw_outlines() -> void:
-	var closed := func(polygon: PackedVector2Array) -> PackedVector2Array:
-		var line := polygon.duplicate()
-		line.append(polygon[0])
-		return line
-	_outlines.draw_polyline(closed.call(data.boundary), NelvarProp.DEBUG_COLOR, 3.0)
+func _draw_outlines(on: NelvarDebugOutlines) -> void:
+	on.draw_loop(data.boundary, NelvarProp.DEBUG_COLOR, 3.0)
 	for giant in data.giants:
-		_outlines.draw_arc(giant.center, giant.radius, 0.0, TAU, 64, NelvarProp.DEBUG_COLOR, 3.0)
+		on.draw_arc(giant.center, giant.radius, 0.0, TAU, 64, NelvarProp.DEBUG_COLOR, 3.0)
 		if giant.species == NelvarThicketData.Wood.OAK and not giant.ring:
-			_outlines.draw_arc(giant.center, giant.crown, 0.0, TAU, 96, Color(0.8, 0.6, 0.2, 0.6), 2.0)
+			on.draw_arc(giant.center, giant.crown, 0.0, TAU, 96, Color(0.8, 0.6, 0.2, 0.6), 2.0)
 	var part_colors: Array[Color] = [Color.RED, Color.ORANGE, Color.CYAN, Color.YELLOW]
 	for root in data.roots:
 		for i in root.points.size() - 1:
-			_outlines.draw_line(root.points[i], root.points[i + 1], part_colors[root.parts[i]], 4.0)
+			on.draw_line(root.points[i], root.points[i + 1], part_colors[root.parts[i]], 4.0)
 	for clearing in data.clearings:
-		_outlines.draw_arc(clearing.center, clearing.radius, 0.0, TAU, 64, Color.GOLD, 2.0)
+		on.draw_arc(clearing.center, clearing.radius, 0.0, TAU, 64, Color.GOLD, 2.0)
 	for trail in data.trails:
-		_outlines.draw_polyline(trail.points, Color(1.0, 0.9, 0.6, 0.6), trail.half_width * 2.0)
+		on.draw_polyline(trail.points, Color(1.0, 0.9, 0.6, 0.6), trail.half_width * 2.0)
 	for pool in data.resin:
-		_outlines.draw_arc(pool.center, pool.radius, 0.0, TAU, 32, Color.ORANGE, 2.0)
+		on.draw_arc(pool.center, pool.radius, 0.0, TAU, 32, Color.ORANGE, 2.0)
 	for patch in data.loose:
-		_outlines.draw_polyline(closed.call(patch.polygon(48)), Color.SADDLE_BROWN, 3.0)
+		on.draw_loop(patch.polygon(48), Color.SADDLE_BROWN, 3.0)
 	for pit in data.pits:
-		_outlines.draw_arc(pit.center, pit.radius, 0.0, TAU, 24, Color.BLACK, 3.0)
+		on.draw_arc(pit.center, pit.radius, 0.0, TAU, 24, Color.BLACK, 3.0)
 	for cloud in puffballs.clouds:
-		_outlines.draw_arc(cloud.center, cloud.size(), 0.0, TAU, 32, Color.YELLOW_GREEN, 2.0)
+		on.draw_arc(cloud.center, cloud.size(), 0.0, TAU, 32, Color.YELLOW_GREEN, 2.0)
 	for p in data.pond_polygons:
-		_outlines.draw_polyline(closed.call(p), Color.DODGER_BLUE, 2.0)
+		on.draw_loop(p, Color.DODGER_BLUE, 2.0)
 	for lily in data.lilies:
-		_outlines.draw_arc(lily.center, lily.radius, 0.0, TAU, 32, Color.GREEN, 2.0)
+		on.draw_arc(lily.center, lily.radius, 0.0, TAU, 32, Color.GREEN, 2.0)
 	if fallen_body != null:
 		for child in fallen_body.get_children():
 			var shape := (child as CollisionShape2D).shape as ConvexPolygonShape2D
-			_outlines.draw_polyline(closed.call(shape.points), Color.MAGENTA, 2.0)
+			on.draw_loop(shape.points, Color.MAGENTA, 2.0)
 
 
 ## Everything on the floor, the trunks, the roots, the fallen giant and the traps' and
@@ -666,8 +652,6 @@ func _process(delta: float) -> void:
 		tints.append(Vector3.ZERO)
 	glow.set_shader_parameter("glows", glows)
 	glow.set_shader_parameter("glow_tint", tints)
-	if show_debug:
-		_outlines.queue_redraw()
 
 
 ## Trunks, mushrooms' caps and the fallen giant thin out while the player is behind them.
@@ -875,10 +859,8 @@ func _puff(point: Vector2, color: Color, count: int) -> void:
 	particles.emitting = true
 
 
-## F3: the colliders and the outlines.
+## F3: the colliders (the outlines show on their own).
 func _set_debug(shown: bool) -> bool:
-	_outlines.visible = shown
-	_outlines.queue_redraw()
 	for node in thing_nodes:
 		if node.thing.solid:
 			node.show_collision = shown

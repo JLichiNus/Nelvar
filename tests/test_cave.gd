@@ -388,7 +388,7 @@ func _check_scene() -> void:
 	key.keycode = KEY_F3
 	key.pressed = true
 	game._unhandled_input(key)
-	_check(game.get("_outlines").visible, "F3 does not show the outlines")
+	_check(game.outlines.visible, "F3 does not show the outlines")
 	game.queue_free()
 	await process_frame
 
