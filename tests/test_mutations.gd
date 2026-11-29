@@ -104,7 +104,9 @@ func _check_director() -> void:
 		"Owner of a stage not recorded")
 	_check(player.stats.sources().has(StringName("mutation:%s" % card.id)), "Stats did not get the mutation")
 
-	# Waiting too long: another version seizes it from the same cards.
+	# Waiting too long: another version seizes it from the same cards. A short
+	# wait instead of the real 40 s: the countdown starts from it on ripening.
+	director.pending_duration = 0.3
 	director.add_adaptation(director.threshold)
 	var offers := director.pending_offers()
 	await _wait_seconds(director, director.pending_duration + 0.5)
