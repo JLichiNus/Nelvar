@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/support/nelvar_test.gd"
 ## The ice cave: the layout (halls and their ways out, loops, the start, geysers,
 ## snow and pines under the sun, things and creatures where they belong, melting ice and
 ## open water never on the only way), walking everywhere from the start and the passages
@@ -16,9 +16,6 @@ const Zone = NelvarCaveData.Zone
 const Pool = NelvarCaveData.Pool
 const BODY := NelvarPlayer.BODY_RADIUS
 const PIXEL := NelvarIceData.PIXEL
-
-var _failures: Array[String] = []
-var _checks := 0
 
 
 func _initialize() -> void:
@@ -57,14 +54,7 @@ func _run() -> void:
 	print("Cave: %d seeds in %.1f s · %.1f halls · %.1f loops each" % [count,
 		float(Time.get_ticks_msec() - started) / 1000.0, float(halls) / count, float(loops) / count])
 	await _check_scene()
-	if _failures.is_empty():
-		print("PASS: %d checks; the cave's layout, walls, floor, art, hazards and the scene behave" % _checks)
-		quit(0)
-	else:
-		for failure in _failures:
-			push_error(failure)
-		print("FAIL: %d failures / %d checks" % [_failures.size(), _checks])
-		quit(1)
+	_finish("%d checks; the cave's layout, walls, floor, art, hazards and the scene behave" % _checks)
 
 
 # --- Layout ----------------------------------------------------------------------------
@@ -361,7 +351,7 @@ func _check_art(data: NelvarCaveData) -> void:
 
 func _check_scene() -> void:
 	var game = load("res://locations/ice/cave/cave.tscn").instantiate()
-	game.set_meta("seed_override", 20261126)
+	game.visit = NelvarVisit.standalone(game.definition, 20261126)
 	root.add_child(game)
 	game.finish_painting()
 	# The player's attacks join the current scene.
@@ -854,9 +844,3 @@ func _push(player: NelvarPlayer, direction: Vector2, strength: float, run: bool,
 			break
 	for name: String in ["move_left", "move_right", "move_up", "move_down"]:
 		Input.action_release(name)
-
-
-func _check(condition: bool, message: String) -> void:
-	_checks += 1
-	if not condition and _failures.size() < 30:
-		_failures.append(message)

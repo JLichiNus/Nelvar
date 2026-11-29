@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/support/nelvar_test.gd"
 ## The locations: the catalog (locations/) knows every map and «Играть» starts where it
 ## should; the developer start is one setting (old saved flags carry over) shown as one
 ## option per map. Every map builds on the shared frame (NelvarLocation) and gets the
@@ -13,9 +13,6 @@ const NO_DEBUG: Array[StringName] = [&"void"]
 const RANDOM_STARTS: Array[StringName] = [&"air_islands", &"fire_crater", &"ice_cave", &"earth_thicket"]
 const SEED := 20261128
 
-var _failures: Array[String] = []
-var _checks := 0
-
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -27,14 +24,8 @@ func _run() -> void:
 	await _check_dev_start(catalog)
 	for location in catalog.locations:
 		await _check_location(location)
-	if _failures.is_empty():
-		print("PASS: %d location checks; the catalog, the developer start and %d maps on the shared frame and interface." % [
-			_checks, catalog.locations.size()])
-		quit(0)
-	else:
-		for failure in _failures:
-			push_error(failure)
-		quit(1)
+	_finish("%d location checks; the catalog, the developer start and %d maps on the shared frame and interface." % [
+		_checks, catalog.locations.size()])
 
 
 ## Untyped: the locations and their interface use autoloads, which a test cannot name at
@@ -42,7 +33,7 @@ func _run() -> void:
 func _check_location(location: NelvarLocationDef) -> void:
 	var path := location.scene
 	var game = (load(path) as PackedScene).instantiate()
-	game.set_meta("seed_override", SEED)
+	game.visit = NelvarVisit.standalone(game.definition, SEED)
 	root.add_child(game)
 	for frame in 3:
 		await process_frame
@@ -174,9 +165,3 @@ func _extends(script: Script, path: String) -> bool:
 			return true
 		script = script.get_base_script()
 	return false
-
-
-func _check(condition: bool, message: String) -> void:
-	_checks += 1
-	if not condition:
-		_failures.append(message)

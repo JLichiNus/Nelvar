@@ -3,12 +3,17 @@ extends Node2D
 ## One map of a reality: what every map does the same way, so the maps themselves only
 ## build and run their own world (_build()).
 ##
+## A map is given its visit (NelvarVisit: the run, the seed, the entry) by GameFlow before
+## it enters the tree and takes nothing else from outside. Opened on its own (F6, a test)
+## it makes a standalone visit; as the scene being played (F6) it then adopts itself into
+## GameFlow, which plays its music and watches its player's death.
+##
 ## A location scene has the player at Actors/Player (an EnemySpawner beside it, if the
 ## map has enemies) and the shared interface at Interface (ui/location_ui/location_ui.tscn:
-## HUD, mutations, pause, cursor). This class wires the interface to the player and the
-## reality before anything is ready, starts the reality's music, picks the seed, and
-## handles the keys all maps share: the mouse wheel zooms, F3 toggles the map's debug view
-## (_set_debug()).
+## HUD, mutations, pause, cursor). This class hands the player its run and wires the
+## interface to the player and the reality before anything is ready, puts the player at
+## the visit's entry (enter_player()), and handles the keys all maps share: the mouse
+## wheel zooms, F3 toggles the map's debug view (_set_debug()).
 
 const ZOOM_STEP := 1.15
 
@@ -27,7 +32,9 @@ var reality: NelvarMenuElement:
 var title: String:
 	get:
 		return definition.title if definition != null else ""
-## This visit's seed (_pick_seed()), set before _build().
+## This visit: set by GameFlow before the map enters the tree, a standalone one otherwise.
+var visit: NelvarVisit
+## This visit's seed, set before _build().
 var world_seed := 0
 ## F3 view on.
 var show_debug := false
@@ -45,19 +52,23 @@ var status_label: Label:
 
 
 func _enter_tree() -> void:
+	if visit == null:
+		visit = NelvarVisit.standalone(definition)
+	var own_player := get_node(^"Actors/Player") as NelvarPlayer
+	# Before the player is ready: its mutations and health come from the run.
+	own_player.attach(visit.run)
 	var interface := get_node(^"Interface") as NelvarLocationUI
-	interface.player = get_node(^"Actors/Player") as NelvarPlayer
+	interface.player = own_player
 	interface.reality = reality
 	interface.controls = controls
 
 
 func _ready() -> void:
-	if reality != null and GameMusic.PLAYLISTS.has(reality.id):
-		GameMusic.start(reality.id)
-	else:
-		GameMusic.stop()
-	world_seed = _pick_seed()
+	world_seed = visit.seed
 	_build()
+	# F6: the map is the scene being played, with no GameFlow change that made it.
+	if get_tree().current_scene == self and not GameFlow.busy:
+		GameFlow.adopt(self)
 
 
 ## Builds and starts the map for world_seed. On a generation failure: fail().
@@ -65,19 +76,20 @@ func _build() -> void:
 	pass
 
 
-## A fresh random seed; `--seed=N` after `--` on the command line reproduces a map, and
-## the tests set the meta `seed_override` before the scene enters the tree.
-func _pick_seed() -> int:
-	if has_meta("seed_override"):
-		return get_meta("seed_override")
-	for argument in OS.get_cmdline_user_args():
-		if argument.begins_with("--seed="):
-			var value := argument.trim_prefix("--seed=")
-			if value.is_valid_int():
-				return value.to_int()
-	var rng := RandomNumberGenerator.new()
-	rng.randomize()
-	return int(rng.randi())
+## Where `entry` is on this map: every map knows NelvarVisit.START (its spawn) and gives
+## the start for an entry it does not know.
+func _entry_point(_entry: StringName) -> Vector2:
+	return Vector2.ZERO
+
+
+## Puts the player at the visit's entry and the camera on them; returns the point (the
+## map's safe point and the like start from it). An entry the map does not know is its
+## start.
+func enter_player() -> Vector2:
+	var point := _entry_point(visit.entry)
+	player.position = point
+	player.camera.reset_smoothing()
+	return point
 
 
 ## The map could not be built (`what`: "Пещера не сложилась"): the error is shown and the

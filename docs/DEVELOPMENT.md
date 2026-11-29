@@ -9,9 +9,11 @@ pipeline work, and how to run the checks. Game rules and numbers are in
 Open `project.godot` in **Godot 4.7.2** and press **F5**. No external
 dependencies are required.
 
-Each launch generates a new random seed, printed to Output and shown on the
-info panel (F12, or Settings → «Интерфейс»). To reproduce a map from its seed,
-pass a command-line argument after `--`:
+Each run gets a new random seed; the first map takes it as its own, printed to
+Output and shown on the info panel (F12, or Settings → «Интерфейс»). The run's seed
+also picks the first map and the seeds of the maps after it (see «The run»). To
+reproduce a run, and its first map, from its seed, pass a command-line argument
+after `--`:
 
 ```sh
 godot --path . -- --seed=20261120
@@ -21,9 +23,10 @@ Here `godot` means the path to your Godot 4.7.2 executable.
 
 With no developer start option on, «Играть» opens one of the maps marked
 `random_start` in the catalog (the air islands, the volcano, the ice cave and the giant
-forest) at random. Settings → «Разработчик» lists one start option per map of the
+forest), picked by the run's seed. Settings → «Разработчик» lists one start option per map of the
 catalog, in its order: «в Пустоте», «в Воздухе», «в Огне», «на Льду», «на Земле».
-`tests/test_arena.tscn` is a flat arena for tuning combat without the generator (F6).
+`tests/test_arena.tscn` is a flat arena for tuning combat without the generator (F6;
+`tests/arena.gd` hands its player's death to `GameFlow` like a map's).
 The first versions of the earth, fire and ice maps (a valley, a forge, an ice valley)
 were removed; they are kept in git under the tag `alpha-maps`.
 
@@ -78,19 +81,46 @@ them. The exports are only the base values.
 ## The run
 
 Everything about the Wanderer that must outlive a location — health, level and
-kills, the mutations with the meter, the owners' queue and a waiting choice, the
-Void's checkpoint — is the run's state (`NelvarRunState`, `core/run_state.gd`), not
-the scene's. `NelvarRun` (`core/run.gd`) holds it: «Играть» begins a run, the main
-menu ends it, a death or `/restart` starts it over (only the Void's checkpoint
-carries) and reloads the location. The player (`NelvarPlayerProgress`) and the
-mutation director (`NelvarMutationState`) take the run's state in their `_ready`
-and change it in place, so the next location's player goes on where the last one
-stopped. A location opened on its own (F6, a test) has no run: its player gets a
-state of its own, and its first death starts a run.
+kills, the mutations with the meter, the owners' queue and a waiting choice, the run's
+seed and the visits made so far — is the run's state (`NelvarRunState`,
+`core/run_state.gd`), plain data with no nodes. `GameFlow` holds the run going.
 
-`NelvarRun` is a static holder, not an autoload: tests preload `player.tscn`
-before autoloads exist. Location-specific settings of the player (the ice cave's
-`sight_mask`) are set by the location on its own player, never kept in statics.
+**`GameFlow`** (`core/game_flow.gd`, an autoload) is the only place scenes change:
+`start_run()` («Играть»), `enter(id, entry)` (one map to the next), `restart()`
+(`/restart`: a new run on the same map; the combat arena is made again) and
+`to_menu()` (the pause menu, a death). A change draws a curtain (a `CanvasLayer` over
+everything but the console, working during the pause), pauses the game under it, loads
+and makes the next scene under the curtain, swaps scenes with `change_scene_to_node`,
+then — the map being ready — activates it (its reality's music through `GameMusic`,
+the watch over its player's death) and lifts the curtain from the next frame. A change
+starts the new scene unpaused at normal speed (`/timescale`, the pause menu and the
+Void's slow motion stay behind). One change at a time: a request during one returns
+false, and so does a map with no scene; a scene that cannot be made under the curtain
+leaves the old one (`change_failed`; the main menu then makes itself again). The pause
+menu and the console stay shut while a change goes on.
+
+**A visit** (`NelvarVisit`, `core/visit.gd`) is what a map is given before it enters the
+tree: its catalog entry, the run, the seed and the entry (`NelvarVisit.START`, the only
+one so far). The first visit of a run takes the run's seed; the next ones mix the run's
+seed, the map's id and the visit's number (`NelvarRunState.seed_for_visit`), and the run
+remembers every visit, so one number reproduces the run. `--seed=N` is the run's seed;
+the first map «Играть» opens is picked with `NelvarRunState.start_rng()` unless a
+developer start is set.
+
+The map hands its player the run (`NelvarPlayer.attach()`, in the map's `_enter_tree`,
+before the player is ready), so the player and its mutation director
+(`NelvarPlayerProgress`, `NelvarMutationState`) restore and change the run's state in
+place and the next map's player goes on where the last one stopped. The player knows
+nothing of `GameFlow`: it only emits `died`. **Any death goes back to the main menu**
+after `GameFlow.DEATH_DELAY` (1.5 s, paused with the game); the run is over. A death
+screen will take that place.
+
+A map opened on its own (F6, a test) makes `NelvarVisit.standalone()`: a run of its
+own, seeded from an explicit seed (the tests), `--seed` or at random. Opened with F6 it
+is the scene being played and adopts itself (`GameFlow.adopt()`): music, death to the
+menu, `/restart`. A test that adds a map by hand is not adopted. Location-specific
+settings of the player (the ice cave's `sight_mask`) are set by the location on its own
+player, never kept in statics.
 
 ## Locations
 
@@ -115,9 +145,11 @@ one-flag-per-map keys carry over). A new map: its folder with its scene and its
 `.tres`, a line in the catalog.
 
 The scene's root points to its entry (`definition`) and sets `controls` (the info
-panel's keys line) and `message_hold`. The base class picks the seed (see
-«Running»), shows a generation failure (`fail()`), says messages (`say()`), zooms
-on the wheel and calls `_set_debug(shown)` on F3. `tests/test_locations.gd`
+panel's keys line) and `message_hold`. The base class takes its visit (see «The run»;
+`world_seed` is the visit's seed), puts the player at the visit's entry
+(`enter_player()`, from the map's `_entry_point(entry)`; the map takes its safe point
+and the like from the point it returns), shows a generation failure (`fail()`), says
+messages (`say()`), zooms on the wheel and calls `_set_debug(shown)` on F3. `tests/test_locations.gd`
 checks the catalog, the developer start and all of this on every map.
 
 ### Where a map lives
@@ -140,8 +172,8 @@ forest), `fire/crater` (`fire_crater`, the volcano), `ice/cave` (`ice_cave`), `v
 A reality's kit knows nothing of its maps' features beyond its enums (an enum can't grow
 in a subclass, so a reality's `Kind` lists the kinds of all its maps), and one reality
 never reaches into another's kit: what two realities share goes to `shared/`. Outside
-`locations/`: `core/` (the location frame, the run, the catalog classes, the autoloads
-`GameSettings`, `GameMusic`, `FullscreenToggle`), `fx/` (the occlusion outline, wind
+`locations/`: `core/` (the location frame, the run and the visit, the catalog classes,
+the autoloads `GameFlow`, `GameSettings`, `GameMusic`, `FullscreenToggle`), `fx/` (the occlusion outline, wind
 streaks), `ui/`, `player/`, `enemies/`, `attacks/`, `mutations/`.
 
 ## Enemies
@@ -209,9 +241,10 @@ into tabs: «Экран», «Интерфейс», «Аудио».
 
 Music during a run is the `GameMusic` autoload (`core/game_music.gd`): a
 track fades in, plays to its end, fades out, then 30 s of silence and the next
-track is picked at random from `PLAYLIST` (`assets/audio/music/game/`). It
-keeps playing through the pause menu and through a restart after death, and
-fades out when the main menu opens.
+track is picked at random from `PLAYLIST` (`assets/audio/music/game/`).
+`GameFlow` starts the map's playlist when it activates a map and stops it when the
+main menu opens. It keeps playing through the pause menu and from one map to the
+next of the same playlist.
 
 ### Effects
 
@@ -675,7 +708,16 @@ death); a title card announces it and each phase.
 
 ## Tests
 
-Run the checks without opening a window:
+Run every check without opening a window, one after another, with a summary at the end
+(exit code 0 if all passed):
+
+```sh
+godot --headless --path . --script tests/run_all.gd
+godot --headless --path . --script tests/run_all.gd -- --only=void,cave --logs=/tmp/nelvar
+```
+
+`--only` takes the tests' names without `test_`; `--logs` saves each test's full output.
+`tests/run_all.gd` runs each test in its own process with these arguments; one by hand:
 
 ```sh
 godot --headless --path . --script tests/test_world.gd -- --seeds=100
@@ -685,11 +727,21 @@ godot --headless --path . --script tests/test_props.gd
 godot --headless --path . --script tests/test_void.gd -- --seeds=50 --walks=6
 godot --headless --path . --script tests/test_crater.gd -- --seeds=30
 godot --headless --path . --script tests/test_cave.gd -- --seeds=6
+godot --headless --path . --script tests/test_thicket.gd -- --seeds=6
 godot --headless --path . --script tests/test_mutations.gd
 godot --headless --path . --script tests/test_locations.gd
+godot --headless --path . --script tests/test_console.gd
+godot --headless --path . --script tests/test_flow.gd
 godot --headless --path . --script tests/test_whistler.gd
 godot --headless --path . --script tests/test_runner.gd
 ```
+
+Every test extends `tests/support/nelvar_test.gd`: `_check(condition, message)`, and
+`_finish(summary)` at the end — "PASS: …" and exit 0, or the first failures and
+"FAIL: n failures / m checks" and exit 1 (it stops the sounds still playing first, so
+nothing leaks at exit). A new test extends it and gets a line in `TESTS` of
+`tests/run_all.gd` and one here. A new `class_name` is seen by `--script` runs only once
+the editor has scanned the project (open it, or `godot --headless --editor --quit --path .`).
 
 - **World** — island counts, connectivity, determinism, chunk geometry, spawn
   clearance, bridge landings, actual character movement and collision
@@ -732,12 +784,22 @@ godot --headless --path . --script tests/test_runner.gd
 - **Void** — walking cannot clear a leap but running can, flight covers every
   flight gap; a bot plays whole Voids from the spawn to the arena with the real
   player; the arena seals; every boss hazard hurts a player inside it and spares
-  one outside; the Only One goes through its phases at their thresholds.
+  one outside; the Only One goes through its phases at their thresholds. Known failure (since
+  before 2026-11-29): with `--seeds=50 --walks=6` the bot falls once on seed 20365853.
 - **Mutations** — every mutation gains and costs at every stage; the meter
   ripens them; the player's own wait and get seized; other versions pick by
   their element; stats really change the player and the HUD; the choice opens
   on E, pauses and picks with 1/2/3; the next player of a run goes on with its
   health, level and mutations, a waiting choice included.
+- **Giant forest** — the layout, the floor, the art, the hazards and the real scene
+  (see «The giant forest»).
+- **Console** — hints, errors and every command (see «Console»).
+- **Flow** — a run's seed reproduces its visits and its first map; `GameFlow` brings the
+  curtain down before the scene changes, lets one change through at a time, refuses a
+  map that cannot be made and leaves the old scene, hands the map its visit and the
+  player the run, carries the run to the next map, leaves the pause and slow motion
+  behind, sends a death to the main menu after its delay, and `/restart` starts a new
+  run on the same map.
 - **Locations** — the catalog knows every scene and «Играть» opens the right
   map; the developer start is one setting, old flags carry over, one option per
   map in the developer menu; every map builds on `NelvarLocation` and gets the shared

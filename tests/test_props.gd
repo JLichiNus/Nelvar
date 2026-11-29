@@ -1,9 +1,6 @@
-extends SceneTree
+extends "res://tests/support/nelvar_test.gd"
 ## Rocks and bushes: placement rules, reproducible artwork, rock collision, walk-through bushes.
 ## Run: godot --headless --path . --script tests/test_props.gd
-
-var _failures: Array[String] = []
-var _checks := 0
 
 
 func _initialize() -> void:
@@ -40,13 +37,7 @@ func _run() -> void:
 				images[hash(art.image.get_data())] = true
 			_check(images.size() >= 10, "Props share identical artwork")
 	await _physics_check()
-	if _failures.is_empty():
-		print("PASS: %d prop checks; placement, artwork, solid rocks and walk-through bushes." % _checks)
-		quit(0)
-	else:
-		for failure in _failures:
-			push_error(failure)
-		quit(1)
+	_finish("%d prop checks; placement, artwork, solid rocks and walk-through bushes." % _checks)
 
 
 func _check_prop(prop: NelvarPropData.PropSpec, props: NelvarPropData, world: NelvarWorldData,
@@ -167,9 +158,3 @@ func _fingerprint(props: NelvarPropData) -> int:
 		parts.append([prop.kind, prop.position, prop.radius, prop.anchor_id, prop.accent,
 			prop.palette, prop.appearance_seed])
 	return hash(parts)
-
-
-func _check(condition: bool, message: String) -> void:
-	_checks += 1
-	if not condition and _failures.size() < 30:
-		_failures.append(message)

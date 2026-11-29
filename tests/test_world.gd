@@ -1,8 +1,5 @@
-extends SceneTree
+extends "res://tests/support/nelvar_test.gd"
 ## Run: godot --headless --path . --script tests/test_world.gd
-
-var _failures: Array[String] = []
-var _checks := 0
 
 
 func _initialize() -> void:
@@ -36,14 +33,7 @@ func _run() -> void:
 	print("Generation: %d seeds in %.2f s" % [
 		count, float(Time.get_ticks_msec() - started) / 1000.0])
 	await _check_gameplay()
-	if _failures.is_empty():
-		print("PASS: %d checks, including movement, coasts, bridge landings and camera." % _checks)
-		quit(0)
-	else:
-		for failure in _failures:
-			push_error(failure)
-		print("FAIL: %d failures / %d checks" % [_failures.size(), _checks])
-		quit(1)
+	_finish("%d checks, including movement, coasts, bridge landings and camera." % _checks)
 
 
 func _check_world(data: NelvarWorldData, config: NelvarWorldConfig) -> void:
@@ -249,9 +239,3 @@ func _fingerprint(data: NelvarWorldData) -> int:
 	for chunk in data.leaves:
 		parts.append(chunk.rect)
 	return hash(parts)
-
-
-func _check(condition: bool, message: String) -> void:
-	_checks += 1
-	if not condition and _failures.size() < 40:
-		_failures.append(message)

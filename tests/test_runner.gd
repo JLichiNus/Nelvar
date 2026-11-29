@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/support/nelvar_test.gd"
 ## The Runner: it chases the player, winds up and dashes when the way is clear,
 ## hurts more in a dash, skids and recovers after a miss, is stunned by a trunk
 ## or by a wave that catches it winding up, loses its dash to compression, gets
@@ -8,8 +8,6 @@ extends SceneTree
 const PLAYER_SCENE := preload("res://player/player.tscn")
 const RUNNER_SCENE := preload("res://enemies/runner/runner.tscn")
 
-var _failures: Array[String] = []
-var _checks := 0
 var _world: Node2D
 
 
@@ -29,13 +27,7 @@ func _run() -> void:
 	await _check_death()
 	if is_instance_valid(_world):
 		_world.free()
-	if _failures.is_empty():
-		print("PASS: %d runner checks; art, chase, dash, skid, wall, bonk, edge, wave, hold, death." % _checks)
-		quit(0)
-	else:
-		for failure in _failures:
-			push_error(failure)
-		quit(1)
+	_finish("%d runner checks; art, chase, dash, skid, wall, bonk, edge, wave, hold, death." % _checks)
 
 
 func _fresh_world() -> void:
@@ -198,9 +190,3 @@ func _check_death() -> void:
 	_check(not runner.is_in_group(&"enemies"), "A dead Runner stays an enemy")
 	await _frames(int(runner.death_duration * 60.0) + 10)
 	_check(not is_instance_valid(runner), "A dead Runner was not freed")
-
-
-func _check(condition: bool, message: String) -> void:
-	_checks += 1
-	if not condition:
-		_failures.append(message)

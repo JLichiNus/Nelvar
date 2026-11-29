@@ -117,6 +117,10 @@ var _wall_lines := {}
 @onready var shine: NelvarCloudSea = $Shine
 
 
+func _entry_point(_entry: StringName) -> Vector2:
+	return data.spawn_position
+
+
 func _build() -> void:
 	# NelvarCloudSea puts every layer at -1; the abyss lies under the depths.
 	abyss.layer = -3
@@ -133,11 +137,10 @@ func _build() -> void:
 	_setup_light()
 	_setup_skylights()
 	_setup_steam()
-	player.position = data.spawn_position
-	player.camera.reset_smoothing()
-	data.path_origin = data.spawn_position
+	var start := enter_player()
+	data.path_origin = start
 	# The spawner's path grid, built now rather than on the first spawn.
-	data.path_distance(data.spawn_position)
+	data.path_distance(start)
 	player.sight_mask = NelvarCaveData.WALL_SIGHT_LAYER
 	hazards = NelvarIceHazards.new(data, player, self, snow_marks)
 	hazards.hints[Fall.CHASM] = HINT_CHASM

@@ -96,6 +96,10 @@ var _outlines: Node2D
 @onready var critters: NelvarFireCritters = $Critters
 
 
+func _entry_point(_entry: StringName) -> Vector2:
+	return data.spawn_position
+
+
 func _build() -> void:
 	# NelvarCloudSea puts every layer at -1; the clouds lie under the floor.
 	below.layer = -2
@@ -109,9 +113,7 @@ func _build() -> void:
 	_setup_ground()
 	_setup_sky()
 	player.set_collision_mask_value(NelvarFireData.LAVA_LAYER_NUMBER, false)
-	player.position = data.spawn_position
-	player.camera.reset_smoothing()
-	_safe_position = data.spawn_position
+	_safe_position = enter_player()
 	_geyser_stage.resize(data.geysers.size())
 	splashes.setup(data)
 	for node in isle_nodes:

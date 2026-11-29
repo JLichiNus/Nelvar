@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/support/nelvar_test.gd"
 ## Mutations: every one gains and costs, the meter ripens them, the player's
 ## own wait and get seized, the other versions pick by their element, and the
 ## stats really change the player and the HUD.
@@ -6,9 +6,6 @@ extends SceneTree
 
 const PLAYER_SCENE := preload("res://player/player.tscn")
 const HUD_SCENE := preload("res://ui/mutations/mutation_hud.tscn")
-
-var _failures: Array[String] = []
-var _checks := 0
 
 
 func _initialize() -> void:
@@ -22,13 +19,7 @@ func _run() -> void:
 	await _check_player_stats()
 	await _check_hud()
 	await _check_run()
-	if _failures.is_empty():
-		print("PASS: %d mutation checks; catalog, meter, choice, interception, versions, stats, HUD, run." % _checks)
-		quit(0)
-	else:
-		for failure in _failures:
-			push_error(failure)
-		quit(1)
+	_finish("%d mutation checks; catalog, meter, choice, interception, versions, stats, HUD, run." % _checks)
 
 
 # VISION §3: no mutation is a pure gain or a pure loss, at any stage.
@@ -247,11 +238,12 @@ func _check_hud() -> void:
 	await process_frame
 
 
-# The run (NelvarRun): the next location's player goes on with the same health, level
-# and mutations, a waiting choice included; with no run going each player has its own.
+# The run (NelvarRunState, attached by the map): the next location's player goes on with
+# the same health, level and mutations, a waiting choice included; a player nobody
+# attached has its own.
 func _check_run() -> void:
-	NelvarRun.begin()
-	var first := await _spawn_player()
+	var run := NelvarRunState.create(1)
+	var first := await _spawn_player(run)
 	var director: NelvarMutationDirector = first.get_node("Mutations")
 	director.start_share = 1.0
 	director.final_share = 1.0
@@ -268,9 +260,9 @@ func _check_run() -> void:
 	first.queue_free()
 	await process_frame
 
-	var second := await _spawn_player()
+	var second := await _spawn_player(run)
 	var next: NelvarMutationDirector = second.get_node("Mutations")
-	_check(second.run == NelvarRun.current(), "The next player did not take the run")
+	_check(second.run == run, "The next player did not take the run")
 	_check(is_equal_approx(second.health, health) and is_equal_approx(second.get_max_health(), max_health),
 		"Health or its maximum did not carry to the next player")
 	_check(second.level == 3, "The level did not carry to the next player")
@@ -283,7 +275,6 @@ func _check_run() -> void:
 	second.queue_free()
 	await process_frame
 
-	NelvarRun.end()
 	var alone := await _spawn_player()
 	var other := await _spawn_player()
 	_check(alone.run != other.run and alone.level == 1 and alone.health == alone.get_max_health(),
@@ -293,8 +284,10 @@ func _check_run() -> void:
 	await process_frame
 
 
-func _spawn_player() -> NelvarPlayer:
+func _spawn_player(run: NelvarRunState = null) -> NelvarPlayer:
 	var player: NelvarPlayer = PLAYER_SCENE.instantiate()
+	if run != null:
+		player.attach(run)
 	root.add_child(player)
 	await process_frame
 	return player
@@ -317,9 +310,3 @@ func _press_key(keycode: Key) -> void:
 	event.keycode = keycode
 	event.pressed = true
 	root.push_input(event)
-
-
-func _check(condition: bool, message: String) -> void:
-	_checks += 1
-	if not condition:
-		_failures.append(message)

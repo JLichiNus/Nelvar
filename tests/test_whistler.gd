@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/support/nelvar_test.gd"
 ## The Whistler: it draws breath and blows a fan or a trill of bubbles at the
 ## player; a bubble hurts a walking player and not a flying one, the LMB shot
 ## bursts it, the RMB wave turns it back onto enemies, compression breaks off a
@@ -12,8 +12,6 @@ const HOPPER_SCENE := preload("res://enemies/hopper/hopper.tscn")
 const WAVE_SCENE := preload("res://attacks/wind_wave/wind_wave.tscn")
 const SPAWNER_SCRIPT := preload("res://enemies/enemy_spawner.gd")
 
-var _failures: Array[String] = []
-var _checks := 0
 var _world: Node2D
 
 
@@ -33,13 +31,7 @@ func _run() -> void:
 	await _check_death()
 	await _check_spawner_caps()
 	_world.free()
-	if _failures.is_empty():
-		print("PASS: %d whistler checks; art, fan, trill, hits, flight, burst, deflect, hold, death, spawner." % _checks)
-		quit(0)
-	else:
-		for failure in _failures:
-			push_error(failure)
-		quit(1)
+	_finish("%d whistler checks; art, fan, trill, hits, flight, burst, deflect, hold, death, spawner." % _checks)
 
 
 func _fresh_world() -> Node2D:
@@ -234,9 +226,3 @@ func _check_spawner_caps() -> void:
 			hoppers += 1
 	_check(whistlers == 2, "Spawner made %d Whistlers past their cap" % whistlers)
 	_check(hoppers == 6, "Spawner made %d hoppers" % hoppers)
-
-
-func _check(condition: bool, message: String) -> void:
-	_checks += 1
-	if not condition:
-		_failures.append(message)

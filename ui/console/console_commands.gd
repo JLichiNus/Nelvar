@@ -503,10 +503,9 @@ func _print_stats(everything: bool) -> void:
 
 func _restart() -> NelvarConsoleNode:
 	return N.literal("restart", "начать забег заново").runs(func(_a: Dictionary) -> void:
-		Engine.time_scale = 1.0
-		_scene_tree.paused = false
-		var player := _scene_tree.get_first_node_in_group(&"player") as NelvarPlayer
-		NelvarRun.restart(_scene_tree, player.run if player != null else null))
+		# A new run on this map; the change also resets the pause and /timescale.
+		if not _scene_tree.root.get_node(^"GameFlow").restart():
+			_tree.error("Перезапуск работает только на карте забега."))
 
 
 # --- helpers -------------------------------------------------------------------

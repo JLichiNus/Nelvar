@@ -122,8 +122,9 @@ func _ready() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	# Esc in the open console closes the console, not the run.
-	if not event.is_action_pressed("ui_cancel") or DevConsole.is_open():
+	# Esc in the open console closes the console, not the run; under the curtain of a
+	# scene change (GameFlow) nothing is resumed or opened.
+	if not event.is_action_pressed("ui_cancel") or DevConsole.is_open() or GameFlow.busy:
 		return
 	get_viewport().set_input_as_handled()
 	if not _open:
@@ -312,7 +313,7 @@ func _take_back_question() -> void:
 
 
 func _return_to_menu() -> void:
-	get_tree().change_scene_to_file("res://ui/main_menu/main_menu.tscn")
+	GameFlow.to_menu()
 
 
 # --- Sounds ------------------------------------------------------------------

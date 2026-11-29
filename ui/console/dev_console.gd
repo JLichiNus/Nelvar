@@ -94,7 +94,7 @@ func is_open() -> bool:
 ## The console can open during a run that is going on (not under the pause
 ## menu or a mutation choice).
 func can_open() -> bool:
-	return OS.is_debug_build() and not _open and not get_tree().paused \
+	return OS.is_debug_build() and not _open and not get_tree().paused and not GameFlow.busy \
 		and get_tree().get_first_node_in_group(&"player") != null
 
 

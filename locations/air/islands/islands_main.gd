@@ -36,6 +36,10 @@ var _safe_position := Vector2.ZERO
 @onready var actors: Node2D = $Actors
 
 
+func _entry_point(_entry: StringName) -> Vector2:
+	return world_data.spawn_position
+
+
 func _build() -> void:
 	world_data = NelvarWorldGenerator.new().generate(world_config, world_seed)
 	if world_data == null:
@@ -59,9 +63,7 @@ func _build() -> void:
 		node.setup(prop, prop_painter.paint(prop, world_view.terrain_style))
 		actors.add_child(node)
 		prop_nodes.append(node)
-	player.position = world_data.spawn_position
-	_safe_position = player.position
-	player.camera.reset_smoothing()
+	_safe_position = enter_player()
 	enemy_spawner.start(NelvarIslandsGround.new(world_data, forest_data, prop_data))
 	show_seed()
 	var large := 0

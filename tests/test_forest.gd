@@ -1,8 +1,5 @@
-extends SceneTree
+extends "res://tests/support/nelvar_test.gd"
 ## Clustered placement, reproducible pixel artwork, trunk collision and traversal.
-
-var _failures: Array[String] = []
-var _checks := 0
 
 
 func _initialize() -> void:
@@ -62,13 +59,7 @@ func _run() -> void:
 				images[hash(art.image.get_data())] = true
 			_check(images.size() >= 3, "Trees all have identical artwork")
 	await _physics_check()
-	if _failures.is_empty():
-		print("PASS: %d forest checks; 12 seeds, groups, paths, unique trees and trunk collision." % _checks)
-		quit(0)
-	else:
-		for failure in _failures:
-			push_error(failure)
-		quit(1)
+	_finish("%d forest checks; 12 seeds, groups, paths, unique trees and trunk collision." % _checks)
 
 
 func _physics_check() -> void:
@@ -155,9 +146,3 @@ func _fingerprint(layout: NelvarForestData) -> int:
 		parts.append([tree.position, tree.cluster_id, tree.trunk_radius, tree.canopy_radius,
 			tree.trunk_height, tree.form, tree.palette, tree.appearance_seed])
 	return hash(parts)
-
-
-func _check(condition: bool, message: String) -> void:
-	_checks += 1
-	if not condition and _failures.size() < 20:
-		_failures.append(message)

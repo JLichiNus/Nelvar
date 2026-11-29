@@ -24,9 +24,6 @@ const OPENING_LINES: Array[String] = [
 const ARENA_LINES: Array[String] = [
 	"Здесь тебя ждали.",
 ]
-const RETRY_LINES: Array[String] = [
-	"Пустота помнит тебя.",
-]
 const VICTORY_LINES: Array[String] = [
 	"Единственный распался.",
 	"Пустота снова молчит.",
@@ -70,9 +67,6 @@ var _boss_bar_home := Vector2.INF
 var _boss_last_health := -1.0
 var _boss_time := 0.0
 var _title_tween: Tween
-## Opened from the run's checkpoint (NelvarRunState.void_checkpoint): a lost boss fight
-## comes back with the same seed, the player at the arena's door.
-var _from_checkpoint := false
 
 @onready var sky: NelvarCloudSea = $Sky
 @onready var distant: Parallax2D = $Distant
@@ -92,17 +86,11 @@ var _from_checkpoint := false
 @onready var boss_phase: Label = $BossHud/BossBar/Hint
 
 
-## The run's checkpoint brings back the Void of a lost fight (the tests' seed_override
-## still wins: they pick a seed with the crossings they need).
-func _pick_seed() -> int:
-	if not has_meta("seed_override") and player.run.void_checkpoint >= 0:
-		_from_checkpoint = true
-		return player.run.void_checkpoint
-	return super()
+func _entry_point(_entry: StringName) -> Vector2:
+	return data.spawn_position
 
 
 func _build() -> void:
-	player.run.void_checkpoint = -1
 	data = NelvarVoidGenerator.new().generate(world_seed)
 	if data == null:
 		fail("Пустота не сложилась")
@@ -122,15 +110,9 @@ func _build() -> void:
 	arena.setup(data, player, monolith_node, world_layer)
 	arena.fight_started.connect(_on_fight_started)
 	arena.fight_won.connect(_on_fight_won)
-	player.died.connect(_on_player_died)
-	player.position = data.spawn_position
-	if _from_checkpoint:
-		# The causeway in front of the monolith.
-		player.position = data.debris[data.route[data.route.size() - 1]].position
-	_safe_position = player.position
+	_safe_position = enter_player()
 	_last_route_index = data.route.find(data.support_at(player.position, 0.0).id) \
 		if data.support_at(player.position, 0.0) != null else 0
-	player.camera.reset_smoothing()
 	narration.modulate.a = 0.0
 	boss_bar.hide()
 	show_seed()
@@ -141,10 +123,7 @@ func _build() -> void:
 		data.world_seed, data.route.size(), data.debris.size(), data.count_gaps(NelvarVoidData.Gap.LEAP),
 		data.count_gaps(NelvarVoidData.Gap.FLIGHT), data.count_motion(NelvarVoidData.Motion.FERRY),
 		data.count_motion(NelvarVoidData.Motion.FLICKER)])
-	if _from_checkpoint:
-		_say(RETRY_LINES, 0.6)
-	else:
-		_say(OPENING_LINES, 1.2)
+	_say(OPENING_LINES, 1.2)
 
 
 func _build_world() -> void:
@@ -180,12 +159,6 @@ func _exit_tree() -> void:
 	if _monolith_task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_monolith_task)
 		_monolith_task = -1
-
-
-## Lost the fight: the run's next Void (the scene reloads) starts at the arena.
-func _on_player_died() -> void:
-	if arena.started and not arena.boss_defeated:
-		player.run.void_checkpoint = data.world_seed
 
 
 ## Far-off debris drifting deep in the Void: dim silhouettes on a slow parallax layer.

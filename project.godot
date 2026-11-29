@@ -21,6 +21,7 @@ FullscreenToggle="*res://core/fullscreen_toggle.gd"
 GameSettings="*res://core/game_settings.gd"
 DisplayOverlay="*res://ui/display_overlay.gd"
 GameMusic="*res://core/game_music.gd"
+GameFlow="*res://core/game_flow.gd"
 DevConsole="*res://ui/console/dev_console.gd"
 
 [display]

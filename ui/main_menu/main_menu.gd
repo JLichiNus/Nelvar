@@ -91,10 +91,6 @@ var _homes: Dictionary = {}
 
 
 func _ready() -> void:
-	# Back in the menu, whatever way: the run is over.
-	NelvarRun.end()
-	# The run's music fades out; the menu plays its own.
-	GameMusic.stop()
 	_material = background.material as ShaderMaterial
 	logo.custom_minimum_size = logo.texture.get_size() * LOGO_SCALE
 	_button_elements = {
@@ -576,13 +572,23 @@ static func _ease_out(x: float) -> float:
 func _on_play_pressed() -> void:
 	for button: Button in _button_elements:
 		button.disabled = true
+	# GameFlow picks the map (the developer start or the run's seed) and changes to it.
+	if not GameFlow.start_run():
+		_enable_buttons()
+		return
+	# The menu's sounds are handed over below: if the change fails, a fresh menu.
+	GameFlow.change_failed.connect(_on_change_failed, CONNECT_ONE_SHOT)
 	_fade_out_music()
 	_keep_click_sound()
-	# The developer start (Settings → «Разработчик»): public builds ignore a saved one.
-	var dev_start := GameSettings.dev_start if OS.is_debug_build() else StringName()
-	var location := NelvarLocations.catalog().start_location(dev_start)
-	NelvarRun.begin()
-	get_tree().change_scene_to_file(location.scene)
+
+
+func _on_change_failed() -> void:
+	GameFlow.to_menu()
+
+
+func _enable_buttons() -> void:
+	for button: Button in _button_elements:
+		button.disabled = false
 
 
 ## Quitting with sounds still held by the audio server leaks them at exit:

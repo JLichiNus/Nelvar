@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/support/nelvar_test.gd"
 ## The giant forest: the layout (the clearings joined by the trails, roots crossing
 ## the trails only where they dip under them, room for a hopper between any two solid
 ## things, the floor walkable everywhere from the start, the start on a clearing with a
@@ -22,9 +22,6 @@ const PIXEL := NelvarEarthData.PIXEL
 ## A hopper's collision radius and a little to spare.
 const HOPPER := 20.0
 const SCENE_SEED := 20261127
-
-var _failures: Array[String] = []
-var _checks := 0
 
 
 func _initialize() -> void:
@@ -61,14 +58,7 @@ func _run() -> void:
 	print("Thicket: %d seeds in %.1f s · %.1f roots and %.1f arches each" % [count,
 		float(Time.get_ticks_msec() - started) / 1000.0, float(roots) / count, float(arches) / count])
 	await _check_scene()
-	if _failures.is_empty():
-		print("PASS: %d checks; the giant forest's layout, floor, art, hazards and the scene behave" % _checks)
-		quit(0)
-	else:
-		for failure in _failures:
-			push_error(failure)
-		print("FAIL: %d failures / %d checks" % [_failures.size(), _checks])
-		quit(1)
+	_finish("%d checks; the giant forest's layout, floor, art, hazards and the scene behave" % _checks)
 
 
 # --- Layout ----------------------------------------------------------------------------
@@ -405,7 +395,7 @@ func _check_art(data: NelvarThicketData) -> void:
 
 func _check_scene() -> void:
 	var game = load("res://locations/earth/thicket/thicket.tscn").instantiate()
-	game.set_meta("seed_override", SCENE_SEED)
+	game.visit = NelvarVisit.standalone(game.definition, SCENE_SEED)
 	root.add_child(game)
 	# The player's attacks join the current scene.
 	current_scene = game
@@ -800,9 +790,3 @@ func _push(player: NelvarPlayer, direction: Vector2, strength: float, run: bool,
 			break
 	for name: String in ["move_left", "move_right", "move_up", "move_down"]:
 		Input.action_release(name)
-
-
-func _check(condition: bool, message: String) -> void:
-	_checks += 1
-	if not condition and _failures.size() < 30:
-		_failures.append(message)

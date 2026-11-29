@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/support/nelvar_test.gd"
 ## The volcano: layout rules (the rim, the capes, broad floes of crust sharing
 ## out most of the lake and stones between them, never touching the shore or each other,
 ## drifting slowly and making a way on foot from the shore to the middle, some stones
@@ -12,8 +12,6 @@ extends SceneTree
 const Kind = NelvarFireData.Kind
 const STEP := NelvarFireData.PIXEL
 
-var _failures: Array[String] = []
-var _checks := 0
 ## NelvarCraterMain's constants (read from the scene's script: compiling against it here
 ## would need the autoloads).
 var _rules := {}
@@ -50,14 +48,7 @@ func _run() -> void:
 	print("Volcano: %d seeds in %.2f s · %.1f floes each" % [count,
 		float(Time.get_ticks_msec() - started) / 1000.0, float(floes) / count])
 	await _check_scene()
-	if _failures.is_empty():
-		print("PASS: %d checks; volcano layout, floes, maps, art, falls, rides, geysers, splashes and the scene behave" % _checks)
-		quit(0)
-	else:
-		for failure in _failures:
-			push_error(failure)
-		print("FAIL: %d failures / %d checks" % [_failures.size(), _checks])
-		quit(1)
+	_finish("%d checks; volcano layout, floes, maps, art, falls, rides, geysers, splashes and the scene behave" % _checks)
 
 
 # --- Layout --------------------------------------------------------------------
@@ -304,7 +295,7 @@ func _check_art(data: NelvarCraterData) -> void:
 
 func _check_scene() -> void:
 	var game = load("res://locations/fire/crater/crater.tscn").instantiate()
-	game.set_meta("seed_override", 20261125)
+	game.visit = NelvarVisit.standalone(game.definition, 20261125)
 	root.add_child(game)
 	await physics_frame
 	await physics_frame
@@ -623,9 +614,3 @@ func _walk(player: NelvarPlayer, direction: Vector2, frames: int) -> void:
 		if player.is_falling():
 			break
 	_release()
-
-
-func _check(condition: bool, message: String) -> void:
-	_checks += 1
-	if not condition and _failures.size() < 40:
-		_failures.append(message)

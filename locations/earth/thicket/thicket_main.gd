@@ -119,6 +119,10 @@ var _outlines: Node2D
 @onready var shine: NelvarCloudSea = $Shine
 
 
+func _entry_point(_entry: StringName) -> Vector2:
+	return data.spawn_position
+
+
 func _build() -> void:
 	var started := Time.get_ticks_msec()
 	data = NelvarThicketGenerator.new().generate(config, world_seed)
@@ -131,9 +135,7 @@ func _build() -> void:
 	_setup_ground()
 	_setup_light()
 	_setup_pollen()
-	player.position = data.spawn_position
-	player.camera.reset_smoothing()
-	_safe_position = data.spawn_position
+	_safe_position = enter_player()
 	falling.setup(data, player, actors, puffballs)
 	leaves.setup(data.world_seed, player)
 	ants.setup(data, player)

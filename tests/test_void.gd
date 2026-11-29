@@ -1,9 +1,7 @@
-extends SceneTree
+extends "res://tests/support/nelvar_test.gd"
 ## Run: godot --headless --path . --script tests/test_void.gd -- --seeds=50 --walks=6
 
-var _failures: Array[String] = []
 var last_cross_fell := false
-var _checks := 0
 
 
 func _initialize() -> void:
@@ -46,14 +44,7 @@ func _run() -> void:
 		count, float(Time.get_ticks_msec() - started) / 1000.0, float(stats.x) / count,
 		float(stats.y) / count, float(stats.z) / count, float(stats.w) / count])
 	await _check_gameplay(walks)
-	if _failures.is_empty():
-		print("PASS: %d checks; a bot walked %d Voids to the arena; hazards and the Only One behave" % [_checks, walks])
-		quit(0)
-	else:
-		for failure in _failures.slice(0, 30):
-			push_error(failure)
-		print("FAIL: %d failures / %d checks" % [_failures.size(), _checks])
-		quit(1)
+	_finish("%d checks; a bot walked %d Voids to the arena; hazards and the Only One behave" % [_checks, walks])
 
 
 ## Walking must not clear a LEAP, running must; flight covers every FLIGHT gap.
@@ -371,37 +362,12 @@ func _check_boss() -> void:
 	_check(game.arena.get_node("Seal").collision_layer == 0, "The seal stayed after the fight")
 	game.queue_free()
 	await process_frame
-	# Lose a fight: the run starts over (NelvarRun.restart without the reload) and its
-	# next Void starts at the arena.
-	NelvarRun.begin()
-	game = await _spawn(777)
-	player = game.player
-	player.global_position = game.data.arena_center + Vector2(0.0, NelvarVoidData.ARENA_TRIGGER_RADIUS - 30.0)
-	await _wait_frames(3)
-	player.set_health(0.0)
-	var over: NelvarRunState = player.run
-	game.queue_free()
-	await process_frame
-	var next := NelvarRun.start_over(over)
-	_check(next != over and next.void_checkpoint == 777 and next.player.level == 1,
-		"The run after a lost fight is not a fresh one with the checkpoint")
-	var retry = (load("res://locations/void/void.tscn") as PackedScene).instantiate()
-	root.add_child(retry)
-	await _wait_frames(2)
-	_check(next.void_checkpoint == -1, "The checkpoint was not used up")
-	var last: NelvarVoidData.Debris = retry.data.debris[retry.data.route[retry.data.route.size() - 1]]
-	_check(retry.data.world_seed == 777, "A lost fight did not bring the same Void back")
-	_check(retry.data.support_at(retry.player.global_position, 0.0) == last,
-		"After a lost fight the player did not start at the arena's door")
-	retry.queue_free()
-	await process_frame
-	NelvarRun.end()
 
 
 ## Untyped: the scene script uses autoloads, which tests cannot name at compile time.
 func _spawn(world_seed: int):
 	var game = (load("res://locations/void/void.tscn") as PackedScene).instantiate()
-	game.set_meta("seed_override", world_seed)
+	game.visit = NelvarVisit.standalone(game.definition, world_seed)
 	root.add_child(game)
 	await _wait_frames(2)
 	_check(game.data != null and game.data.world_seed == world_seed,
@@ -596,9 +562,3 @@ func _fingerprint(data: NelvarVoidData) -> String:
 		parts.append("%d:%d:%s:%s" % [piece.kind, piece.motion, piece.position.snapped(Vector2.ONE * 0.01),
 			piece.travel.snapped(Vector2.ONE * 0.01)])
 	return ",".join(parts)
-
-
-func _check(condition: bool, message: String) -> void:
-	_checks += 1
-	if not condition:
-		_failures.append(message)

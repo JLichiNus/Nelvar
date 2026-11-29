@@ -119,7 +119,6 @@ const ATTACK_PRIORITY := {
 		if stats != null:
 			stats.set_base(&"max_health", value)
 @export var invulnerability_duration: float = 1.0
-@export var death_restart_delay: float = 1.5
 
 @export_category("Camera")
 ## Zoom out at most 2x from the starting camera zoom (1.15).
@@ -160,8 +159,8 @@ var _compression_cooldown_left := 0.0
 var _speed_boost_state := SpeedBoostState.READY
 # Ctrl переключает бег/ходьбу; любая атака или остановка сбрасывает бег.
 var _is_running := false
-## The run this player belongs to (NelvarRun.attach() in _ready): health, level and
-## mutations live there and carry to the next location.
+## The run this player belongs to (attach(), before _ready): health, level and mutations
+## live there and carry to the next location. A player nobody attached has its own.
 var run := NelvarRunState.new()
 var health: float:
 	get:
@@ -227,9 +226,14 @@ var _shown_health := 0
 @onready var land_sound: AudioStreamPlayer = $LandSound
 
 
+## The run this player belongs to (its map, before the player enters the tree).
+func attach(state: NelvarRunState) -> void:
+	assert(not is_node_ready(), "A player takes its run before it is ready")
+	run = state
+
+
 func _ready() -> void:
 	_init_stats()
-	run = NelvarRun.attach()
 	# The run's mutations go back onto the stats before health is read off them.
 	var director := get_node_or_null(^"Mutations") as NelvarMutationDirector
 	if director != null:
@@ -725,14 +729,8 @@ func _die() -> void:
 	body_visual.position = _body_rest_position
 	aim_pivot.visible = false
 	hurtbox.set_deferred("monitoring", false)
+	# What follows a death is not the player's to decide (GameFlow).
 	died.emit()
-	get_tree().create_timer(death_restart_delay, false).timeout.connect(
-		_restart_scene
-	)
-
-
-func _restart_scene() -> void:
-	NelvarRun.restart(get_tree(), run)
 
 
 func _try_primary_attack() -> void:

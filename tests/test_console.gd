@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/support/nelvar_test.gd"
 ## Developer console: the hints follow the command trees, bad input is
 ## reported instead of run, and the commands really change mutations, health,
 ## level, abilities and enemies on the test arena.
@@ -8,8 +8,6 @@ extends SceneTree
 # here would compile before they exist.
 const ARENA := "res://tests/test_arena.tscn"
 
-var _failures: Array[String] = []
-var _checks := 0
 var _tree: NelvarCommandTree
 var _errors: Array[String] = []
 
@@ -42,13 +40,7 @@ func _run() -> void:
 	_tree.clear()
 	arena.queue_free()
 	await process_frame
-	if _failures.is_empty():
-		print("PASS: %d console checks; hints, errors, mutations, health, level, enemies." % _checks)
-		quit(0)
-	else:
-		for failure in _failures:
-			push_error(failure)
-		quit(1)
+	_finish("%d console checks; hints, errors, mutations, health, level, enemies." % _checks)
 
 
 func _check_hints() -> void:
@@ -168,9 +160,3 @@ func _run_ok(line: String) -> void:
 
 func _texts(hint: Dictionary) -> Array:
 	return hint["candidates"].map(func(c: Dictionary) -> String: return c["text"])
-
-
-func _check(condition: bool, message: String) -> void:
-	_checks += 1
-	if not condition:
-		_failures.append(message)
