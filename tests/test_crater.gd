@@ -316,6 +316,7 @@ func _check_scene() -> void:
 	game.enemy_spawner.set_process(false)
 	game.splashes.set("_next", INF)
 	await physics_frame
+	game.finish_painting()
 	_check(game.thing_nodes.size() == data.things.size(), "Some things are missing")
 	_check(game.isle_nodes.size() == data.floes.size(), "Some floes are missing")
 	_check(game.below.layer < game.ground.layer, "The clouds are not under the floor")

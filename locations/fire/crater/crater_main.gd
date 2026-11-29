@@ -15,10 +15,16 @@ extends NelvarLocation
 ## splashes over the shores: the fresh lava burns and slows, then sets into a safe crust.
 ## Hoppers burn in the lava and die off the edge, the wind can blow them either way.
 ##
-## Loading paints the things on several cores (NelvarPaintQueue); the floor, the clouds
-## below, the floes, the light and the heat haze are drawn on the GPU.
+## Loading builds the ground map and paints what lies near the start on several cores
+## (NelvarPaintQueue): the things and the floes' masks; the rest is painted while the game
+## runs. The floor, the clouds below, the floes, the light and the heat haze are drawn on
+## the GPU.
 
 const STEP := NelvarFireData.PIXEL
+## The first frame waits for the art this near the start (world units); the rest fades in
+## over APPEAR seconds as it is painted.
+const READY_REACH := 700.0
+const APPEAR := 0.35
 ## Floes this far outside the view are still kept in place on screen.
 const FLOE_VIEW_MARGIN := 400.0
 const MOLTEN_SHADER := preload("res://locations/fire/common/fire_molten.gdshader")
@@ -61,10 +67,7 @@ var clock := 0.0
 var _time := 0.0
 var _swaying: Array[NelvarFireThing] = []
 var _painter := NelvarFirePainter.new()
-var _painters := clampi(OS.get_processor_count() >> 1, 2, 12)
-var _painting: Array = []
-var _arts: Array = []
-var _masks: Array = []
+var _queue: NelvarPaintQueue
 var _field: NelvarCraterField
 var _molten_material: ShaderMaterial
 ## Where the player last stood safely: on the rim, or on a floe that never sinks (then
@@ -109,15 +112,13 @@ func _build() -> void:
 		fail("Вулкан не сложился")
 		return
 	_build_debug()
+	splashes.setup(data)
 	_paint_world()
 	_setup_ground()
 	_setup_sky()
 	player.set_collision_mask_value(NelvarFireData.LAVA_LAYER_NUMBER, false)
 	_safe_position = enter_player()
 	_geyser_stage.resize(data.geysers.size())
-	splashes.setup(data)
-	for node in isle_nodes:
-		splashes.isle_nodes[node.isle.id] = node
 	splashes.struck.connect(_on_splash)
 	enemy_spawner.start(data)
 	show_seed()
@@ -125,6 +126,11 @@ func _build() -> void:
 	print("Nelvar volcano seed: %d | floes: %d (%d sink) | capes: %d | geysers: %d | boils: %d | things: %d | %d ms" % [
 		data.world_seed, data.floes.size(), data.floes.filter(func(floe: NelvarCraterData.Isle) -> bool: return floe.sinks()).size(),
 		data.capes.size(), data.geysers.size(), data.boils.size(), data.things.size(), Time.get_ticks_msec() - started])
+
+
+func _exit_tree() -> void:
+	if _queue != null:
+		_queue.stop()
 
 
 func _update_status() -> void:
@@ -186,69 +192,91 @@ func _draw_outlines() -> void:
 		_outlines.draw_polyline(outline, Color.RED, 2.0)
 
 
-## Things on the rim, painted on several cores; the floes' masks and the ground map are
-## made alongside.
+## The ground map, and the things and the floes' masks within READY_REACH of the start, on
+## several cores before the first frame (NelvarPaintQueue); the rest after. Each thing
+## stands at once and gets its art when painted; each floe comes with its mask. Sparks and
+## smoke from the things start as their art comes in.
 func _paint_world() -> void:
-	_painting.append_array(data.things)
-	_arts.resize(_painting.size())
-	_masks.resize(data.floes.size())
-	var field_task := WorkerThreadPool.add_task(_build_field, true, "Volcano ground map")
-	var group := WorkerThreadPool.add_group_task(_paint_thing, _painting.size(), _painters, true, "Volcano art")
-	var mask_group := WorkerThreadPool.add_group_task(_bake_mask.bind(data.floes), data.floes.size(), _painters, true,
-		"Volcano floes")
-	WorkerThreadPool.wait_for_group_task_completion(group)
-	WorkerThreadPool.wait_for_group_task_completion(mask_group)
-	WorkerThreadPool.wait_for_task_completion(field_task)
 	_molten_material = ShaderMaterial.new()
 	_molten_material.shader = MOLTEN_SHADER
 	var wisps := PackedVector2Array()
-	var sparks := PackedVector2Array()
-	for i in _painting.size():
-		var art: NelvarFireArt = _arts[i]
-		if art == null:
-			continue
-		art.bake()
-		var thing: NelvarFireData.Thing = _painting[i]
-		var node := NelvarFireThing.new()
-		node.setup(thing, art)
-		if art.molten:
-			node.material = _molten_material
-		actors.add_child(node)
-		thing_nodes.append(node)
-		if art.sway > 0:
-			_swaying.append(node)
-		if art.vent.is_finite():
-			wisps.append(thing.position + art.vent * STEP)
-		sparks.append_array(node.spark_points())
-	for i in data.floes.size():
-		var node := NelvarCraterIsland.new()
-		node.setup(data.floes[i], _masks[i])
-		world_layer.add_child(node)
-		world_layer.move_child(node, 0)
-		isle_nodes.append(node)
-	_arts.clear()
-	_painting.clear()
-	_masks.clear()
 	for geyser in data.geysers:
 		wisps.append(geyser.position + Vector2(0.0, -4.0))
-	embers.setup(data, sparks)
+	embers.setup(data, PackedVector2Array())
 	embers.flame_spots.append(Vector3(data.vent.x, data.vent.y, data.vent_radius + 30.0))
 	embers.flame_spots.append_array(data.boils)
 	smoke.setup(data, wisps, PackedVector2Array([data.vent]))
 	critters.setup(data, player, embers)
 	geysers.setup(data, embers)
+	_queue = NelvarPaintQueue.new(_paint_job, _lay, "Volcano art")
+	_queue.add(["field"], 0.0, true)
+	for floe in data.floes:
+		_queue.add(["floe", floe], floe.center.distance_to(data.spawn_position) - floe.outer - floe.drift_reach())
+	for thing in data.things:
+		var node := NelvarFireThing.new()
+		node.setup(thing)
+		actors.add_child(node)
+		thing_nodes.append(node)
+		var size := maxf(thing.radius, maxf(thing.size.x, thing.size.y))
+		_queue.add(["thing", thing, node], thing.position.distance_to(data.spawn_position) - size)
+	_queue.start(READY_REACH)
+	_queue.wait()
 
 
-func _paint_thing(index: int) -> void:
-	_arts[index] = _painter.paint(_painting[index])
+## Runs on the painters.
+func _paint_job(job: Array) -> Variant:
+	match job[0]:
+		"field":
+			return NelvarCraterField.build_crater(data)
+		"floe":
+			return NelvarCraterIsland.bake_mask(job[1])
+	return _painter.paint(job[1])
 
 
-func _bake_mask(index: int, floes: Array[NelvarCraterData.Isle]) -> void:
-	_masks[index] = NelvarCraterIsland.bake_mask(floes[index])
+## On the main thread: the ground map kept, a floe onto the lake, the art onto its thing.
+func _lay(job: Array, result: Variant, late: bool) -> void:
+	match job[0]:
+		"field":
+			_field = result
+		"floe":
+			var node := NelvarCraterIsland.new()
+			node.setup(job[1], result)
+			world_layer.add_child(node)
+			world_layer.move_child(node, 0)
+			isle_nodes.append(node)
+			splashes.isle_nodes[node.isle.id] = node
+			node.sync(clock, _time)
+			if late:
+				node.fade_in(APPEAR)
+		"thing":
+			var node: NelvarFireThing = job[2]
+			var art: NelvarFireArt = result
+			if art == null:
+				thing_nodes.erase(node)
+				node.queue_free()
+				return
+			art.bake()
+			node.set_art(art)
+			if art.molten:
+				node.material = _molten_material
+			if art.sway > 0:
+				_swaying.append(node)
+			if art.vent.is_finite():
+				smoke.add_wisp(node.position + art.vent * STEP)
+			embers.sources.append_array(node.spark_points())
+			if late:
+				node.modulate.a = 0.0
+				node.create_tween().tween_property(node, "modulate:a", 1.0, APPEAR)
 
 
-func _build_field() -> void:
-	_field = NelvarCraterField.build_crater(data)
+## Waits until all the art is painted and laid in (the tests).
+func finish_painting() -> void:
+	if _queue != null:
+		_queue.finish()
+
+
+func is_painting() -> bool:
+	return _queue != null and _queue.busy()
 
 
 func _setup_ground() -> void:
@@ -345,6 +373,8 @@ func gust(world: Vector2) -> float:
 func _process(delta: float) -> void:
 	if data == null:
 		return
+	if _queue.busy():
+		_queue.lay_in()
 	_time += delta
 	# After the player's own move this frame: never drawn past the edge.
 	_hold_on_summit()

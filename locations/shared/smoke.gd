@@ -76,6 +76,12 @@ func setup(source: Object, wisp_points: PackedVector2Array, plume_points: Packed
 			_puffs.append(_bank_puff(b, true))
 
 
+## One more wisp after setup() (a thing whose art comes in late).
+func add_wisp(at: Vector2) -> void:
+	_timers.insert(wisps.size(), _rng.randf())
+	wisps.append(at)
+
+
 ## How many puffs make up a full bank.
 func _bank_target(bank: int) -> int:
 	return clampi(int(_banks[bank].z / 11.0), 10, 22)

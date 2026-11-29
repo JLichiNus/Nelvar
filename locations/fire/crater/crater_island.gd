@@ -40,6 +40,13 @@ func setup(spec: NelvarCraterData.Isle, image: Image) -> void:
 	sync(0.0, 0.0)
 
 
+## Painted after the first frame: shows over `seconds` (the shader ignores modulate).
+func fade_in(seconds: float) -> void:
+	_material.set_shader_parameter("appear", 0.0)
+	create_tween().tween_method(func(value: float) -> void: _material.set_shader_parameter("appear", value),
+		0.0, 1.0, seconds)
+
+
 ## The mask of a floe's shape (on a worker thread: no textures here).
 static func bake_mask(spec: NelvarCraterData.Isle) -> Image:
 	var r := ceili(spec.outer / STEP) + 2

@@ -20,6 +20,8 @@ uniform float sink_px = 30.0;
 uniform float warn = 0.0;
 // 1 just come up, 0 cooled.
 uniform float hot = 0.0;
+// 0..1: fading in (painted after the first frame).
+uniform float appear = 1.0;
 
 #include "res://locations/fire/common/fire_common.gdshaderinc"
 
@@ -81,5 +83,5 @@ void fragment() {
 	} else if (face > 0.5) {
 		color = face < 1.5 ? PAL[LAVA] : PAL[CRUST];
 	}
-	COLOR = vec4(color, 1.0);
+	COLOR = vec4(color, appear);
 }
