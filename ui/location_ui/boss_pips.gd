@@ -1,7 +1,7 @@
-class_name NelvarVoidBossPips
+class_name NelvarBossPips
 extends Control
-## The Only One's phases under its bar: one diamond per phase. Broken phases are
-## dark hollow outlines, the current one burns and pulses, those to come wait dim.
+## A boss's phases under its bar (NelvarBossHud): one diamond per phase. Broken phases
+## are dark hollow outlines, the current one burns and pulses, those to come wait dim.
 ## When a phase breaks its diamond shatters into pixels. Whole art pixels (3x UI).
 
 const ART_PIXEL := 3.0

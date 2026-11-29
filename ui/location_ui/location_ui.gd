@@ -7,7 +7,18 @@ extends Node
 ## NelvarLocation sets `player`, `reality` and `controls` in its _enter_tree, before any of
 ## the widgets below are ready, so they all bind to the location's own player.
 
-const MESSAGE_FADE := 0.6
+## A pause between two lines of one say().
+const LINE_GAP := 0.4
+## Where the message line sits when it is low (message_low): above the health bar.
+const LOW_MESSAGE_TOP := -132.0
+const LOW_MESSAGE_BOTTOM := -84.0
+const LOW_MESSAGE_SIZE := 33
+
+## Seconds the message line takes to fade in and out.
+@export var message_fade := 0.6
+## The message line sits low on the screen and is larger: a map that tells its story in
+## it and keeps the top of the screen for a boss bar (the Void).
+@export var message_low := false
 
 var player: NelvarPlayer
 var reality: NelvarMenuElement
@@ -37,21 +48,39 @@ func _ready() -> void:
 	GameSettings.info_panel_changed.connect(info_panel.set_visible)
 	controls_label.text = controls
 	message.modulate.a = 0.0
+	if message_low:
+		message.anchor_top = 1.0
+		message.anchor_bottom = 1.0
+		message.offset_top = LOW_MESSAGE_TOP
+		message.offset_bottom = LOW_MESSAGE_BOTTOM
+		message.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		message.add_theme_font_size_override(&"font_size", LOW_MESSAGE_SIZE)
 	if reality != null:
 		seed_label.add_theme_color_override(&"font_color", reality.hud_color)
 		message.add_theme_color_override(&"font_color", reality.message_color)
 		message.add_theme_color_override(&"font_outline_color", reality.message_outline)
 
 
-## A line over the game: fades in, holds `hold` seconds, fades out.
-func say(text: String, hold: float) -> void:
+## Lines over the game, one after another, the first after `delay` seconds: each fades
+## in, holds `hold` seconds and fades out. A new say() cuts the old one short.
+func say(lines: Array[String], hold: float, delay := 0.0) -> void:
 	if _message_tween != null:
 		_message_tween.kill()
-	message.text = text
+	if lines.is_empty():
+		return
 	_message_tween = create_tween()
-	_message_tween.tween_property(message, "modulate:a", 1.0, MESSAGE_FADE)
-	_message_tween.tween_interval(hold)
-	_message_tween.tween_property(message, "modulate:a", 0.0, MESSAGE_FADE)
+	if delay > 0.0:
+		_message_tween.tween_interval(delay)
+	else:
+		message.text = lines[0]
+	for i in lines.size():
+		if i > 0:
+			_message_tween.tween_interval(LINE_GAP)
+		if i > 0 or delay > 0.0:
+			_message_tween.tween_callback(message.set_text.bind(lines[i]))
+		_message_tween.tween_property(message, "modulate:a", 1.0, message_fade)
+		_message_tween.tween_interval(hold)
+		_message_tween.tween_property(message, "modulate:a", 0.0, message_fade)
 
 
 ## The map could not be built: the error stays on the panel even if it is turned off.

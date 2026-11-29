@@ -145,11 +145,12 @@ one-flag-per-map keys carry over). A new map: its folder with its scene and its
 `.tres`, a line in the catalog.
 
 The scene's root points to its entry (`definition`) and sets `controls` (the info
-panel's keys line) and `message_hold`. The base class takes its visit (see «The run»;
+panel's keys line) and `message_hold`; the `Interface` instance may set
+`message_fade` and `message_low` (the line low and large, under a boss bar). The base class takes its visit (see «The run»;
 `world_seed` is the visit's seed), puts the player at the visit's entry
 (`enter_player()`, from the map's `_entry_point(entry)`; the map takes its safe point
 and the like from the point it returns), shows a generation failure (`fail()`), says
-messages (`say()`), zooms on the wheel and calls `_set_debug(shown)` on F3. `tests/test_locations.gd`
+messages (`say()`; `say_lines()` shows a map's story line by line after a delay), zooms on the wheel and calls `_set_debug(shown)` on F3. `tests/test_locations.gd`
 checks the catalog, the developer start and all of this on every map.
 
 ### Where a map lives
@@ -705,7 +706,10 @@ bends out of shape, its contours always lagging a moment behind it:
 The fight is lit by the boss and its attacks (violet 2D lights on the dark
 arena), throws pixel sparks, and shakes the picture itself (`NelvarVoidScreen`:
 shockwaves, tearing, colour fringes, slow motion at phase changes and at its
-death); a title card announces it and each phase.
+death); a title card announces it and each phase. Its bar (health, a pale chip that
+catches up, one diamond per phase, the phase's line) and the title cards are the shared
+`NelvarBossHud` (`ui/location_ui/boss_hud.tscn`): `track()` follows the boss's
+`health_changed` and `phase_changed`, the map names the phases and sets their colours.
 
 ## Tests
 

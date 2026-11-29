@@ -123,10 +123,16 @@ func set_status(text: String) -> void:
 	ui.status_label.text = text
 
 
-## A line over the game (a hint after a fall, a warning): `hold` seconds, message_hold if
-## not given.
-func say(text: String, hold := -1.0) -> void:
-	ui.say(text, hold if hold >= 0.0 else message_hold)
+## A line over the game (a hint after a fall, a warning) after `delay` seconds: `hold`
+## seconds, message_hold if not given.
+func say(text: String, hold := -1.0, delay := 0.0) -> void:
+	say_lines([text], hold, delay)
+
+
+## Lines over the game one after another (a map's story), the first after `delay`
+## seconds: each stays `hold` seconds, message_hold if not given.
+func say_lines(lines: Array[String], hold := -1.0, delay := 0.0) -> void:
+	ui.say(lines, hold if hold >= 0.0 else message_hold, delay)
 
 
 ## The world on screen, with `margin` round it.

@@ -1,0 +1,127 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://ui/location_ui/boss_hud.gd" id="boss_hud"]
+[ext_resource type="Script" path="res://ui/location_ui/boss_pips.gd" id="boss_pips"]
+
+[node name="BossHud" type="CanvasLayer"]
+layer = 3
+script = ExtResource("boss_hud")
+
+[node name="BossBar" type="VBoxContainer" parent="."]
+visible = false
+texture_filter = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -260.0
+offset_top = 28.0
+offset_right = 260.0
+offset_bottom = 120.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Name" type="Label" parent="BossBar"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.78, 1, 1)
+theme_override_font_sizes/font_size = 33
+text = "Единственный"
+horizontal_alignment = 1
+
+[node name="Bar" type="ColorRect" parent="BossBar"]
+custom_minimum_size = Vector2(0, 15)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.03, 0.02, 0.06, 0.9)
+
+[node name="Chip" type="ColorRect" parent="BossBar/Bar"]
+layout_mode = 1
+anchors_preset = -1
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 3.0
+offset_top = 3.0
+offset_right = -3.0
+offset_bottom = -3.0
+mouse_filter = 2
+color = Color(0.92, 0.86, 1, 0.85)
+
+[node name="Fill" type="ColorRect" parent="BossBar/Bar"]
+layout_mode = 1
+anchors_preset = -1
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 3.0
+offset_top = 3.0
+offset_right = -3.0
+offset_bottom = -3.0
+mouse_filter = 2
+clip_contents = true
+color = Color(0.56, 0.36, 0.92, 1)
+
+[node name="Sheen" type="ColorRect" parent="BossBar/Bar/Fill"]
+mouse_filter = 2
+color = Color(1, 0.95, 1, 0.22)
+
+[node name="Edge" type="ReferenceRect" parent="BossBar/Bar"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+border_color = Color(0.5, 0.34, 0.82, 1)
+border_width = 3.0
+editor_only = false
+
+[node name="Glint" type="ColorRect" parent="BossBar/Bar"]
+visible = false
+layout_mode = 1
+anchors_preset = -1
+anchor_bottom = 1.0
+offset_top = -3.0
+offset_bottom = 3.0
+mouse_filter = 2
+color = Color(1, 0.97, 1, 1)
+
+[node name="Phases" type="Control" parent="BossBar"]
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("boss_pips")
+
+[node name="Hint" type="Label" parent="BossBar"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 0.5, 0.64, 1)
+theme_override_font_sizes/font_size = 22
+text = "I · Единственный"
+horizontal_alignment = 1
+
+[node name="BossTitle" type="VBoxContainer" parent="."]
+visible = false
+texture_filter = 1
+anchors_preset = -1
+anchor_top = 0.3
+anchor_right = 1.0
+anchor_bottom = 0.3
+offset_bottom = 120.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="Title" type="Label" parent="BossTitle"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.84, 1, 1)
+theme_override_colors/font_shadow_color = Color(0.32, 0.12, 0.7, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 6
+theme_override_font_sizes/font_size = 66
+text = "ЕДИНСТВЕННЫЙ"
+horizontal_alignment = 1
+
+[node name="Subtitle" type="Label" parent="BossTitle"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.62, 0.55, 0.78, 1)
+theme_override_font_sizes/font_size = 22
+text = "Пустота обрела форму"
+horizontal_alignment = 1

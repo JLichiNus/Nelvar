@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://locations/void/void_main.gd" id="1"]
 [ext_resource type="Script" path="res://locations/shared/cloud_sea.gd" id="2"]
@@ -8,6 +8,7 @@
 [ext_resource type="Script" path="res://fx/wind_particles.gd" id="6"]
 [ext_resource type="Shader" path="res://locations/void/void_vignette.gdshader" id="7"]
 [ext_resource type="PackedScene" path="res://ui/location_ui/location_ui.tscn" id="location_ui"]
+[ext_resource type="PackedScene" path="res://ui/location_ui/boss_hud.tscn" id="boss_hud"]
 [ext_resource type="Resource" path="res://locations/void/void.tres" id="definition"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_vignette"]
@@ -18,6 +19,7 @@ script = ExtResource("1")
 definition = ExtResource("definition")
 controls = "WASD / стрелки — ходьба   ·   Ctrl — разбег через широкую щель   ·   Shift — перелёт через пропасть
 ЛКМ — снаряд   ·   ПКМ — волна   ·   Колесо — масштаб   ·   F12 — скрыть панель   ·   Esc — пауза"
+message_hold = 3.6
 
 [node name="Sky" type="CanvasLayer" parent="."]
 layer = -1
@@ -68,121 +70,9 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="BossHud" type="CanvasLayer" parent="."]
-layer = 3
-
-[node name="Message" type="Label" parent="BossHud"]
-texture_filter = 1
-anchors_preset = 12
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_top = -132.0
-offset_bottom = -84.0
-grow_horizontal = 2
-grow_vertical = 0
-mouse_filter = 2
-theme_override_colors/font_color = Color(0.8, 0.72, 0.98, 1)
-theme_override_font_sizes/font_size = 33
-horizontal_alignment = 1
-
-[node name="BossBar" type="VBoxContainer" parent="BossHud"]
-visible = false
-texture_filter = 1
-anchors_preset = 5
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = -260.0
-offset_top = 28.0
-offset_right = 260.0
-offset_bottom = 120.0
-grow_horizontal = 2
-mouse_filter = 2
-theme_override_constants/separation = 8
-
-[node name="Name" type="Label" parent="BossHud/BossBar"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.86, 0.78, 1, 1)
-theme_override_font_sizes/font_size = 33
-text = "Единственный"
-horizontal_alignment = 1
-
-[node name="Bar" type="ColorRect" parent="BossHud/BossBar"]
-custom_minimum_size = Vector2(0, 15)
-layout_mode = 2
-mouse_filter = 2
-color = Color(0.03, 0.02, 0.06, 0.9)
-
-[node name="Chip" type="ColorRect" parent="BossHud/BossBar/Bar"]
-layout_mode = 1
-anchors_preset = -1
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 3.0
-offset_top = 3.0
-offset_right = -3.0
-offset_bottom = -3.0
-mouse_filter = 2
-color = Color(0.92, 0.86, 1, 0.85)
-
-[node name="Fill" type="ColorRect" parent="BossHud/BossBar/Bar"]
-layout_mode = 1
-anchors_preset = -1
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 3.0
-offset_top = 3.0
-offset_right = -3.0
-offset_bottom = -3.0
-mouse_filter = 2
-color = Color(0.56, 0.36, 0.92, 1)
-
-[node name="Edge" type="ReferenceRect" parent="BossHud/BossBar/Bar"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-border_color = Color(0.5, 0.34, 0.82, 1)
-border_width = 3.0
-editor_only = false
-
-[node name="Hint" type="Label" parent="BossHud/BossBar"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.55, 0.5, 0.64, 1)
-theme_override_font_sizes/font_size = 22
-text = "I · Единственный"
-horizontal_alignment = 1
-
-[node name="BossTitle" type="VBoxContainer" parent="BossHud"]
-visible = false
-texture_filter = 1
-anchors_preset = -1
-anchor_top = 0.3
-anchor_right = 1.0
-anchor_bottom = 0.3
-offset_bottom = 120.0
-grow_horizontal = 2
-mouse_filter = 2
-theme_override_constants/separation = 6
-
-[node name="Title" type="Label" parent="BossHud/BossTitle"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.9, 0.84, 1, 1)
-theme_override_colors/font_shadow_color = Color(0.32, 0.12, 0.7, 1)
-theme_override_constants/shadow_offset_x = 0
-theme_override_constants/shadow_offset_y = 6
-theme_override_font_sizes/font_size = 66
-text = "ЕДИНСТВЕННЫЙ"
-horizontal_alignment = 1
-
-[node name="Subtitle" type="Label" parent="BossHud/BossTitle"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.62, 0.55, 0.78, 1)
-theme_override_font_sizes/font_size = 22
-text = "Пустота обрела форму"
-horizontal_alignment = 1
+[node name="BossHud" parent="." instance=ExtResource("boss_hud")]
+phase_colors = Array[Color]([Color(0.56, 0.36, 0.92, 1), Color(0.5, 0.28, 0.9, 1), Color(0.66, 0.3, 0.86, 1), Color(0.86, 0.8, 1, 1)])
 
 [node name="Interface" parent="." instance=ExtResource("location_ui")]
+message_fade = 1.6
+message_low = true

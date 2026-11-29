@@ -219,13 +219,28 @@ ui/          console/, location_ui/, main_menu/ (+ main_menu.tscn), mutations/, 
 Итог: в картах −37 строк (+31 −68), в `location.gd` +18, новый файл на 34 строки. Тесты (headless):
 `crater`, `cave`, `thicket`, `locations` проходят.
 
-### 2.6. ⬜ Пустота: вынести UI босса из `void_main.gd`
+### 2.6. ✅ Пустота: вынести UI босса из `void_main.gd`
 
-`locations/void/void_main.gd:267–444` занимают ~180 строк полосы здоровья босса, пипсов фаз,
-титров и тряски. Это интерфейс, и место ему в `ui/` (например,
-`ui/location_ui/boss_bar.gd` + сцена), с подключением через сигналы босса. Кроме того,
-у Пустоты свой `_say(lines, delay, hold)` с `_message_tween`, хотя у базового класса уже
-есть `say()`. Стоит расширить базовый (очередь строк, задержка) и удалить дубль.
+Сделано. Полоса босса, пипсы фаз, блик, тряска и титры теперь в
+`ui/location_ui/boss_hud.tscn` + `boss_hud.gd` (`NelvarBossHud`, CanvasLayer), пипсы
+переехали в `ui/location_ui/boss_pips.gd` (`NelvarVoidBossPips` → `NelvarBossPips`). Узлы,
+которые раньше создавались в коде (блик, сияние, ромбы), лежат в сцене. HUD не знает
+о `NelvarTheOne`: `track(boss, name, phases)` подписывается на сигналы босса
+`health_changed`/`phase_changed` (полоса, осколок, перезаливка цветом фазы, ромбы), а
+названия фаз карта отдаёт сама (`set_phase_line()`, `show_title()`, `fade_out()`). Цвета
+фаз заданы на экземпляре в `void.tscn` (`phase_colors`). Тряска камеры и «ужас» неба
+остались в `void_main`: это мир, а не интерфейс.
+
+`_say` и `_message_tween` Пустоты удалены. `NelvarLocationUI.say(lines, hold, delay)`
+теперь показывает строки по очереди после задержки; у `NelvarLocation` есть
+`say(text, hold, delay)` и `say_lines(lines, hold, delay)`. Строка сообщений получила
+`message_fade` и `message_low` (внизу экрана и крупнее, чтобы не наезжать на полосу
+босса). Пустота задаёт их на `Interface`, а `message_hold = 3.6` — на корне. Отличие от
+прежнего вида одно: у строки Пустоты теперь общая обводка цветом реальности.
+
+`void_main.gd`: 457 → 286 строк. Тесты (headless): `test_locations` проходит, `test_void`
+проходит проверку босса и падает только на известном сиде 20365853. Снимки боя в окне
+показали, что полоса, ромбы, перезаливка и титры выглядят как раньше.
 
 ### 2.7. ⬜ `NelvarEnemy.on_ground()` выделяет массив много раз за кадр
 
@@ -286,7 +301,7 @@ console-only методы (`set_health`, `teleport`, `god_mode`…), котор�
 | 2.3 | Общий `NelvarFallGuard` | ✅ |
 | 2.4 | Общая обводка F3 | ✅ |
 | 2.5 | Общее покачивание и часы | ✅ |
-| 2.6 | UI босса из `void_main` в `ui/` | ⬜ |
+| 2.6 | UI босса из `void_main` в `ui/` | ✅ |
 | 2.7 | Кэш `on_ground()` на кадр | ⬜ |
 | 2.8 | Разбить большие файлы | ⬜ |
 | 2.9 | Ускорить `test_mutations` | ⬜ |

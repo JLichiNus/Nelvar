@@ -15,8 +15,6 @@ const FALL_DAMAGE := 10.0
 ## A spot counts as firm footing this far from the edge of a still piece (the
 ## body radius plus a little: narrow logs count too).
 const SAFE_CLEARANCE := 16.0
-const MESSAGE_FADE := 1.6
-const MESSAGE_HOLD := 3.6
 const OPENING_LINES: Array[String] = [
 	"Здесь нет ни земли, ни неба.",
 	"Только то, что от них осталось.",
@@ -29,9 +27,6 @@ const VICTORY_LINES: Array[String] = [
 	"Пустота снова молчит.",
 ]
 const DISTANT_DEBRIS := 46
-## The boss bar darkens and burns paler as the Only One comes apart.
-const PHASE_COLORS: Array[Color] = [Color(0.56, 0.36, 0.92), Color(0.5, 0.28, 0.9),
-	Color(0.66, 0.3, 0.86), Color(0.86, 0.8, 1.0)]
 ## Said after a fall at a crossing that needs more than a step.
 const HINT_LEAP := "Слишком далеко для шага. Разбегись: Ctrl на ходу."
 const HINT_FLIGHT := "Шагом здесь не пройти. Взлети: Shift."
@@ -53,24 +48,11 @@ var falls: int:
 var _time := 0.0
 ## The route piece the player last stood on; a fall is explained by its crossing.
 var _last_route_index := 0
-var _message_tween: Tween
 var _sky_material: ShaderMaterial
 ## Worker painting the monolith (it is big; the player is far from it at first);
 ## its result is picked up in _process once the task is done.
 var _monolith_task := -1
 var _monolith_result: NelvarDebrisPainter.Art
-var _chip_tween: Tween
-var _refill_tween: Tween
-var _boss_pips: NelvarVoidBossPips
-## A bright sliver riding the end of the bar while it fills up for a new phase.
-var _boss_glint: ColorRect
-## A soft highlight gliding along the boss bar, and how the bar shakes when hit.
-var _boss_sheen: ColorRect
-var _boss_shake := 0.0
-var _boss_bar_home := Vector2.INF
-var _boss_last_health := -1.0
-var _boss_time := 0.0
-var _title_tween: Tween
 
 @onready var sky: NelvarCloudSea = $Sky
 @onready var distant: Parallax2D = $Distant
@@ -79,15 +61,8 @@ var _title_tween: Tween
 @onready var arena: NelvarVoidArena = $Actors/Arena
 @onready var motes: NelvarWindParticles = $Motes
 @onready var shade: ColorRect = $Shade/Vignette
-## The story's lines at the bottom of the screen (_say), the Void's own.
-@onready var narration: Label = $BossHud/Message
-@onready var boss_bar: Control = $BossHud/BossBar
-@onready var boss_fill: ColorRect = $BossHud/BossBar/Bar/Fill
-@onready var boss_chip: ColorRect = $BossHud/BossBar/Bar/Chip
-@onready var boss_title: Control = $BossHud/BossTitle
-@onready var boss_title_label: Label = $BossHud/BossTitle/Title
-@onready var boss_subtitle: Label = $BossHud/BossTitle/Subtitle
-@onready var boss_phase: Label = $BossHud/BossBar/Hint
+## The Only One's bar and the titles of the fight.
+@onready var boss_hud: NelvarBossHud = $BossHud
 
 
 func _entry_point(_entry: StringName) -> Vector2:
@@ -118,8 +93,6 @@ func _build() -> void:
 	guard.safe_position = enter_player()
 	_last_route_index = data.route.find(data.support_at(player.position, 0.0).id) \
 		if data.support_at(player.position, 0.0) != null else 0
-	narration.modulate.a = 0.0
-	boss_bar.hide()
 	show_seed()
 	status_label.text = "%d обломков на пути · %d всего · %d разбегов · %d перелётов" % [
 		data.route.size(), data.debris.size(), data.count_gaps(NelvarVoidData.Gap.LEAP),
@@ -128,7 +101,7 @@ func _build() -> void:
 		data.world_seed, data.route.size(), data.debris.size(), data.count_gaps(NelvarVoidData.Gap.LEAP),
 		data.count_gaps(NelvarVoidData.Gap.FLIGHT), data.count_motion(NelvarVoidData.Motion.FERRY),
 		data.count_motion(NelvarVoidData.Motion.FLICKER)])
-	_say(OPENING_LINES, 1.2)
+	say_lines(OPENING_LINES, message_hold, 1.2)
 
 
 func _build_world() -> void:
@@ -150,8 +123,7 @@ func _paint_monolith() -> void:
 	_monolith_result = NelvarDebrisPainter.new().paint_images(data.monolith)
 
 
-func _process(delta: float) -> void:
-	_animate_boss_bar(delta)
+func _process(_delta: float) -> void:
 	if _monolith_task >= 0 and WorkerThreadPool.is_task_completed(_monolith_task):
 		WorkerThreadPool.wait_for_task_completion(_monolith_task)
 		_monolith_task = -1
@@ -243,7 +215,7 @@ func _fall() -> void:
 		return
 	var hint := _fall_hint()
 	if not hint.is_empty():
-		_say([hint], 0.2, 2.6)
+		say(hint, 2.6, 0.2)
 
 
 ## What the crossing the player fell at takes, if more than a step.
@@ -267,149 +239,21 @@ func _fall_hint() -> String:
 
 
 func _on_fight_started() -> void:
-	_say(ARENA_LINES, 0.6)
+	say_lines(ARENA_LINES, message_hold, 0.6)
 	var boss := arena.boss
-	boss.health_changed.connect(_on_boss_health)
 	boss.phase_changed.connect(_on_boss_phase)
-	boss_phase.text = boss.phase_title()
-	_add_phase_pips()
-	_show_title(NelvarTheOne.DISPLAY_NAME.to_upper(), "Пустота обрела форму", 1.4)
-	boss_bar.modulate.a = 0.0
-	boss_bar.show()
+	boss_hud.track(boss, NelvarTheOne.DISPLAY_NAME, NelvarTheOne.PHASE_COUNT)
+	boss_hud.set_phase_line(boss.phase_title())
+	boss_hud.show_title(NelvarTheOne.DISPLAY_NAME.to_upper(), "Пустота обрела форму", 1.4)
 	var tween := create_tween().set_parallel()
-	tween.tween_property(boss_bar, "modulate:a", 1.0, 1.5).set_delay(1.0)
 	tween.tween_method(_set_dread, 0.0, 1.0, 6.0).set_trans(Tween.TRANS_SINE)
 	tween.tween_property(shade, "modulate:a", 1.0, 3.0)
 	_shake(0.7, 6.0)
 
 
-func _on_boss_health(current: float, maximum: float) -> void:
-	if current < _boss_last_health:
-		_on_boss_hit(_boss_last_health - current)
-	_boss_last_health = current
-	# While the bar fills up for a new phase it runs on its own.
-	if _refill_tween != null and _refill_tween.is_running():
-		return
-	# Whole pixels of the bar, not a smooth slide; the pale chip catches up later.
-	var right := _bar_right(current / maxf(maximum, 1.0))
-	boss_fill.offset_right = right
-	if _chip_tween != null:
-		_chip_tween.kill()
-	_chip_tween = create_tween()
-	_chip_tween.tween_interval(0.35)
-	_chip_tween.tween_property(boss_chip, "offset_right", right, 0.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-
-
-## A hit: the bar jolts and its frame flashes pale, more for bigger hits.
-func _on_boss_hit(amount: float) -> void:
-	_boss_shake = clampf(0.08 + amount / 400.0, 0.08, 0.3)
-	var edge := boss_fill.get_parent_control().get_node_or_null("Edge") as ReferenceRect
-	if edge == null:
-		return
-	edge.border_color = Color(0.95, 0.9, 1.0)
-	var tween := edge.create_tween()
-	tween.tween_property(edge, "border_color", Color(0.5, 0.34, 0.82), 0.25)
-
-
-## Shake and sheen of the boss bar, every frame while it is shown.
-func _animate_boss_bar(delta: float) -> void:
-	if not boss_bar.visible or _boss_sheen == null:
-		return
-	_boss_time += delta
-	if _boss_bar_home == Vector2.INF:
-		_boss_bar_home = boss_bar.position
-	_boss_shake = maxf(_boss_shake - delta, 0.0)
-	var jolt := Vector2.ZERO
-	if _boss_shake > 0.0:
-		jolt = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)).round() * 3.0 * ceilf(_boss_shake * 10.0)
-	boss_bar.position = _boss_bar_home + jolt
-	var width := boss_fill.size.x
-	var run := fmod(_boss_time * 420.0, width + 500.0) - 60.0
-	_boss_sheen.position = Vector2(roundf(run / 3.0) * 3.0, 0.0)
-	_boss_sheen.size = Vector2(36.0, boss_fill.size.y)
-
-
-## The fill's right offset for `share` of the bar, snapped to whole art pixels.
-func _bar_right(share: float) -> float:
-	var width := boss_fill.get_parent_control().size.x - 6.0
-	return -3.0 - roundf(width * (1.0 - clampf(share, 0.0, 1.0)) / 3.0) * 3.0
-
-
-## One diamond per phase under the bar, and the glint for refilling.
-func _add_phase_pips() -> void:
-	var bar := boss_fill.get_parent_control()
-	if _boss_pips == null:
-		_boss_pips = NelvarVoidBossPips.new()
-		_boss_pips.name = "Phases"
-		_boss_pips.count = NelvarTheOne.PHASE_COUNT
-		boss_bar.add_child(_boss_pips)
-		boss_bar.move_child(_boss_pips, bar.get_index() + 1)
-		_boss_glint = ColorRect.new()
-		_boss_glint.color = Color(1.0, 0.97, 1.0)
-		_boss_glint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_boss_glint.anchor_bottom = 1.0
-		_boss_glint.offset_top = -3.0
-		_boss_glint.offset_bottom = 3.0
-		_boss_glint.hide()
-		bar.add_child(_boss_glint)
-		boss_fill.clip_contents = true
-		_boss_sheen = ColorRect.new()
-		_boss_sheen.color = Color(1.0, 0.95, 1.0, 0.22)
-		_boss_sheen.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		boss_fill.add_child(_boss_sheen)
-	_boss_pips.set_phase(0)
-
-
-## The bar of the broken phase is empty; it fills again in the new phase's colour,
-## the pale chip racing ahead and a glint riding the end of the fill.
-func _refill_boss_bar(color: Color) -> void:
-	if _chip_tween != null:
-		_chip_tween.kill()
-	if _refill_tween != null:
-		_refill_tween.kill()
-	boss_fill.color = color
-	boss_fill.offset_right = _bar_right(0.0)
-	boss_chip.offset_right = _bar_right(0.0)
-	_refill_tween = create_tween()
-	_refill_tween.tween_interval(0.25)
-	_refill_tween.tween_callback(_boss_glint.show)
-	_refill_tween.tween_method(_set_refill, 0.0, 1.0, 0.95).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	_refill_tween.tween_callback(_boss_glint.hide)
-
-
-func _set_refill(share: float) -> void:
-	boss_fill.offset_right = _bar_right(share)
-	boss_chip.offset_right = _bar_right(minf(share * 1.25, 1.0))
-	var width := boss_fill.get_parent_control().size.x
-	var at := width + boss_fill.offset_right
-	_boss_glint.offset_left = at - 3.0
-	_boss_glint.offset_right = at + 3.0
-	_boss_glint.modulate.a = 0.6 + 0.4 * sin(share * 40.0)
-
-
-## A big title in the middle of the screen: letters appear, hold, fade.
-func _show_title(title: String, subtitle: String, hold: float) -> void:
-	if _title_tween != null:
-		_title_tween.kill()
-	boss_title_label.text = title
-	boss_subtitle.text = subtitle
-	boss_title_label.visible_ratio = 0.0
-	boss_title.modulate.a = 1.0
-	boss_subtitle.modulate.a = 0.0
-	boss_title.show()
-	_title_tween = create_tween()
-	_title_tween.tween_property(boss_title_label, "visible_ratio", 1.0, 0.6)
-	_title_tween.tween_property(boss_subtitle, "modulate:a", 1.0, 0.4)
-	_title_tween.tween_interval(hold)
-	_title_tween.tween_property(boss_title, "modulate:a", 0.0, 0.8)
-	_title_tween.tween_callback(boss_title.hide)
-
-
 func _on_boss_phase(phase: int) -> void:
-	boss_phase.text = arena.boss.phase_title()
-	_show_title(NelvarTheOne.PHASE_TITLES[phase].to_upper(), NelvarTheOne.PHASE_NUMERALS[phase], 0.9)
-	_refill_boss_bar(PHASE_COLORS[phase])
-	_boss_pips.set_phase(phase)
+	boss_hud.set_phase_line(arena.boss.phase_title())
+	boss_hud.show_title(NelvarTheOne.PHASE_TITLES[phase].to_upper(), NelvarTheOne.PHASE_NUMERALS[phase], 0.9)
 	_shake(0.9, 9.0)
 	# The Void flinches with it.
 	var tween := create_tween()
@@ -418,10 +262,10 @@ func _on_boss_phase(phase: int) -> void:
 
 
 func _on_fight_won() -> void:
-	_say(VICTORY_LINES, 2.6)
-	_show_title("ЕДИНСТВЕННЫЙ РАСПАЛСЯ", "", 1.4)
+	say_lines(VICTORY_LINES, message_hold, 2.6)
+	boss_hud.show_title("ЕДИНСТВЕННЫЙ РАСПАЛСЯ", "", 1.4)
+	boss_hud.fade_out(2.0)
 	var tween := create_tween().set_parallel()
-	tween.tween_property(boss_bar, "modulate:a", 0.0, 2.0)
 	tween.tween_method(_set_dread, 1.0, 0.0, 5.0)
 	tween.tween_property(shade, "modulate:a", 0.75, 4.0)
 	_shake(1.0, 7.0)
@@ -440,18 +284,3 @@ func _shake(duration: float, strength: float) -> void:
 		var offset := Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * strength * fade
 		tween.tween_property(player.camera, "offset", offset.round(), 0.05)
 	tween.tween_property(player.camera, "offset", Vector2.ZERO, 0.05)
-
-
-## Lines appear one after another at the bottom of the screen and fade away.
-func _say(lines: Array[String], delay: float, hold: float = MESSAGE_HOLD) -> void:
-	if _message_tween != null:
-		_message_tween.kill()
-	_message_tween = create_tween()
-	_message_tween.tween_interval(delay)
-	for line in lines:
-		_message_tween.tween_callback(narration.set_text.bind(line))
-		_message_tween.tween_property(narration, "modulate:a", 1.0, MESSAGE_FADE)
-		_message_tween.tween_interval(hold)
-		_message_tween.tween_property(narration, "modulate:a", 0.0, MESSAGE_FADE)
-		_message_tween.tween_interval(0.4)
-
