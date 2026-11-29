@@ -73,12 +73,9 @@ var guard: NelvarFallGuard
 ## Falls so far: into the water, into the loose earth.
 var plunges := 0
 var pit_falls := 0
-## The shared clock: the rafts follow it; the tests may set it.
-var clock := 0.0
 ## How far the fallen giant has thinned out (0..1).
 var fallen_fade := 0.0
 
-var _time := 0.0
 var _painter := NelvarThicketPainter.new()
 var _giant_painter := NelvarGiantPainter.new()
 var _queue: NelvarPaintQueue
@@ -88,7 +85,6 @@ var _trap_arts: Array = []
 var _puff_arts: Array = []
 var _raft_arts: Array = []
 var _field: NelvarThicketField
-var _swaying: Array[NelvarThicketThing] = []
 var _mushrooms: Array[NelvarThicketThing] = []
 var _dews: Array[NelvarThicketThing] = []
 var _glows: Array[Vector2] = []
@@ -129,6 +125,8 @@ func _build() -> void:
 		return
 	_build_walls()
 	add_outlines(_draw_outlines)
+	# The wind high up in the crowns; the grass and the flecks of sun move with it.
+	sway = NelvarSway.new(Vector4(0.65, 0.0045, 0.0012, 1.5), Vector4(0.35, 0.011, -0.006, 2.4))
 	_paint_world()
 	_setup_ground()
 	_setup_light()
@@ -483,7 +481,7 @@ func _lay(job: Array, result: Variant, late: bool) -> void:
 			art.bake()
 			node.set_art(art)
 			if art.sway > 0:
-				_swaying.append(node)
+				sway.add(node)
 			_appear(node, late)
 		"trap":
 			_trap_arts[job[2]] = result
@@ -598,24 +596,14 @@ func _setup_pollen() -> void:
 
 # --- Every frame --------------------------------------------------------------------
 
-## The wind high up in the crowns; the grass and the flecks of sun move with it.
-func gust(world: Vector2) -> float:
-	return 0.65 * sin(world.x * 0.0045 + world.y * 0.0012 - _time * 1.5) \
-		+ 0.35 * sin(world.x * 0.011 - world.y * 0.006 - _time * 2.4)
-
-
 func _process(delta: float) -> void:
 	if data == null:
 		return
 	if _queue.busy():
 		_queue.lay_in()
-	_time += delta
-	var viewport := get_viewport()
-	var to_world := viewport.get_canvas_transform().affine_inverse()
-	var view := Rect2(to_world * Vector2.ZERO, to_world.basis_xform(viewport.get_visible_rect().size)).grow(200.0)
-	for node in _swaying:
-		if view.has_point(node.position):
-			node.set_gust(gust(node.position))
+	time += delta
+	var view := view_rect(200.0)
+	sway.update(time, view)
 	for i in _pollen.size():
 		_pollen[i].emitting = view.grow(data.clearings[i].radius).has_point(data.clearings[i].center)
 	rafts.sync(clock)
@@ -625,7 +613,7 @@ func _process(delta: float) -> void:
 	spores.gusts = gusts
 	_pop_dew(gusts)
 	var material := ground.backdrop_material()
-	material.set_shader_parameter("time", _time)
+	material.set_shader_parameter("time", time)
 	var pits: Array[Vector4] = []
 	for pit in data.pits:
 		pits.append(Vector4(pit.center.x, pit.center.y, pit.radius, pit.age))
@@ -637,9 +625,9 @@ func _process(delta: float) -> void:
 		material.set_shader_parameter("crack", Vector4(_stand_anchor.x, _stand_anchor.y, crack_stage, 60.0))
 	else:
 		material.set_shader_parameter("crack", Vector4.ZERO)
-	shade.backdrop_material().set_shader_parameter("time", _time)
+	shade.backdrop_material().set_shader_parameter("time", time)
 	var glow := shine.backdrop_material()
-	glow.set_shader_parameter("time", _time)
+	glow.set_shader_parameter("time", time)
 	var near := _glows.filter(func(p: Vector2) -> bool: return p.distance_to(player.global_position) < 1000.0)
 	var glows: Array[Vector4] = []
 	var tints := PackedVector3Array()

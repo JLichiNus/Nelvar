@@ -88,7 +88,7 @@ func _exit_tree() -> void:
 	NelvarOcclusionOutline.remove_occluder(self)
 
 
-## Called with the wind's strength here (the map's gust()); redraws on a change.
+## Called with the wind's strength here (the map's NelvarSway); redraws on a change.
 func set_gust(value: float) -> void:
 	var amount := art.sway
 	var next := 0

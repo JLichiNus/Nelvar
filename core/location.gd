@@ -15,6 +15,10 @@ extends Node2D
 ## the visit's entry (enter_player()), and handles the keys all maps share: the mouse
 ## wheel zooms, F3 toggles the map's debug view (its outlines, add_outlines(), and
 ## _set_debug()).
+##
+## A map that moves keeps two clocks here: `time` for its look (its _process advances it:
+## shaders, the wind its plants lean in, `sway`) and `clock` for what it does (its
+## _physics_process advances it: floes, rafts, geysers).
 
 const ZOOM_STEP := 1.15
 
@@ -41,6 +45,13 @@ var world_seed := 0
 var show_debug := false
 ## The map's F3 outlines (add_outlines()), null if it draws none.
 var outlines: NelvarDebugOutlines
+## Seconds of the map's animation, advanced by its _process: its shaders' time, its wind.
+var time := 0.0
+## The shared clock, advanced by the map's _physics_process: what moves and what erupts
+## follows it; the tests may set it.
+var clock := 0.0
+## The wind the map's plants lean in (NelvarSway), null if nothing sways.
+var sway: NelvarSway
 ## The interface's message line (the tests read it) and the info panel's status line.
 var message: Label:
 	get:
@@ -116,6 +127,13 @@ func set_status(text: String) -> void:
 ## not given.
 func say(text: String, hold := -1.0) -> void:
 	ui.say(text, hold if hold >= 0.0 else message_hold)
+
+
+## The world on screen, with `margin` round it.
+func view_rect(margin := 0.0) -> Rect2:
+	var viewport := get_viewport()
+	var to_world := viewport.get_canvas_transform().affine_inverse()
+	return Rect2(to_world * Vector2.ZERO, to_world.basis_xform(viewport.get_visible_rect().size)).grow(margin)
 
 
 ## Gives the map F3 outlines: `paint` ((NelvarDebugOutlines) -> void) draws them on the

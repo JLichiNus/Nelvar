@@ -66,10 +66,6 @@ var burns: int:
 		return guard.falls if guard != null else 0
 var eruptions := 0
 
-## The shared clock: the floes' places and sinking and the geysers' cycles follow it.
-var clock := 0.0
-var _time := 0.0
-var _swaying: Array[NelvarFireThing] = []
 var _painter := NelvarFirePainter.new()
 var _queue: NelvarPaintQueue
 var _field: NelvarCraterField
@@ -111,6 +107,8 @@ func _build() -> void:
 		return
 	add_outlines(_draw_outlines)
 	splashes.setup(data)
+	# Hot gusts over the top; plants lean with them.
+	sway = NelvarSway.new(Vector4(0.65, 0.004, 0.0015, 1.4), Vector4(0.35, 0.012, -0.005, 2.3))
 	_paint_world()
 	_setup_ground()
 	_setup_sky()
@@ -232,7 +230,7 @@ func _lay(job: Array, result: Variant, late: bool) -> void:
 			world_layer.move_child(node, 0)
 			isle_nodes.append(node)
 			splashes.isle_nodes[node.isle.id] = node
-			node.sync(clock, _time)
+			node.sync(clock, time)
 			if late:
 				node.fade_in(APPEAR)
 		"thing":
@@ -247,7 +245,7 @@ func _lay(job: Array, result: Variant, late: bool) -> void:
 			if art.molten:
 				node.material = _molten_material
 			if art.sway > 0:
-				_swaying.append(node)
+				sway.add(node)
 			if art.vent.is_finite():
 				smoke.add_wisp(node.position + art.vent * STEP)
 			embers.sources.append_array(node.spark_points())
@@ -351,31 +349,21 @@ func _setup_sky() -> void:
 
 # --- Every frame --------------------------------------------------------------------
 
-## Hot gusts over the top; plants lean with them.
-func gust(world: Vector2) -> float:
-	return 0.65 * sin(world.x * 0.004 + world.y * 0.0015 - _time * 1.4) \
-		+ 0.35 * sin(world.x * 0.012 - world.y * 0.005 - _time * 2.3)
-
-
 func _process(delta: float) -> void:
 	if data == null:
 		return
 	if _queue.busy():
 		_queue.lay_in()
-	_time += delta
+	time += delta
 	# After the player's own move this frame: never drawn past the edge.
 	_hold_on_summit()
-	var viewport := get_viewport()
-	var to_world := viewport.get_canvas_transform().affine_inverse()
-	var view := Rect2(to_world * Vector2.ZERO, to_world.basis_xform(viewport.get_visible_rect().size)).grow(200.0)
-	for node in _swaying:
-		if view.has_point(node.position):
-			node.set_gust(gust(node.position))
+	var view := view_rect(200.0)
+	sway.update(time, view)
 	# Floes off screen wait (there are a couple of hundred); they only drift.
 	var floe_view := view.grow(FLOE_VIEW_MARGIN)
 	for node in isle_nodes:
 		if floe_view.has_point(node.position):
-			node.sync(clock, _time)
+			node.sync(clock, time)
 	var gusts := NelvarWind.gusts_in(self)
 	embers.gusts = gusts
 	smoke.gusts = gusts
@@ -402,7 +390,7 @@ func _process(delta: float) -> void:
 	while states.size() < MAX_GEYSERS:
 		states.append(Vector4.ZERO)
 	var material := ground.backdrop_material()
-	material.set_shader_parameter("time", _time)
+	material.set_shader_parameter("time", time)
 	material.set_shader_parameter("geysers", states)
 	# The nearest flares to the player light and shimmer.
 	var center := player.global_position
@@ -416,11 +404,11 @@ func _process(delta: float) -> void:
 	heat_haze.material().set_shader_parameter("flare_count", count)
 	var lit: Array[Vector4] = near.slice(0, count)
 	lit.append(Vector4(data.vent.x / STEP, data.vent.y / STEP, (data.vent_radius + 60.0) / STEP,
-		0.7 + 0.2 * sin(_time * 1.3)))
+		0.7 + 0.2 * sin(time * 1.3)))
 	var lit_count := lit.size()
 	while lit.size() < 16:
 		lit.append(Vector4.ZERO)
-	glow.backdrop_material().set_shader_parameter("time", _time)
+	glow.backdrop_material().set_shader_parameter("time", time)
 	glow.backdrop_material().set_shader_parameter("flares", lit)
 	glow.backdrop_material().set_shader_parameter("flare_count", lit_count)
 

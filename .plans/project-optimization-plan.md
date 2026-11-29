@@ -199,11 +199,25 @@ ui/          console/, location_ui/, main_menu/ (+ main_menu.tscn), mutations/, 
 в `location.gd` +15, новый файл на 43 строки. Тесты (headless): `crater`, `cave`, `thicket`,
 `locations` проходят.
 
-### 2.5. ⬜ Общие «покачивание и часы» карт
+### 2.5. ✅ Общие «покачивание и часы» карт
 
-`gust(world)`, `_swaying: Array`, `clock`/`_time` и цикл покачивания в `_process` есть в
-чаще, вулкане и пещере. Это кандидат в `NelvarLocation` или в маленький общий помощник
-рядом с `NelvarWind`.
+Сделано. В чаще, вулкане и пещере повторялись `gust(world)`, `_swaying`, `clock`/`_time`,
+цикл покачивания в `_process` и расчёт видимого прямоугольника. Теперь это общий код:
+
+- `locations/shared/sway.gd` (`NelvarSway`, RefCounted) лежит рядом с `NelvarWind`.
+  Карта создаёт его в `_build()` с двумя своими волнами: `Vector4(сила, по x, по y,
+  скорость)`. Коэффициенты прежние, поэтому ветер выглядит как раньше. У него три метода:
+  `add(node)` для растения с `art.sway > 0`, `gust(world, time)` и `update(time, view)`.
+  Последний наклоняет растения на экране через `set_gust()`.
+- В `NelvarLocation` добавлены `time` (часы анимации: их двигает `_process` карты, по ним
+  идут шейдеры и ветер), `clock` (общие часы: их двигает `_physics_process`, тесты могут
+  их ставить), `sway` и `view_rect(margin)`. `view_rect` заменил три строки с
+  `get_canvas_transform().affine_inverse()` в `_process` всех трёх карт и в обводке пещеры.
+- Сами часы карты по-прежнему двигают сами: у чащи и вулкана между `next` и `clock = next`
+  стоит `_carry(next)`.
+
+Итог: в картах −37 строк (+31 −68), в `location.gd` +18, новый файл на 34 строки. Тесты (headless):
+`crater`, `cave`, `thicket`, `locations` проходят.
 
 ### 2.6. ⬜ Пустота: вынести UI босса из `void_main.gd`
 
@@ -271,7 +285,7 @@ console-only методы (`set_health`, `teleport`, `god_mode`…), котор�
 | 2.2 | Вулкан на `NelvarPaintQueue` | ✅ |
 | 2.3 | Общий `NelvarFallGuard` | ✅ |
 | 2.4 | Общая обводка F3 | ✅ |
-| 2.5 | Общее покачивание и часы | ⬜ |
+| 2.5 | Общее покачивание и часы | ✅ |
 | 2.6 | UI босса из `void_main` в `ui/` | ⬜ |
 | 2.7 | Кэш `on_ground()` на кадр | ⬜ |
 | 2.8 | Разбить большие файлы | ⬜ |

@@ -85,12 +85,9 @@ var holes_broken: int:
 var breaks := 0
 var strain := 0.0
 var eruptions := 0
-## The shared clock: the geysers' cycles follow it; the tests may set it.
-var clock := 0.0
+## The snow's clock (NelvarSnowMarks): the age of the marks in it.
 var snow_clock := 0.0
 
-var _time := 0.0
-var _swaying: Array[NelvarIceThing] = []
 var _painter := NelvarCavePainter.new()
 var _queue: NelvarPaintQueue
 var _field: NelvarCaveField
@@ -131,6 +128,8 @@ func _build() -> void:
 	_wall_lines = NelvarCaveWalls.segments(data)
 	wall_bodies = NelvarCaveWalls.build(_wall_lines, world_layer)
 	add_outlines(_draw_outlines)
+	# A faint draught along the passages; the plants under the sun lean with it.
+	sway = NelvarSway.new(Vector4(0.5, 0.004, 0.0015, 1.1), Vector4(0.3, 0.01, -0.005, 1.9))
 	_paint_world()
 	_setup_ground()
 	_setup_light()
@@ -177,9 +176,7 @@ func _update_status() -> void:
 ## bridges, the lakes by kind with their thin ice, the geysers' warmth, the edges of the
 ## cold, the sunny spots, the holes, and the spawner's path grid round the player.
 func _draw_outlines(on: NelvarDebugOutlines) -> void:
-	var viewport := get_viewport()
-	var to_world := viewport.get_canvas_transform().affine_inverse()
-	var view := Rect2(to_world * Vector2.ZERO, to_world.basis_xform(viewport.get_visible_rect().size)).grow(100.0)
+	var view := view_rect(100.0)
 	for key: Vector2i in _wall_lines:
 		if view.intersects(Rect2(Vector2(key) * NelvarCaveWalls.CHUNK, Vector2.ONE * NelvarCaveWalls.CHUNK)):
 			on.draw_multiline(_wall_lines[key], NelvarProp.DEBUG_COLOR, 2.0)
@@ -298,7 +295,7 @@ func _lay(job: Array, result: Variant, late: bool) -> void:
 			art.bake()
 			node.set_art(art)
 			if art.sway > 0:
-				_swaying.append(node)
+				sway.add(node)
 			if late:
 				node.modulate.a = 0.0
 				node.create_tween().tween_property(node, "modulate:a", 1.0, APPEAR)
@@ -425,31 +422,21 @@ func _setup_steam() -> void:
 
 # --- Every frame --------------------------------------------------------------------
 
-## A faint draught along the passages; the plants under the sun lean with it.
-func gust(world: Vector2) -> float:
-	return 0.5 * sin(world.x * 0.004 + world.y * 0.0015 - _time * 1.1) \
-		+ 0.3 * sin(world.x * 0.01 - world.y * 0.005 - _time * 1.9)
-
-
 func _process(delta: float) -> void:
 	if data == null:
 		return
 	if _queue.busy():
 		_queue.lay_in()
-	_time += delta
-	var viewport := get_viewport()
-	var to_world := viewport.get_canvas_transform().affine_inverse()
-	var view := Rect2(to_world * Vector2.ZERO, to_world.basis_xform(viewport.get_visible_rect().size)).grow(200.0)
-	for node in _swaying:
-		if view.has_point(node.position):
-			node.set_gust(gust(node.position))
+	time += delta
+	var view := view_rect(200.0)
+	sway.update(time, view)
 	for i in _snowfalls.size():
 		var spot := data.skylights[i].spot
 		_snowfalls[i].emitting = view.grow(spot.reach() + 200.0).has_point(spot.center)
 	geysers.clock = clock
 	steam.gusts = NelvarWind.gusts_in(self)
 	var material := ground.backdrop_material()
-	material.set_shader_parameter("time", _time)
+	material.set_shader_parameter("time", time)
 	material.set_shader_parameter("snow_clock", snow_clock)
 	var cracks: Array[Vector4] = []
 	for crack in hazards.cracks:
@@ -502,14 +489,14 @@ func _process(delta: float) -> void:
 	while heat.size() < MAX_HEAT:
 		heat.append(Vector4.ZERO)
 	var dusk := shade.backdrop_material()
-	dusk.set_shader_parameter("time", _time)
+	dusk.set_shader_parameter("time", time)
 	dusk.set_shader_parameter("player", Vector4(at.x, at.y - 4.0, LIGHT_RADIUS / STEP, LIGHT_STRENGTH))
 	dusk.set_shader_parameter("flares", flares)
 	dusk.set_shader_parameter("flare_count", flare_count)
 	dusk.set_shader_parameter("heat", heat)
 	dusk.set_shader_parameter("heat_count", heat_count)
 	var glow := shine.backdrop_material()
-	glow.set_shader_parameter("time", _time)
+	glow.set_shader_parameter("time", time)
 	glow.set_shader_parameter("flares", flares)
 	glow.set_shader_parameter("flare_count", flare_count)
 	glow.set_shader_parameter("heat", heat)

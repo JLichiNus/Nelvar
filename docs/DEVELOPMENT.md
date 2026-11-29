@@ -159,7 +159,8 @@ locations/
   catalog.tres              every map (NelvarLocationCatalog)
   shared/                   what every map uses: NelvarRadial (bent ovals), NelvarTrail,
                             the sprite canvas and art, NelvarPixelArt, the paint queue,
-                            the cloud sea, cloud shadows, smoke, NelvarWind, NelvarProp
+                            the cloud sea, cloud shadows, smoke, NelvarWind and NelvarSway
+                            (the wind plants lean in), NelvarProp
   <reality>/common/         a reality's own kit, shared by its maps: its data, painter,
                             things, shaders (earth, fire and ice have one)
   <reality>/<map>/          one map: its scene, its NelvarLocationDef (<reality>_<map>.tres),
