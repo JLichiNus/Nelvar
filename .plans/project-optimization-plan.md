@@ -36,16 +36,16 @@ ui/          console/, location_ui/, main_menu/ (+ main_menu.tscn), mutations/, 
 - ✅ Все пути в `project.godot`, сценах и `docs/DEVELOPMENT.md` обновлены. Ссылок на старые
   `res://scripts|scenes|resources` в коде не осталось.
 
-### 1.2. Удалены первые версии карт (alpha) ✅ ⚠️
+### 1.2. Удалены первые версии карт (alpha) ✅
 
 Удалены земляная долина, огненная кузня и ледяная долина вместе со своими генераторами,
 художниками, шейдерами, горами (`mountain_painter`, `mountain_field`, `frost_painter`,
 `volcano_painter`), `butterflies`, `blizzard` и тестами (`test_earth`, `test_fire`, `test_ice`).
 Это около 9 700 строк. Заодно убраны старые `scenes/*.tscn`, включая `main.tscn`.
 
-⚠️ В `docs/DEVELOPMENT.md` написано, что alpha-карты сохранены «в git под тегом
-`alpha-maps`». **Такого тега нет ни локально, ни на `origin`.** Пока ветку не смёржили, их
-легко найти в `main`, но тег нужно поставить, например на `63583bc`.
+✅ Alpha-карты сохранены под аннотированным тегом `alpha-maps` на `63583bc` (последний
+коммит `main`, где они ещё есть). `docs/DEVELOPMENT.md` ссылается на тег и на хеш коммита.
+⚠️ Тег пока только локальный: его нужно отправить командой `git push origin alpha-maps`.
 
 ### 1.3. Общий каркас карты `NelvarLocation` ✅
 
@@ -135,10 +135,10 @@ ui/          console/, location_ui/, main_menu/ (+ main_menu.tscn), mutations/, 
 
 Отсортировано по пользе. Внутри каждого пункта сказано, где именно и что делать.
 
-### 2.1. ⬜ Поставить тег `alpha-maps` (5 минут)
+### 2.1. ✅ Поставить тег `alpha-maps` (5 минут)
 
-Документация на него ссылается, а самого тега нет. `git tag alpha-maps 63583bc && git push
-origin alpha-maps`, иначе после мёржа и чистки истории alpha-карты будет трудно найти.
+Сделано: `git tag -a alpha-maps 63583bc`. Осталось отправить тег на `origin`:
+`git push origin alpha-maps`, иначе после мёржа и чистки истории alpha-карты будет трудно найти.
 
 ### 2.2. ⬜ Вулкан: перевести отрисовку на `NelvarPaintQueue` (время загрузки)
 
@@ -242,7 +242,7 @@ console-only методы (`set_health`, `teleport`, `god_mode`…), котор�
 | # | пункт | статус |
 |---|---|---|
 | 1.1 | Структура `core/ locations/ fx/ ui/` | ✅ |
-| 1.2 | Удаление alpha-карт (−9 700 строк) | ✅ ⚠️ нет тега |
+| 1.2 | Удаление alpha-карт (−9 700 строк) | ✅ (тег не запушен) |
 | 1.3 | Базовый класс карты `NelvarLocation` + общий UI | ✅ |
 | 1.4 | Каталог карт, меню разработчика из каталога | ✅ |
 | 1.5 | `GameFlow` / `RunState` / `Visit` | ✅ |
@@ -251,7 +251,7 @@ console-only методы (`set_health`, `teleport`, `god_mode`…), котор�
 | 1.8 | Упрощение наборов стихий | ✅ |
 | 1.9 | `nelvar_test.gd` + `run_all.gd` | ✅ |
 | 1.10 | Консоль, UI мутаций | ✅ |
-| 2.1 | Тег `alpha-maps` | ⬜ |
+| 2.1 | Тег `alpha-maps` | ✅ (нужен push) |
 | 2.2 | Вулкан на `NelvarPaintQueue` | ⬜ |
 | 2.3 | Общий `NelvarFallGuard` | ⬜ |
 | 2.4 | Общая обводка F3 | ⬜ |

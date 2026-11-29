@@ -28,7 +28,7 @@ catalog, in its order: «в Пустоте», «в Воздухе», «в Огн
 `tests/test_arena.tscn` is a flat arena for tuning combat without the generator (F6;
 `tests/arena.gd` hands its player's death to `GameFlow` like a map's).
 The first versions of the earth, fire and ice maps (a valley, a forge, an ice valley)
-were removed; they are kept in git under the tag `alpha-maps`.
+were removed; they are kept in git under the tag `alpha-maps` (commit `63583bc`).
 
 Debug keys: **F3** shows occupied chunks, collision boundaries, trunk circles,
 rock footprints and island IDs; **F4** (debug builds only) fills the
