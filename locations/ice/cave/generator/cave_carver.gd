@@ -1,0 +1,374 @@
+class_name NelvarCaveCarver
+extends RefCounted
+## The walls' distance field of the ice cave: the floor (halls, niches, passages, less the
+## pillars) carved as an exact depth near its outline, thin walls cut away, crumbs of ice
+## and pockets of floor cut off from the rest removed, then the signed distance everywhere
+## (NelvarCaveData.sdf). Rows and columns run on several cores.
+##
+## One use: NelvarCaveCarver.new().carve(config, data), after the halls, passages, niches
+## and pillars are laid out.
+
+const CELL := NelvarCaveData.CELL
+const PIXEL := NelvarIceData.PIXEL
+## The floor's depth is taken exactly within this band of the outline, the distance
+## transform further in.
+const BAND := 24.0
+## Rows of samples per bucket of shapes while carving.
+const ROWS := 16
+const BIG := 1.0e12
+
+var _config: NelvarCaveConfig
+var _data: NelvarCaveData
+## Carving: the samples' floor depth (exact near the outline), the floor mask.
+var _floor := PackedFloat32Array()
+var _mask := PackedByteArray()
+var _size := Vector2i.ZERO
+var _buckets: Array = []
+var _edt := PackedFloat32Array()
+var _edt_want := 0
+## The two distance transforms and the field being filled (read by _sdf_row's threads).
+var _to_wall := PackedFloat32Array()
+var _to_floor := PackedFloat32Array()
+var _sdf_out := PackedFloat32Array()
+
+
+## Fills data.sdf, sdf_origin and sdf_size.
+func carve(config: NelvarCaveConfig, data: NelvarCaveData) -> void:
+	_config = config
+	_data = data
+	_carve()
+
+
+## The floor (halls, niches, passages, less the pillars) as an exact depth near its
+## outline; thin walls cut away (a wall must stand FACE + FACE_SPARE art pixels over each
+## south face), crumbs of ice and pockets of floor cut off from the rest removed; then
+## the signed distance everywhere.
+func _carve() -> void:
+	_size = Vector2i((_data.bounds.size / CELL).floor()) + Vector2i.ONE
+	_data.sdf_origin = _data.bounds.position
+	_data.sdf_size = _size
+	_floor.resize(_size.x * _size.y)
+	_floor.fill(-BAND - 1.0)
+	_mask.resize(_size.x * _size.y)
+	_buckets.clear()
+	_buckets.resize(_size.y / ROWS + 1)
+	for i in _buckets.size():
+		_buckets[i] = []
+	var shapes: Array = []
+	for hall in _data.halls:
+		shapes.append([0, hall.shape])
+		for column in hall.columns:
+			shapes.append([2, column])
+	for passage in _data.passages:
+		for niche in passage.niches:
+			shapes.append([0, niche])
+		for i in passage.points.size() - 1:
+			shapes.append([1, passage.points[i], passage.points[i + 1], passage.half_widths[i], passage.half_widths[i + 1]])
+	for shape: Array in shapes:
+		var box := _shape_box(shape)
+		var first := clampi(int((box.position.y - _data.sdf_origin.y) / CELL) / ROWS, 0, _buckets.size() - 1)
+		var last := clampi(int((box.end.y - _data.sdf_origin.y) / CELL) / ROWS, 0, _buckets.size() - 1)
+		for b in range(first, last + 1):
+			_buckets[b].append(shape)
+	var group := WorkerThreadPool.add_group_task(_carve_row, _size.y, NelvarPaintQueue.threads, true, "Cave walls")
+	WorkerThreadPool.wait_for_group_task_completion(group)
+	for i in _floor.size():
+		_mask[i] = 1 if _floor[i] > 0.0 else 0
+	# A sample of slack: the outline lies between the samples.
+	var least := (NelvarCaveData.FACE + NelvarCaveData.FACE_SPARE) * PIXEL + CELL * 1.5
+	for round_index in 2:
+		_cut_thin(true, least)
+		_cut_thin(false, 2.5 * CELL)
+	_cut_thin(true, least)
+	_clean_islands()
+	_signed_distance()
+
+
+func _shape_box(shape: Array) -> Rect2:
+	match shape[0]:
+		1:
+			var a: Vector2 = shape[1]
+			var b: Vector2 = shape[2]
+			var reach := maxf(shape[3], shape[4]) + BAND + CELL
+			return Rect2(a.min(b) - Vector2.ONE * reach, (a.max(b) - a.min(b)) + Vector2.ONE * reach * 2.0)
+	var radial_shape: NelvarRadial = shape[1]
+	var r := radial_shape.reach() + BAND + CELL
+	return Rect2(radial_shape.center - Vector2.ONE * r, Vector2.ONE * r * 2.0)
+
+
+## One row of samples: the deepest floor shape over it, less the pillars and the edge.
+func _carve_row(y: int) -> void:
+	var py := _data.sdf_origin.y + y * CELL
+	var row := y * _size.x
+	var shapes: Array = _buckets[y / ROWS]
+	var columns: Array = []
+	for shape: Array in shapes:
+		var box := _shape_box(shape)
+		if py < box.position.y or py > box.end.y:
+			continue
+		var x0 := clampi(int((box.position.x - _data.sdf_origin.x) / CELL), 0, _size.x - 1)
+		var x1 := clampi(int((box.end.x - _data.sdf_origin.x) / CELL) + 1, 0, _size.x - 1)
+		match shape[0]:
+			0:
+				var hall: NelvarRadial = shape[1]
+				for x in range(x0, x1 + 1):
+					var d := hall.signed_distance(Vector2(_data.sdf_origin.x + x * CELL, py))
+					if d > _floor[row + x]:
+						_floor[row + x] = d
+			1:
+				var a: Vector2 = shape[1]
+				var b: Vector2 = shape[2]
+				var ha: float = shape[3]
+				var hb: float = shape[4]
+				var span := b - a
+				var length_squared := maxf(span.length_squared(), 0.0001)
+				for x in range(x0, x1 + 1):
+					var p := Vector2(_data.sdf_origin.x + x * CELL, py)
+					var t := clampf((p - a).dot(span) / length_squared, 0.0, 1.0)
+					var d := lerpf(ha, hb, t) - p.distance_to(a + span * t)
+					if d > _floor[row + x]:
+						_floor[row + x] = d
+			2:
+				columns.append(shape)
+	for shape: Array in columns:
+		var column: NelvarRadial = shape[1]
+		var box := _shape_box(shape)
+		var x0 := clampi(int((box.position.x - _data.sdf_origin.x) / CELL), 0, _size.x - 1)
+		var x1 := clampi(int((box.end.x - _data.sdf_origin.x) / CELL) + 1, 0, _size.x - 1)
+		for x in range(x0, x1 + 1):
+			var d := -column.signed_distance(Vector2(_data.sdf_origin.x + x * CELL, py))
+			if d < _floor[row + x]:
+				_floor[row + x] = d
+	var inner := _data.bounds.grow(-_config.margin * 0.5)
+	for x in _size.x:
+		var px := _data.sdf_origin.x + x * CELL
+		var edge := minf(minf(px - inner.position.x, inner.end.x - px), minf(py - inner.position.y, inner.end.y - py))
+		if edge < _floor[row + x]:
+			_floor[row + x] = edge
+
+
+## Runs of wall thinner than `least` between floor on both sides (down the columns, or
+## along the rows) become floor.
+func _cut_thin(vertical: bool, least: float) -> void:
+	var lines := _size.x if vertical else _size.y
+	var length := _size.y if vertical else _size.x
+	for line in lines:
+		var run_start := -1
+		for k in length:
+			var index := k * _size.x + line if vertical else line * _size.x + k
+			if _mask[index] == 0:
+				if run_start < 0:
+					run_start = k
+				continue
+			if run_start > 0 and (k - run_start) * CELL < least:
+				for j in range(run_start, k):
+					_mask[j * _size.x + line if vertical else line * _size.x + j] = 1
+			run_start = -1
+
+
+## Crumbs of ice (small wall islands) melt into the floor; floor cut off from the main
+## floor freezes into the wall.
+##
+## Labelled by runs (rows of like samples, found with the native find()) joined with the
+## runs touching them in the row above: the loops go over runs, not samples. The main
+## floor is the biggest piece, the first in reading order on a tie.
+func _clean_islands() -> void:
+	var mask := _mask
+	var w := _size.x
+	var h := _size.y
+	var starts := PackedInt32Array()
+	var ends := PackedInt32Array()
+	var kinds := PackedByteArray()
+	var row_first := PackedInt32Array()
+	row_first.resize(h + 1)
+	for y in h:
+		row_first[y] = starts.size()
+		var base := y * w
+		var x := 0
+		while x < w:
+			var kind := mask[base + x]
+			var next := mask.find(1 - kind, base + x + 1)
+			var end := w if next < 0 or next >= base + w else next - base
+			starts.append(x)
+			ends.append(end)
+			kinds.append(kind)
+			x = end
+	var count := starts.size()
+	row_first[h] = count
+	var parent := PackedInt32Array()
+	parent.resize(count)
+	for i in count:
+		parent[i] = i
+	for y in range(1, h):
+		var i := row_first[y - 1]
+		var i_end := row_first[y]
+		var j := row_first[y]
+		var j_end := row_first[y + 1]
+		while i < i_end and j < j_end:
+			if starts[i] < ends[j] and starts[j] < ends[i] and kinds[i] == kinds[j]:
+				var a := i
+				while parent[a] != a:
+					parent[a] = parent[parent[a]]
+					a = parent[a]
+				var b := j
+				while parent[b] != b:
+					parent[b] = parent[parent[b]]
+					b = parent[b]
+				# The root stays the earlier run: the piece's first in reading order.
+				if a < b:
+					parent[b] = a
+				elif b < a:
+					parent[a] = b
+			if ends[i] <= ends[j]:
+				i += 1
+			else:
+				j += 1
+	var sizes := PackedInt32Array()
+	sizes.resize(count)
+	var borders := PackedByteArray()
+	borders.resize(count)
+	var roots := PackedInt32Array()
+	roots.resize(count)
+	for y in h:
+		for r in range(row_first[y], row_first[y + 1]):
+			var root := r
+			while parent[root] != root:
+				root = parent[root]
+			roots[r] = root
+			sizes[root] += ends[r] - starts[r]
+			if y == 0 or y == h - 1 or starts[r] == 0 or ends[r] == w:
+				borders[root] = 1
+	var main_floor := -1
+	for r in count:
+		if roots[r] == r and kinds[r] == 1 and (main_floor < 0 or sizes[r] > sizes[main_floor]):
+			main_floor = r
+	for y in h:
+		for r in range(row_first[y], row_first[y + 1]):
+			var root := roots[r]
+			var value := -1
+			if kinds[r] == 0:
+				if borders[root] == 0 and sizes[root] < 70:
+					value = 1
+			elif root != main_floor:
+				value = 0
+			if value >= 0:
+				for x in range(y * w + starts[r], y * w + ends[r]):
+					mask[x] = value
+	_mask = mask
+
+
+## Signed distance from the mask: the distance transform everywhere, the exact depth near
+## an outline the cleaning left alone.
+## Row by row on several cores; "near an outline the cleaning changed" (a sample within
+## two whose mask and exact depth disagree) is only looked up where the exact depth counts.
+func _signed_distance() -> void:
+	_to_wall = _transform(0)
+	_to_floor = _transform(1)
+	_sdf_out = PackedFloat32Array()
+	_sdf_out.resize(_mask.size())
+	var rows := WorkerThreadPool.add_group_task(_sdf_row, _size.y, NelvarPaintQueue.threads, true, "Cave distance")
+	WorkerThreadPool.wait_for_group_task_completion(rows)
+	_data.sdf = _sdf_out
+	_sdf_out = PackedFloat32Array()
+	_to_wall = PackedFloat32Array()
+	_to_floor = PackedFloat32Array()
+
+
+func _sdf_row(y: int) -> void:
+	var mask := _mask
+	var exacts := _floor
+	var to_wall := _to_wall
+	var to_floor := _to_floor
+	var sdf := _sdf_out
+	var w := _size.x
+	var h := _size.y
+	var y0 := maxi(y - 2, 0)
+	var y1 := mini(y + 2, h - 1)
+	for x in w:
+		var index := y * w + x
+		var value: float
+		if mask[index] == 1:
+			value = -(sqrt(to_wall[index]) * CELL - CELL * 0.5)
+		else:
+			value = sqrt(to_floor[index]) * CELL - CELL * 0.5
+		var exact := exacts[index]
+		if absf(exact) < BAND:
+			var near := false
+			var x0 := maxi(x - 2, 0)
+			var x1 := mini(x + 2, w - 1)
+			for ny in range(y0, y1 + 1):
+				for nx in range(x0, x1 + 1):
+					var k := ny * w + nx
+					if (mask[k] == 1) != (exacts[k] > 0.0):
+						near = true
+						break
+				if near:
+					break
+			if not near:
+				value = lerpf(-exact, value, smoothstep(BAND * 0.6, BAND, absf(exact)))
+		sdf[index] = value
+
+
+## Squared distance (in samples) to the nearest sample whose mask is `want`
+## (Felzenszwalb and Huttenlocher), rows then columns on several cores.
+func _transform(want: int) -> PackedFloat32Array:
+	_edt = PackedFloat32Array()
+	_edt.resize(_mask.size())
+	_edt_want = want
+	var rows := WorkerThreadPool.add_group_task(_transform_row, _size.y, NelvarPaintQueue.threads, true, "Cave distance rows")
+	WorkerThreadPool.wait_for_group_task_completion(rows)
+	var columns := WorkerThreadPool.add_group_task(_transform_column, _size.x, NelvarPaintQueue.threads, true, "Cave distance columns")
+	WorkerThreadPool.wait_for_group_task_completion(columns)
+	return _edt
+
+
+func _transform_row(y: int) -> void:
+	var f := PackedFloat32Array()
+	f.resize(_size.x)
+	for x in _size.x:
+		f[x] = 0.0 if _mask[y * _size.x + x] == _edt_want else BIG
+	var d := _line_transform(f, _size.x)
+	for x in _size.x:
+		_edt[y * _size.x + x] = d[x]
+
+
+func _transform_column(x: int) -> void:
+	var f := PackedFloat32Array()
+	f.resize(_size.y)
+	for y in _size.y:
+		f[y] = _edt[y * _size.x + x]
+	var d := _line_transform(f, _size.y)
+	for y in _size.y:
+		_edt[y * _size.x + x] = d[y]
+
+
+static func _line_transform(f: PackedFloat32Array, n: int) -> PackedFloat32Array:
+	var d := PackedFloat32Array()
+	d.resize(n)
+	var v := PackedInt32Array()
+	v.resize(n)
+	var z := PackedFloat32Array()
+	z.resize(n + 1)
+	var k := 0
+	v[0] = 0
+	z[0] = -BIG
+	z[1] = BIG
+	for q in range(1, n):
+		var fq := f[q] + q * q
+		var vk := v[k]
+		var s := (fq - (f[vk] + vk * vk)) / (2.0 * (q - vk))
+		while s <= z[k]:
+			k -= 1
+			vk = v[k]
+			s = (fq - (f[vk] + vk * vk)) / (2.0 * (q - vk))
+		k += 1
+		v[k] = q
+		z[k] = s
+		z[k + 1] = BIG
+	k = 0
+	for q in n:
+		while z[k + 1] < q:
+			k += 1
+		var r := q - v[k]
+		d[q] = minf(r * r + f[v[k]], BIG)
+	return d

@@ -1,4 +1,4 @@
-[gd_scene load_steps=18 format=3 uid="uid://dcaj77phiguvn"]
+[gd_scene load_steps=21 format=3 uid="uid://dcaj77phiguvn"]
 
 [ext_resource type="Script" uid="uid://4psdfeenr6lm" path="res://player/player.gd" id="1_oul6g"]
 [ext_resource type="PackedScene" path="res://attacks/wind_projectile/wind_projectile.tscn" id="2_projectile"]
@@ -13,6 +13,9 @@
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/flight_lift.tres" id="11_lift_sound"]
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/flight_air.wav" id="12_flight_air"]
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/flight_land.tres" id="13_land_sound"]
+[ext_resource type="Script" path="res://player/player_body.gd" id="14_body"]
+[ext_resource type="Script" path="res://player/player_attacks.gd" id="15_attacks"]
+[ext_resource type="Script" path="res://player/player_sounds.gd" id="16_sounds"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_player"]
 radius = 14.0
@@ -33,9 +36,6 @@ motion_mode = 1
 collision_layer = 2
 collision_mask = 49
 script = ExtResource("1_oul6g")
-projectile_scene = ExtResource("2_projectile")
-wave_scene = ExtResource("3_wave")
-compression_scene = ExtResource("4_compression")
 
 [node name="WindTrail" type="CPUParticles2D" parent="."]
 position = Vector2(0, -6)
@@ -57,10 +57,12 @@ scale_amount_max = 3.0
 scale_amount_curve = SubResource("Curve_trail_scale")
 color_ramp = SubResource("Gradient_trail")
 
-[node name="Body" type="Node2D" parent="."]
+[node name="Body" type="Node2D" parent="." node_paths=PackedStringArray("wind_trail")]
 texture_filter = 1
 position = Vector2(0, -12)
 scale = Vector2(3, 3)
+script = ExtResource("14_body")
+wind_trail = NodePath("../WindTrail")
 
 [node name="Vortex" type="AnimatedSprite2D" parent="Body"]
 sprite_frames = ExtResource("5_vortex")
@@ -112,28 +114,37 @@ fill_color = Color(0.78, 0.92, 1, 0.2)
 [node name="Mutations" type="Node" parent="."]
 script = ExtResource("8_mutations")
 
-[node name="ShotWind" type="AudioStreamPlayer" parent="."]
+[node name="Attacks" type="Node" parent="."]
+script = ExtResource("15_attacks")
+projectile_scene = ExtResource("2_projectile")
+wave_scene = ExtResource("3_wave")
+compression_scene = ExtResource("4_compression")
+
+[node name="Sounds" type="Node" parent="."]
+script = ExtResource("16_sounds")
+
+[node name="ShotWind" type="AudioStreamPlayer" parent="Sounds"]
 bus = &"SFX"
 stream = ExtResource("9_shot_wind")
 volume_db = -80.0
 
-[node name="WaveSound" type="AudioStreamPlayer" parent="."]
+[node name="WaveSound" type="AudioStreamPlayer" parent="Sounds"]
 bus = &"SFX"
 stream = ExtResource("10_wave_sound")
 volume_db = -22.0
 max_polyphony = 2
 
-[node name="LiftSound" type="AudioStreamPlayer" parent="."]
+[node name="LiftSound" type="AudioStreamPlayer" parent="Sounds"]
 bus = &"SFX"
 stream = ExtResource("11_lift_sound")
 volume_db = -24.0
 
-[node name="FlightAir" type="AudioStreamPlayer" parent="."]
+[node name="FlightAir" type="AudioStreamPlayer" parent="Sounds"]
 bus = &"SFX"
 stream = ExtResource("12_flight_air")
 volume_db = -80.0
 
-[node name="LandSound" type="AudioStreamPlayer" parent="."]
+[node name="LandSound" type="AudioStreamPlayer" parent="Sounds"]
 bus = &"SFX"
 stream = ExtResource("13_land_sound")
 volume_db = -25.0

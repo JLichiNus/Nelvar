@@ -107,7 +107,7 @@ func _check_flow() -> void:
 		"The player is not at the entry")
 
 	# On to the next map, from the pause and in slow motion: the run carries, they do not.
-	game.player.set_level(3)
+	game.player.level = 3
 	paused = true
 	Engine.time_scale = 0.5
 	_check(_flow.enter(MAP), "enter() refused")

@@ -338,7 +338,10 @@ func _level() -> NelvarConsoleNode:
 		var player := _player()
 		if player == null:
 			return
-		player.set_level(value)
+		# A jump to `value` with no kills toward the next level.
+		player.level = maxi(value, 1)
+		player.level_kills = 0
+		player.level_changed.emit(player.level, player.level_kills, player.kills_to_next_level())
 		_tree.good("Уровень %d." % player.level)
 	return N.literal("level", "уровень игрока").then(
 		N.literal("set", "задать уровень").then(N.integer("level", 1).runs(func(a: Dictionary) -> void:
@@ -460,8 +463,12 @@ func _tp() -> NelvarConsoleNode:
 			_teleport(player, Vector2(a["x"], a["y"])))))
 
 
+# No camera slide to the new place; dead or falling into the abyss, the player stays.
 func _teleport(player: NelvarPlayer, point: Vector2) -> void:
-	player.teleport(point)
+	if not player.is_dead() and not player.is_falling():
+		player.global_position = point
+		player.velocity = Vector2.ZERO
+		player.camera.reset_smoothing()
 	_tree.good("Игрок в точке %s, %s." % [_num(point.x), _num(point.y)])
 
 

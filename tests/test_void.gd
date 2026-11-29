@@ -175,42 +175,42 @@ func _check_hazards() -> void:
 	root.add_child(layer)
 	var cases := {
 		"rift on the line": [func() -> Node2D:
-			var rift := NelvarVoidHazards.Rift.new()
+			var rift := NelvarVoidRift.new()
 			rift.length = 400.0
 			rift.telegraph = 0.3
 			rift.position = Vector2(-200.0, 0.0)
 			return rift, Vector2.ZERO, true],
 		"rift beside the line": [func() -> Node2D:
-			var rift := NelvarVoidHazards.Rift.new()
+			var rift := NelvarVoidRift.new()
 			rift.length = 400.0
 			rift.telegraph = 0.3
 			rift.position = Vector2(-200.0, 90.0)
 			return rift, Vector2.ZERO, false],
 		"pull burst": [func() -> Node2D:
-			var pull := NelvarVoidHazards.Pull.new()
+			var pull := NelvarVoidPull.new()
 			pull.duration = 0.6
 			return pull, Vector2(0.0, 120.0), true],
 		"collapse sector": [func() -> Node2D:
-			var sectors := NelvarVoidHazards.Sectors.new()
+			var sectors := NelvarVoidSectors.new()
 			sectors.cycles = 1
 			sectors.start = -sectors.turn * (sectors.telegraph + sectors.fire_time * 0.5)
 			return sectors, Vector2.from_angle(deg_to_rad(18.0)) * 300.0, true],
 		"between sectors": [func() -> Node2D:
-			var sectors := NelvarVoidHazards.Sectors.new()
+			var sectors := NelvarVoidSectors.new()
 			sectors.cycles = 1
 			sectors.start = -sectors.turn * (sectors.telegraph + sectors.fire_time * 0.5)
 			return sectors, Vector2.from_angle(PI / 6.0) * 300.0, false],
 		"collapse sector at the boss's feet": [func() -> Node2D:
-			var sectors := NelvarVoidHazards.Sectors.new()
+			var sectors := NelvarVoidSectors.new()
 			sectors.cycles = 1
 			return sectors, Vector2(20.0, 0.0), true],
 		"between sectors next to the boss": [func() -> Node2D:
-			var sectors := NelvarVoidHazards.Sectors.new()
+			var sectors := NelvarVoidSectors.new()
 			sectors.cycles = 1
 			sectors.start = -sectors.turn * (sectors.telegraph + sectors.fire_time * 0.5)
 			return sectors, Vector2.from_angle(PI / 6.0 + 0.25) * 50.0, false],
 		"collapse sector after the reversal": [func() -> Node2D:
-			var sectors := NelvarVoidHazards.Sectors.new()
+			var sectors := NelvarVoidSectors.new()
 			var third := 2.0 * (sectors.telegraph + sectors.fire_time)
 			var a := sectors.rotation_at(third)
 			var b := sectors.rotation_at(third + 0.6)
@@ -222,11 +222,11 @@ func _check_hazards() -> void:
 			sectors.age = sectors.duration() - sectors.fire_time - 0.1
 			return sectors, Vector2.from_angle(0.54) * 500.0, true],
 		"squeeze ring": [func() -> Node2D:
-			var squeeze := NelvarVoidHazards.Squeeze.new()
+			var squeeze := NelvarVoidSqueeze.new()
 			squeeze.age = 4.5
 			return squeeze, Vector2(480.0, 0.0), true],
 		"squeeze gap": [func() -> Node2D:
-			var squeeze := NelvarVoidHazards.Squeeze.new()
+			var squeeze := NelvarVoidSqueeze.new()
 			var step := 1.0 / 60.0
 			var fastest := 0.0
 			for i in roundi(squeeze.duration / step):
@@ -239,49 +239,49 @@ func _check_hazards() -> void:
 			squeeze.age = 4.5
 			return squeeze, Vector2.from_angle(0.88) * 480.0, false],
 		"squeeze ring final burst": [func() -> Node2D:
-			var squeeze := NelvarVoidHazards.Squeeze.new()
+			var squeeze := NelvarVoidSqueeze.new()
 			squeeze.age = squeeze.duration - 0.1
 			return squeeze, Vector2.ZERO, true],
 		"squeeze gap beyond the final burst": [func() -> Node2D:
-			var squeeze := NelvarVoidHazards.Squeeze.new()
+			var squeeze := NelvarVoidSqueeze.new()
 			squeeze.age = squeeze.duration - 0.1
 			return squeeze, Vector2(181.0, 0.0), false],
 		"shard": [func() -> Node2D:
-			var shard := NelvarVoidHazards.Shard.new()
+			var shard := NelvarVoidShard.new()
 			return shard, Vector2.from_angle(0.56) * 318.5, true],
 		"shard launch warning": [func() -> Node2D:
-			var shard := NelvarVoidHazards.Shard.new()
+			var shard := NelvarVoidShard.new()
 			shard.telegraph = 4.0
 			return shard, Vector2(110.0, 0.0), false],
 		"shard return curl": [func() -> Node2D:
-			var shard := NelvarVoidHazards.Shard.new()
-			shard.age = shard.telegraph + NelvarVoidHazards.Shard.OUT_TIME + NelvarVoidHazards.Shard.HOLD
+			var shard := NelvarVoidShard.new()
+			shard.age = shard.telegraph + NelvarVoidShard.OUT_TIME + NelvarVoidShard.HOLD
 			return shard, Vector2.from_angle(1.0) * 595.0, true],
 		"shard return spares the outward path": [func() -> Node2D:
-			var shard := NelvarVoidHazards.Shard.new()
-			shard.age = shard.telegraph + NelvarVoidHazards.Shard.OUT_TIME + NelvarVoidHazards.Shard.HOLD
+			var shard := NelvarVoidShard.new()
+			shard.age = shard.telegraph + NelvarVoidShard.OUT_TIME + NelvarVoidShard.HOLD
 			return shard, Vector2.from_angle(0.88) * 595.0, false],
 		"shard spacing at the crossing": [func() -> Node2D:
-			var shard := NelvarVoidHazards.Shard.new()
-			var second := NelvarVoidHazards.Shard.new()
-			var spacing := NelvarVoidHazards.Shard.LAUNCH_SPACING
-			second.heading = NelvarVoidHazards.Shard.crossing_offset(spacing)
-			var travel := NelvarVoidHazards.Shard.OUT_TIME + NelvarVoidHazards.Shard.BACK_TIME
-			var fraction := (NelvarVoidHazards.Shard.FLIGHT_TIME - spacing) / travel
-			var crossing := fraction * NelvarVoidHazards.Shard.OUT_TIME
+			var shard := NelvarVoidShard.new()
+			var second := NelvarVoidShard.new()
+			var spacing := NelvarVoidShard.LAUNCH_SPACING
+			second.heading = NelvarVoidShard.crossing_offset(spacing)
+			var travel := NelvarVoidShard.OUT_TIME + NelvarVoidShard.BACK_TIME
+			var fraction := (NelvarVoidShard.FLIGHT_TIME - spacing) / travel
+			var crossing := fraction * NelvarVoidShard.OUT_TIME
 			var at := second._point_at(crossing)
 			_check(at.distance_to(shard._point_at(crossing + spacing)) < 0.01,
 				"The second shard ring did not cross the first on its return")
 			second.free()
-			var chord := 2.0 * NelvarVoidHazards.Shard.INNER * sin(TAU / NelvarVoidHazards.Shard.COUNT)
-			var back_speed := (NelvarVoidHazards.Shard.OUTER - NelvarVoidHazards.Shard.INNER) / NelvarVoidHazards.Shard.BACK_TIME
-			var stagger := back_speed * NelvarVoidHazards.Shard.SPOKE_STAGGER
-			_check(minf(chord, stagger) > 2.0 * (NelvarVoidHazards.Shard.HIT_RADIUS + NelvarPlayer.BODY_RADIUS),
+			var chord := 2.0 * NelvarVoidShard.INNER * sin(TAU / NelvarVoidShard.COUNT)
+			var back_speed := (NelvarVoidShard.OUTER - NelvarVoidShard.INNER) / NelvarVoidShard.BACK_TIME
+			var stagger := back_speed * NelvarVoidShard.SPOKE_STAGGER
+			_check(minf(chord, stagger) > 2.0 * (NelvarVoidShard.HIT_RADIUS + NelvarPlayer.BODY_RADIUS),
 				"The minimum shard gap was too small for the player")
 			shard.age = shard.telegraph + crossing + spacing - 0.1
 			return shard, Vector2.from_angle(1.26) * 797.0, false],
 		"dash trail": [func() -> Node2D:
-			var trail := NelvarVoidHazards.Trail.new()
+			var trail := NelvarVoidTrail.new()
 			trail.from = Vector2(-100.0, 0.0)
 			trail.to = Vector2(100.0, 0.0)
 			return trail, Vector2.ZERO, true],
@@ -291,7 +291,7 @@ func _check_hazards() -> void:
 		var player: NelvarPlayer = (load("res://player/player.tscn") as PackedScene).instantiate()
 		layer.add_child(player)
 		player.global_position = spec[1]
-		var hazard: NelvarVoidHazards.Hazard = spec[0].call()
+		var hazard: NelvarVoidHazard = spec[0].call()
 		hazard.player = player
 		hazard.damage = 20.0
 		layer.add_child(hazard)

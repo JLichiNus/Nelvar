@@ -257,24 +257,68 @@ ui/          console/, location_ui/, main_menu/ (+ main_menu.tscn), mutations/, 
 менялся. Тесты (headless): `test_thicket` (102, как на HEAD), `test_crater` и `test_cave`
 проходят.
 
-### 2.8. ⬜ Разбить самые большие файлы
+### 2.8. ✅ Разбить самые большие файлы
 
-После рефакторинга остались очень длинные скрипты:
+Сделано. Было семь скриптов на 9 486 строк; самый большой файл теперь `player.gd` (582).
+Код перенесён, а не переписан: публичные `class_name` и API прежние, вызывающий код
+почти не менялся.
 
-| файл | строк |
-|---|---|
-| `locations/ice/cave/cave_generator.gd` | 2 134 |
-| `locations/earth/thicket/thicket_generator.gd` | 1 582 |
-| `locations/void/boss/void_hazards.gd` | 1 534 |
-| `locations/fire/crater/crater_generator.gd` | 1 213 |
-| `locations/earth/thicket/giant_painter.gd` | 1 082 |
-| `player/player.gd` | 973 |
-| `locations/earth/thicket/thicket_main.gd` | 908 |
+| было | строк | стало |
+|---|---|---|
+| `cave_generator.gd` | 2 134 | 62 + `ice/cave/generator/` (6 файлов, ≤ 519) |
+| `thicket_generator.gd` | 1 582 | 50 + `earth/thicket/generator/` (6 файлов, ≤ 412) |
+| `void_hazards.gd` | 1 534 | удалён → `void/boss/hazards/` (13 файлов, ≤ 225) |
+| `crater_generator.gd` | 1 213 | 53 + `fire/crater/generator/` (5 файлов, ≤ 334) |
+| `giant_painter.gd` | 1 082 | 88 + `giant_art`, `giant_sheet`, `trunk/root/fallen_painter` (≤ 399) |
+| `player.gd` | 975 | 582 + `player_body`, `player_attacks`, `player_sounds` (≤ 189) |
+| `thicket_main.gd` | 862 | 398 + `thicket_walls`, `thicket_art`, `thicket_light` (≤ 311) |
 
-Генераторы естественно делятся по этапам (форма → вода → тропы → вещи), как файлы
-`thicket/` уже вынесены в `flytraps.gd`, `puffballs.gd` и т. п. У `void_hazards.gd` каждая
-атака может стать своим классом. Из `player.gd` в первую очередь можно вынести
-console-only методы (`set_health`, `teleport`, `god_mode`…), которые добавил `63dd51c`.
+Как делили:
+
+- **Генераторы.** Самостоятельные части с собственным состоянием стали отдельными классами:
+  поле расстояний стен (`NelvarCaveCarver`), сетка достижимости (`NelvarCaveReach`),
+  сетка троп с A* (`NelvarThicketRoutes`), льдины вулкана (`NelvarCraterIsles`,
+  `NelvarCraterFloes`). Остальные этапы делят рабочее состояние генератора (`_data`,
+  `_config`, `_grid`, `_fits`), поэтому выстроены цепочкой базовых классов в порядке
+  генерации, например `NelvarCaveLayout` → `…DropStage` → `…WaterStage` → `…ThingStage` →
+  `NelvarCaveGenerator`. Каждый слой пользуется только слоями ниже. У самого генератора
+  остался `generate()`.
+- **Пустота.** Каждая атака — свой файл `NelvarVoid<Имя> extends NelvarVoidHazard`, общие цвета
+  и `quad()` в базе. `the_one.gd` и `test_void.gd` перешли на новые имена, `void_hazards.gd`
+  удалён.
+- **Художник гигантов.** Общая база `NelvarGiantArt` (цвета, `ramp`, `Plan`) и три художника
+  (стволы, корни, упавший гигант с плитой). `NelvarGiantPainter` остался тонким фасадом с
+  алиасами типов, так что `thicket_main` и `giant_trunk` не менялись. Лишних вызовов в
+  попиксельных циклах нет: прибавился только один вызов на полосу.
+- **`thicket_main`.** Помощники RefCounted, а не узлы сцены, чтобы порядок за кадр не
+  менялся: тела и обводка (`NelvarThicketWalls`, как `NelvarCaveWalls`), очередь отрисовки и
+  арт (`NelvarThicketArt`), земля/тень/блики/пыльца (`NelvarThicketLight`). Опасности карты
+  остались в main. Поля, которые читают тесты (`thing_nodes`, `trunk_nodes`…), стали геттерами.
+- **Игрок.** Три дочерних узла в `player.tscn`: `Body` (анимации, парение, взлёт/посадка,
+  падение, поза смерти), `Attacks` (три атаки, их сцены, кулдауны, проценты урона), `Sounds`
+  (звуки, ветер выстрела, воздух полёта). Своих `_process` у них нет: игрок вызывает их в
+  прежнем порядке, поэтому порядок случайных чисел тот же. Консольные `teleport` и
+  `set_level` переехали в `ui/console/console_commands.gd`. `set_health`, `god_mode`,
+  `no_cooldowns` и `reset_cooldowns` остались на игроке, потому что их проверяет игровой код
+  и `test_flow`. Тесты обращаются к `player.attacks.*`, `mutation_burst` — к
+  `player.body_visual.*`.
+
+Проверка:
+
+- До правки сняты отпечатки (SHA-256 всех полей данных) и сверены после разбиения.
+  Пещера: 4 сида. Чаща: 4 сида × 3 конфига, один из них с корнями. Вулкан: 4 сида. Всё
+  совпало. Арт гигантов (все стволы, корни, упавший гигант, плита, 3 сида) и сцена чащи
+  (298 картинок, тела, параметры шейдеров) байт-в-байт те же.
+- Тесты (headless): `locations`, `flow`, `console`, `mutations`, `whistler`, `runner`,
+  `thicket` (102), `cave` (123), `crater` (4 908) и `world` (10 345) проходят. `void` падает
+  только на известном сиде 20365853.
+
+Попутно найдено:
+
+- В генераторе чащи `_loose`, `_flytraps`, `_trap_room`, `_add_trap` и `_garden` мёртвые:
+  `_hazards` вызывает только `_resin` и `_puffballs`. Они перенесены как есть в
+  `thicket_hazard_stage.gd`; их стоит удалить или подключить.
+- В `thicket_main.gd` не используется `const Part`, а в `NelvarCaveReach` — `_open_total`.
 
 ### 2.9. ⬜ Ускорить `test_mutations` (43 с)
 
@@ -311,6 +355,6 @@ console-only методы (`set_health`, `teleport`, `god_mode`…), котор�
 | 2.5 | Общее покачивание и часы | ✅ |
 | 2.6 | UI босса из `void_main` в `ui/` | ✅ |
 | 2.7 | Кэш `on_ground()` на кадр | ✅ |
-| 2.8 | Разбить большие файлы | ⬜ |
+| 2.8 | Разбить большие файлы | ✅ |
 | 2.9 | Ускорить `test_mutations` | ⬜ |
 | 2.10 | Архивировать старые планы | ✅ |

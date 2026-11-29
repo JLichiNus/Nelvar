@@ -73,6 +73,11 @@ The mutation director and the player have small console-only methods
 locomotion, the torso follows it or plays an attack on top. The node origin is
 at the feet, under a circular collider of `NelvarPlayer.BODY_RADIUS`; aiming
 and attacks start from the body center (`AimPivot`).
+`player.gd` keeps movement, flight, health and level; three child nodes hold
+the rest: `Body` (`player_body.gd`: animations, hover, lift, fall and death
+pose), `Attacks` (`player_attacks.gd`: the three attacks, their scenes,
+cooldowns and damage percentages) and `Sounds` (`player_sounds.gd`). The
+player calls them from its own `_process`/`_physics_process`.
 
 The player reads its characteristics from `NelvarStats`
 (`mutations/stats.gd`) instead of its own exports, so that mutations can change
@@ -257,11 +262,11 @@ rebuild them.
 Player abilities:
 
 - **LMB shot** has no sound of its own: each shot feeds a small looped wind
-  (`wind.wav`, `ShotWind` under the player) that holds while the next shot is
+  (`wind.wav`, `Sounds/ShotWind` under the player) that holds while the next shot is
   due and dies down without shots. A tap is a short breath of wind, held LMB
   one even wind of the same volume — five separate sounds a second would wear
   the ear out. The wind eases in and drifts away rather than switching on and
-  off; volume, fade and easing are exports on the player (`shot_wind_*`).
+  off; volume, fade and easing are exports on the player's `Sounds` node (`shot_wind_*`).
 - **RMB wave** is one gust that rushes ahead with it and sinks as it spreads
   (`wind_wave_1..3.wav` via `wind_wave.tres`, `WaveSound`).
 - **R compression** rushes air in and strikes softly on impact

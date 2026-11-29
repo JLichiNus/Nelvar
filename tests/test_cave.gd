@@ -720,8 +720,8 @@ func _check_wave(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> void
 	var hidden := await _hopper(game, across[1])
 	var health: float = hidden.get("health")
 	player.aim_direction = (across[0] as Vector2).direction_to(across[1])
-	player.set("_wave_cooldown_left", 0.0)
-	player.call("_try_wave_attack")
+	player.attacks.set("_wave_cooldown_left", 0.0)
+	player.attacks.try_wave()
 	await create_timer(0.8).timeout
 	_check(is_instance_valid(hidden) and is_equal_approx(hidden.get("health"), health), "The wave reached a hopper behind a wall")
 	if is_instance_valid(hidden):
@@ -731,8 +731,8 @@ func _check_wave(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> void
 	var seen := await _hopper(game, data.spawn_position + open * 150.0)
 	health = seen.get("health")
 	player.aim_direction = open
-	player.set("_wave_cooldown_left", 0.0)
-	player.call("_try_wave_attack")
+	player.attacks.set("_wave_cooldown_left", 0.0)
+	player.attacks.try_wave()
 	await create_timer(0.8).timeout
 	_check(not is_instance_valid(seen) or seen.get("health") < health, "The wave missed a hopper in the open")
 	if is_instance_valid(seen):

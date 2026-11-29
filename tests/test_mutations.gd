@@ -158,8 +158,8 @@ func _check_player_stats() -> void:
 
 	player.stats.set_source(&"test", [{"stat": &"damage", "percent": 100.0},
 		{"stat": &"wave_damage", "percent": 50.0}])
-	var expected := player.base_damage() * player.wave_damage_percent / 100.0 * 3.0
-	_check(is_equal_approx(player.call("_damage", player.wave_damage_percent, &"wave_damage"), expected),
+	var expected := player.base_damage() * player.attacks.wave_damage_percent / 100.0 * 3.0
+	_check(is_equal_approx(player.attacks.damage(player.attacks.wave_damage_percent, &"wave_damage"), expected),
 		"Damage multipliers do not combine")
 
 	player.stats.set_source(&"test", [{"stat": &"flight_unprotected", "flat": 1.0}])
@@ -251,7 +251,7 @@ func _check_run() -> void:
 	director.set_seed(11)
 	director.grant(&"light_body", 1)
 	first.take_damage(10.0)
-	first.set_level(3)
+	first.level = 3
 	director.add_adaptation(director.threshold)
 	var health := first.health
 	var max_health := first.get_max_health()

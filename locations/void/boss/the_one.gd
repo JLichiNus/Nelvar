@@ -18,7 +18,8 @@ extends CharacterBody2D
 ## of hitting the boss, and can be avoided at plain walking or running speed.
 ##
 ## Attacks are coroutines guarded by a token: a phase change or death bumps it and
-## whatever was running stops at its next wait. Hazards are NelvarVoidHazards.
+## whatever was running stops at its next wait. Hazards are NelvarVoidHazard
+## subclasses (hazards/).
 
 signal health_changed(current: float, maximum: float)
 signal phase_changed(phase: int)
@@ -84,12 +85,12 @@ var _trail_width := 30.0
 var _locked_reach := Vector2.ZERO
 var _last_attack := &""
 var _rng := RandomNumberGenerator.new()
-var _aim: NelvarVoidHazards.Aim
+var _aim: NelvarVoidAim
 var _aim_age := 0.0
 var _aim_total := 1.0
 var _afterimage_left := 0.0
 var _spark_left := 0.0
-var _ambience: NelvarVoidHazards.Ambience
+var _ambience: NelvarVoidAmbience
 ## Its low presence, heard near it all fight long (NelvarBossSound).
 var _presence: AudioStreamPlayer2D
 var _presence_level := 0.0
@@ -137,11 +138,11 @@ func begin(target: NelvarPlayer, center: Vector2, hazards: Node2D) -> void:
 	arena_center = center
 	hazard_layer = hazards
 	health_changed.emit(health, max_health)
-	_ambience = NelvarVoidHazards.Ambience.new()
+	_ambience = NelvarVoidAmbience.new()
 	_ambience.radius = NelvarVoidData.ARENA_REACH * 0.9
 	_spawn(_ambience, arena_center, 0.0)
 	# A pillar of light out of the sigil, the Void streaming into it, then a body.
-	var pillar := NelvarVoidHazards.Pillar.new()
+	var pillar := NelvarVoidPillar.new()
 	pillar.life = INTRO_TIME
 	_spawn(pillar, global_position, 0.0)
 	NelvarBossSound.play(&"boss_intro", hazard_layer, global_position + HEART)
@@ -153,7 +154,7 @@ func begin(target: NelvarPlayer, center: Vector2, hazards: Node2D) -> void:
 	if dead:
 		return
 	_burst(260.0, 1.1)
-	var cracks := NelvarVoidHazards.Shatter.new()
+	var cracks := NelvarVoidShatter.new()
 	cracks.radius = 520.0
 	_spawn(cracks, global_position, 0.0)
 	NelvarVoidFx.flash(self, NelvarVoidFx.PALE, 0.35, 0.5)
@@ -276,7 +277,7 @@ func _end_dash() -> void:
 	if not dead:
 		_burst(90.0, 0.35)
 	if _dash_start.distance_to(global_position) > 20.0 and not dead:
-		var trail := NelvarVoidHazards.Trail.new()
+		var trail := NelvarVoidTrail.new()
 		trail.from = _dash_start
 		trail.to = global_position
 		trail.life = _trail_life
@@ -286,13 +287,13 @@ func _end_dash() -> void:
 
 
 func _burst(radius: float, power: float, at := Vector2.INF) -> void:
-	var burst := NelvarVoidHazards.Burst.new()
+	var burst := NelvarVoidBurst.new()
 	burst.radius = radius
 	burst.power = power
 	_spawn(burst, global_position if at == Vector2.INF else at, 0.0)
 
 
-func _spawn(hazard: NelvarVoidHazards.Hazard, at: Vector2, damage: float) -> NelvarVoidHazards.Hazard:
+func _spawn(hazard: NelvarVoidHazard, at: Vector2, damage: float) -> NelvarVoidHazard:
 	hazard.player = player
 	hazard.damage = damage
 	hazard.position = at
@@ -442,7 +443,7 @@ func _wind_up(time: float, token: int) -> bool:
 	body.flare(0.6)
 	NelvarVoidFx.burst(hazard_layer, global_position + Vector2(0.0, -70.0), 22, NelvarVoidFx.VIOLET,
 		-220.0, minf(time, 0.6), 110.0)
-	_aim = NelvarVoidHazards.Aim.new()
+	_aim = NelvarVoidAim.new()
 	_aim_age = 0.0
 	_aim_total = time
 	_locked_reach = _dash_target(time)
@@ -472,14 +473,14 @@ func _attack_pull(token: int, mode: int) -> void:
 	var wait := 2.6
 	match mode:
 		0:
-			var pull := NelvarVoidHazards.Pull.new()
+			var pull := NelvarVoidPull.new()
 			pull.start_radius = 130.0
 			pull.radius = 270.0
 			pull.duration = 2.3
 			pull.strength = 175.0
 			_spawn(pull, global_position, DAMAGE["pull"])
 		1:
-			var pull := NelvarVoidHazards.Pull.new()
+			var pull := NelvarVoidPull.new()
 			pull.start_radius = 100.0
 			pull.radius = 235.0
 			pull.duration = 2.7
@@ -493,9 +494,9 @@ func _attack_pull(token: int, mode: int) -> void:
 			var pivot := global_position.lerp(player.global_position, 0.6)
 			var start := _rng.randf() * TAU
 			var turn := 0.55 * (1.0 if _rng.randf() < 0.5 else -1.0)
-			var twins: Array[NelvarVoidHazards.Pull] = []
+			var twins: Array[NelvarVoidPull] = []
 			for i in 2:
-				var pull := NelvarVoidHazards.Pull.new()
+				var pull := NelvarVoidPull.new()
 				pull.start_radius = 90.0
 				pull.radius = 195.0
 				pull.duration = 2.6 + i * 0.9
@@ -535,7 +536,7 @@ func _attack_rifts(token: int, count: int, spacing: float) -> void:
 	_burst(70.0, 0.4, global_position + direction * 60.0)
 	for i in count:
 		var offset := (i - (count - 1) * 0.5) * spacing
-		var rift := NelvarVoidHazards.Rift.new()
+		var rift := NelvarVoidRift.new()
 		rift.direction = direction
 		rift.length = 1050.0
 		rift.telegraph = 0.8 + absf(offset) / maxf(spacing, 1.0) * 0.15
@@ -570,7 +571,7 @@ func _attack_cross_rifts(token: int) -> void:
 				return
 			clock = line["at"]
 			body.flare(0.5)
-		var rift := NelvarVoidHazards.Rift.new()
+		var rift := NelvarVoidRift.new()
 		rift.direction = line["direction"]
 		rift.length = MAZE_LENGTH
 		rift.width = 40.0
@@ -650,7 +651,7 @@ static func _maze_cell_hit(lines: Array[Array], cell: Vector2i, from: float, to:
 func _attack_collapse(token: int) -> void:
 	body.pose = &"spread"
 	body.flare(1.5)
-	var sectors := NelvarVoidHazards.Sectors.new()
+	var sectors := NelvarVoidSectors.new()
 	sectors.start = arena_center.direction_to(player.global_position).angle()
 	_spawn(sectors, arena_center, DAMAGE["sectors"])
 	# A new phase takes the collapse away with it.
@@ -670,19 +671,19 @@ func _attack_collapse(token: int) -> void:
 ## The second outward spiral crosses the first as it curls back in.
 func _attack_shards(token: int) -> void:
 	body.pose = &"spread"
-	var tell := NelvarVoidHazards.Shard.WARNING
-	var spacing := NelvarVoidHazards.Shard.LAUNCH_SPACING
+	var tell := NelvarVoidShard.WARNING
+	var spacing := NelvarVoidShard.LAUNCH_SPACING
 	_spawn_shard_ring(0.0)
 	if not await _wait(tell, token):
 		return
 	_launch_shards(token)
 	if not await _wait(spacing - tell, token):
 		return
-	_spawn_shard_ring(NelvarVoidHazards.Shard.crossing_offset(spacing))
+	_spawn_shard_ring(NelvarVoidShard.crossing_offset(spacing))
 	if not await _wait(tell, token):
 		return
 	_launch_shards(token, 0.9)
-	await _wait(NelvarVoidHazards.Shard.FLIGHT_TIME + NelvarVoidHazards.Shard.SPOKE_STAGGER + 0.3, token)
+	await _wait(NelvarVoidShard.FLIGHT_TIME + NelvarVoidShard.SPOKE_STAGGER + 0.3, token)
 
 
 ## The Void closes in from the edges of the arena; one gap in the ring lets the player out.
@@ -690,7 +691,7 @@ func _attack_squeeze(token: int) -> void:
 	body.pose = &"cast"
 	body.flare(1.5)
 	NelvarVoidFx.glitch(self, 0.3, 0.6)
-	var squeeze := NelvarVoidHazards.Squeeze.new()
+	var squeeze := NelvarVoidSqueeze.new()
 	# The path is already in reach if the player starts at the arena's edge.
 	squeeze.gap = global_position.direction_to(player.global_position).angle() - squeeze.gap_at(squeeze.warn)
 	_spawn(squeeze, global_position, DAMAGE["squeeze"])
@@ -700,11 +701,11 @@ func _attack_squeeze(token: int) -> void:
 
 
 func _spawn_shard_ring(heading: float) -> void:
-	var count := NelvarVoidHazards.Shard.COUNT
+	var count := NelvarVoidShard.COUNT
 	for i in count:
-		var shard := NelvarVoidHazards.Shard.new()
+		var shard := NelvarVoidShard.new()
 		shard.heading = heading + TAU * i / count
-		shard.telegraph += NelvarVoidHazards.Shard.SPOKE_STAGGER * (i % 2)
+		shard.telegraph += NelvarVoidShard.SPOKE_STAGGER * (i % 2)
 		_spawn(shard, global_position, DAMAGE["shard"])
 	NelvarBossSound.play(&"shard_charge", hazard_layer, global_position + HEART)
 
@@ -716,7 +717,7 @@ func _launch_shards(token: int, pitch := 1.0) -> void:
 	_burst(120.0, 0.35)
 	var at := global_position
 	NelvarBossSound.play(&"shard_launch", hazard_layer, at + HEART, 0.0, pitch)
-	if await _wait(NelvarVoidHazards.Shard.OUT_TIME, token):
+	if await _wait(NelvarVoidShard.OUT_TIME, token):
 		NelvarBossSound.play(&"shard_turn", hazard_layer, at, 0.0, pitch)
 
 
@@ -749,12 +750,12 @@ func _shift_phase() -> void:
 	body.flare(2.0)
 	_burst(300.0, 1.2)
 	var heart := global_position + Vector2(0.0, -70.0)
-	var rays := NelvarVoidHazards.Rays.new()
+	var rays := NelvarVoidRays.new()
 	rays.count = 6 + phase * 2
 	rays.life = 1.5
 	rays.length = 900.0
 	_spawn(rays, heart, 0.0)
-	var cracks := NelvarVoidHazards.Shatter.new()
+	var cracks := NelvarVoidShatter.new()
 	cracks.radius = 650.0 + phase * 120.0
 	cracks.cracks = 12 + phase * 4
 	cracks.life = 2.2
@@ -806,7 +807,7 @@ func _die() -> void:
 	NelvarVoidFx.glitch(self, 1.3, 0.9)
 	var heart := global_position + Vector2(0.0, -70.0)
 	NelvarVoidFx.burst(hazard_layer, heart, 70, NelvarVoidFx.PALE, -420.0, 1.0, 340.0)
-	var rays := NelvarVoidHazards.Rays.new()
+	var rays := NelvarVoidRays.new()
 	rays.count = 14
 	rays.life = DEATH_TIME * 1.3
 	rays.length = 1600.0
@@ -823,7 +824,7 @@ func _die() -> void:
 	NelvarVoidFx.flash(self, NelvarVoidFx.PALE, 0.7, 1.2)
 	_burst(520.0, 1.5)
 	_burst(220.0, 0.0, heart)
-	var cracks := NelvarVoidHazards.Shatter.new()
+	var cracks := NelvarVoidShatter.new()
 	cracks.radius = 1050.0
 	cracks.cracks = 26
 	cracks.life = 3.0

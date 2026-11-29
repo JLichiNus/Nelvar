@@ -632,7 +632,7 @@ func _check_puffball(game: Node, data: NelvarThicketData, player: NelvarPlayer) 
 	_check(player.health < health, "The spore cloud did not hurt the player")
 	var center := cloud.center
 	await _place(player, center + Vector2(-220.0, 0.0))
-	var wave: Node = player.wave_scene.instantiate()
+	var wave: Node = player.attacks.wave_scene.instantiate()
 	game.add_child(wave)
 	wave.call("launch", player.global_position, Vector2.RIGHT)
 	await create_timer(0.8).timeout
@@ -751,7 +751,7 @@ func _check_fade(game: Node, data: NelvarThicketData, player: NelvarPlayer) -> v
 # --- Helpers -----------------------------------------------------------------------------
 
 func _shoot(game: Node, player: NelvarPlayer, from: Vector2, direction: Vector2) -> void:
-	var shot: Node = player.projectile_scene.instantiate()
+	var shot: Node = player.attacks.projectile_scene.instantiate()
 	game.add_child(shot)
 	shot.call("launch", from + direction * 30.0, direction)
 
