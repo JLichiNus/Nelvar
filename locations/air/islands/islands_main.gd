@@ -26,10 +26,12 @@ var forest_data: NelvarForestData
 var prop_data: NelvarPropData
 var tree_nodes: Array[NelvarTree] = []
 var prop_nodes: Array[NelvarProp] = []
+## Falls through the clouds (shores, bridge sides, landings in the sky).
+var guard: NelvarFallGuard
 ## Falls through the clouds this run.
-var falls := 0
-var _air_time := 0.0
-var _safe_position := Vector2.ZERO
+var falls: int:
+	get:
+		return guard.falls if guard != null else 0
 @onready var cloud_sea: NelvarCloudSea = $CloudSea
 @onready var wind: NelvarWindParticles = $Wind
 @onready var world_view: NelvarWorldView = $World
@@ -63,7 +65,8 @@ func _build() -> void:
 		node.setup(prop, prop_painter.paint(prop, world_view.terrain_style))
 		actors.add_child(node)
 		prop_nodes.append(node)
-	_safe_position = enter_player()
+	guard = NelvarFallGuard.new(self, player, COYOTE_TIME, FALL_TIME, 0.35)
+	guard.safe_position = enter_player()
 	enemy_spawner.start(NelvarIslandsGround.new(world_data, forest_data, prop_data))
 	show_seed()
 	var large := 0
@@ -81,30 +84,15 @@ func _build() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if world_data == null or player.is_falling() or player.health <= 0.0:
+	if world_data == null or guard.is_down():
 		return
 	var feet := player.global_position
-	if player.is_airborne() or world_data.is_walkable(feet):
-		_air_time = 0.0
-		if not player.is_airborne() and world_data.is_firm(feet, SAFE_CLEARANCE):
-			_safe_position = feet
-		return
-	_air_time += delta
-	if _air_time > COYOTE_TIME:
-		_fall()
-
-
-## Nothing underfoot: the player sinks through the clouds and comes back on the
-## ground they last stood on firmly.
-func _fall() -> void:
-	falls += 1
-	_air_time = 0.0
-	player.fall_into_abyss(FALL_TIME, FALL_TINT)
-	await get_tree().create_timer(FALL_TIME + 0.35, false).timeout
-	if not is_instance_valid(player):
-		return
-	player.recover_at(_safe_position)
-	player.take_damage(FALL_DAMAGE)
+	var flying := player.is_airborne()
+	var walkable := world_data.is_walkable(feet)
+	if guard.update(delta, flying or walkable,
+			walkable and not flying and world_data.is_firm(feet, SAFE_CLEARANCE)):
+		# Nothing underfoot: through the clouds, back on the ground last stood on firmly.
+		guard.fall(FALL_TINT, FALL_DAMAGE)
 
 
 ## F3: the chunks, the trunks' and the rocks' colliders.

@@ -68,6 +68,8 @@ var fallen_pieces: Array[NelvarGiantTrunk.Piece] = []
 var plate_node: NelvarGiantTrunk.Piece
 var root_bodies: Array[StaticBody2D] = []
 var fallen_body: StaticBody2D
+## Falls into the water and the pits.
+var guard: NelvarFallGuard
 ## Falls so far: into the water, into the loose earth.
 var plunges := 0
 var pit_falls := 0
@@ -91,9 +93,6 @@ var _mushrooms: Array[NelvarThicketThing] = []
 var _dews: Array[NelvarThicketThing] = []
 var _glows: Array[Vector2] = []
 var _fallen_material: ShaderMaterial
-var _safe_position := Vector2.ZERO
-var _over_time := 0.0
-var _falling := false
 var _riding: NelvarThicketData.Raft
 var _stand_anchor := Vector2.INF
 var _stand_time := 0.0
@@ -135,7 +134,8 @@ func _build() -> void:
 	_setup_ground()
 	_setup_light()
 	_setup_pollen()
-	_safe_position = enter_player()
+	guard = NelvarFallGuard.new(self, player, WATER_TIME, FALL_TIME)
+	guard.safe_position = enter_player()
 	falling.setup(data, player, actors, puffballs)
 	leaves.setup(data.world_seed, player)
 	ants.setup(data, player)
@@ -714,13 +714,13 @@ func _physics_process(delta: float) -> void:
 	_enemies()
 	for pit in data.pits:
 		pit.age += delta
-	if _falling or player.is_falling() or player.health <= 0.0:
+	if guard.is_down():
 		return
 	if player.is_airborne():
 		# The flight passes over the water, the resin and the loose earth.
 		player.move_scale = 1.0
 		player.traction = 1.0
-		_over_time = 0.0
+		guard.update(delta, true, false)
 		_stand_anchor = Vector2.INF
 		crack_stage = 0.0
 		return
@@ -728,28 +728,22 @@ func _physics_process(delta: float) -> void:
 	var in_resin := data.resin_at(point)
 	player.move_scale = RESIN_SPEED if in_resin else 1.0
 	player.traction = RESIN_GRIP if in_resin else 1.0
-	if data.water_at(point, clock):
-		_over_time += delta
-		if _over_time > WATER_TIME:
-			_over_time = 0.0
+	var water := data.water_at(point, clock)
+	var ground := not water and data.pit_at(point) == null
+	if ground:
+		_loose(point, delta)
+	if guard.update(delta, ground, ground and _riding == null and data.is_safe_spot(point),
+			WATER_TIME if water else PIT_TIME):
+		if water:
 			_plunge()
-		return
-	if data.pit_at(point) != null:
-		_over_time += delta
-		if _over_time > PIT_TIME:
-			_over_time = 0.0
+		else:
 			_fall_in_pit()
-		return
-	_over_time = 0.0
-	_loose(point, delta)
-	if _riding == null and data.is_safe_spot(point):
-		_safe_position = point
 
 
 ## Rafts carry whoever stands on them from `clock` to `next`.
 func _carry(next: float) -> void:
 	_riding = null
-	if not player.is_falling() and not player.is_airborne() and not _falling:
+	if not player.is_falling() and not player.is_airborne() and not guard.falling:
 		_riding = data.carrier_at(player.global_position, clock)
 		if _riding != null:
 			player.global_position += _riding.position_at(next) - _riding.position_at(clock)
@@ -813,19 +807,9 @@ func _plunge() -> void:
 ## The player goes down and comes back where they last stood safely, hurt; the first fall
 ## of a kind says what to do.
 func _fall(tint: Color, damage: float, hint: String) -> void:
-	_falling = true
 	_update_status()
-	player.fall_into_abyss(FALL_TIME, tint)
-	await get_tree().create_timer(FALL_TIME + 0.3, false).timeout
-	_falling = false
-	if not is_instance_valid(player):
-		return
-	player.recover_at(_safe_position)
-	player.take_damage(damage)
-	_stand_anchor = Vector2.INF
-	if not _hinted.has(hint):
-		_hinted[hint] = true
-		say(hint)
+	if await guard.fall(tint, damage, hint):
+		_stand_anchor = Vector2.INF
 
 
 ## Hoppers blown into the water or a pit die; one in resin sticks for a moment.

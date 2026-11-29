@@ -49,7 +49,7 @@ signal fell(kind: int)
 var data: NelvarIceData
 var player: NelvarPlayer
 ## Where the puffs go and whose say() shows the hints.
-var host: Node
+var host: NelvarLocation
 ## Hoppers landing on snow leave dents here (optional).
 var marks: NelvarSnowMarks
 ## Falls into crevasses (and chasms), plunges into water, cracks and holes so far.
@@ -58,82 +58,67 @@ var plunges := 0
 var cracks_made := 0
 var holes_broken := 0
 var cracks: Array[Crack] = []
-var safe_position := Vector2.ZERO
+## The falls themselves: the coyote time, the drop, the way back, the hints.
+var guard: NelvarFallGuard
 ## True from a fall until the player is back on their feet.
-var falling := false
+var falling: bool:
+	get:
+		return guard.falling
 ## The hint after the first fall of each kind (none for kinds left out).
 var hints := {Fall.CREVASSE: HINT_WIDE, Fall.WATER: HINT_THIN}
 ## Shown after the next fall instead of the usual hint (the cave's melting ice says why).
 var next_hint := ""
 
-var _over_time := 0.0
 var _stand_anchor := Vector2.INF
 var _stand_time := 0.0
-var _hinted := {}
 ## Enemies in the air last frame (a hopper's landing leaves a dent).
 var _airborne_enemies := {}
 
 
-func _init(map_data: NelvarIceData, the_player: NelvarPlayer, the_host: Node, snow_marks: NelvarSnowMarks = null) -> void:
+func _init(map_data: NelvarIceData, the_player: NelvarPlayer, the_host: NelvarLocation, snow_marks: NelvarSnowMarks = null) -> void:
 	data = map_data
 	player = the_player
 	host = the_host
 	marks = snow_marks
-	safe_position = data.spawn_position
+	guard = NelvarFallGuard.new(host, player, COYOTE_TIME, FALL_TIME)
+	guard.safe_position = data.spawn_position
 
 
 ## The player's ground this physics frame: falls, thin ice, the safe spot. Call it after
 ## update_holes(), update_cracks() and enemies().
 func step(delta: float) -> void:
-	if falling or player.is_falling() or player.health <= 0.0:
+	if guard.is_down():
 		return
 	var point := player.global_position
 	if player.is_airborne():
 		# The flight passes over everything and leaves the ice alone.
 		player.traction = 1.0
-		_over_time = 0.0
+		guard.update(delta, true, false)
 		_stand_anchor = Vector2.INF
 		return
 	player.traction = data.grip_at(point)
 	var kind := data.fall_kind(point)
-	if kind != Fall.NONE:
-		_over_time += delta
-		if _over_time > COYOTE_TIME:
-			_over_time = 0.0
-			fall(kind)
-		return
-	_over_time = 0.0
-	_thin_ice(point, delta)
-	if data.is_safe_spot(point):
-		safe_position = point
+	var ground := kind == Fall.NONE
+	if ground:
+		_thin_ice(point, delta)
+	if guard.update(delta, ground, ground and data.is_safe_spot(point)):
+		fall(kind)
 
 
 ## The player goes down (into a crack, the water or a chasm) and comes back on the
 ## ground they last stood on safely, hurt. The first fall of a kind says what to do.
 func fall(kind: int) -> void:
-	falling = true
 	if kind == Fall.WATER:
 		plunges += 1
 		splash(player.global_position, 18)
 	else:
 		falls += 1
-	fell.emit(kind)
 	var tint := WATER_TINT if kind == Fall.WATER else (CHASM_TINT if kind == Fall.CHASM else CREVASSE_TINT)
-	player.fall_into_abyss(FALL_TIME, tint)
-	var hint := next_hint
+	var hint: String = next_hint if not next_hint.is_empty() else hints.get(kind, "")
 	next_hint = ""
-	await host.get_tree().create_timer(FALL_TIME + 0.3, false).timeout
-	falling = false
-	if not is_instance_valid(player):
-		return
-	player.recover_at(safe_position)
-	player.take_damage(FALL_DAMAGE)
-	_stand_anchor = Vector2.INF
-	if hint.is_empty() and not _hinted.has(kind):
-		hint = hints.get(kind, "")
-	_hinted[kind] = true
-	if not hint.is_empty() and host.has_method("say"):
-		host.call("say", hint)
+	fell.emit(kind)
+	if await guard.fall(tint, FALL_DAMAGE, hint):
+		_stand_anchor = Vector2.INF
 
 
 ## Thin ice holds a running player, not a standing one: standing a moment in one spot

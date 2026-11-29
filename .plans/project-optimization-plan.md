@@ -156,23 +156,31 @@ ui/          console/, location_ui/, main_menu/ (+ main_menu.tscn), mutations/, 
 маски всех плит занимают ~770 мс, в основном из-за вызовов `signed_distance` и
 `set_pixel` на каждый пиксель.
 
-### 2.3. ⬜ Общий «страж падений» вместо 5 копий
+### 2.3. ✅ Общий «страж падений» вместо 5 копий
 
-Одна и та же логика есть в `islands_main`, `void_main`, `thicket_main`, `crater_main` и
-(через `NelvarIceHazards`) `cave_main`:
+Сделано. `locations/shared/fall_guard.gd` (`NelvarFallGuard`, RefCounted) держит то, что
+было скопировано в `islands_main`, `void_main`, `thicket_main`, `crater_main` и
+`NelvarIceHazards` (пещера):
 
-- `_safe_position` с проверкой «стоит твёрдо» (`SAFE_CLEARANCE`/`SAFE_MARGIN`);
-- таймер койота (`_air_time` / `_over_time` + `COYOTE_TIME`);
-- `_fall()`: `fall_into_abyss(FALL_TIME, tint)` → таймер `FALL_TIME + 0.35` → `recover_at` →
-  `take_damage` → подсказка.
+- `update(delta, supported, firm, coyote = coyote_time) -> bool` — таймер койота и
+  `safe_position`; true значит «пора падать», карта сама выбирает, как именно (чаща: вода
+  или яма со своим временем койота);
+- `fall(tint, damage, hint) -> bool` — `fall_into_abyss` → таймер `fall_time + rise_delay`
+  → `recover_at` → `take_damage` → подсказка один раз (по тексту) через `host.say()`;
+  возвращает true, когда игрок вернулся, если после этого карте нужно что-то своё (Пустота
+  каждый раз говорит, что нужно на этой переправе);
+- `is_down()`, `falling`, `falls`; `spot` (Callable) — куда возвращать, если не в
+  `safe_position` (вулкан: точка на дрейфующей плите).
 
-У `islands_main.gd:99` и `void_main.gd:233` функции `_fall()` почти одинаковые, даже
-константы совпадают (`FALL_TIME 0.75`, `FALL_DAMAGE 10`).
+Счётчики для тестов стали геттерами на `guard.falls` (`islands.falls`, `crater.burns`,
+`void.falls`; в `test_void` `_falls` → `falls`). Флаги `_hinted_sink/_hinted_far` вулкана и
+`_hinted` льда заменены общей дедупликацией по тексту. Цвет падения по умолчанию вынесен в
+`NelvarPlayer.ABYSS_TINT`. Итог: −56 строк в картах, плюс новый файл на 78 строк. Экономия
+меньше ожидаемых 150–200, но правка (например, неуязвимость после падения) теперь в одном месте.
 
-Что сделать: класс `locations/shared/fall_guard.gd` (`NelvarFallGuard`, RefCounted или
-узел) с `update(delta, supported: bool, firm: bool)`, `fall(tint, damage, hint)` и счётчиком
-`falls`. Карта только отвечает на вопросы «есть ли опора» и «твёрдо ли». Это минус
-~150–200 строк и одно место для правок (например, неуязвимость после падения).
+Тесты (headless): `world`, `thicket`, `crater`, `cave` проходят. `test_void` падает на
+сиде 20365853 («1 falls on the way»), но точно так же падает и на чистом HEAD, то есть
+это не регрессия.
 
 ### 2.4. ⬜ Общая отладочная обводка F3
 
@@ -251,7 +259,7 @@ console-only методы (`set_health`, `teleport`, `god_mode`…), котор�
 | 1.10 | Консоль, UI мутаций | ✅ |
 | 2.1 | Тег `alpha-maps` | ✅ (нужен push) |
 | 2.2 | Вулкан на `NelvarPaintQueue` | ✅ |
-| 2.3 | Общий `NelvarFallGuard` | ⬜ |
+| 2.3 | Общий `NelvarFallGuard` | ✅ |
 | 2.4 | Общая обводка F3 | ⬜ |
 | 2.5 | Общее покачивание и часы | ⬜ |
 | 2.6 | UI босса из `void_main` в `ui/` | ⬜ |

@@ -410,26 +410,26 @@ func _walk_route(game) -> String:
 	_release_controls()
 	if not game.arena.started:
 		return "never reached the arena"
-	if game._falls > 0:
-		return "%d falls on the way" % game._falls
+	if game.falls > 0:
+		return "%d falls on the way" % game.falls
 	return ""
 
 
 func _go_to_middle(game, piece: NelvarVoidData.Debris) -> bool:
 	var player: NelvarPlayer = game.player
-	var falls: int = game._falls
+	var falls: int = game.falls
 	for frame in 60 * 4:
 		var middle := piece.position + piece.offset_at(game._time)
 		if player.global_position.distance_to(middle) < 10.0:
 			break
 		_press_direction(player.global_position.direction_to(middle))
 		await physics_frame
-		if game._falls != falls:
+		if game.falls != falls:
 			_release_controls()
 			return false
 	_release_controls()
 	await _wait_frames(4)
-	return game._falls == falls
+	return game.falls == falls
 
 
 func _good_moment(game, here: NelvarVoidData.Debris, there: NelvarVoidData.Debris) -> bool:
@@ -467,7 +467,7 @@ func _crossing(data: NelvarVoidData, gap: NelvarVoidData.Gap) -> int:
 func _cross(game, here: NelvarVoidData.Debris, there: NelvarVoidData.Debris,
 		gap: NelvarVoidData.Gap) -> bool:
 	var player: NelvarPlayer = game.player
-	var falls: int = game._falls
+	var falls: int = game.falls
 	var target := there.position + there.offset_at(game._time)
 	_press_direction(player.global_position.direction_to(target))
 	if gap == NelvarVoidData.Gap.LEAP:
@@ -478,7 +478,7 @@ func _cross(game, here: NelvarVoidData.Debris, there: NelvarVoidData.Debris,
 	var arrived := false
 	for frame in 60 * 5:
 		await physics_frame
-		if game._falls != falls:
+		if game.falls != falls:
 			break
 		var middle := there.position + there.offset_at(game._time)
 		_press_direction(player.global_position.direction_to(middle), false)
@@ -489,7 +489,7 @@ func _cross(game, here: NelvarVoidData.Debris, there: NelvarVoidData.Debris,
 			arrived = true
 			break
 	_release_controls()
-	last_cross_fell = game._falls != falls or player.is_falling()
+	last_cross_fell = game.falls != falls or player.is_falling()
 	if last_cross_fell:
 		# Let the fall finish so the next check starts clean.
 		await _wait_frames(90)

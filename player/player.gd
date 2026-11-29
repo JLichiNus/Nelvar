@@ -22,6 +22,8 @@ const BODY_RADIUS := 14.0
 # Номер слоя мелких валунов (NelvarProp.LOW_OBSTACLE_LAYER) для set_collision_mask_value.
 const LOW_OBSTACLE_LAYER_NUMBER := 6
 const DEAD_COLOR := Color(0.45, 0.47, 0.5, 1.0)
+## The body fades into this violet dark when it falls into the abyss (fall_into_abyss()).
+const ABYSS_TINT := Color(0.45, 0.25, 0.85, 0.0)
 ## "Low health" for mutations that wake up near death: below this share.
 const LOW_HEALTH_SHARE := 0.3
 ## Extra projectiles of one shot spread in a fan this many degrees apart.
@@ -557,7 +559,7 @@ func is_falling() -> bool:
 # Пустота: под ногами ничего нет. Тело уходит вниз, сжимается и тает в
 # фиолетовой тьме; управление вернёт recover_at(). Огненная кузня зовёт то же
 # самое, когда полёт кончился над лавой, — с оранжевым `tint`.
-func fall_into_abyss(duration: float, tint := Color(0.45, 0.25, 0.85, 0.0)) -> void:
+func fall_into_abyss(duration: float, tint := ABYSS_TINT) -> void:
 	if _is_dead or _is_falling:
 		return
 	_is_falling = true

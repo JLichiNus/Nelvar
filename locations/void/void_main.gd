@@ -43,10 +43,14 @@ var data: NelvarVoidData
 var debris_nodes: Array[NelvarVoidDebris] = []
 var monolith_node: NelvarVoidDebris
 
+## Falls into the Void.
+var guard: NelvarFallGuard
+## Falls so far.
+var falls: int:
+	get:
+		return guard.falls if guard != null else 0
+
 var _time := 0.0
-var _air_time := 0.0
-var _safe_position := Vector2.ZERO
-var _falls := 0
 ## The route piece the player last stood on; a fall is explained by its crossing.
 var _last_route_index := 0
 var _message_tween: Tween
@@ -110,7 +114,8 @@ func _build() -> void:
 	arena.setup(data, player, monolith_node, world_layer)
 	arena.fight_started.connect(_on_fight_started)
 	arena.fight_won.connect(_on_fight_won)
-	_safe_position = enter_player()
+	guard = NelvarFallGuard.new(self, player, NelvarVoidData.COYOTE_TIME, FALL_TIME, 0.35)
+	guard.safe_position = enter_player()
 	_last_route_index = data.route.find(data.support_at(player.position, 0.0).id) \
 		if data.support_at(player.position, 0.0) != null else 0
 	narration.modulate.a = 0.0
@@ -213,32 +218,29 @@ func _physics_process(delta: float) -> void:
 	monolith_node.sync(_time)
 	for node in debris_nodes:
 		node.sync(_time)
-	if player.is_falling():
+	if guard.is_down():
 		return
-	if support == null and not player.is_airborne():
-		_air_time += delta
-		if _air_time > NelvarVoidData.COYOTE_TIME:
-			_fall()
+	if guard.update(delta, support != null or player.is_airborne(), _is_firm(support)):
+		_fall()
 		return
-	_air_time = 0.0
 	if support != null and support.on_route:
 		_last_route_index = data.route.find(support.id)
-	if support != null and support.motion == NelvarVoidData.Motion.STILL:
-		var local := player.global_position - support.position
-		if Geometry2D.is_point_in_polygon(local, support.polygon) \
-				and NelvarVoidData.distance_to_outline(local, support.polygon) >= SAFE_CLEARANCE:
-			_safe_position = player.global_position
 
 
+## Firm footing: well inside a still piece.
+func _is_firm(support: NelvarVoidData.Debris) -> bool:
+	if support == null or support.motion != NelvarVoidData.Motion.STILL:
+		return false
+	var local := player.global_position - support.position
+	return Geometry2D.is_point_in_polygon(local, support.polygon) \
+		and NelvarVoidData.distance_to_outline(local, support.polygon) >= SAFE_CLEARANCE
+
+
+## The player sinks into the Void and comes back where they last stood firmly; a fall at
+## a crossing that needs more than a step says what it takes (every time).
 func _fall() -> void:
-	_falls += 1
-	_air_time = 0.0
-	player.fall_into_abyss(FALL_TIME)
-	await get_tree().create_timer(FALL_TIME + 0.35, false).timeout
-	if not is_instance_valid(player):
+	if not await guard.fall(NelvarPlayer.ABYSS_TINT, FALL_DAMAGE):
 		return
-	player.recover_at(_safe_position)
-	player.take_damage(FALL_DAMAGE)
 	var hint := _fall_hint()
 	if not hint.is_empty():
 		_say([hint], 0.2, 2.6)

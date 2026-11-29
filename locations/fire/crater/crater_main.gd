@@ -58,8 +58,12 @@ const MAX_FLARES := 8
 var data: NelvarCraterData
 var thing_nodes: Array[NelvarFireThing] = []
 var isle_nodes: Array[NelvarCraterIsland] = []
+## Falls into the lava.
+var guard: NelvarFallGuard
 ## Falls into the lava so far; eruptions.
-var burns := 0
+var burns: int:
+	get:
+		return guard.falls if guard != null else 0
 var eruptions := 0
 
 ## The shared clock: the floes' places and sinking and the geysers' cycles follow it.
@@ -70,19 +74,14 @@ var _painter := NelvarFirePainter.new()
 var _queue: NelvarPaintQueue
 var _field: NelvarCraterField
 var _molten_material: ShaderMaterial
-## Where the player last stood safely: on the rim, or on a floe that never sinks (then
-## relative to it, as it drifts).
-var _safe_position := Vector2.ZERO
+## The floe that never sinks the player last stood safely on (null: the rim); the guard's
+## safe_position is then relative to it, as it drifts.
 var _safe_floe: NelvarCraterData.Isle
-var _over_time := 0.0
-var _falling := false
 ## The floe the player stands on (null on the rim).
 var _riding: NelvarCraterData.Isle
 var _geyser_stage := PackedInt32Array()
 var _geyser_thrown := {}
 var _fresh_timer := 0.0
-var _hinted_sink := false
-var _hinted_far := false
 var _outlines: Node2D
 
 @onready var below: NelvarCloudSea = $Below
@@ -117,7 +116,9 @@ func _build() -> void:
 	_setup_ground()
 	_setup_sky()
 	player.set_collision_mask_value(NelvarFireData.LAVA_LAYER_NUMBER, false)
-	_safe_position = enter_player()
+	guard = NelvarFallGuard.new(self, player, NelvarCraterData.COYOTE_TIME, SINK_TIME, 0.25)
+	guard.spot = _safe_spot
+	guard.safe_position = enter_player()
 	_geyser_stage.resize(data.geysers.size())
 	splashes.struck.connect(_on_splash)
 	enemy_spawner.start(data)
@@ -455,28 +456,27 @@ func _physics_process(delta: float) -> void:
 	_splash_warnings()
 	_enemies(delta)
 	_fresh_lava(delta)
-	if _falling or player.is_falling() or player.health <= 0.0:
+	if guard.is_down():
 		return
 	if player.is_airborne():
-		_over_time = 0.0
+		guard.update(delta, true, false)
 		return
 	var point := player.global_position
-	if data.lava_depth_at(point, clock) > 0.0:
-		_over_time += delta
-		if Engine.get_physics_frames() % 3 == 0:
-			# Sparks hiss under the player: a step too far.
-			embers.burst(point, 1, 0.35)
-		if _over_time > NelvarCraterData.COYOTE_TIME:
-			_over_time = 0.0
-			_burn()
+	var over_lava := data.lava_depth_at(point, clock) > 0.0
+	if over_lava and Engine.get_physics_frames() % 3 == 0:
+		# Sparks hiss under the player: a step too far.
+		embers.burst(point, 1, 0.35)
+	# The safe spot is kept here, not by the guard: on a floe it drifts with it.
+	if guard.update(delta, not over_lava, false):
+		_burn()
+	elif over_lava:
 		return
-	_over_time = 0.0
-	if _is_safe(point):
+	elif _is_safe(point):
 		_safe_floe = null
-		_safe_position = point
+		guard.safe_position = point
 	elif _riding != null and _is_safe_on(_riding, point):
 		_safe_floe = _riding
-		_safe_position = point - _riding.position_at(clock)
+		guard.safe_position = point - _riding.position_at(clock)
 
 
 ## The summit's edge is a wall for the player (on foot and in the air): pulled back in
@@ -497,7 +497,7 @@ func _hold_on_summit() -> void:
 ## Floes carry whoever stands on them from `clock` to `next`.
 func _carry(next: float) -> void:
 	_riding = null
-	if not player.is_falling() and not player.is_airborne() and not _falling:
+	if not player.is_falling() and not player.is_airborne() and not guard.falling:
 		_riding = data.carrier_at(player.global_position, clock)
 		if _riding != null:
 			player.global_position += _riding.position_at(next) - _riding.position_at(clock)
@@ -528,8 +528,8 @@ func _is_safe_on(floe: NelvarCraterData.Isle, point: Vector2) -> bool:
 ## Where a fall brings the player back.
 func _safe_spot() -> Vector2:
 	if _safe_floe != null:
-		return _safe_floe.position_at(clock) + _safe_position
-	return _safe_position
+		return _safe_floe.position_at(clock) + guard.safe_position
+	return guard.safe_position
 
 
 ## Lava licks at the edges of the floes going down and warning (near the view only).
@@ -563,7 +563,7 @@ func _geysers() -> void:
 			embers.flame(geyser.position, 6, geyser.radius * 0.6)
 		if stage == 2:
 			var reach := geyser.radius + NelvarPlayer.BODY_RADIUS
-			if not player.is_airborne() and not player.is_falling() and not _falling \
+			if not player.is_airborne() and not player.is_falling() and not guard.falling \
 					and player.global_position.distance_to(geyser.position) < reach:
 				# The damage first: in the air nothing hurts.
 				player.take_damage(GEYSER_DAMAGE, geyser.position)
@@ -613,7 +613,7 @@ func _splash_warnings() -> void:
 ## Fresh lava burns now and then and slows whoever wades through it.
 func _fresh_lava(delta: float) -> void:
 	var fresh: NelvarLavaSplashes.Splash = null
-	if not player.is_airborne() and not player.is_falling() and not _falling:
+	if not player.is_airborne() and not player.is_falling() and not guard.falling:
 		fresh = splashes.fresh_at(player.global_position, clock)
 	player.move_scale = FRESH_SLOW if fresh != null else 1.0
 	if fresh == null:
@@ -641,31 +641,14 @@ func _enemies(_delta: float) -> void:
 
 
 ## Into the lava: the player sinks in a flash of sparks and comes back on safe ground,
-## burnt. The first time it says what went wrong.
+## burnt. The first time it says what went wrong (a sinking floe, or a step too far).
 func _burn() -> void:
-	_falling = true
-	burns += 1
-	var hint := ""
 	var last := _riding if _riding != null else data.carrier_at(player.global_position, clock, 60.0)
-	if last != null and last.sinks() and (last.sink_at(clock) > 0.0 or last.warn_at(clock) > 0.0):
-		if not _hinted_sink:
-			_hinted_sink = true
-			hint = HINT_SINK
-	elif not _hinted_far:
-		_hinted_far = true
-		hint = HINT_FAR
-	_update_status()
+	var sank := last != null and last.sinks() and (last.sink_at(clock) > 0.0 or last.warn_at(clock) > 0.0)
 	embers.burst(player.global_position, 24, 1.2)
 	embers.flame(player.global_position, 6, 12.0)
-	player.fall_into_abyss(SINK_TIME, LAVA_TINT)
-	await get_tree().create_timer(SINK_TIME + 0.25, false).timeout
-	_falling = false
-	if not is_instance_valid(player):
-		return
-	player.recover_at(_safe_spot())
-	player.take_damage(LAVA_DAMAGE)
-	if not hint.is_empty():
-		say(hint)
+	guard.fall(LAVA_TINT, LAVA_DAMAGE, HINT_SINK if sank else HINT_FAR)
+	_update_status()
 
 
 ## F3: the colliders and the outlines.
