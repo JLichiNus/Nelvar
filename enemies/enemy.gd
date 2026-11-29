@@ -49,6 +49,11 @@ var _appear := 1.0
 var _last_hurt_sound := -INF
 var _flash_tween: Tween
 
+## on_ground() of this frame and what it was built from.
+static var _ground_cache: Array[NelvarEnemy] = []
+static var _ground_frame := Vector2i(-1, -1)
+static var _ground_group_count := -1
+
 @onready var visual: Node2D = $Visual
 @onready var shadow: Node2D = $Shadow
 @onready var collision_shape: CollisionShape2D = $CollisionShape2D
@@ -62,13 +67,34 @@ func _ready() -> void:
 
 
 ## The living enemies on the ground, where the map's hazards reach them (not in the air).
+## A map asks several times a frame, so the list is built once a frame and shared (read
+## only): it is built again when one of it has died, left the ground or gone, or the
+## group has changed. One that lands is seen the next frame.
 static func on_ground(tree: SceneTree) -> Array[NelvarEnemy]:
+	var frame := Vector2i(Engine.get_physics_frames(), Engine.get_process_frames())
+	var count := tree.get_node_count_in_group(&"enemies")
+	if frame == _ground_frame and count == _ground_group_count and _ground_still():
+		return _ground_cache
 	var found: Array[NelvarEnemy] = []
 	for node in tree.get_nodes_in_group(&"enemies"):
 		var enemy := node as NelvarEnemy
 		if enemy != null and not enemy.is_dead() and not enemy.is_airborne():
 			found.append(enemy)
+	found.make_read_only()
+	_ground_cache = found
+	_ground_frame = frame
+	_ground_group_count = count
 	return found
+
+
+static func _ground_still() -> bool:
+	for item: Variant in _ground_cache as Array:
+		if not is_instance_valid(item):
+			return false
+		var enemy: NelvarEnemy = item
+		if enemy.is_dead() or enemy.is_airborne():
+			return false
+	return true
 
 
 # --- public: what attacks, hazards and the spawner call -----------------------
