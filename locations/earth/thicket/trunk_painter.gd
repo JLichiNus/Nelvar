@@ -129,6 +129,8 @@ func paint_trunk_rows(plan: TrunkPlan, rows: Vector2i) -> Sheet:
 	var data := sheet.data
 	var owner := sheet.owner
 	var levels := sheet.level
+	var bayer := NelvarPixelArt.BAYER
+	var foot_limit := 23.0 * (0.5 if birch else 1.0)
 	for y in sheet.size.y:
 		for x in width:
 			var world := Vector2(corner + Vector2i(x, y))
@@ -155,18 +157,129 @@ func paint_trunk_rows(plan: TrunkPlan, rows: Vector2i) -> Sheet:
 			if ridge > 0.0 and above < r * 0.7:
 				# The flanks of a buttress: lit on the right, shaded on the left.
 				level += ridge_side * 0.35 * (1.0 - above / (r * 0.7))
-			# Around the trunk, along its bark: the pattern of each kind.
+			# Around the trunk, along its bark: the pattern of each kind (_bark() written out:
+			# it picks a palette and a level, ramped once below, or a colour of its own).
 			var around := asin(clampf(u, -1.0, 1.0)) * r
-			var color := _bark(species, colors, around, local.y, above, level, gx, gy, salt)
+			var ly := local.y
+			var palette: Array = colors
+			var shade := level
+			var color := Color()
+			var fixed := false
+			match species:
+				Wood.OAK:
+					var furrow := NelvarPixelArt.value_noise(around * 0.32, ly * 0.035, salt)
+					var plates := NelvarPixelArt.value_noise(around * 0.32, ly * 0.16, salt + 3)
+					if furrow < 0.36:
+						if furrow < 0.3 and above < 120.0 and NelvarPixelArt.value_noise(around * 0.5, ly * 0.08, salt + 5) > 0.55:
+							palette = MOSS
+							shade = level - 0.05
+						else:
+							shade = level - 0.4
+					elif plates < 0.2:
+						shade = level - 0.25
+					else:
+						shade = level + (furrow - 0.5) * 0.4
+				Wood.PINE:
+					# Thick plates of an old pine: irregular, much longer than wide, split by furrows
+					# that wander up the trunk (cells of a jittered grid measured stretched along
+					# the trunk).
+					var warp := (NelvarPixelArt.value_noise(around * 0.04, ly * 0.015, salt) - 0.5) * 10.0
+					var q := Vector2(around + warp, ly) / PINE_PLATE
+					var base := Vector2i(q.floor())
+					var f1 := INF
+					var f2 := INF
+					var near := Vector2.ZERO
+					var second := Vector2.ZERO
+					var plate := Vector2i.ZERO
+					for j in range(-1, 2):
+						for i in range(-1, 2):
+							var c := base + Vector2i(i, j)
+							# NelvarPixelArt.hash01(c.x, c.y, salt + 1) and (…, salt + 2), written out.
+							var cell := c.x * 374761393 + c.y * 668265263
+							var h1 := (cell + (salt + 1) * 2246822519) & 0xffffffff
+							h1 = ((h1 ^ (h1 >> 13)) * 1274126177) & 0xffffffff
+							var h2 := (cell + (salt + 2) * 2246822519) & 0xffffffff
+							h2 = ((h2 ^ (h2 >> 13)) * 1274126177) & 0xffffffff
+							var p := Vector2(c) + Vector2(0.15 + 0.7 * (float((h1 ^ (h1 >> 16)) & 0xffff) / 65535.0),
+								0.1 + 0.8 * (float((h2 ^ (h2 >> 16)) & 0xffff) / 65535.0))
+							var d := q.distance_to(p)
+							if d < f1:
+								f2 = f1
+								second = near
+								f1 = d
+								near = p
+								plate = c
+							elif d < f2:
+								f2 = d
+								second = p
+					# Distance to the furrow in art pixels (roughly). The furrows between plates side
+					# by side run up the trunk wide and deep; the cracks between plates one above
+					# the other are thin.
+					var normal := (second - near).normalized() * PINE_PLATE
+					var edge := (f2 - f1) * 0.5 * normal.length()
+					var across := absf(normal.normalized().x)
+					var furrow := (0.7 + NelvarPixelArt.value_noise(around * 0.2, ly * 0.05, salt + 6) * 1.6) * lerpf(0.4, 1.0, across)
+					if edge < furrow:
+						shade = level - (0.75 if edge < furrow * 0.5 and across > 0.5 else 0.55)
+					else:
+						var o := q - near
+						var tone := NelvarPixelArt.hash01(plate.x, plate.y, salt + 3) - 0.5
+						# A flat plate, its edge along a deep furrow lit on the right side, shaded on
+						# the left; its lower lip in shadow.
+						var plate_shade := tone * 0.25 + o.x * 0.12
+						if edge < furrow + 1.5:
+							if across > 0.5:
+								plate_shade += 0.15 if second.x < near.x else -0.18
+							elif second.y > near.y:
+								plate_shade -= 0.15
+						# Fibres along the trunk, and the orange underneath where the top layer
+						# flaked off.
+						var fibre := NelvarPixelArt.value_noise(around * 0.6, ly * 0.07, salt + 4)
+						var flake := NelvarPixelArt.value_noise(around * 0.15, ly * 0.04, salt + 5)
+						if flake > 0.72 and tone > -0.2:
+							shade = level + 0.25 + (fibre - 0.5) * 0.2
+						else:
+							shade = level + plate_shade + (fibre - 0.5) * 0.25
+				Wood.BIRCH:
+					var chaga := false
+					if above < 90.0 * NelvarPixelArt.value_noise(around * 0.1, 0.0, salt + 2) + 20.0:
+						# The rough black foot of an old birch.
+						if NelvarPixelArt.value_noise(around * 0.4, ly * 0.05, salt) < 0.45:
+							chaga = true
+							palette = CHAGA
+					if not chaga:
+						var mark := NelvarPixelArt.hash01(floori(around / 4.0), gy, salt + 9)
+						if mark < 0.05 or (mark < 0.12 and NelvarPixelArt.value_noise(around * 0.3, ly * 0.5, salt + 4) > 0.6):
+							color = BIRCH_MARK
+							fixed = true
+						else:
+							shade = level + 0.1
+				_:
+					# Dead: bare grey wood, long cracks, a scrap of bark here and there.
+					if absf(NelvarPixelArt.value_noise(around * 0.5, ly * 0.012, salt) - 0.5) < 0.03:
+						color = OUTLINE
+						fixed = true
+					elif NelvarPixelArt.value_noise(around * 0.08, ly * 0.03, salt + 8) > 0.72:
+						palette = BARK[Wood.OAK]
+						shade = level - 0.1
+			if not fixed:
+				# ramp(palette, shade, gx, gy) written out.
+				var t := clampf(shade, 0.0, 0.9999) * (palette.size() - 1)
+				var index := int(t)
+				if (t - index) * 16.0 > bayer[(gy & 3) * 4 + (gx & 3)] + 0.5:
+					index += 1
+				color = palette[mini(index, palette.size() - 1)]
 			if u > 0.88 and not birch:
 				color = color.lerp(bright, 0.45)
-			# Moss and soil at the foot, in patches, more on the shaded side.
-			var foot := 3.0 + NelvarPixelArt.value_noise(around * 0.15, 0.0, salt + 7) * 12.0 + (1.0 - u) * 4.0
-			if above < foot * (0.5 if birch else 1.0):
-				if above < 2.5:
-					color = ramp(SOIL, level - 0.1, gx, gy)
-				elif NelvarPixelArt.value_noise(gx * 0.3, gy * 0.3, salt + 13) > 0.42:
-					color = ramp(FOOT_MOSS, level, gx, gy)
+			# Moss and soil at the foot, in patches, more on the shaded side (the foot is never
+			# higher than foot_limit: the noise is only looked up below it).
+			if above < foot_limit:
+				var foot := 3.0 + NelvarPixelArt.value_noise(around * 0.15, 0.0, salt + 7) * 12.0 + (1.0 - u) * 4.0
+				if above < foot * (0.5 if birch else 1.0):
+					if above < 2.5:
+						color = ramp(SOIL, level - 0.1, gx, gy)
+					elif NelvarPixelArt.value_noise(gx * 0.3, gy * 0.3, salt + 13) > 0.42:
+						color = ramp(FOOT_MOSS, level, gx, gy)
 			if absf(u) > 0.97:
 				color = OUTLINE if u < 0.0 else color.lerp(bright, 0.6)
 			if above < 1.0:
@@ -191,98 +304,6 @@ func finish_trunk(plan: TrunkPlan, bands: Array) -> NelvarSpriteArt:
 	art.local_rect = Rect2(Vector2(sheet.corner) * STEP - giant.center, Vector2(sheet.size) * STEP)
 	art.eye = _hollow(sheet, giant, plan.rng, plan.r, plan.h, plan.center)
 	return art
-
-
-## The pattern of the bark: furrows of an oak, plates of a pine, the white of a birch with
-## black marks, the bare cracked wood of a dead trunk.
-func _bark(species: int, colors: Array, around: float, y: float, above: float, level: float,
-		gx: int, gy: int, salt: int) -> Color:
-	match species:
-		Wood.OAK:
-			var furrow := NelvarPixelArt.value_noise(around * 0.32, y * 0.035, salt)
-			var plates := NelvarPixelArt.value_noise(around * 0.32, y * 0.16, salt + 3)
-			if furrow < 0.36:
-				if furrow < 0.3 and above < 120.0 and NelvarPixelArt.value_noise(around * 0.5, y * 0.08, salt + 5) > 0.55:
-					return ramp(MOSS, level - 0.05, gx, gy)
-				return ramp(colors, level - 0.4, gx, gy)
-			if plates < 0.2:
-				return ramp(colors, level - 0.25, gx, gy)
-			return ramp(colors, level + (furrow - 0.5) * 0.4, gx, gy)
-		Wood.PINE:
-			# Thick plates of an old pine: irregular, much longer than wide, split by furrows that
-			# wander up the trunk (cells of a jittered grid measured stretched along the trunk).
-			var warp := (NelvarPixelArt.value_noise(around * 0.04, y * 0.015, salt) - 0.5) * 10.0
-			var q := Vector2(around + warp, y) / PINE_PLATE
-			var base := Vector2i(q.floor())
-			var f1 := INF
-			var f2 := INF
-			var near := Vector2.ZERO
-			var second := Vector2.ZERO
-			var plate := Vector2i.ZERO
-			for j in range(-1, 2):
-				for i in range(-1, 2):
-					var c := base + Vector2i(i, j)
-					# NelvarPixelArt.hash01(c.x, c.y, salt + 1) and (…, salt + 2), written out (a
-					# call costs more than the hash; nine cells a pixel).
-					var cell := c.x * 374761393 + c.y * 668265263
-					var h1 := (cell + (salt + 1) * 2246822519) & 0xffffffff
-					h1 = ((h1 ^ (h1 >> 13)) * 1274126177) & 0xffffffff
-					var h2 := (cell + (salt + 2) * 2246822519) & 0xffffffff
-					h2 = ((h2 ^ (h2 >> 13)) * 1274126177) & 0xffffffff
-					var p := Vector2(c) + Vector2(0.15 + 0.7 * (float((h1 ^ (h1 >> 16)) & 0xffff) / 65535.0),
-						0.1 + 0.8 * (float((h2 ^ (h2 >> 16)) & 0xffff) / 65535.0))
-					var d := q.distance_to(p)
-					if d < f1:
-						f2 = f1
-						second = near
-						f1 = d
-						near = p
-						plate = c
-					elif d < f2:
-						f2 = d
-						second = p
-			# Distance to the furrow in art pixels (roughly). The furrows between plates side by
-			# side run up the trunk wide and deep; the cracks between plates one above the
-			# other are thin.
-			var normal := (second - near).normalized() * PINE_PLATE
-			var edge := (f2 - f1) * 0.5 * normal.length()
-			var across := absf(normal.normalized().x)
-			var furrow := (0.7 + NelvarPixelArt.value_noise(around * 0.2, y * 0.05, salt + 6) * 1.6) * lerpf(0.4, 1.0, across)
-			if edge < furrow:
-				return ramp(colors, level - (0.75 if edge < furrow * 0.5 and across > 0.5 else 0.55), gx, gy)
-			var o := q - near
-			var tone := NelvarPixelArt.hash01(plate.x, plate.y, salt + 3) - 0.5
-			# A flat plate, its edge along a deep furrow lit on the right side, shaded on the left;
-			# its lower lip in shadow.
-			var shade := tone * 0.25 + o.x * 0.12
-			if edge < furrow + 1.5:
-				if across > 0.5:
-					shade += 0.15 if second.x < near.x else -0.18
-				elif second.y > near.y:
-					shade -= 0.15
-			# Fibres along the trunk, and the orange underneath where the top layer flaked off.
-			var fibre := NelvarPixelArt.value_noise(around * 0.6, y * 0.07, salt + 4)
-			var flake := NelvarPixelArt.value_noise(around * 0.15, y * 0.04, salt + 5)
-			if flake > 0.72 and tone > -0.2:
-				return ramp(colors, level + 0.25 + (fibre - 0.5) * 0.2, gx, gy)
-			return ramp(colors, level + shade + (fibre - 0.5) * 0.25, gx, gy)
-		Wood.BIRCH:
-			if above < 90.0 * NelvarPixelArt.value_noise(around * 0.1, 0.0, salt + 2) + 20.0:
-				# The rough black foot of an old birch.
-				var crack := NelvarPixelArt.value_noise(around * 0.4, y * 0.05, salt)
-				if crack < 0.45:
-					return ramp(CHAGA, level, gx, gy)
-			var mark := NelvarPixelArt.hash01(floori(around / 4.0), gy, salt + 9)
-			if mark < 0.05 or (mark < 0.12 and NelvarPixelArt.value_noise(around * 0.3, y * 0.5, salt + 4) > 0.6):
-				return BIRCH_MARK
-			return ramp(colors, level + 0.1, gx, gy)
-	# Dead: bare grey wood, long cracks, a scrap of bark here and there.
-	var crack := absf(NelvarPixelArt.value_noise(around * 0.5, y * 0.012, salt) - 0.5)
-	if crack < 0.03:
-		return OUTLINE
-	if NelvarPixelArt.value_noise(around * 0.08, y * 0.03, salt + 8) > 0.72:
-		return ramp(BARK[Wood.OAK], level - 0.1, gx, gy)
-	return ramp(colors, level, gx, gy)
 
 
 ## Shelf fungi on the bark; streaks of resin down a pine; lumps of chaga on a birch.

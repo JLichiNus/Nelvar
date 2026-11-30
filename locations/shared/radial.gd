@@ -48,3 +48,22 @@ func reach() -> float:
 	for amplitude in amplitudes:
 		total += absf(amplitude)
 	return maxf(axes.x, axes.y) * total
+
+
+## Shapes as [centres, axes, amplitudes, phases, from] for loops on many threads (where a
+## call per pixel costs far more than the arithmetic): shape j's harmonics are
+## from[j]..from[j + 1]. The loops write signed_distance out over these, term for term
+## (radius_at(), then less the distance), so the result is the same to the bit.
+static func flatten(shapes: Array[NelvarRadial]) -> Array:
+	var centers := PackedVector2Array()
+	var axes_list := PackedVector2Array()
+	var amplitude_list := PackedFloat32Array()
+	var phase_list := PackedFloat32Array()
+	var from := PackedInt32Array([0])
+	for shape in shapes:
+		centers.append(shape.center)
+		axes_list.append(shape.axes)
+		amplitude_list.append_array(shape.amplitudes)
+		phase_list.append_array(shape.phases)
+		from.append(amplitude_list.size())
+	return [centers, axes_list, amplitude_list, phase_list, from]

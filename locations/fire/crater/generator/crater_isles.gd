@@ -40,6 +40,27 @@ var _warp_x := FastNoiseLite.new()
 var _warp_y := FastNoiseLite.new()
 var _narrow := FastNoiseLite.new()
 var _ring := FastNoiseLite.new()
+## The outlines worked out on the painters (_outline_task()): per chosen place, its radii.
+var _outlines: Array[PackedFloat32Array] = []
+var _outline_sites := PackedInt32Array()
+var _outline_reach := 0.0
+## What _isle_margin() reads, flat (it runs on several cores, where every GDScript call and
+## every read of another object's field costs): the config's numbers, the vent, the
+## lake (a NelvarRadial), the capes (base, tip; half widths, wobble, phase), the boils.
+var _wander := 0.0
+var _channel := Vector2.ZERO
+var _shore_ring := Vector2.ZERO
+var _moat := 0.0
+var _vent := Vector2.ZERO
+var _vent_radius := 0.0
+var _lake_center := Vector2.ZERO
+var _lake_axes := Vector2.ONE
+var _lake_amplitudes := PackedFloat32Array()
+var _lake_phases := PackedFloat32Array()
+var _cape_base := PackedVector2Array()
+var _cape_tip := PackedVector2Array()
+var _cape_shape := PackedFloat64Array()
+var _boils := PackedVector3Array()
 
 
 ## The broad floes. Places are scattered over the lake, each with its own reach, and the
@@ -54,6 +75,7 @@ func lay(data: NelvarCraterData, config: NelvarCraterConfig, rng: RandomNumberGe
 		place: Callable, reach: float) -> void:
 	_data = data
 	_config = config
+	_flatten()
 	for noise: FastNoiseLite in [_warp_x, _warp_y, _narrow, _ring]:
 		noise.seed = rng.randi()
 		noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -124,14 +146,25 @@ func lay(data: NelvarCraterData, config: NelvarCraterConfig, rng: RandomNumberGe
 				nearest = i
 		if nearest >= 0:
 			_site_fords[nearest].append(ford)
-	var isles: Array[NelvarCraterData.Isle] = []
+	# The outlines on several cores (each reads only the places; no random draws in them),
+	# then the floes in order.
+	var chosen := PackedInt32Array()
 	for i in count:
-		if _isle_margin(i, _site_at(i), reach) <= 0.0:
-			continue
+		if _isle_margin(i, _site_at(i), reach) > 0.0:
+			chosen.append(i)
+	_outlines.resize(chosen.size())
+	_outline_sites = chosen
+	_outline_reach = reach
+	var group := WorkerThreadPool.add_group_task(_outline_task, chosen.size(), NelvarPaintQueue.threads, true,
+		"Volcano floes")
+	WorkerThreadPool.wait_for_group_task_completion(group)
+	var isles: Array[NelvarCraterData.Isle] = []
+	for n in chosen.size():
+		var i := chosen[n]
 		var floe := NelvarCraterData.Isle.new()
 		floe.broad = true
 		floe.center = _site_at(i)
-		floe.radii = _isle_outline(i, reach)
+		floe.radii = _outlines[n]
 		floe.tabulate()
 		floe.appearance_seed = rng.randi()
 		place.call(floe)
@@ -142,8 +175,34 @@ func lay(data: NelvarCraterData, config: NelvarCraterConfig, rng: RandomNumberGe
 	_site_near.clear()
 	_site_fords.clear()
 	_site_lines.clear()
+	_outlines.clear()
 	_data = null
 	_config = null
+
+
+func _flatten() -> void:
+	_wander = _config.isle_wander
+	_channel = _config.channel
+	_shore_ring = _config.shore_ring
+	_moat = _config.vent_moat
+	_vent = _data.vent
+	_vent_radius = _data.vent_radius
+	_lake_center = _data.lake.center
+	_lake_axes = _data.lake.axes
+	_lake_amplitudes = _data.lake.amplitudes
+	_lake_phases = _data.lake.phases
+	_cape_base.clear()
+	_cape_tip.clear()
+	_cape_shape.clear()
+	for cape in _data.capes:
+		_cape_base.append(cape.base)
+		_cape_tip.append(cape.tip)
+		_cape_shape.append_array([cape.half_width, cape.tip_width, cape.wobble, cape.wobble_phase])
+	_boils = PackedVector3Array(_data.boils)
+
+
+func _outline_task(n: int) -> void:
+	_outlines[n] = _isle_outline(_outline_sites[n], _outline_reach)
 
 
 func _site_at(i: int) -> Vector2:
@@ -180,16 +239,22 @@ func _ford(i: int, j: int) -> Vector2:
 ## channel.x and channel.y and narrows to a step at the fords (both sides of a channel
 ## read the same, so they never overlap); round each ford a smooth hump (no point at its
 ## top) lets the floe reach out to it, so the tongue ends round.
+##
+## Written out with no GDScript calls (the outlines run on several cores): _warp(), hump(),
+## _smooth_min(), _open_lava() with NelvarCraterData.lava_depth() and _ring_at(); the
+## same float32 vector math, so the outlines come out the same to the bit.
 func _isle_margin(i: int, point: Vector2, reach: float) -> float:
 	var own := _site_centers[i]
-	var warped := point + _warp(point)
-	var width := lerpf(_config.channel.x, _config.channel.y, smoothstep(0.25, 0.75, _narrow.get_noise_2dv(point) * 0.5 + 0.5))
+	var warped := point + Vector2(_warp_x.get_noise_2dv(point), _warp_y.get_noise_2dv(point)) * _wander
+	var channel := _channel
+	var width := lerpf(channel.x, channel.y, smoothstep(0.25, 0.75, _narrow.get_noise_2dv(point) * 0.5 + 0.5))
 	var pull := 0.0
 	for ford in _site_fords[i]:
 		var near := point.distance_squared_to(ford)
 		if near < FORD_PULL * FORD_PULL:
 			if near < 9.0 * FORD_REACH * FORD_REACH:
-				width = lerpf(width, _config.channel.x, hump(sqrt(near), FORD_REACH))
+				var t := clampf((sqrt(near) - FORD_REACH) / (FORD_REACH * 2.0), 0.0, 1.0)
+				width = lerpf(width, channel.x, 1.0 - t * t * (3.0 - 2.0 * t))
 			near = 1.0 - near / (FORD_PULL * FORD_PULL)
 			pull = maxf(pull, near * near * FORD_PULL)
 	var half := width * 0.5
@@ -197,12 +262,77 @@ func _isle_margin(i: int, point: Vector2, reach: float) -> float:
 	var margin := INF
 	var near_sites := _site_near[i]
 	var lines := _site_lines[i]
+	var centers := _site_centers
+	var weights := _site_weights
+	var k := ISLE_ROUND
+	var h := 0.0
 	for n in near_sites.size():
 		var j := near_sites[n]
-		var line := (warped.distance_squared_to(_site_centers[j]) - _site_weights[j] - power) * lines[n]
-		margin = _smooth_min(margin, line - half, ISLE_ROUND)
-	margin = _smooth_min(margin, _sites[i].z * ISLE_BULK + pull * 1.2 - warped.distance_to(own), ISLE_ROUND)
-	return _smooth_min(margin, _open_lava(point, reach), ISLE_ROUND)
+		var line := (warped.distance_squared_to(centers[j]) - weights[j] - power) * lines[n] - half
+		h = maxf(k - absf(margin - line), 0.0) / k
+		margin = minf(margin, line) - h * h * k * 0.25
+	var bulk := _sites[i].z * ISLE_BULK + pull * 1.2 - warped.distance_to(own)
+	h = maxf(k - absf(margin - bulk), 0.0) / k
+	margin = minf(margin, bulk) - h * h * k * 0.25
+	# _open_lava(point, reach):
+	var room := point.distance_to(_vent) - (_vent_radius + _moat + reach)
+	# lava_depth(point): the lake's outline (NelvarRadial.signed_distance), the capes.
+	var offset := point - _lake_center
+	var angle := 0.0
+	var distance := 0.0
+	if offset.length_squared() >= 0.0001:
+		angle = offset.angle()
+		distance = offset.length()
+	var ax := _lake_axes.x
+	var ay := _lake_axes.y
+	var amplitudes := _lake_amplitudes
+	var phases := _lake_phases
+	var c := cos(angle)
+	var s := sin(angle)
+	var bend := 1.0
+	for b in amplitudes.size():
+		bend += amplitudes[b] * cos(float(b + 2) * angle + phases[b])
+	var ground := -(ax * ay / sqrt(ay * ay * c * c + ax * ax * s * s) * bend - distance)
+	if ground <= 600.0:
+		var cape_base := _cape_base
+		var cape_tip := _cape_tip
+		var cape_shape := _cape_shape
+		var blend := NelvarCraterData.CAPE_BLEND
+		for e in cape_base.size():
+			var base := cape_base[e]
+			var axis := cape_tip[e] - base
+			var along := clampf((point - base).dot(axis) / maxf(axis.length_squared(), 0.0001), 0.0, 1.0)
+			var cape := lerpf(cape_shape[e * 4], cape_shape[e * 4 + 1], along) \
+				* (1.0 + cape_shape[e * 4 + 2] * sin(along * 9.0 + cape_shape[e * 4 + 3])) \
+				- point.distance_to(base + axis * along)
+			h = maxf(blend - absf(ground - cape), 0.0) / blend
+			ground = maxf(ground, cape) + h * h * blend * 0.25
+	var shore_ring := _shore_ring
+	var shore := -ground - reach - shore_ring.y
+	if shore < 500.0:
+		# _ring_at(point): the ring's width in the point's direction from the vent.
+		var toward := (point - _vent).angle()
+		var noise := _ring.get_noise_2d(cos(toward) * 500.0, sin(toward) * 500.0) * 0.5 + 0.5
+		var ring := lerpf(shore_ring.x, shore_ring.y, smoothstep(0.3, 0.7, noise))
+		c = cos(toward)
+		s = sin(toward)
+		bend = 1.0
+		for b in amplitudes.size():
+			bend += amplitudes[b] * cos(float(b + 2) * toward + phases[b])
+		var lake_radius := ax * ay / sqrt(ay * ay * c * c + ax * ax * s * s) * bend
+		for ford in _shore_fords:
+			var t := clampf((absf(angle_difference(toward, ford)) * lake_radius - FORD_REACH * 4.0)
+				/ (FORD_REACH * 4.0 * 2.0), 0.0, 1.0)
+			ring = lerpf(ring, shore_ring.x, 1.0 - t * t * (3.0 - 2.0 * t))
+		shore += shore_ring.y - ring
+	h = maxf(k - absf(room - shore), 0.0) / k
+	room = minf(room, shore) - h * h * k * 0.25
+	for boil in _boils:
+		var gap := point.distance_to(Vector2(boil.x, boil.y)) - (boil.z + reach + 10.0)
+		h = maxf(k - absf(room - gap), 0.0) / k
+		room = minf(room, gap) - h * h * k * 0.25
+	h = maxf(k - absf(margin - room), 0.0) / k
+	return minf(margin, room) - h * h * k * 0.25
 
 
 ## How far a point lies inside the lava the broad floes may take (positive inside): in

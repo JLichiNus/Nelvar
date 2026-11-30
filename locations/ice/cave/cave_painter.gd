@@ -288,15 +288,22 @@ func _bones(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> NelvarIce
 						_line(canvas, points[k] + Vector2(0.0, d), points[k + 1] + Vector2(0.0, d), BONE[2 - d], 0.6)
 	canvas.outline_silhouette(BONE_OUTLINE, 0.45)
 	# The ice that holds them: a glaze over the lower side.
-	var lowest := 0
+	# Pixel bytes read and written in place (Color math as get_pixel/set_pixel do it).
+	var body := canvas.body
+	var w := canvas.size.x
+	var lowest := maxi(0, body.rfind(1) / w)
+	var data := canvas.image.get_data()
 	for y in canvas.size.y:
-		for x in canvas.size.x:
-			if canvas.is_body(x, y):
-				lowest = maxi(lowest, y)
-	for y in canvas.size.y:
-		for x in canvas.size.x:
-			if canvas.is_body(x, y) and (y > lowest - 2 or rng.randf() < 0.12):
-				canvas.image.set_pixel(x, y, canvas.image.get_pixel(x, y).lerp(GLAZE, 0.5))
+		for x in w:
+			var i := y * w + x
+			if body[i] == 1 and (y > lowest - 2 or rng.randf() < 0.12):
+				var color := Color(data[i * 4] / 255.0, data[i * 4 + 1] / 255.0, data[i * 4 + 2] / 255.0,
+					data[i * 4 + 3] / 255.0).lerp(GLAZE, 0.5)
+				data[i * 4] = int(clampf(color.r * 255.0, 0.0, 255.0))
+				data[i * 4 + 1] = int(clampf(color.g * 255.0, 0.0, 255.0))
+				data[i * 4 + 2] = int(clampf(color.b * 255.0, 0.0, 255.0))
+				data[i * 4 + 3] = int(clampf(color.a * 255.0, 0.0, 255.0))
+	canvas.image.set_data(w, canvas.size.y, false, Image.FORMAT_RGBA8, data)
 	return _finish(canvas)
 
 
@@ -363,13 +370,26 @@ func _embedded(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> Nelvar
 	canvas.outline_silhouette(FLOW_OUTLINE, 0.4)
 	# The clear ice over it: everything a little paler, light running down it, a lit rim.
 	var salt := rng.randi() & 0xffff
+	var w := canvas.size.x
+	var streaks := PackedFloat32Array()
+	streaks.resize(w)
+	for x in w:
+		streaks[x] = 0.38 if NelvarPixelArt.hash01(canvas.grid.x + x, 0, salt) < 0.22 else 0.2
+	var body := canvas.body
+	var data := canvas.image.get_data()
+	var paler := FLOW[3]
 	for y in canvas.size.y:
-		for x in canvas.size.x:
-			if not canvas.is_body(x, y):
+		for x in w:
+			var i := y * w + x
+			if body[i] == 0:
 				continue
-			var color := canvas.image.get_pixel(x, y)
-			var streak := NelvarPixelArt.hash01(canvas.grid.x + x, 0, salt) < 0.22
-			canvas.image.set_pixel(x, y, color.lerp(FLOW[3], 0.38 if streak else 0.2))
+			var color := Color(data[i * 4] / 255.0, data[i * 4 + 1] / 255.0, data[i * 4 + 2] / 255.0,
+				data[i * 4 + 3] / 255.0).lerp(paler, streaks[x])
+			data[i * 4] = int(clampf(color.r * 255.0, 0.0, 255.0))
+			data[i * 4 + 1] = int(clampf(color.g * 255.0, 0.0, 255.0))
+			data[i * 4 + 2] = int(clampf(color.b * 255.0, 0.0, 255.0))
+			data[i * 4 + 3] = int(clampf(color.a * 255.0, 0.0, 255.0))
+	canvas.image.set_data(w, canvas.size.y, false, Image.FORMAT_RGBA8, data)
 	var glints: Array[Vector2] = []
 	for x in canvas.size.x:
 		var top := _surface(canvas, x)
@@ -430,18 +450,25 @@ func paint_floater(floater: NelvarCaveData.Floater) -> NelvarIceArt:
 	var art := paint_frozen(creature)
 	art.eye = Vector2.INF
 	var image := art.image
-	var waterline := int(image.get_height() * (0.5 if floater.sunk else 0.72))
-	for y in image.get_height():
-		for x in image.get_width():
-			var color := image.get_pixel(x, y)
-			if color.a <= 0.0:
-				continue
-			if color.is_equal_approx(BUBBLE):
-				image.set_pixel(x, y, Color(0, 0, 0, 0))
-				continue
-			var pale := Color(color.r * 0.45 + 0.52, color.g * 0.45 + 0.52, color.b * 0.45 + 0.56) * CORPSE_TINT
-			if y >= waterline:
+	var w := image.get_width()
+	var h := image.get_height()
+	var waterline := int(h * (0.5 if floater.sunk else 0.72))
+	# Pixel bytes read and written in place (Color math as get_pixel/set_pixel do it).
+	var data := image.get_data()
+	for i in w * h:
+		if data[i * 4 + 3] == 0:
+			continue
+		var color := Color(data[i * 4] / 255.0, data[i * 4 + 1] / 255.0, data[i * 4 + 2] / 255.0,
+			data[i * 4 + 3] / 255.0)
+		var pale := Color(0, 0, 0, 0)
+		if not color.is_equal_approx(BUBBLE):
+			pale = Color(color.r * 0.45 + 0.52, color.g * 0.45 + 0.52, color.b * 0.45 + 0.56) * CORPSE_TINT
+			if i / w >= waterline:
 				pale = pale.darkened(0.45).lerp(Color(0.1, 0.22, 0.28), 0.35)
 				pale.a = 0.72
-			image.set_pixel(x, y, pale)
+		data[i * 4] = int(clampf(pale.r * 255.0, 0.0, 255.0))
+		data[i * 4 + 1] = int(clampf(pale.g * 255.0, 0.0, 255.0))
+		data[i * 4 + 2] = int(clampf(pale.b * 255.0, 0.0, 255.0))
+		data[i * 4 + 3] = int(clampf(pale.a * 255.0, 0.0, 255.0))
+	image.set_data(w, h, false, Image.FORMAT_RGBA8, data)
 	return art

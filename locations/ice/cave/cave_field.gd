@@ -16,7 +16,8 @@ extends RefCounted
 ## the floor's frost and warmth): R the sun, G the cold glow of the crystals and of the
 ## ice by the sun, B the geysers' warmth, A the cold of the big halls.
 ## The walls are the data's distance field itself (sdf_texture()).
-## Built on a worker thread; the textures are made on the main thread.
+## Built on the main thread before the painters start (its passes run row by row on all of
+## them); the textures are made there too.
 
 const STEP := NelvarIceData.PIXEL
 const BAND := 24
@@ -44,7 +45,7 @@ var _glows := PackedFloat32Array()
 var _sdf := PackedFloat32Array()
 var _sdf_origin := Vector2.ZERO
 var _sdf_size := Vector2i.ZERO
-## Radial shapes (see _flatten()): the sunny spots, the halls.
+## Radial shapes (see NelvarRadial.flatten()): the sunny spots, the halls.
 var _spots: Array = []
 var _halls: Array = []
 var _hall_zones := PackedInt32Array()
@@ -65,6 +66,15 @@ var _line_data: Array = []
 var _line_mode := 0
 var _line_y0 := 0
 var _arch_data: Array = []
+## The lakes for _lake_row(): boxes of pixels (x0, y0, x1, y1), kinds, rims in art pixels,
+## where each one's thin patches start; the shapes flat (NelvarRadial.flatten()).
+var _lake_boxes := PackedInt32Array()
+var _lake_kinds := PackedInt32Array()
+var _lake_rims := PackedFloat64Array()
+var _lake_patches := PackedInt32Array()
+var _patch_boxes := PackedInt32Array()
+var _lake_shapes: Array = []
+var _patch_shapes: Array = []
 
 enum Line { CREVASSE, CHASM, ICY }
 
@@ -116,45 +126,103 @@ func _pixel(point: Vector2) -> Vector2i:
 	return Vector2i((point / STEP).floor()) - origin
 
 
-func _world(x: int, y: int) -> Vector2:
-	return (Vector2(origin + Vector2i(x, y)) + Vector2(0.5, 0.5)) * STEP
-
-
 func _box(center: Vector2, reach: float) -> Rect2i:
 	var from := _pixel(center - Vector2.ONE * reach).max(Vector2i.ZERO)
 	var to := _pixel(center + Vector2.ONE * reach).min(size - Vector2i.ONE)
 	return Rect2i(from, to - from)
 
 
+## The lakes and their thin ice, row by row on several cores. Per pixel the lakes come in
+## their order, each with its thin patches, as when they were drawn one by one (on a tie
+## the later lake's kind wins).
 func _lakes() -> void:
+	var shapes: Array[NelvarRadial] = []
+	var patches: Array[NelvarRadial] = []
 	for l in _cave.lakes.size():
 		var shape := _cave.lakes[l].shape
-		var kind := _cave.pools[l]
-		var box := _box(shape.center, shape.reach() + BAND * STEP + 8.0)
-		for y in range(box.position.y, box.end.y + 1):
-			for x in range(box.position.x, box.end.x + 1):
-				var point := _world(x, y)
-				var depth := shape.signed_distance(point) / STEP
+		shapes.append(shape)
+		_add_box(_lake_boxes, _box(shape.center, shape.reach() + BAND * STEP + 8.0))
+		_lake_kinds.append(_cave.pools[l])
+		_lake_rims.append(_cave.rims[l] / STEP)
+		_lake_patches.append(patches.size())
+		for patch in _cave.lakes[l].thin:
+			patches.append(patch)
+			_add_box(_patch_boxes, _box(patch.center, patch.reach() + 8.0))
+	_lake_patches.append(patches.size())
+	_lake_shapes = NelvarRadial.flatten(shapes)
+	_patch_shapes = NelvarRadial.flatten(patches)
+	var group := WorkerThreadPool.add_group_task(_lake_row, size.y, NelvarPaintQueue.threads, true, "Cave lakes")
+	WorkerThreadPool.wait_for_group_task_completion(group)
+
+
+func _add_box(boxes: PackedInt32Array, box: Rect2i) -> void:
+	boxes.append_array([box.position.x, box.position.y, box.end.x, box.end.y])
+
+
+## One row of the lakes; NelvarRadial.signed_distance written out (the same to the bit).
+func _lake_row(y: int) -> void:
+	var out := field
+	var water_out := zone
+	var width := size.x
+	var corner := Vector2(origin)
+	var boxes := _lake_boxes
+	var kinds := _lake_kinds
+	var rims := _lake_rims
+	var first_patch := _lake_patches
+	var patch_boxes := _patch_boxes
+	for l in kinds.size():
+		var shapes: Array = _lake_shapes
+		var index := l
+		var x0 := boxes[l * 4]
+		var x1 := boxes[l * 4 + 2]
+		var lake_rows := y >= boxes[l * 4 + 1] and y <= boxes[l * 4 + 3]
+		var kind := kinds[l]
+		var rim := rims[l]
+		# The lake (k = -1), then its thin patches.
+		for k in range(-1, first_patch[l + 1] - first_patch[l]):
+			if k >= 0:
+				shapes = _patch_shapes
+				index = first_patch[l] + k
+				x0 = patch_boxes[index * 4]
+				x1 = patch_boxes[index * 4 + 2]
+				if y < patch_boxes[index * 4 + 1] or y > patch_boxes[index * 4 + 3]:
+					continue
+			elif not lake_rows:
+				continue
+			var center: Vector2 = shapes[0][index]
+			var ax: Vector2 = shapes[1][index]
+			var amplitudes: PackedFloat32Array = shapes[2]
+			var phases: PackedFloat32Array = shapes[3]
+			var q0: int = shapes[4][index]
+			var q1: int = shapes[4][index + 1]
+			for x in range(x0, x1 + 1):
+				var offset := (corner + Vector2(x, y) + Vector2(0.5, 0.5)) * STEP - center
+				var angle := 0.0
+				var away := 0.0
+				if offset.length_squared() >= 0.0001:
+					angle = offset.angle()
+					away = offset.length()
+				var c := cos(angle)
+				var s := sin(angle)
+				var bend := 1.0
+				for q in range(q0, q1):
+					bend += amplitudes[q] * cos(float(q - q0 + 2) * angle + phases[q])
+				var depth := (ax.x * ax.y / sqrt(ax.y * ax.y * c * c + ax.x * ax.x * s * s) * bend - away) / STEP
+				var at := (y * width + x) * 4
+				if k >= 0:
+					if depth >= 0.0:
+						out[at + 3] = maxi(out[at + 3], clampi(1 + roundi(depth * 8.0), 1, THIN_MAX))
+					continue
 				if depth < -BAND:
 					continue
-				var index := (y * size.x + x) * 4
 				var value := clampi(128 + roundi(depth), 0, 255)
-				if value >= field[index]:
-					field[index] = value
-					field[index + 1] = (field[index + 1] & 0xfc) | kind
+				if value >= out[at]:
+					out[at] = value
+					out[at + 1] = (out[at + 1] & 0xfc) | kind
 				if kind == NelvarCaveData.Pool.OPEN:
-					var water := depth - _cave.rims[l] / STEP
+					var water := depth - rim
 					if water > -BAND:
-						zone[index + 2] = maxi(zone[index + 2], clampi(128 + roundi(water), 1, 255))
-		for patch in _cave.lakes[l].thin:
-			var patch_box := _box(patch.center, patch.reach() + 8.0)
-			for y in range(patch_box.position.y, patch_box.end.y + 1):
-				for x in range(patch_box.position.x, patch_box.end.x + 1):
-					var depth := patch.signed_distance(_world(x, y)) / STEP
-					if depth < 0.0:
-						continue
-					var index := (y * size.x + x) * 4 + 3
-					field[index] = maxi(field[index], clampi(1 + roundi(depth * 8.0), 1, THIN_MAX))
+						water_out[at + 2] = maxi(water_out[at + 2], clampi(128 + roundi(water), 1, 255))
 
 
 # --- Flattening --------------------------------------------------------------------
@@ -168,12 +236,12 @@ func _flatten_cave() -> void:
 		spots.append(skylight.spot)
 		_spot_reaches.append(skylight.reach)
 		_spot_limits.append(pow(skylight.spot.reach() + skylight.reach + 300.0, 2.0))
-	_spots = _flatten(spots)
+	_spots = NelvarRadial.flatten(spots)
 	var shapes: Array[NelvarRadial] = []
 	for hall in _cave.halls:
 		shapes.append(hall.shape)
 		_hall_zones.append(hall.zone)
-	_halls = _flatten(shapes)
+	_halls = NelvarRadial.flatten(shapes)
 	_hall_grid = _cave._hall_grid
 	_tongue_from.append(0)
 	for tongue in _cave.tongues:
@@ -184,24 +252,6 @@ func _flatten_cave() -> void:
 	for geyser in _cave.geysers:
 		_geyser_spots.append(geyser.position)
 		_geyser_radii.append(geyser.radius)
-
-
-## Radial shapes as [centres, axes, amplitudes, phases, from]: shape j's harmonics are
-## from[j]..from[j + 1]. The row tasks write NelvarRadial.signed_distance out
-## over these, term for term, so the result is the same to the bit.
-static func _flatten(shapes: Array[NelvarRadial]) -> Array:
-	var centers := PackedVector2Array()
-	var axes := PackedVector2Array()
-	var amplitudes := PackedFloat32Array()
-	var phases := PackedFloat32Array()
-	var from := PackedInt32Array([0])
-	for shape in shapes:
-		centers.append(shape.center)
-		axes.append(shape.axes)
-		amplitudes.append_array(shape.amplitudes)
-		phases.append_array(shape.phases)
-		from.append(amplitudes.size())
-	return [centers, axes, amplitudes, phases, from]
 
 
 # --- The lines ----------------------------------------------------------------------

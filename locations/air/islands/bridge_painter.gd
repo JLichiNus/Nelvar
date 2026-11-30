@@ -28,14 +28,16 @@ const POST_SIDE := Color("8a7470")
 enum { EMPTY, DECK, FACE_CELL, LINE, EARTH }
 
 
+## Every bridge's art (images only: bake() makes the textures on the main thread).
 func paint(data: NelvarWorldData, style: NelvarTerrainStyle) -> Array[NelvarBridgeArt]:
 	var result: Array[NelvarBridgeArt] = []
 	for bridge in data.bridges:
-		result.append(_paint_bridge(bridge, data, maxi(1, style.pixel_size)))
+		result.append(paint_bridge(bridge, data, maxi(1, style.pixel_size)))
 	return result
 
 
-func _paint_bridge(bridge: NelvarWorldData.Bridge, data: NelvarWorldData,
+## One bridge's art; pure pixel work, safe on a worker thread.
+func paint_bridge(bridge: NelvarWorldData.Bridge, data: NelvarWorldData,
 		pixel_size: int) -> NelvarBridgeArt:
 	var art := NelvarBridgeArt.new()
 	art.pixel_size = pixel_size
@@ -78,26 +80,41 @@ func _paint_bridge(bridge: NelvarWorldData.Bridge, data: NelvarWorldData,
 			return Geometry2D.is_point_in_polygon(point, land_b)
 		return false
 
+	# The pixels as bytes (the image is set once, before the posts), _center() and _hash()
+	# written out: painters run on many threads, where every call costs.
+	var pixels := art.image.get_data()
+	var board_bytes := NelvarSpriteCanvas.bytes_of(boards)
+	# PLANK_GAP, PLANK_LIGHT, ROPE_LIGHT, ROPE, FACE_TOP, FACE, OUTLINE
+	var marks := NelvarSpriteCanvas.bytes_of([PLANK_GAP, PLANK_LIGHT, ROPE_LIGHT, ROPE, FACE_TOP, FACE, OUTLINE])
+	var earth_bytes := NelvarSpriteCanvas.bytes_of(NelvarTerrainPainter.DIRT_PALETTE)
+	var start := bridge.start
 	# Deck: planks across the bridge, ropes along both edges between the posts.
 	for y in size.y:
 		for x in size.x:
-			var local := _center(origin, x, y, step) - bridge.start
+			var local := origin + Vector2(x + 0.5, y + 0.5) * step - start
 			var along := local.dot(direction)
 			var across := local.dot(side)
 			if along < 0.0 or along > length or absf(across) > half_width:
 				continue
 			var plank := clampi(floori(along / plank_step), 0, plank_count - 1)
 			var phase := along - plank * plank_step
-			var color := boards[plank]
+			var colors := board_bytes
+			var pick := plank
 			if phase >= plank_step - gap_width:
-				color = PLANK_GAP
+				colors = marks
+				pick = 0
 			elif phase < step * 0.9:
-				color = PLANK_LIGHT
+				colors = marks
+				pick = 1
 			if absf(across) > half_width - rope_width and along > post_a and along < post_b:
-				var twist := posmod(floori(along / step), 3) == 0
-				color = ROPE_LIGHT if twist else ROPE
+				colors = marks
+				pick = 2 if posmod(floori(along / step), 3) == 0 else 3
 			cells[y * size.x + x] = DECK
-			art.image.set_pixel(x, y, color)
+			var at := (y * size.x + x) * 4
+			pixels[at] = colors[pick * 4]
+			pixels[at + 1] = colors[pick * 4 + 1]
+			pixels[at + 2] = colors[pick * 4 + 2]
+			pixels[at + 3] = colors[pick * 4 + 3]
 
 	# Face: the deck's plank ends seen from the south wherever it hangs over the sky.
 	for y in size.y:
@@ -107,26 +124,37 @@ func _paint_bridge(bridge: NelvarWorldData.Bridge, data: NelvarWorldData,
 			for k in range(1, FACE_DEPTH + 1):
 				if y - k < 0 or cells[(y - k) * size.x + x] != DECK:
 					continue
-				var point := _center(origin, x, y, step)
-				if not is_land.call(point, (point - bridge.start).dot(direction)):
+				var point := origin + Vector2(x + 0.5, y + 0.5) * step
+				if not is_land.call(point, (point - start).dot(direction)):
 					cells[y * size.x + x] = FACE_CELL
-					art.image.set_pixel(x, y, FACE_TOP if k == 1 else FACE)
+					var pick := 4 if k == 1 else 5
+					var at := (y * size.x + x) * 4
+					pixels[at] = marks[pick * 4]
+					pixels[at + 1] = marks[pick * 4 + 1]
+					pixels[at + 2] = marks[pick * 4 + 2]
+					pixels[at + 3] = marks[pick * 4 + 3]
 				break
 
 	# A one-texel outline around deck and face, as on islands, trees and rocks.
+	# (The neighbours in the same order: left, right, up, down; a LINE just set counts as
+	# neither deck nor face, as before.)
+	var w := size.x
 	for y in size.y:
-		for x in size.x:
-			if cells[y * size.x + x] != EMPTY:
+		for x in w:
+			var index := y * w + x
+			if cells[index] != EMPTY:
 				continue
-			for offset: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
-				var n := Vector2i(x, y) + offset
-				if n.x < 0 or n.y < 0 or n.x >= size.x or n.y >= size.y:
-					continue
-				var cell := cells[n.y * size.x + n.x]
-				if cell == DECK or cell == FACE_CELL:
-					cells[y * size.x + x] = LINE
-					art.image.set_pixel(x, y, OUTLINE)
-					break
+			var left := cells[index - 1] if x > 0 else EMPTY
+			var right := cells[index + 1] if x < w - 1 else EMPTY
+			var up := cells[index - w] if y > 0 else EMPTY
+			var down := cells[index + w] if y < size.y - 1 else EMPTY
+			if left == DECK or left == FACE_CELL or right == DECK or right == FACE_CELL \
+					or up == DECK or up == FACE_CELL or down == DECK or down == FACE_CELL:
+				cells[index] = LINE
+				pixels[index * 4] = marks[24]
+				pixels[index * 4 + 1] = marks[25]
+				pixels[index * 4 + 2] = marks[26]
+				pixels[index * 4 + 3] = marks[27]
 
 	# Trodden earth around both landings, kept clear of the island outline.
 	var reach := step * (APRON_TEXELS + 3)
@@ -134,28 +162,34 @@ func _paint_bridge(bridge: NelvarWorldData.Bridge, data: NelvarWorldData,
 		for x in size.x:
 			if cells[y * size.x + x] != EMPTY:
 				continue
-			var point := _center(origin, x, y, step)
-			var local := point - bridge.start
+			var point := origin + Vector2(x + 0.5, y + 0.5) * step
+			var local := point - start
 			var along := local.dot(direction)
 			if along > post_a and along < post_b:
 				continue
 			var beyond := maxf(maxf(-along, along - length), 0.0)
 			var aside := maxf(absf(local.dot(side)) - half_width, 0.0)
-			var key := _hash(grid.x + x, grid.y + y, paint_seed)
+			var key := ((grid.x + x) * 374761393 + (grid.y + y) * 668265263 + paint_seed) & 0x7fffffff
+			key = ((key ^ (key >> 13)) * 1274126177) & 0x7fffffff
+			key = (key ^ (key >> 16)) & 0x7fffffff
 			var limit := step * (1.5 + float(key % 4))
 			if Vector2(beyond * 0.55, aside).length() > limit or beyond > reach:
 				continue
 			if not _inland(point, along, step * 3.0, is_land):
 				continue
 			cells[y * size.x + x] = EARTH
-			var earth := NelvarTerrainPainter.DIRT_PALETTE
-			art.image.set_pixel(x, y, earth[(key >> 4) % earth.size()])
+			var pick := (key >> 4) % NelvarTerrainPainter.DIRT_PALETTE.size()
+			var at := (y * size.x + x) * 4
+			pixels[at] = earth_bytes[pick * 4]
+			pixels[at + 1] = earth_bytes[pick * 4 + 1]
+			pixels[at + 2] = earth_bytes[pick * 4 + 2]
+			pixels[at + 3] = earth_bytes[pick * 4 + 3]
+	art.image.set_data(size.x, size.y, false, Image.FORMAT_RGBA8, pixels)
 
 	for along in [post_a, post_b]:
 		for sign_value in [-1.0, 1.0]:
 			var point: Vector2 = bridge.start + direction * along + side * sign_value * half_width
 			_post(art.image, Vector2i(((point - origin) / step).floor()))
-	art.texture = ImageTexture.create_from_image(art.image)
 	return art
 
 
@@ -189,13 +223,3 @@ func _post(image: Image, top_left: Vector2i) -> void:
 			var pixel := origin + Vector2i(x, y)
 			if Rect2i(Vector2i.ZERO, image.get_size()).has_point(pixel):
 				image.set_pixelv(pixel, color)
-
-
-func _center(origin: Vector2, x: int, y: int, step: float) -> Vector2:
-	return origin + Vector2(x + 0.5, y + 0.5) * step
-
-
-func _hash(x: int, y: int, salt: int) -> int:
-	var value := (x * 374761393 + y * 668265263 + salt) & 0x7fffffff
-	value = ((value ^ (value >> 13)) * 1274126177) & 0x7fffffff
-	return (value ^ (value >> 16)) & 0x7fffffff

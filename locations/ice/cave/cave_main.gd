@@ -238,13 +238,15 @@ func _draw_outlines(on: NelvarDebugOutlines) -> void:
 					Color.from_hsv(clampf(distance / 2400.0, 0.0, 1.0) * 0.6, 0.8, 1.0, 0.8))
 
 
-## The floor's maps, the creatures in the lakes and the walls and the bodies on the water
-## (their nodes take them all at once) and what stands within READY_REACH of the start, on
-## several cores before the first frame (NelvarPaintQueue); the rest after. Each thing
-## stands at once and gets its art when painted.
+## The floor's maps first (their rows on all the painters, none of the queue's running yet:
+## a group inside a painter's job would run beside the other painters), then the creatures
+## in the lakes and the walls and the bodies on the water (their nodes take them all at
+## once) and what stands within READY_REACH of the start, on several cores before the first
+## frame (NelvarPaintQueue); the rest after. Each thing stands at once and gets its art when
+## painted.
 func _paint_world() -> void:
+	_field = NelvarCaveField.build(data)
 	_queue = NelvarPaintQueue.new(_paint_job, _lay, "Cave art")
-	_queue.add(["field"], 0.0, true)
 	for i in data.frozen.size():
 		_queue.add(["frozen", data.frozen[i], i], 0.0, true)
 	for i in data.floaters.size():
@@ -271,8 +273,6 @@ func _paint_world() -> void:
 ## Runs on the painters.
 func _paint_job(job: Array) -> Variant:
 	match job[0]:
-		"field":
-			return NelvarCaveField.build(data)
 		"frozen":
 			return _painter.paint_frozen(job[1])
 		"floater":
@@ -283,8 +283,6 @@ func _paint_job(job: Array) -> Variant:
 ## On the main thread: the art onto its thing.
 func _lay(job: Array, result: Variant, late: bool) -> void:
 	match job[0]:
-		"field":
-			_field = result
 		"frozen":
 			_frozen_arts[job[2]] = result
 		"floater":

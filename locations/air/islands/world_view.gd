@@ -13,14 +13,15 @@ var bridge_art: Array[NelvarBridgeArt] = []
 var details: Node2D
 
 
-func build(data: NelvarWorldData) -> void:
+## `islands` and `bridges`: their art, baked (in the order of the data's islands and bridges).
+func build(data: NelvarWorldData, islands: Array[NelvarIslandArt], bridges: Array[NelvarBridgeArt]) -> void:
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
 	world = data
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	terrain_art = NelvarTerrainPainter.new().paint(data, terrain_style)
-	bridge_art = NelvarBridgePainter.new().paint(data, terrain_style)
+	terrain_art = islands
+	bridge_art = bridges
 	for leaf in data.leaves:
 		var chunk := NelvarWorldChunk.new()
 		chunk.setup(data, leaf, terrain_art)

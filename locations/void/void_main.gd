@@ -53,6 +53,12 @@ var _sky_material: ShaderMaterial
 ## its result is picked up in _process once the task is done.
 var _monolith_task := -1
 var _monolith_result: NelvarDebrisPainter.Art
+## The debris' art while it is painted (_paint_debris()): the route's, the far-off pieces'
+## (planned first: [piece, place, depth] each).
+var _route_arts: Array[NelvarDebrisPainter.Art] = []
+var _distant_plan: Array = []
+var _distant_arts: Array[NelvarDebrisPainter.Art] = []
+var _painter := NelvarDebrisPainter.new()
 
 @onready var sky: NelvarCloudSea = $Sky
 @onready var distant: Parallax2D = $Distant
@@ -77,6 +83,8 @@ func _build() -> void:
 	var screen := NelvarVoidScreen.new()
 	screen.name = "Screen"
 	add_child(screen)
+	_plan_distant()
+	_paint_debris()
 	_build_world()
 	var threads := NelvarVoidThreads.new()
 	threads.name = "Threads"
@@ -104,18 +112,50 @@ func _build() -> void:
 	say_lines(OPENING_LINES, message_hold, 1.2)
 
 
+## The route's debris and the far-off ones, all painted on several cores before the
+## first frame (NelvarPaintQueue); the monolith after, on its own (it is big, and the player
+## is far from it at first).
+func _paint_debris() -> void:
+	_route_arts.resize(data.debris.size())
+	_distant_arts.resize(_distant_plan.size())
+	var queue := NelvarPaintQueue.new(_paint_job, _lay, "Void art")
+	for i in data.debris.size():
+		queue.add(["route", i], 0.0, true)
+	for i in _distant_plan.size():
+		queue.add(["distant", i], 0.0, true)
+	queue.start(0.0)
+	queue.wait()
+
+
+## Runs on the painters: pixels only.
+func _paint_job(job: Array) -> Variant:
+	var i: int = job[1]
+	if job[0] == "route":
+		return _painter.paint_images(data.debris[i])
+	return _painter.paint_images(_distant_plan[i][0])
+
+
+## On the main thread: the textures made, the art kept in its place.
+func _lay(job: Array, result: Variant, _late: bool) -> void:
+	var art: NelvarDebrisPainter.Art = result.bake()
+	if job[0] == "route":
+		_route_arts[job[1]] = art
+	else:
+		_distant_arts[job[1]] = art
+
+
 func _build_world() -> void:
-	var painter := NelvarDebrisPainter.new()
 	monolith_node = NelvarVoidDebris.new()
 	monolith_node.setup(data.monolith, NelvarDebrisPainter.cached_monolith())
 	world_layer.add_child(monolith_node)
 	if monolith_node.art == null:
 		_monolith_task = WorkerThreadPool.add_task(_paint_monolith, false, "Void monolith")
-	for piece in data.debris:
+	for i in data.debris.size():
 		var node := NelvarVoidDebris.new()
-		node.setup(piece, painter.paint(piece))
+		node.setup(data.debris[i], _route_arts[i])
 		world_layer.add_child(node)
 		debris_nodes.append(node)
+	_route_arts = []
 
 
 ## Runs on a worker thread: pixels only, textures are made on the main thread.
@@ -138,12 +178,13 @@ func _exit_tree() -> void:
 		_monolith_task = -1
 
 
-## Far-off debris drifting deep in the Void: dim silhouettes on a slow parallax layer.
-func _build_distant() -> void:
+## Far-off debris drifting deep in the Void: the pieces, where they float and how deep, drawn
+## from their own generator in the order they always were (painted in _paint_debris()).
+func _plan_distant() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = ("%d:distant" % world_seed).hash()
-	var painter := NelvarDebrisPainter.new()
 	var size := distant.repeat_size
+	_distant_plan.clear()
 	for i in DISTANT_DEBRIS:
 		var piece := NelvarVoidData.Debris.new()
 		piece.kind = rng.randi_range(NelvarVoidData.Kind.EARTH, NelvarVoidData.Kind.SHARD) as NelvarVoidData.Kind
@@ -155,7 +196,14 @@ func _build_distant() -> void:
 			piece.polygon.append(Vector2.from_angle(TAU * (c + rng.randf_range(-0.3, 0.3)) / corners)
 				* radius * rng.randf_range(0.65, 1.0))
 		piece.radius = radius
-		var art := painter.paint(piece)
+		var place := Vector2(rng.randf() * size.x, rng.randf() * size.y)
+		_distant_plan.append([piece, place, rng.randf()])
+
+
+## The far-off debris: dim silhouettes on a slow parallax layer.
+func _build_distant() -> void:
+	for i in _distant_plan.size():
+		var art := _distant_arts[i]
 		var sprite := Sprite2D.new()
 		sprite.texture = art.underside
 		sprite.centered = false
@@ -165,16 +213,18 @@ func _build_distant() -> void:
 		top.centered = false
 		top.scale = sprite.scale
 		var holder := Node2D.new()
-		holder.position = Vector2(rng.randf() * size.x, rng.randf() * size.y)
+		holder.position = _distant_plan[i][1]
 		holder.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		# Deeper means darker and more violet.
-		var depth := rng.randf()
+		var depth: float = _distant_plan[i][2]
 		holder.modulate = Color(0.32, 0.27, 0.42).lerp(Color(0.14, 0.11, 0.2), depth)
 		sprite.position = art.rect.position
 		top.position = art.rect.position
 		holder.add_child(sprite)
 		holder.add_child(top)
 		distant.add_child(holder)
+	_distant_plan = []
+	_distant_arts = []
 
 
 func _physics_process(delta: float) -> void:

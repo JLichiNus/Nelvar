@@ -181,7 +181,7 @@ func _draw_outlines(on: NelvarDebugOutlines) -> void:
 		on.draw_polyline(outline, Color.RED, 2.0)
 
 
-## The ground map, and the things and the floes' masks within READY_REACH of the start, on
+## The ground map, then the things and the floes' masks within READY_REACH of the start, on
 ## several cores before the first frame (NelvarPaintQueue); the rest after. Each thing
 ## stands at once and gets its art when painted; each floe comes with its mask. Sparks and
 ## smoke from the things start as their art comes in.
@@ -197,8 +197,9 @@ func _paint_world() -> void:
 	smoke.setup(data, wisps, PackedVector2Array([data.vent]))
 	critters.setup(data, player, embers)
 	geysers.setup(data, embers)
+	# The ground map first, its rows on all the painters (none of the queue's run yet).
+	_field = NelvarCraterField.build_crater(data)
 	_queue = NelvarPaintQueue.new(_paint_job, _lay, "Volcano art")
-	_queue.add(["field"], 0.0, true)
 	for floe in data.floes:
 		_queue.add(["floe", floe], floe.center.distance_to(data.spawn_position) - floe.outer - floe.drift_reach())
 	for thing in data.things:
@@ -215,18 +216,14 @@ func _paint_world() -> void:
 ## Runs on the painters.
 func _paint_job(job: Array) -> Variant:
 	match job[0]:
-		"field":
-			return NelvarCraterField.build_crater(data)
 		"floe":
 			return NelvarCraterIsland.bake_mask(job[1])
 	return _painter.paint(job[1])
 
 
-## On the main thread: the ground map kept, a floe onto the lake, the art onto its thing.
+## On the main thread: a floe onto the lake, the art onto its thing.
 func _lay(job: Array, result: Variant, late: bool) -> void:
 	match job[0]:
-		"field":
-			_field = result
 		"floe":
 			var node := NelvarCraterIsland.new()
 			node.setup(job[1], result)

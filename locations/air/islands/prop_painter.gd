@@ -77,7 +77,6 @@ func paint(prop: NelvarPropData.PropSpec, style: NelvarTerrainStyle) -> NelvarPr
 			_moss(art, body, grid, prop.appearance_seed & 0xffff)
 	elif prop.accent:
 		_blossoms(art, body, rng)
-	art.texture = ImageTexture.create_from_image(art.image)
 	return art
 
 

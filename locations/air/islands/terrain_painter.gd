@@ -45,14 +45,16 @@ class Raster:
 	var spans: Array[Vector3i] = []
 
 
+## Every island's art (images only: bake() makes the textures on the main thread).
 func paint(data: NelvarWorldData, style: NelvarTerrainStyle) -> Array[NelvarIslandArt]:
 	var result: Array[NelvarIslandArt] = []
 	for island in data.islands:
-		result.append(_paint_island(island, data, style))
+		result.append(paint_island(island, data, style))
 	return result
 
 
-func _paint_island(island: NelvarWorldData.Island, data: NelvarWorldData,
+## One island's art; pure pixel work, safe on a worker thread.
+func paint_island(island: NelvarWorldData.Island, data: NelvarWorldData,
 		style: NelvarTerrainStyle) -> NelvarIslandArt:
 	var art := NelvarIslandArt.new()
 	art.pixel_size = maxi(1, style.pixel_size)
@@ -75,8 +77,6 @@ func _paint_island(island: NelvarWorldData.Island, data: NelvarWorldData,
 	_paint_roots(art, raster, style, paint_seed)
 	_paint_cliff(art, raster, style, paint_seed)
 	_paint_grass(art, raster, data, style, noise, paint_seed)
-	art.surface_texture = ImageTexture.create_from_image(art.surface_image)
-	art.underside_texture = ImageTexture.create_from_image(art.underside_image)
 	return art
 
 
@@ -107,47 +107,73 @@ func _rasterize(polygon: PackedVector2Array, origin: Vector2, step: float,
 			if right <= left:
 				continue
 			raster.spans.append(Vector3i(y, left, right))
-			for x in range(left, right):
-				var index := y * width + x
-				raster.mask[index] = 1
-				raster.bottom[x] = y
-				raster.distance[index] = mini(254,
-					mini(raster.distance[index - 1], raster.distance[index - width]) + 1)
-	for row in range(raster.spans.size() - 1, -1, -1):
-		var span := raster.spans[row]
+	# The pixels through local aliases (the raster's arrays are shared, not copied).
+	var mask := raster.mask
+	var bottom := raster.bottom
+	var distance := raster.distance
+	var spans := raster.spans
+	for span in spans:
+		var y := span.x
+		for x in range(span.y, span.z):
+			var index := y * width + x
+			mask[index] = 1
+			bottom[x] = y
+			distance[index] = mini(254, mini(distance[index - 1], distance[index - width]) + 1)
+	for row in range(spans.size() - 1, -1, -1):
+		var span := spans[row]
 		for x in range(span.z - 1, span.y - 1, -1):
 			var index := span.x * width + x
-			raster.distance[index] = mini(raster.distance[index],
-				mini(raster.distance[index + 1], raster.distance[index + width]) + 1)
+			distance[index] = mini(distance[index], mini(distance[index + 1], distance[index + width]) + 1)
 	return raster
 
 
+## The ground's pixels as bytes, _hash() and _is_dirt() written out (painters run on many
+## threads, where every call costs).
 func _paint_ground(art: NelvarIslandArt, raster: Raster, noise: FastNoiseLite,
 		paint_seed: int) -> void:
 	var grid_origin := Vector2i((art.world_rect.position / art.pixel_size).round())
+	var width := raster.width
+	var mask := raster.mask
+	var distance := raster.distance
+	var grass := NelvarSpriteCanvas.bytes_of(GRASS_PALETTE)
+	var dirt := NelvarSpriteCanvas.bytes_of(DIRT_PALETTE)
+	# OUTLINE, RIM_LIGHT, RIM_DARK, RIM_SOFT
+	var rims := NelvarSpriteCanvas.bytes_of([OUTLINE, RIM_LIGHT, RIM_DARK, RIM_SOFT])
+	var data := art.surface_image.get_data()
 	for span in raster.spans:
 		var y := span.x
 		for x in range(span.y, span.z):
 			var gx := grid_origin.x + x
 			var gy := grid_origin.y + y
-			var index := y * raster.width + x
-			var edge_distance := raster.distance[index]
-			var grain := _hash(gx, gy, paint_seed)
+			var index := y * width + x
+			var edge_distance := distance[index]
+			var grain := (gx * 374761393 + gy * 668265263 + paint_seed) & 0x7fffffff
+			grain = ((grain ^ (grain >> 13)) * 1274126177) & 0x7fffffff
+			grain = (grain ^ (grain >> 16)) & 0x7fffffff
 			var patch := noise.get_noise_2d(gx, gy)
 			var shade := clampi(floori((patch + 0.48) * 3.6), 0, GRASS_PALETTE.size() - 1)
-			var color := GRASS_PALETTE[shade]
-			if _is_dirt(patch, grain) and edge_distance > 4:
-				color = DIRT_PALETTE[grain % DIRT_PALETTE.size()]
+			var colors := grass
+			var pick := shade
+			if (patch > 0.39 or (patch > 0.31 and grain % 5 < 2)) and edge_distance > 4:
+				colors = dirt
+				pick = grain % DIRT_PALETTE.size()
 			elif grain % 113 < 2 and edge_distance > 3:
-				color = GRASS_PALETTE[clampi(shade + (1 if grain % 2 == 0 else -1), 0, 3)]
+				pick = clampi(shade + (1 if grain % 2 == 0 else -1), 0, 3)
 			if edge_distance == 1:
-				color = OUTLINE
+				colors = rims
+				pick = 0
 			elif edge_distance == 2:
-				var north := raster.mask[index - raster.width * 2] == 0
-				color = RIM_LIGHT if north else RIM_DARK
-			elif edge_distance == 3 and raster.mask[index - raster.width * 3] == 0:
-				color = RIM_SOFT
-			art.surface_image.set_pixel(x, y, color)
+				colors = rims
+				pick = 1 if mask[index - width * 2] == 0 else 2
+			elif edge_distance == 3 and mask[index - width * 3] == 0:
+				colors = rims
+				pick = 3
+			var at := index * 4
+			data[at] = colors[pick * 4]
+			data[at + 1] = colors[pick * 4 + 1]
+			data[at + 2] = colors[pick * 4 + 2]
+			data[at + 3] = colors[pick * 4 + 3]
+	art.surface_image.set_data(width, art.surface_image.get_height(), false, Image.FORMAT_RGBA8, data)
 
 
 func _paint_cliff(art: NelvarIslandArt, raster: Raster, style: NelvarTerrainStyle,

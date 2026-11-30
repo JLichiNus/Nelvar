@@ -47,17 +47,27 @@ func fade_in(seconds: float) -> void:
 		0.0, 1.0, seconds)
 
 
-## The mask of a floe's shape (on a worker thread: no textures here).
+## The mask of a floe's shape (on a worker thread: no textures here). Isle.signed_distance()
+## is written out and the bytes go straight into the image's data: masks are baked on many
+## threads at once, where every GDScript call costs.
 static func bake_mask(spec: NelvarCraterData.Isle) -> Image:
 	var r := ceili(spec.outer / STEP) + 2
 	var size := r * 2 + 1
-	var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var radii := spec.radii
+	var count := radii.size()
 	var inside := PackedFloat32Array()
 	inside.resize(size * size)
 	for y in size:
 		for x in size:
 			var local := (Vector2(x - r, y - r) + Vector2(0.5, 0.5)) * STEP
-			inside[y * size + x] = spec.signed_distance(local)
+			if local.length_squared() < 0.0001:
+				inside[y * size + x] = radii[0]
+				continue
+			var t := fposmod(local.angle(), TAU) / TAU * count
+			var i := int(t) % count
+			inside[y * size + x] = lerpf(radii[i], radii[(i + 1) % count], t - floorf(t)) - local.length()
+	var data := PackedByteArray()
+	data.resize(size * size * 4)
 	for y in size:
 		for x in size:
 			var depth := inside[y * size + x]
@@ -68,8 +78,11 @@ static func bake_mask(spec: NelvarCraterData.Isle) -> Image:
 				face = 1
 			elif y + 2 >= size or inside[(y + 2) * size + x] <= 0.0:
 				face = 2
-			image.set_pixel(x, y, Color8(clampi(roundi(depth / STEP * 4.0), 1, 255), face, 0, 255))
-	return image
+			var at := (y * size + x) * 4
+			data[at] = clampi(roundi(depth / STEP * 4.0), 1, 255)
+			data[at + 1] = face
+			data[at + 3] = 255
+	return Image.create_from_data(size, size, false, Image.FORMAT_RGBA8, data)
 
 
 func _draw() -> void:

@@ -94,19 +94,42 @@ func grain(x: int, y: int, scale: float, salt: int) -> float:
 	return NelvarPixelArt.value_noise((grid.x + x) * scale, (grid.y + y) * scale, salt) - 0.5
 
 
-## Soft ground shadow: a dithered ellipse that only darkens empty pixels.
-func shadow(center: Vector2, reach: Vector2) -> void:
+## Soft ground shadow: a dithered ellipse that only darkens empty pixels (each map has its
+## own `color`). NelvarPixelArt.shadow_at() is written out: no calls in the loop.
+func shadow(center: Vector2, reach: Vector2, color: Color = SHADOW) -> void:
 	var from := pixel(center - reach)
 	var to := pixel(center + reach)
+	var w := size.x
+	var data := image.get_data()
+	var mark := bytes_of([color])
+	var bayer := NelvarPixelArt.BAYER
+	var body_now := body
+	var gx := grid.x
+	var gy := grid.y
+	var top_left := offset
+	var changed := false
+	# Vector2 math as in center_of() and shadow_at(): it is float32, doubles round otherwise.
 	for y in range(maxi(0, from.y), mini(size.y, to.y + 1)):
 		for x in range(maxi(0, from.x), mini(size.x, to.x + 1)):
-			if body[y * size.x + x] == 1 or image.get_pixel(x, y).a > 0.0:
+			var index := y * w + x
+			if body_now[index] == 1 or data[index * 4 + 3] > 0:
 				continue
-			var color := NelvarPixelArt.shadow_at(center_of(x, y), center, reach, grid + Vector2i(x, y))
-			if color.a > 0.0:
-				image.set_pixel(x, y, SHADOW)
+			var d := ((top_left + Vector2(x + 0.5, y + 0.5) - center) / reach).length_squared()
+			if d > 1.0:
+				continue
+			if d > 0.55 and (1.0 - (d - 0.55) / 0.45) * 16.0 <= bayer[((gy + y) & 3) * 4 + ((gx + x) & 3)] + 0.5:
+				continue
+			data[index * 4] = mark[0]
+			data[index * 4 + 1] = mark[1]
+			data[index * 4 + 2] = mark[2]
+			data[index * 4 + 3] = mark[3]
+			changed = true
+	if changed:
+		image.set_data(size.x, size.y, false, Image.FORMAT_RGBA8, data)
 
 
+## Wobbly ellipse lit like a sphere, dithered with `colors` (dark to light). Written out with
+## no calls per pixel (ramp, grain and put inline): painters run it on many threads at once.
 func blob(b: Blob, colors: Array[Color]) -> void:
 	var reach := b.axes * (1.0 + b.wobble)
 	var from := pixel(b.center - reach)
@@ -115,6 +138,7 @@ func blob(b: Blob, colors: Array[Color]) -> void:
 	to = to.min(size - Vector2i.ONE)
 	if to.x < from.x or to.y < from.y:
 		return
+	var wobble := b.wobble
 	var table := PackedFloat32Array()
 	table.resize(WOBBLE_BINS + 1)
 	for i in WOBBLE_BINS + 1:
@@ -127,21 +151,41 @@ func blob(b: Blob, colors: Array[Color]) -> void:
 	mask.resize(w * h)
 	var units := PackedVector2Array()
 	units.resize(w * h)
+	var flat := b.flat
+	var axes := b.axes
+	var center := b.center
+	var top_left := offset
 	for y in h:
 		for x in w:
-			var local := (center_of(from.x + x, from.y + y) - b.center) / b.axes
-			if local.y > b.flat:
+			# Vector2 math as in center_of(): it is float32, doubles would round otherwise.
+			var local := (top_left + Vector2(from.x + x + 0.5, from.y + y + 0.5) - center) / axes
+			if local.y > flat:
 				continue
 			var distance := local.length()
 			var edge := 1.0
 			if distance > 0.0:
 				var f := fposmod(atan2(local.y, local.x) / TAU, 1.0) * WOBBLE_BINS
 				var i := int(f)
-				edge += b.wobble * lerpf(table[i], table[i + 1], f - i)
+				edge += wobble * lerpf(table[i], table[i + 1], f - i)
 			if distance <= edge:
 				mask[y * w + x] = 1
 				units[y * w + x] = local / edge
 	var light := NelvarPixelArt.LIGHT
+	var bayer := NelvarPixelArt.BAYER
+	var palette := bytes_of(colors)
+	var steps := colors.size() - 1
+	var rim := b.rim.a > 0.0
+	var rim_bytes := bytes_of([b.rim])
+	var rim_level := b.rim_level
+	var bias := b.bias
+	var texture := b.texture
+	var salt := b.salt + 5
+	var data := image.get_data()
+	var body_now := body
+	var levels_now := levels
+	var stride := size.x
+	var gx := grid.x
+	var gy := grid.y
 	for y in h:
 		for x in w:
 			if mask[y * w + x] == 0:
@@ -151,13 +195,51 @@ func blob(b: Blob, colors: Array[Color]) -> void:
 			var lit := u.x * light.x + u.y * light.y + nz * light.z
 			var px := from.x + x
 			var py := from.y + y
-			var level := 0.35 + 0.5 * lit + b.bias + grain(px, py, 0.45, b.salt + 5) * b.texture * 2.0
-			var color := ramp(colors, level, px, py)
-			if b.rim.a > 0.0 and level < b.rim_level and (x == 0 or y == 0 or x == w - 1 or y == h - 1
+			# grain(px, py, 0.45, salt): NelvarPixelArt.value_noise written out.
+			var nx := (gx + px) * 0.45
+			var ny := (gy + py) * 0.45
+			var ix := floori(nx)
+			var iy := floori(ny)
+			var fx := nx - ix
+			var fy := ny - iy
+			var sx := fx * fx * (3.0 - 2.0 * fx)
+			var sy := fy * fy * (3.0 - 2.0 * fy)
+			var corner := ix * 374761393 + iy * 668265263 + salt * 2246822519
+			var hh := corner & 0xffffffff
+			hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+			var na := float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+			hh = (corner + 374761393) & 0xffffffff
+			hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+			var nb := float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+			hh = (corner + 668265263) & 0xffffffff
+			hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+			var nc := float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+			hh = (corner + 374761393 + 668265263) & 0xffffffff
+			hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+			var nd := float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+			var grain_now := na + (nb - na) * sx + (nc - na) * sy + (na - nb - nc + nd) * sx * sy - 0.5
+			var level := 0.35 + 0.5 * lit + bias + grain_now * texture * 2.0
+			var at := (py * stride + px) * 4
+			if rim and level < rim_level and (x == 0 or y == 0 or x == w - 1 or y == h - 1
 					or mask[y * w + x - 1] == 0 or mask[y * w + x + 1] == 0
 					or mask[(y - 1) * w + x] == 0 or mask[(y + 1) * w + x] == 0):
-				color = b.rim
-			put(px, py, color, level)
+				data[at] = rim_bytes[0]
+				data[at + 1] = rim_bytes[1]
+				data[at + 2] = rim_bytes[2]
+				data[at + 3] = rim_bytes[3]
+			else:
+				# ramp(colors, level, px, py) written out.
+				var t := clampf(level, 0.0, 0.9999) * steps
+				var index := int(t)
+				if (t - index) * 16.0 > bayer[((gy + py) & 3) * 4 + ((gx + px) & 3)] + 0.5:
+					index += 1
+				data[at] = palette[index * 4]
+				data[at + 1] = palette[index * 4 + 1]
+				data[at + 2] = palette[index * 4 + 2]
+				data[at + 3] = palette[index * 4 + 3]
+			body_now[py * stride + px] = 1
+			levels_now[py * stride + px] = level
+	image.set_data(size.x, size.y, false, Image.FORMAT_RGBA8, data)
 
 
 ## A blob from the usual parameters; `rng` varies its edge and grain.
@@ -178,26 +260,36 @@ static func make_blob(rng: RandomNumberGenerator, center: Vector2, axes: Vector2
 ## Shaded pixels on the outer edge of everything painted get the dark outline; the
 ## brightly lit upper-right edge stays open, as in the menu art.
 func outline_silhouette(color: Color, level_limit: float) -> void:
-	var marks: Array[Vector2i] = []
-	for y in size.y:
-		for x in size.x:
-			var index := y * size.x + x
-			if body[index] == 0 or levels[index] >= level_limit:
+	var data := image.get_data()
+	var mark := bytes_of([color])
+	var body_now := body
+	var levels_now := levels
+	var w := size.x
+	var h := size.y
+	for y in h:
+		for x in w:
+			var index := y * w + x
+			if body_now[index] == 0 or levels_now[index] >= level_limit:
 				continue
-			if not is_body(x - 1, y) or not is_body(x + 1, y) or not is_body(x, y - 1) \
-					or not is_body(x, y + 1):
-				marks.append(Vector2i(x, y))
-	for p in marks:
-		image.set_pixelv(p, color)
+			if x == 0 or x == w - 1 or y == 0 or y == h - 1 or body_now[index - 1] == 0 \
+					or body_now[index + 1] == 0 or body_now[index - w] == 0 or body_now[index + w] == 0:
+				data[index * 4] = mark[0]
+				data[index * 4 + 1] = mark[1]
+				data[index * 4 + 2] = mark[2]
+				data[index * 4 + 3] = mark[3]
+	image.set_data(w, h, false, Image.FORMAT_RGBA8, data)
 
 
 ## Body pixels whose four neighbours are body pixels too (for speckles on top).
 func interior() -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
+	var body_now := body
+	var w := size.x
 	for y in range(1, size.y - 1):
-		for x in range(1, size.x - 1):
-			if is_body(x, y) and is_body(x - 1, y) and is_body(x + 1, y) and is_body(x, y - 1) \
-					and is_body(x, y + 1):
+		for x in range(1, w - 1):
+			var index := y * w + x
+			if body_now[index] == 1 and body_now[index - 1] == 1 and body_now[index + 1] == 1 \
+					and body_now[index - w] == 1 and body_now[index + w] == 1:
 				result.append(Vector2i(x, y))
 	return result
 
@@ -206,7 +298,19 @@ func interior() -> Array[Vector2i]:
 ## a root flare at the foot. `top` is negative (above the origin).
 func trunk(x0: float, top: float, bottom: float, half_width: float, colors: Array[Color],
 		outline: Color, salt: int, flare: bool = true, lean: float = 0.0) -> void:
+	var data := image.get_data()
+	var palette := bytes_of(colors)
+	var edge := bytes_of([outline])
+	var steps := colors.size() - 1
+	var bayer := NelvarPixelArt.BAYER
+	var body_now := body
+	var levels_now := levels
+	var w := size.x
+	var gx := grid.x
+	var gy := grid.y
 	for y in range(pixel(Vector2(0, top)).y, pixel(Vector2(0, bottom)).y + 1):
+		if y < 0 or y >= size.y:
+			continue
 		var at := center_of(0, y).y
 		var progress := clampf((bottom - at) / maxf(1.0, bottom - top), 0.0, 1.0)
 		var cx := x0 + lean * progress * progress
@@ -217,7 +321,55 @@ func trunk(x0: float, top: float, bottom: float, half_width: float, colors: Arra
 			extra += 1.0
 		var left := pixel(Vector2(cx - half_width - extra, at)).x
 		var right := pixel(Vector2(cx + half_width + extra, at)).x
-		for x in range(left, right + 1):
+		for x in range(maxi(left, 0), mini(right + 1, w)):
 			var u := float(x - left) / maxf(1.0, right - left)
-			var level := 0.15 + u * 0.75 + grain(x, y, 0.3, salt) * 0.5
-			put(x, y, outline if x == left else ramp(colors, level, x, y), level)
+			# grain(x, y, 0.3, salt): NelvarPixelArt.value_noise written out.
+			var nx := (gx + x) * 0.3
+			var ny := (gy + y) * 0.3
+			var ix := floori(nx)
+			var iy := floori(ny)
+			var fx := nx - ix
+			var fy := ny - iy
+			var sx := fx * fx * (3.0 - 2.0 * fx)
+			var sy := fy * fy * (3.0 - 2.0 * fy)
+			var corner := ix * 374761393 + iy * 668265263 + salt * 2246822519
+			var hh := corner & 0xffffffff
+			hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+			var na := float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+			hh = (corner + 374761393) & 0xffffffff
+			hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+			var nb := float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+			hh = (corner + 668265263) & 0xffffffff
+			hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+			var nc := float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+			hh = (corner + 374761393 + 668265263) & 0xffffffff
+			hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+			var nd := float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+			var grain_now := na + (nb - na) * sx + (nc - na) * sy + (na - nb - nc + nd) * sx * sy - 0.5
+			var level := 0.15 + u * 0.75 + grain_now * 0.5
+			var index := y * w + x
+			if x == left:
+				data[index * 4] = edge[0]
+				data[index * 4 + 1] = edge[1]
+				data[index * 4 + 2] = edge[2]
+				data[index * 4 + 3] = edge[3]
+			else:
+				var t := clampf(level, 0.0, 0.9999) * steps
+				var shade := int(t)
+				if (t - shade) * 16.0 > bayer[((gy + y) & 3) * 4 + ((gx + x) & 3)] + 0.5:
+					shade += 1
+				data[index * 4] = palette[shade * 4]
+				data[index * 4 + 1] = palette[shade * 4 + 1]
+				data[index * 4 + 2] = palette[shade * 4 + 2]
+				data[index * 4 + 3] = palette[shade * 4 + 3]
+			body_now[index] = 1
+			levels_now[index] = level
+	image.set_data(size.x, size.y, false, Image.FORMAT_RGBA8, data)
+
+
+## RGBA8 bytes of `colors`, four a colour, exactly as Image.set_pixel() writes them.
+static func bytes_of(colors: Array) -> PackedByteArray:
+	var strip := Image.create(colors.size(), 1, false, Image.FORMAT_RGBA8)
+	for i in colors.size():
+		strip.set_pixel(i, 0, colors[i])
+	return strip.get_data()

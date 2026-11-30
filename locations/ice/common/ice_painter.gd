@@ -84,15 +84,7 @@ func paint(thing: NelvarIceData.Thing) -> NelvarIceArt:
 
 ## Soft bluish shadow on the snow: a dithered ellipse that only darkens empty pixels.
 static func _shadow(canvas: NelvarSpriteCanvas, center: Vector2, reach: Vector2) -> void:
-	var from := canvas.pixel(center - reach)
-	var to := canvas.pixel(center + reach)
-	for y in range(maxi(0, from.y), mini(canvas.size.y, to.y + 1)):
-		for x in range(maxi(0, from.x), mini(canvas.size.x, to.x + 1)):
-			if canvas.body[y * canvas.size.x + x] == 1 or canvas.image.get_pixel(x, y).a > 0.0:
-				continue
-			var color := NelvarPixelArt.shadow_at(canvas.center_of(x, y), center, reach, canvas.grid + Vector2i(x, y))
-			if color.a > 0.0:
-				canvas.image.set_pixel(x, y, SHADOW)
+	canvas.shadow(center, reach, SHADOW)
 
 
 ## A one-pixel line; returns the pixels it covers.

@@ -120,17 +120,42 @@ func _clip(band: Band, from: Vector2i, to: Vector2i) -> Array:
 
 ## (The loops read only locals and work out each art pixel's middle in place: in the editor's
 ## build each call and each read of another object's property takes a lock all threads share.)
+## (NelvarRadial.signed_distance written out over the flat ponds, term for term.)
 func _ponds(thicket: NelvarThicketData, band: Band, bytes: PackedByteArray) -> void:
 	var first := band.first
-	for pond in thicket.ponds:
+	var width := size.x
+	var corner := origin
+	var shapes := NelvarRadial.flatten(thicket.ponds)
+	var centers: PackedVector2Array = shapes[0]
+	var all_axes: PackedVector2Array = shapes[1]
+	var amplitudes: PackedFloat32Array = shapes[2]
+	var phases: PackedFloat32Array = shapes[3]
+	var from: PackedInt32Array = shapes[4]
+	for p in thicket.ponds.size():
+		var pond := thicket.ponds[p]
 		var reach := Vector2.ONE * (pond.reach() + 48.0)
 		var span := _clip(band, _pixel(pond.center - reach).max(Vector2i.ZERO), _pixel(pond.center + reach).min(size - Vector2i.ONE))
+		var center := centers[p]
+		var ax := all_axes[p]
+		var q0 := from[p]
+		var q1 := from[p + 1]
 		for y in range(span[0].y, span[1].y + 1):
 			for x in range(span[0].x, span[1].x + 1):
-				var depth := pond.signed_distance((Vector2(origin + Vector2i(x, y)) + Vector2(0.5, 0.5)) * STEP) / STEP
+				var offset := (Vector2(corner + Vector2i(x, y)) + Vector2(0.5, 0.5)) * STEP - center
+				var angle := 0.0
+				var away := 0.0
+				if offset.length_squared() >= 0.0001:
+					angle = offset.angle()
+					away = offset.length()
+				var c := cos(angle)
+				var s := sin(angle)
+				var bend := 1.0
+				for q in range(q0, q1):
+					bend += amplitudes[q] * cos(float(q - q0 + 2) * angle + phases[q])
+				var depth := (ax.x * ax.y / sqrt(ax.y * ax.y * c * c + ax.x * ax.x * s * s) * bend - away) / STEP
 				if depth < -40.0:
 					continue
-				var index := ((y - first) * size.x + x) * 4
+				var index := ((y - first) * width + x) * 4
 				bytes[index] = maxi(bytes[index], clampi(128 + roundi(depth), 0, 255))
 
 
@@ -223,16 +248,109 @@ func _light(thicket: NelvarThicketData, band: Band) -> void:
 		_mark(band, near, patch.center, patch.reach() + 300.0, 4)
 	for pool in thicket.resin:
 		_mark(band, near, pool.center, pool.radius + 300.0, 8)
+	# sun_at() and damp_at() written out over flat copies of what they read (the loose earth
+	# and the resin, rare, stay queries).
+	var clearing_at := PackedVector2Array()
+	var clearing_radius := PackedFloat64Array()
+	for clearing in thicket.clearings:
+		clearing_at.append(clearing.center)
+		clearing_radius.append(clearing.radius)
+	var windows := PackedVector3Array(thicket.windows)
+	var ponds := NelvarRadial.flatten(thicket.ponds)
+	var pond_centers: PackedVector2Array = ponds[0]
+	var pond_axes: PackedVector2Array = ponds[1]
+	var amplitudes: PackedFloat32Array = ponds[2]
+	var phases: PackedFloat32Array = ponds[3]
+	var pond_from: PackedInt32Array = ponds[4]
+	var giant_at := PackedVector2Array()
+	var giant_radius := PackedFloat64Array()
+	for giant in thicket.giants:
+		giant_at.append(giant.center)
+		giant_radius.append(giant.radius)
+	var puff_at := PackedVector2Array()
+	var puff_radius := PackedFloat64Array()
+	for puffball in thicket.puffballs:
+		puff_at.append(puffball.center)
+		puff_radius.append(puffball.radius)
+	var fallen := thicket.fallen != null
+	var fallen_start := Vector2.ZERO
+	var fallen_axis := Vector2.ZERO
+	var fallen_normal := Vector2.ZERO
+	var fallen_length := 0.0
+	var fallen_radius := 0.0
+	var plate_at := Vector2.ZERO
+	if fallen:
+		fallen_start = thicket.fallen.start
+		fallen_axis = thicket.fallen.axis()
+		fallen_normal = thicket.fallen.normal()
+		fallen_length = thicket.fallen.length()
+		fallen_radius = thicket.fallen.radius
+		plate_at = thicket.fallen.plate_center - thicket.fallen.axis() * (thicket.fallen.plate_depth + 90.0)
+	var sun_edge := NelvarThicketData.SUN_EDGE
+	var damp_pond := NelvarThicketData.DAMP_POND
+	var damp_trunk := NelvarThicketData.DAMP_TRUNK
+	var damp_spot := NelvarThicketData.DAMP_SPOT
+	var width := light_size.x
+	var corner := light_origin
 	for row in rows:
 		var y := band.light_first + row
-		for x in light_size.x:
-			var flags := near[row * light_size.x + x]
-			var point := (Vector2(light_origin + Vector2i(x, y)) + Vector2(0.5, 0.5)) * cell
-			var index := (row * light_size.x + x) * 4
-			bytes[index] = roundi(thicket.sun_at(point) * 255.0) if flags & 1 else 0
-			bytes[index + 1] = roundi(thicket.damp_at(point) * 255.0) if flags & 2 else 0
-			bytes[index + 2] = encode_depth(thicket.loose_depth(point)) if flags & 4 else 0
-			bytes[index + 3] = encode_depth(thicket.resin_depth(point)) if flags & 8 else 0
+		for x in width:
+			var flags := near[row * width + x]
+			var point := (Vector2(corner + Vector2i(x, y)) + Vector2(0.5, 0.5)) * cell
+			var index := (row * width + x) * 4
+			if flags & 1:
+				var sun := 0.0
+				for k in clearing_at.size():
+					var d := clearing_radius[k] - point.distance_to(clearing_at[k])
+					if d > -sun_edge:
+						sun = maxf(sun, smoothstep(-sun_edge, sun_edge * 0.5, d))
+				for window in windows:
+					var d := window.z - point.distance_to(Vector2(window.x, window.y))
+					if d > -sun_edge * 0.5:
+						sun = maxf(sun, smoothstep(-sun_edge * 0.5, sun_edge * 0.25, d) * 0.8)
+				bytes[index] = roundi(sun * 255.0)
+			if flags & 2:
+				var damp := 0.0
+				for p in pond_centers.size():
+					var offset := point - pond_centers[p]
+					var angle := 0.0
+					var away := 0.0
+					if offset.length_squared() >= 0.0001:
+						angle = offset.angle()
+						away = offset.length()
+					var c := cos(angle)
+					var s := sin(angle)
+					var ax := pond_axes[p]
+					var bend := 1.0
+					var q0 := pond_from[p]
+					for q in range(q0, pond_from[p + 1]):
+						bend += amplitudes[q] * cos(float(q - q0 + 2) * angle + phases[q])
+					var d := -(ax.x * ax.y / sqrt(ax.y * ax.y * c * c + ax.x * ax.x * s * s) * bend - away)
+					if d < damp_pond:
+						damp = maxf(damp, 1.0 - smoothstep(0.0, damp_pond, d))
+				for k in giant_at.size():
+					var d := point.distance_to(giant_at[k]) - giant_radius[k]
+					if d < damp_trunk:
+						damp = maxf(damp, (1.0 - smoothstep(0.0, damp_trunk, d)) * 0.85)
+				for k in puff_at.size():
+					var d := point.distance_to(puff_at[k]) - puff_radius[k]
+					if d < damp_spot:
+						damp = maxf(damp, (1.0 - smoothstep(0.0, damp_spot, d)) * 0.8)
+				if fallen:
+					var offset := point - fallen_start
+					var l := Vector2(offset.dot(fallen_axis), offset.dot(fallen_normal))
+					var along := maxf(0.0, maxf(-l.x, l.x - fallen_length))
+					var d := Vector2(along, maxf(0.0, absf(l.y) - fallen_radius)).length()
+					if d < damp_spot:
+						damp = maxf(damp, (1.0 - smoothstep(0.0, damp_spot, d)) * 0.9)
+					var plate := point.distance_to(plate_at) - 150.0
+					if plate < damp_spot:
+						damp = maxf(damp, 1.0 - smoothstep(0.0, damp_spot, plate))
+				bytes[index + 1] = roundi(damp * 255.0)
+			if flags & 4:
+				bytes[index + 2] = encode_depth(thicket.loose_depth(point))
+			if flags & 8:
+				bytes[index + 3] = encode_depth(thicket.resin_depth(point))
 	band.light = bytes
 
 

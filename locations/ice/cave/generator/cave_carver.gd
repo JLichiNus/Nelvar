@@ -23,9 +23,28 @@ var _data: NelvarCaveData
 var _floor := PackedFloat32Array()
 var _mask := PackedByteArray()
 var _size := Vector2i.ZERO
-var _buckets: Array = []
+# The shapes carved, flat for the row tasks (on many threads a GDScript call, or a read of
+# another object's field, costs far more than the arithmetic): per shape its kind (0 floor,
+# 1 a passage's segment, 2 a pillar), its box's rows (top, bottom: float32, as Rect2 has
+# them) and columns of samples, and its index in _radials (kinds 0, 2) or the _seg_ arrays (1).
+var _kinds := PackedInt32Array()
+var _box_rows := PackedFloat32Array()
+var _box_columns := PackedInt32Array()
+var _shape_index := PackedInt32Array()
+## The radial shapes as NelvarRadial.flatten() has them.
+var _radials: Array = []
+## Segments: ends, half widths at the ends.
+var _seg_a := PackedVector2Array()
+var _seg_b := PackedVector2Array()
+var _seg_half := PackedFloat64Array()
+## Per bucket of ROWS rows: the shapes over it.
+var _buckets: Array[PackedInt32Array] = []
+var _origin := Vector2.ZERO
+var _inner := Rect2()
 var _edt := PackedFloat32Array()
 var _edt_want := 0
+var _thin_vertical := false
+var _thin_least := 0.0
 ## The two distance transforms and the field being filled (read by _sdf_row's threads).
 var _to_wall := PackedFloat32Array()
 var _to_floor := PackedFloat32Array()
@@ -50,10 +69,14 @@ func _carve() -> void:
 	_floor.resize(_size.x * _size.y)
 	_floor.fill(-BAND - 1.0)
 	_mask.resize(_size.x * _size.y)
+	_mask.fill(0)
+	_origin = _data.sdf_origin
+	_inner = _data.bounds.grow(-_config.margin * 0.5)
 	_buckets.clear()
 	_buckets.resize(_size.y / ROWS + 1)
 	for i in _buckets.size():
-		_buckets[i] = []
+		_buckets[i] = PackedInt32Array()
+	var radials: Array[NelvarRadial] = []
 	var shapes: Array = []
 	for hall in _data.halls:
 		shapes.append([0, hall.shape])
@@ -64,16 +87,35 @@ func _carve() -> void:
 			shapes.append([0, niche])
 		for i in passage.points.size() - 1:
 			shapes.append([1, passage.points[i], passage.points[i + 1], passage.half_widths[i], passage.half_widths[i + 1]])
+	_kinds.clear()
+	_box_rows.clear()
+	_box_columns.clear()
+	_shape_index.clear()
+	_seg_a.clear()
+	_seg_b.clear()
+	_seg_half.clear()
 	for shape: Array in shapes:
 		var box := _shape_box(shape)
-		var first := clampi(int((box.position.y - _data.sdf_origin.y) / CELL) / ROWS, 0, _buckets.size() - 1)
-		var last := clampi(int((box.end.y - _data.sdf_origin.y) / CELL) / ROWS, 0, _buckets.size() - 1)
+		var index := _kinds.size()
+		_kinds.append(shape[0])
+		_box_rows.append_array([box.position.y, box.end.y])
+		_box_columns.append_array([clampi(int((box.position.x - _origin.x) / CELL), 0, _size.x - 1),
+			clampi(int((box.end.x - _origin.x) / CELL) + 1, 0, _size.x - 1)])
+		if shape[0] == 1:
+			_shape_index.append(_seg_a.size())
+			_seg_a.append(shape[1])
+			_seg_b.append(shape[2])
+			_seg_half.append_array([shape[3], shape[4]])
+		else:
+			_shape_index.append(radials.size())
+			radials.append(shape[1])
+		var first := clampi(int((box.position.y - _origin.y) / CELL) / ROWS, 0, _buckets.size() - 1)
+		var last := clampi(int((box.end.y - _origin.y) / CELL) / ROWS, 0, _buckets.size() - 1)
 		for b in range(first, last + 1):
-			_buckets[b].append(shape)
+			_buckets[b].append(index)
+	_radials = NelvarRadial.flatten(radials)
 	var group := WorkerThreadPool.add_group_task(_carve_row, _size.y, NelvarPaintQueue.threads, true, "Cave walls")
 	WorkerThreadPool.wait_for_group_task_completion(group)
-	for i in _floor.size():
-		_mask[i] = 1 if _floor[i] > 0.0 else 0
 	# A sample of slack: the outline lies between the samples.
 	var least := (NelvarCaveData.FACE + NelvarCaveData.FACE_SPARE) * PIXEL + CELL * 1.5
 	for round_index in 2:
@@ -96,74 +138,112 @@ func _shape_box(shape: Array) -> Rect2:
 	return Rect2(radial_shape.center - Vector2.ONE * r, Vector2.ONE * r * 2.0)
 
 
-## One row of samples: the deepest floor shape over it, less the pillars and the edge.
+## One row of samples: the deepest floor shape over it, less the pillars and the edge;
+## then its mask (1 on the floor). NelvarRadial.signed_distance is written out over the
+## flat shapes, term for term (the same to the bit).
 func _carve_row(y: int) -> void:
-	var py := _data.sdf_origin.y + y * CELL
+	var floor_depth := _floor
+	var origin := _origin
+	var py := origin.y + y * CELL
 	var row := y * _size.x
-	var shapes: Array = _buckets[y / ROWS]
-	var columns: Array = []
-	for shape: Array in shapes:
-		var box := _shape_box(shape)
-		if py < box.position.y or py > box.end.y:
-			continue
-		var x0 := clampi(int((box.position.x - _data.sdf_origin.x) / CELL), 0, _size.x - 1)
-		var x1 := clampi(int((box.end.x - _data.sdf_origin.x) / CELL) + 1, 0, _size.x - 1)
-		match shape[0]:
-			0:
-				var hall: NelvarRadial = shape[1]
-				for x in range(x0, x1 + 1):
-					var d := hall.signed_distance(Vector2(_data.sdf_origin.x + x * CELL, py))
-					if d > _floor[row + x]:
-						_floor[row + x] = d
-			1:
-				var a: Vector2 = shape[1]
-				var b: Vector2 = shape[2]
-				var ha: float = shape[3]
-				var hb: float = shape[4]
+	var kinds := _kinds
+	var box_rows := _box_rows
+	var box_columns := _box_columns
+	var shape_index := _shape_index
+	var seg_a := _seg_a
+	var seg_b := _seg_b
+	var seg_half := _seg_half
+	var centers: PackedVector2Array = _radials[0]
+	var all_axes: PackedVector2Array = _radials[1]
+	var amplitudes: PackedFloat32Array = _radials[2]
+	var phases: PackedFloat32Array = _radials[3]
+	var from: PackedInt32Array = _radials[4]
+	var shapes := _buckets[y / ROWS]
+	# Floors and passages first (the deepest wins), then the pillars cut into them.
+	for pass_index in 2:
+		for shape in shapes:
+			var kind := kinds[shape]
+			if (kind == 2) != (pass_index == 1):
+				continue
+			if py < box_rows[shape * 2] or py > box_rows[shape * 2 + 1]:
+				continue
+			var x0 := box_columns[shape * 2]
+			var x1 := box_columns[shape * 2 + 1]
+			var index := shape_index[shape]
+			if kind == 1:
+				var a := seg_a[index]
+				var b := seg_b[index]
+				var ha := seg_half[index * 2]
+				var hb := seg_half[index * 2 + 1]
 				var span := b - a
 				var length_squared := maxf(span.length_squared(), 0.0001)
 				for x in range(x0, x1 + 1):
-					var p := Vector2(_data.sdf_origin.x + x * CELL, py)
+					var p := Vector2(origin.x + x * CELL, py)
 					var t := clampf((p - a).dot(span) / length_squared, 0.0, 1.0)
 					var d := lerpf(ha, hb, t) - p.distance_to(a + span * t)
-					if d > _floor[row + x]:
-						_floor[row + x] = d
-			2:
-				columns.append(shape)
-	for shape: Array in columns:
-		var column: NelvarRadial = shape[1]
-		var box := _shape_box(shape)
-		var x0 := clampi(int((box.position.x - _data.sdf_origin.x) / CELL), 0, _size.x - 1)
-		var x1 := clampi(int((box.end.x - _data.sdf_origin.x) / CELL) + 1, 0, _size.x - 1)
-		for x in range(x0, x1 + 1):
-			var d := -column.signed_distance(Vector2(_data.sdf_origin.x + x * CELL, py))
-			if d < _floor[row + x]:
-				_floor[row + x] = d
-	var inner := _data.bounds.grow(-_config.margin * 0.5)
+					if d > floor_depth[row + x]:
+						floor_depth[row + x] = d
+				continue
+			var center := centers[index]
+			var ax := all_axes[index]
+			var q0 := from[index]
+			var q1 := from[index + 1]
+			for x in range(x0, x1 + 1):
+				var offset := Vector2(origin.x + x * CELL, py) - center
+				var angle := 0.0
+				var away := 0.0
+				if offset.length_squared() >= 0.0001:
+					angle = offset.angle()
+					away = offset.length()
+				var c := cos(angle)
+				var s := sin(angle)
+				var bend := 1.0
+				for q in range(q0, q1):
+					bend += amplitudes[q] * cos(float(q - q0 + 2) * angle + phases[q])
+				var d := ax.x * ax.y / sqrt(ax.y * ax.y * c * c + ax.x * ax.x * s * s) * bend - away
+				if kind == 0:
+					if d > floor_depth[row + x]:
+						floor_depth[row + x] = d
+				elif -d < floor_depth[row + x]:
+					floor_depth[row + x] = -d
+	var inner := _inner
+	var mask := _mask
 	for x in _size.x:
-		var px := _data.sdf_origin.x + x * CELL
+		var px := origin.x + x * CELL
 		var edge := minf(minf(px - inner.position.x, inner.end.x - px), minf(py - inner.position.y, inner.end.y - py))
-		if edge < _floor[row + x]:
-			_floor[row + x] = edge
+		if edge < floor_depth[row + x]:
+			floor_depth[row + x] = edge
+		mask[row + x] = 1 if floor_depth[row + x] > 0.0 else 0
 
 
 ## Runs of wall thinner than `least` between floor on both sides (down the columns, or
 ## along the rows) become floor.
+## Each line on its own: lines run on several cores.
 func _cut_thin(vertical: bool, least: float) -> void:
+	_thin_vertical = vertical
+	_thin_least = least
 	var lines := _size.x if vertical else _size.y
-	var length := _size.y if vertical else _size.x
-	for line in lines:
-		var run_start := -1
-		for k in length:
-			var index := k * _size.x + line if vertical else line * _size.x + k
-			if _mask[index] == 0:
-				if run_start < 0:
-					run_start = k
-				continue
-			if run_start > 0 and (k - run_start) * CELL < least:
-				for j in range(run_start, k):
-					_mask[j * _size.x + line if vertical else line * _size.x + j] = 1
-			run_start = -1
+	var group := WorkerThreadPool.add_group_task(_thin_line, lines, NelvarPaintQueue.threads, true, "Cave thin walls")
+	WorkerThreadPool.wait_for_group_task_completion(group)
+
+
+func _thin_line(line: int) -> void:
+	var mask := _mask
+	var w := _size.x
+	var least := _thin_least
+	var first := line if _thin_vertical else line * w
+	var stride := w if _thin_vertical else 1
+	var length := _size.y if _thin_vertical else w
+	var run_start := -1
+	for k in length:
+		if mask[first + k * stride] == 0:
+			if run_start < 0:
+				run_start = k
+			continue
+		if run_start > 0 and (k - run_start) * CELL < least:
+			for j in range(run_start, k):
+				mask[first + j * stride] = 1
+		run_start = -1
 
 
 ## Crumbs of ice (small wall islands) melt into the floor; floor cut off from the main
@@ -323,23 +403,31 @@ func _transform(want: int) -> PackedFloat32Array:
 
 
 func _transform_row(y: int) -> void:
+	var mask := _mask
+	var edt := _edt
+	var want := _edt_want
+	var w := _size.x
+	var row := y * w
 	var f := PackedFloat32Array()
-	f.resize(_size.x)
-	for x in _size.x:
-		f[x] = 0.0 if _mask[y * _size.x + x] == _edt_want else BIG
-	var d := _line_transform(f, _size.x)
-	for x in _size.x:
-		_edt[y * _size.x + x] = d[x]
+	f.resize(w)
+	for x in w:
+		f[x] = 0.0 if mask[row + x] == want else BIG
+	var d := _line_transform(f, w)
+	for x in w:
+		edt[row + x] = d[x]
 
 
 func _transform_column(x: int) -> void:
+	var edt := _edt
+	var w := _size.x
+	var h := _size.y
 	var f := PackedFloat32Array()
-	f.resize(_size.y)
-	for y in _size.y:
-		f[y] = _edt[y * _size.x + x]
-	var d := _line_transform(f, _size.y)
-	for y in _size.y:
-		_edt[y * _size.x + x] = d[y]
+	f.resize(h)
+	for y in h:
+		f[y] = edt[y * w + x]
+	var d := _line_transform(f, h)
+	for y in h:
+		edt[y * w + x] = d[y]
 
 
 static func _line_transform(f: PackedFloat32Array, n: int) -> PackedFloat32Array:

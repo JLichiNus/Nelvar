@@ -130,11 +130,29 @@ func paint_fallen_rows(plan: FallenPlan, rows: Vector2i) -> Sheet:
 	var open := plan.open
 	var pieces := plan.pieces
 	var c := normal.y
+	# All the loop reads is in locals, and _span(), Sheet.put() and _fallen_bark() are
+	# written out (as in paint_trunk_rows).
+	var corner := sheet.corner
+	var width := sheet.size.x
+	var data := sheet.data
+	var owner := sheet.owner
+	var levels := sheet.level
+	var bayer := NelvarPixelArt.BAYER
+	var moss: Array = MOSS
+	var dead: Array = BARK[Wood.DEAD]
+	var oak: Array = BARK[Wood.OAK]
+	var span_a := c * c + 1.0
 	for y in sheet.size.y:
-		for x in sheet.size.x:
-			var p := Vector2(sheet.corner + Vector2i(x, y)) + Vector2(0.5, 0.5)
+		for x in width:
+			var p := Vector2(corner + Vector2i(x, y)) + Vector2(0.5, 0.5)
 			var q := (p - start).dot(normal)
-			var outer := _span(q, c, sink, radius)
+			# _span(q, c, sink, radius): a Vector2, so float32 as it was.
+			var b := 2.0 * (q * c - sink)
+			var disc := b * b - 4.0 * span_a * (q * q + sink * sink - radius * radius)
+			if disc < 0.0:
+				continue
+			var root := sqrt(disc)
+			var outer := Vector2((-b - root) / (2.0 * span_a), (-b + root) / (2.0 * span_a))
 			if outer.y < 0.0:
 				continue
 			var z := outer.y
@@ -149,7 +167,12 @@ func paint_fallen_rows(plan: FallenPlan, rows: Vector2i) -> Sheet:
 				surface = 1
 			if z < maxf(outer.x, 0.0):
 				continue
-			var hollow := _span(q, c, hollow_center, tunnel)
+			var hollow := Vector2(0.0, -1.0)
+			b = 2.0 * (q * c - hollow_center)
+			disc = b * b - 4.0 * span_a * (q * q + hollow_center * hollow_center - tunnel * tunnel)
+			if disc >= 0.0:
+				root = sqrt(disc)
+				hollow = Vector2((-b - root) / (2.0 * span_a), (-b + root) / (2.0 * span_a))
 			if hollow.y >= 0.0 and z > hollow.x and z < hollow.y and surface == 1:
 				# Looking into the hollow: its rotten bottom, or the floor of the tunnel.
 				z = hollow.x
@@ -160,8 +183,8 @@ func paint_fallen_rows(plan: FallenPlan, rows: Vector2i) -> Sheet:
 			if s < 0.0 or s > length:
 				continue
 			var across := q + z * c
-			var gx := sheet.corner.x + x
-			var gy := sheet.corner.y + y
+			var gx := corner.x + x
+			var gy := corner.y + y
 			var piece := clampi(int(s * STEP / NelvarThicketData.PIECE), 0, pieces - 1)
 			var color: Color
 			var level := 0.5
@@ -170,7 +193,29 @@ func paint_fallen_rows(plan: FallenPlan, rows: Vector2i) -> Sheet:
 					var n := Vector3(normal.x * across / radius, normal.y * across / radius, (z - sink) / radius)
 					var shade := n.x * SUN.x + n.y * SUN.y + n.z * SUN.z
 					level = 0.28 + shade * 0.5
-					color = _fallen_bark(s, across, z, level, gx, gy, salt, radius)
+					# _fallen_bark(): a palette and a level, ramped below, or the outline.
+					var palette := oak
+					var tone := level
+					var cracked := false
+					if level > 0.5 and z > radius * 0.9 and NelvarPixelArt.value_noise(gx * 0.12, gy * 0.12, salt + 3) > 0.45:
+						palette = moss
+						tone = level - 0.15
+					elif NelvarPixelArt.value_noise(s * 0.05, across * 0.08, salt + 1) > 0.7:
+						# Bark gone: grey wood with long cracks along the trunk.
+						if absf(NelvarPixelArt.value_noise(s * 0.012, across * 0.4, salt + 2) - 0.5) < 0.04:
+							cracked = true
+						palette = dead
+					else:
+						var furrow := NelvarPixelArt.value_noise(s * 0.03, across * 0.35, salt + 4)
+						tone = level - 0.35 if furrow < 0.34 else level + (furrow - 0.5) * 0.3
+					if cracked:
+						color = OUTLINE
+					else:
+						var t := clampf(tone, 0.0, 0.9999) * (palette.size() - 1)
+						var shade_index := int(t)
+						if (t - shade_index) * 16.0 > bayer[(gy & 3) * 4 + (gx & 3)] + 0.5:
+							shade_index += 1
+						color = palette[mini(shade_index, palette.size() - 1)]
 					if across > tunnel * 0.6 and z < top * 0.62 and fallen.in_breach(s * STEP):
 						var breach := _breach_at(fallen, s * STEP)
 						var arch := (1.0 - pow(absf(s * STEP - breach.x) / (breach.y * 0.5), 2.0)) * top * 0.62
@@ -195,7 +240,13 @@ func paint_fallen_rows(plan: FallenPlan, rows: Vector2i) -> Sheet:
 						var stroke := fposmod(u - z * 0.6, 4.0)
 						if u < 12.0 and stroke < 1.0 and z > tunnel * 0.3 and z < tunnel * 1.2:
 							color = SPLINTER[2]
-			sheet.put(x, y, color, 255 if z < 3.0 else FADES, piece, level)
+			var i := y * width + x
+			data[i * 4] = color.r8
+			data[i * 4 + 1] = color.g8
+			data[i * 4 + 2] = color.b8
+			data[i * 4 + 3] = 255 if z < 3.0 else FADES
+			owner[i] = piece
+			levels[i] = level
 	return sheet
 
 
@@ -208,40 +259,11 @@ func finish_fallen(plan: FallenPlan, bands: Array) -> Array[Piece]:
 	return sheet.cut(plan.pieces, plan.origins, plan.alongs)
 
 
-## The range of heights a ray up from the ground point (q across, sloped by c) spends inside
-## a circle of `radius` round `center` height above the axis: (from, to), to < 0 if none.
-func _span(q: float, c: float, center: float, radius: float) -> Vector2:
-	var a := c * c + 1.0
-	var b := 2.0 * (q * c - center)
-	var k := q * q + center * center - radius * radius
-	var disc := b * b - 4.0 * a * k
-	if disc < 0.0:
-		return Vector2(0.0, -1.0)
-	var root := sqrt(disc)
-	return Vector2((-b - root) / (2.0 * a), (-b + root) / (2.0 * a))
-
-
 func _breach_at(fallen: NelvarThicketData.Fallen, along: float) -> Vector2:
 	for breach in fallen.breaches:
 		if absf(along - breach.x) < breach.y * 0.5:
 			return breach
 	return Vector2(along, 1.0)
-
-
-func _fallen_bark(s: float, across: float, z: float, level: float, gx: int, gy: int, salt: int, radius: float) -> Color:
-	var bare := NelvarPixelArt.value_noise(s * 0.05, across * 0.08, salt + 1)
-	var crack := NelvarPixelArt.value_noise(s * 0.012, across * 0.4, salt + 2)
-	if level > 0.5 and z > radius * 0.9 and NelvarPixelArt.value_noise(gx * 0.12, gy * 0.12, salt + 3) > 0.45:
-		return ramp(MOSS, level - 0.15, gx, gy)
-	if bare > 0.7:
-		# Bark gone: grey wood with long cracks along the trunk.
-		if absf(crack - 0.5) < 0.04:
-			return OUTLINE
-		return ramp(BARK[Wood.DEAD], level, gx, gy)
-	var furrow := NelvarPixelArt.value_noise(s * 0.03, across * 0.35, salt + 4)
-	if furrow < 0.34:
-		return ramp(BARK[Wood.OAK], level - 0.35, gx, gy)
-	return ramp(BARK[Wood.OAK], level + (furrow - 0.5) * 0.3, gx, gy)
 
 
 ## Shelf fungi on the south side, ferns and grass on the top.

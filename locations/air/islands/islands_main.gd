@@ -32,6 +32,16 @@ var guard: NelvarFallGuard
 var falls: int:
 	get:
 		return guard.falls if guard != null else 0
+## The art while it is painted (_paint_world()), in the order of the data.
+var _island_arts: Array[NelvarIslandArt] = []
+var _bridge_arts: Array[NelvarBridgeArt] = []
+var _tree_arts: Array[NelvarTreeArt] = []
+var _prop_arts: Array[NelvarPropArt] = []
+var _terrain_painter := NelvarTerrainPainter.new()
+var _bridge_painter := NelvarBridgePainter.new()
+var _tree_painter := NelvarTreePainter.new()
+var _prop_painter := NelvarPropPainter.new()
+var _style: NelvarTerrainStyle
 @onready var cloud_sea: NelvarCloudSea = $CloudSea
 @onready var wind: NelvarWindParticles = $Wind
 @onready var world_view: NelvarWorldView = $World
@@ -47,24 +57,27 @@ func _build() -> void:
 	if world_data == null:
 		fail("Не удалось построить карту")
 		return
-	world_view.build(world_data)
+	forest_data = NelvarForestGenerator.new().generate(world_data, forest_config)
+	prop_data = NelvarPropGenerator.new().generate(world_data, forest_data, forest_config, prop_config)
+	_paint_world()
+	world_view.build(world_data, _island_arts, _bridge_arts)
 	cloud_sea.texel_size = world_view.terrain_style.pixel_size
 	cloud_sea.set_world_seed(world_data.world_seed)
 	wind.texel_size = world_view.terrain_style.pixel_size
-	forest_data = NelvarForestGenerator.new().generate(world_data, forest_config)
-	var tree_painter := NelvarTreePainter.new()
-	for tree in forest_data.trees:
+	for i in forest_data.trees.size():
 		var node := NelvarTree.new()
-		node.setup(tree, tree_painter.paint(tree, world_view.terrain_style))
+		node.setup(forest_data.trees[i], _tree_arts[i])
 		actors.add_child(node)
 		tree_nodes.append(node)
-	prop_data = NelvarPropGenerator.new().generate(world_data, forest_data, forest_config, prop_config)
-	var prop_painter := NelvarPropPainter.new()
-	for prop in prop_data.props:
+	for i in prop_data.props.size():
 		var node := NelvarProp.new()
-		node.setup(prop, prop_painter.paint(prop, world_view.terrain_style))
+		node.setup(prop_data.props[i], _prop_arts[i])
 		actors.add_child(node)
 		prop_nodes.append(node)
+	_island_arts = []
+	_bridge_arts = []
+	_tree_arts = []
+	_prop_arts = []
 	guard = NelvarFallGuard.new(self, player, COYOTE_TIME, FALL_TIME, 0.35)
 	guard.safe_position = enter_player()
 	enemy_spawner.start(NelvarIslandsGround.new(world_data, forest_data, prop_data))
@@ -81,6 +94,56 @@ func _build() -> void:
 	print("Nelvar seed: %d | islands: %d | bridges: %d | chunks: %d | trees: %d | groves: %d | rocks: %d | bushes: %d" % [
 		world_data.world_seed, world_data.islands.size(), world_data.bridges.size(),
 		world_data.leaves.size(), tree_nodes.size(), forest_data.clusters.size(), rocks, bushes])
+
+
+## The islands, the bridges, the trees, the rocks and the bushes, all painted on several
+## cores before the first frame (NelvarPaintQueue: all of it is urgent, the map is small).
+func _paint_world() -> void:
+	_island_arts.resize(world_data.islands.size())
+	_bridge_arts.resize(world_data.bridges.size())
+	_tree_arts.resize(forest_data.trees.size())
+	_prop_arts.resize(prop_data.props.size())
+	_style = world_view.terrain_style
+	var queue := NelvarPaintQueue.new(_paint_job, _lay, "Air art")
+	for i in world_data.islands.size():
+		queue.add(["island", i], 0.0, true)
+	for i in world_data.bridges.size():
+		queue.add(["bridge", i], 0.0, true)
+	for i in forest_data.trees.size():
+		queue.add(["tree", i], 0.0, true)
+	for i in prop_data.props.size():
+		queue.add(["prop", i], 0.0, true)
+	queue.start(0.0)
+	queue.wait()
+
+
+## Runs on the painters.
+func _paint_job(job: Array) -> Variant:
+	var style := _style
+	var i: int = job[1]
+	match job[0]:
+		"island":
+			return _terrain_painter.paint_island(world_data.islands[i], world_data, style)
+		"bridge":
+			return _bridge_painter.paint_bridge(world_data.bridges[i], world_data, maxi(1, style.pixel_size))
+		"tree":
+			return _tree_painter.paint(forest_data.trees[i], style)
+	return _prop_painter.paint(prop_data.props[i], style)
+
+
+## On the main thread: the textures made, the art kept in its place.
+func _lay(job: Array, result: Variant, _late: bool) -> void:
+	var i: int = job[1]
+	result.bake()
+	match job[0]:
+		"island":
+			_island_arts[i] = result
+		"bridge":
+			_bridge_arts[i] = result
+		"tree":
+			_tree_arts[i] = result
+		"prop":
+			_prop_arts[i] = result
 
 
 func _physics_process(delta: float) -> void:

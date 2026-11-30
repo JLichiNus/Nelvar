@@ -65,20 +65,27 @@ func stack(bands: Array) -> void:
 		owner.append_array(part.owner)
 		level.append_array(part.level)
 
-## Dark outline on the shaded outer edge (the lit upper right stays open).
+## Dark outline on the shaded outer edge (the lit upper right stays open). is_body() is
+## written out (alpha above 200; nothing outside), and the marks only change colours, not
+## alphas, so they are written as they are found.
 func outline(color: Color, limit: float) -> void:
-	var marks: Array[Vector2i] = []
-	for y in size.y:
-		for x in size.x:
-			if not is_body(x, y) or level[y * size.x + x] >= limit:
+	var pixels := data
+	var levels := level
+	var w := size.x
+	var h := size.y
+	var r := color.r8
+	var g := color.g8
+	var b := color.b8
+	for y in h:
+		for x in w:
+			var i := y * w + x
+			if pixels[i * 4 + 3] <= 200 or levels[i] >= limit:
 				continue
-			if not is_body(x - 1, y) or not is_body(x + 1, y) or not is_body(x, y - 1) or not is_body(x, y + 1):
-				marks.append(Vector2i(x, y))
-	for p in marks:
-		var i := (p.y * size.x + p.x) * 4
-		data[i] = color.r8
-		data[i + 1] = color.g8
-		data[i + 2] = color.b8
+			if x == 0 or x == w - 1 or y == 0 or y == h - 1 or pixels[i * 4 - 1] <= 200 \
+					or pixels[i * 4 + 7] <= 200 or pixels[(i - w) * 4 + 3] <= 200 or pixels[(i + w) * 4 + 3] <= 200:
+				pixels[i * 4] = r
+				pixels[i * 4 + 1] = g
+				pixels[i * 4 + 2] = b
 
 ## The pixels of each piece as their own picture.
 func cut(pieces: int, origins: Array[Vector2], alongs: PackedFloat32Array) -> Array[Piece]:
