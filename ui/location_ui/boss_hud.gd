@@ -17,7 +17,7 @@ var _chip_tween: Tween
 var _refill_tween: Tween
 var _title_tween: Tween
 var _last_health := -1.0
-## Seconds left of a hit's jolt, and where the bar stands when still.
+## Seconds left of a hit's jolt, and where the bar stood when it began (INF at rest).
 var _shake := 0.0
 var _bar_home := Vector2.INF
 var _time := 0.0
@@ -148,13 +148,17 @@ func _process(delta: float) -> void:
 	if not bar.visible:
 		return
 	_time += delta
-	if _bar_home == Vector2.INF:
-		_bar_home = bar.position
 	_shake = maxf(_shake - delta, 0.0)
-	var jolt := Vector2.ZERO
+	# The bar is moved only while it shakes, from where the layout put it when the shake
+	# began; at rest the layout owns it (a resize after F11 moves it).
 	if _shake > 0.0:
-		jolt = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)).round() * 3.0 * ceilf(_shake * 10.0)
-	bar.position = _bar_home + jolt
+		if _bar_home == Vector2.INF:
+			_bar_home = bar.position
+		var jolt := Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)).round() * 3.0 * ceilf(_shake * 10.0)
+		bar.position = _bar_home + jolt
+	elif _bar_home != Vector2.INF:
+		bar.position = _bar_home
+		_bar_home = Vector2.INF
 	var run := fmod(_time * 420.0, fill.size.x + 500.0) - 60.0
 	sheen.position = Vector2(roundf(run / 3.0) * 3.0, 0.0)
 	sheen.size = Vector2(36.0, fill.size.y)

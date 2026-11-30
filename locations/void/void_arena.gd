@@ -96,6 +96,7 @@ func start_fight() -> void:
 	for glow in _rune_glows:
 		create_tween().tween_property(glow, "modulate:a", 1.0, SEAL_TIME)
 	boss = NelvarTheOne.new()
+	boss.seed_rng(("%d/boss" % data.world_seed).hash())
 	boss.position = data.arena_center
 	add_child(boss)
 	boss.defeated.connect(_on_boss_defeated)

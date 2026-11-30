@@ -67,7 +67,8 @@ func _draw() -> void:
 	if pending:
 		owners.push_front(own)
 
-	var title := "E — мутация" if pending else "Адаптация"
+	# The key from the InputMap, as the toast has it: the two must not disagree after a rebind.
+	var title := "%s — мутация" % NelvarMutationHud.action_key_name(&"mutate") if pending else "Адаптация"
 	# Sigils stop one art pixel short of the title's dark outline.
 	var sigil_limit := _text_x(title) - ART_PIXEL * 2.0
 	var x := 18.0

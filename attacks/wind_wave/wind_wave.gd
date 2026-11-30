@@ -48,11 +48,9 @@ func _ready() -> void:
 	area_entered.connect(_on_area_entered)
 
 
-func launch(
-	origin: Vector2,
-	launch_direction: Vector2,
-	collision_enabled: bool = true
-) -> void:
+## Monitoring and monitorable stay as wind_wave.tscn has them: the wave finds what it
+## hits, nothing needs to find the wave.
+func launch(origin: Vector2, launch_direction: Vector2) -> void:
 	global_position = origin
 	if launch_direction.length_squared() > 0.0001:
 		direction = launch_direction.normalized()
@@ -63,8 +61,6 @@ func launch(
 	_hit_targets.clear()
 	_setup_visual()
 	_setup_air()
-	monitoring = collision_enabled
-	monitorable = collision_enabled
 
 	var tween := create_tween().set_parallel(true)
 	tween.tween_property(

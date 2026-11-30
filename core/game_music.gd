@@ -123,7 +123,7 @@ func start(playlist: StringName) -> void:
 		_last = -1
 	if _player.playing and switching:
 		# The other location's track fades out, then this one's begins.
-		_stop_tween = create_tween()
+		_stop_tween = create_tween().set_ignore_time_scale(true)
 		_stop_tween.tween_property(_player, "volume_db", -80.0, SWITCH_FADE) \
 			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 		_stop_tween.tween_callback(_player.stop)
@@ -143,7 +143,7 @@ func stop() -> void:
 		_stop_tween.kill()
 	if not _player.playing:
 		return
-	_stop_tween = create_tween()
+	_stop_tween = create_tween().set_ignore_time_scale(true)
 	_stop_tween.tween_property(_player, "volume_db", -80.0, STOP_FADE) \
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	_stop_tween.tween_callback(_player.stop)
@@ -168,7 +168,8 @@ func _process(delta: float) -> void:
 	if _player.playing:
 		_player.volume_db = VOLUME_DB + linear_to_db(_fade_level())
 	elif _silence_left > 0.0:
-		_silence_left -= delta
+		# Real seconds: the Void's slow motion or /timescale must not stretch the silence.
+		_silence_left -= delta / Engine.time_scale if Engine.time_scale > 0.0 else delta
 		if _silence_left <= 0.0:
 			_play_next()
 

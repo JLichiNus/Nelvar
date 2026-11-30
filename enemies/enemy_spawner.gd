@@ -33,9 +33,15 @@ extends Node2D
 @export_category("Visual")
 @export var appear_duration: float = 0.3
 
+## Where and what appears. The map seeds it from its visit (NelvarLocation), random otherwise.
+var rng := RandomNumberGenerator.new()
 var _spawn_time_left := 0.0
 ## Земля карты; null — тестовая сцена без карты.
 var _ground: NelvarGround
+
+
+func _init() -> void:
+	rng.randomize()
 
 
 func _ready() -> void:
@@ -100,7 +106,7 @@ func _pick_scene() -> PackedScene:
 			continue
 		open.append(kind)
 		total += kind.weight
-	var roll := randf() * total
+	var roll := rng.randf() * total
 	for kind in open:
 		roll -= kind.weight
 		if roll <= 0.0:
@@ -118,8 +124,8 @@ func _pick_spawn_point() -> Variant:
 		return _pick_world_spawn_point()
 	for _attempt in maxi(spawn_attempts, 1):
 		var point := Vector2(
-			randf_range(spawn_area.position.x, spawn_area.end.x),
-			randf_range(spawn_area.position.y, spawn_area.end.y)
+			rng.randf_range(spawn_area.position.x, spawn_area.end.x),
+			rng.randf_range(spawn_area.position.y, spawn_area.end.y)
 		)
 		if (
 			not is_instance_valid(player)
@@ -135,8 +141,8 @@ func _pick_world_spawn_point() -> Variant:
 		center = player.global_position
 	var max_distance := maxf(max_distance_from_player, min_distance_from_player)
 	for _attempt in maxi(world_spawn_attempts, 1):
-		var point := center + Vector2.from_angle(randf() * TAU) \
-			* randf_range(min_distance_from_player, max_distance)
+		var point := center + Vector2.from_angle(rng.randf() * TAU) \
+			* rng.randf_range(min_distance_from_player, max_distance)
 		if not _ground.can_spawn_at(point, spawn_clearance):
 			continue
 		if is_instance_valid(player):

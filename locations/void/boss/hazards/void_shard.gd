@@ -59,8 +59,8 @@ func _step(_delta: float) -> void:
 		queue_free()
 		return
 	position = _origin + _point_at(flight)
-	if player_point().distance_squared_to(global_position) < HIT_RADIUS * HIT_RADIUS:
-		hurt()
+	# A touch that does no harm (flight, invulnerability) lets the shard fly on through.
+	if player_point().distance_squared_to(global_position) < HIT_RADIUS * HIT_RADIUS and hurt():
 		sound(&"shard_hit", Vector2.ZERO, 0.0, randf_range(0.93, 1.07))
 		NelvarVoidFx.burst(get_parent(), global_position + LIFT, 8, PALE, 145.0, 0.32)
 		queue_free()

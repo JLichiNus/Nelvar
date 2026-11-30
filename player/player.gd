@@ -392,7 +392,8 @@ func fall_into_abyss(duration: float, tint := ABYSS_TINT) -> void:
 
 
 func recover_at(point: Vector2) -> void:
-	if not _is_falling:
+	# Died on the way down (take_damage does not spare a falling player): the body stays gone.
+	if not _is_falling or _is_dead:
 		return
 	_is_falling = false
 	body_visual.stop_tween()

@@ -11,6 +11,9 @@ extends RefCounted
 ## fade in). A job laid in may queue another with then() (a big picture's finishing once its
 ## bands are in): it counts as urgent if the job that queued it did.
 
+## How long wait() and finish() wait for the jobs before giving up.
+const WAIT_LIMIT_MS := 60000
+
 ## Painters: one a physical core, more slow each other down.
 static var threads := clampi(OS.get_processor_count() >> 1, 2, 12)
 
@@ -68,18 +71,35 @@ func start(reach: float) -> void:
 
 ## Lays in results until the urgent jobs are all in (the rest goes on painting).
 func wait() -> void:
+	var since := Time.get_ticks_msec()
 	while _wanted > 0:
 		lay_in()
 		if _wanted > 0:
+			if _overdue(since, "urgent", _wanted):
+				return
 			OS.delay_usec(500)
 
 
 ## Lays in results until everything is in (the tests).
 func finish() -> void:
+	var since := Time.get_ticks_msec()
 	while _left > 0:
 		lay_in()
 		if _left > 0:
+			if _overdue(since, "all", _left):
+				return
 			OS.delay_usec(1000)
+
+
+## A job that never came back (a painter that failed some other way than a script error,
+## which only gives a null result) must not hang the load forever: after WAIT_LIMIT the
+## wait gives up and says so.
+func _overdue(since: int, what: String, missing: int) -> bool:
+	if Time.get_ticks_msec() - since < WAIT_LIMIT_MS:
+		return false
+	push_error("%s: %d %s paint jobs still not in after %d s; going on without them" % [
+		_name, missing, what, WAIT_LIMIT_MS / 1000])
+	return true
 
 
 func busy() -> bool:

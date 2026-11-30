@@ -103,7 +103,6 @@ func attach(value: NelvarMutationState) -> void:
 	state = value
 	if not state.started:
 		state.started = true
-		state.rng.randomize()
 		state.threshold = first_threshold
 		_refill_queue()
 		return

@@ -394,9 +394,15 @@ func _walk_route(game) -> String:
 		if not await _go_to_middle(game, here):
 			return "fell walking to the middle before " + what
 		var waited := 0
+		var falls: int = game.falls
 		while not _good_moment(game, here, there):
 			await physics_frame
 			waited += 1
+			if game.falls != falls:
+				var middle := here.position + here.offset_at(game._time)
+				return "fell waiting (%s, %.0f px from the middle) before %s" % [
+					NelvarVoidData.Motion.keys()[here.motion],
+					player.global_position.distance_to(middle), what]
 			if waited > 60 * 25:
 				return "waited too long before " + what
 		if not await _cross(game, here, there, here.gap):
@@ -420,7 +426,8 @@ func _go_to_middle(game, piece: NelvarVoidData.Debris) -> bool:
 	var falls: int = game.falls
 	for frame in 60 * 4:
 		var middle := piece.position + piece.offset_at(game._time)
-		if player.global_position.distance_to(middle) < 10.0:
+		# Still in the air after a flight, the player drifts on: steer until they land.
+		if player.global_position.distance_to(middle) < 10.0 and not player.is_airborne():
 			break
 		_press_direction(player.global_position.direction_to(middle))
 		await physics_frame
@@ -483,8 +490,9 @@ func _cross(game, here: NelvarVoidData.Debris, there: NelvarVoidData.Debris,
 		var middle := there.position + there.offset_at(game._time)
 		_press_direction(player.global_position.direction_to(middle), false)
 		var local := player.global_position - middle
-		# Firm footing: the whole body is over the piece (logs are barely wider).
-		if there.supports(player.global_position, game._time, 0.0) \
+		# Firm footing: landed, the whole body over the piece (logs are barely wider). A
+		# flight still carries the player on and could take them past a small piece.
+		if not player.is_airborne() and there.supports(player.global_position, game._time, 0.0) \
 				and NelvarVoidData.distance_to_outline(local, there.polygon) > NelvarPlayer.BODY_RADIUS:
 			arrived = true
 			break

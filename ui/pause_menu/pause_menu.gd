@@ -183,7 +183,8 @@ func _animate(full_time: float) -> void:
 	if _tween != null:
 		_tween.kill()
 	var goal := 1.0 if _open else 0.0
-	_tween = create_tween()
+	# Opened in the Void's slow motion or under /timescale, it still opens at its pace.
+	_tween = create_tween().set_ignore_time_scale(true)
 	_tween.tween_method(_set_progress, _progress, goal, full_time * absf(goal - _progress))
 	if not _open:
 		_tween.tween_callback(hide)

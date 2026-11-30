@@ -4,9 +4,12 @@ extends RefCounted
 ## run's seed and the visits made so far. Plain data, no nodes: the nodes that use it
 ## (NelvarPlayer, NelvarMutationDirector) hold the rules, GameFlow holds the run.
 ##
-## The run's seed decides everything else: the map «Играть» opens (start_rng()) and every
-## visit's seed (seed_for_visit()), so one number reproduces the run. The first visit
-## takes the run's seed itself: `--seed=N` gives the same map N as it always did.
+## The run's seed decides everything else: the map «Играть» opens (start_rng()), every
+## visit's seed (seed_for_visit()) and the mutations' rolls, and each visit's seed in turn
+## the map, where enemies appear and the boss's choices (NelvarVisit.rng()). The first
+## visit takes the run's seed itself: `--seed=N` gives the same map N as it always did.
+## Not seeded: the enemies' own behaviour (their AI and effects use the global randf()),
+## so a fight replays only as far as the player and the enemies do the same.
 
 var player := NelvarPlayerProgress.new()
 var mutations := NelvarMutationState.new()
@@ -19,6 +22,7 @@ var visits: Array[Dictionary] = []
 static func create(run_seed: int) -> NelvarRunState:
 	var state := NelvarRunState.new()
 	state.seed = run_seed
+	state.mutations.rng.seed = ("%d/mutations" % run_seed).hash()
 	return state
 
 

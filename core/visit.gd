@@ -38,6 +38,14 @@ static func next(run: NelvarRunState, location: NelvarLocationDef, entry: String
 	return visit
 
 
+## A generator for one purpose of this visit (`purpose`: "spawner", "boss"), seeded from
+## the visit's seed: the same visit rolls the same.
+func rng(purpose: String) -> RandomNumberGenerator:
+	var result := RandomNumberGenerator.new()
+	result.seed = ("%d/%s" % [seed, purpose]).hash()
+	return result
+
+
 ## A visit with no run going: a run of its own whose first visit this is. `with_seed`: an
 ## explicit seed (the tests); null takes `--seed` or a random one.
 static func standalone(location: NelvarLocationDef = null, with_seed: Variant = null) -> NelvarVisit:

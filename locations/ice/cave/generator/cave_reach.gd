@@ -94,7 +94,11 @@ func _reachable(blocked: PackedByteArray) -> bool:
 				var next := ny * w + nx
 				if seen[next] == 1 or _open[next] == 0 or blocked[next] == 1:
 					continue
-				if dx != 0 and dy != 0 and (_open[y * w + nx] == 0 or _open[ny * w + x] == 0):
+				# A diagonal step needs both corner cells walkable: open and not blocked.
+				var side := y * w + nx
+				var other := ny * w + x
+				if dx != 0 and dy != 0 and (_open[side] == 0 or _open[other] == 0
+						or blocked[side] == 1 or blocked[other] == 1):
 					continue
 				seen[next] = 1
 				queue.append(next)

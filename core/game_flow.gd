@@ -150,6 +150,8 @@ func _change_to_map(next_run: NelvarRunState, target: NelvarLocationDef, entry: 
 		return
 	map.visit = NelvarVisit.next(next_run, target, entry)
 	if not _swap(map):
+		# The visit was not made: it must not shift the seeds of the run's next visits.
+		next_run.visits.pop_back()
 		await _fail()
 		return
 	run = next_run
@@ -202,14 +204,16 @@ func _fail() -> void:
 	change_failed.emit()
 
 
-## The scene changes to `next`; false (and `next` freed) if it could not.
+## The scene changes to `next`; false (and `next` freed) if it could not: the old scene
+## then stays, still the location played and its player's death still watched.
 func _swap(next: Node) -> bool:
-	_leave_location()
 	var error := get_tree().change_scene_to_node(next)
 	if error != OK:
 		push_error("GameFlow: the scene could not change (error %d)" % error)
 		next.free()
 		return false
+	# The old scene is out of the tree but not yet freed: its player can still be unwatched.
+	_leave_location()
 	# After the old scene has left: its _exit_tree (the Void's slow motion, the pause
 	# menu) puts back what it had changed.
 	Engine.time_scale = 1.0
@@ -248,10 +252,10 @@ func _leave_location() -> void:
 	location = null
 
 
-## A death: after DEATH_DELAY (paused with the game), back to the menu — unless that
+## A death: after DEATH_DELAY real seconds (paused with the game), back to the menu — unless that
 ## scene is not the one played any more.
 func _on_player_died(scene: Node) -> void:
-	get_tree().create_timer(DEATH_DELAY, false).timeout.connect(func() -> void:
+	get_tree().create_timer(DEATH_DELAY, false, false, true).timeout.connect(func() -> void:
 		if is_instance_valid(scene) and get_tree().current_scene == scene:
 			to_menu())
 

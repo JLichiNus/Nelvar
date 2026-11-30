@@ -66,9 +66,13 @@ func fall(tint: Color, damage: float, hint := "") -> bool:
 	falls += 1
 	_over_time = 0.0
 	player.fall_into_abyss(fall_time, tint)
-	await host.get_tree().create_timer(fall_time + rise_delay, false).timeout
+	# The host's own tween, not a SceneTreeTimer: if the map is left meanwhile, the tween
+	# goes with it and neither this nor the map's await resumes on a freed map.
+	var wait := host.create_tween()
+	wait.tween_interval(fall_time + rise_delay)
+	await wait.finished
 	falling = false
-	if not is_instance_valid(player):
+	if not is_instance_valid(host) or not is_instance_valid(player):
 		return false
 	player.recover_at(spot.call() if spot.is_valid() else safe_position)
 	player.take_damage(damage)

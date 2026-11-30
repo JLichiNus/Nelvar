@@ -22,5 +22,10 @@ var owners := {}
 var pending := false
 var pending_left := 0.0
 var offers: Array[StringName] = []
-## Every roll of the run: the queue, the cards, the versions' picks.
+## Every roll of the run: the queue, the cards, the versions' picks. Random until the run
+## seeds it (NelvarRunState.create()).
 var rng := RandomNumberGenerator.new()
+
+
+func _init() -> void:
+	rng.randomize()

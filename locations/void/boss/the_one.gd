@@ -85,6 +85,7 @@ var _trail_width := 30.0
 var _locked_reach := Vector2.ZERO
 var _last_attack := &""
 var _rng := RandomNumberGenerator.new()
+var _rng_seeded := false
 var _aim: NelvarVoidAim
 var _aim_age := 0.0
 var _aim_total := 1.0
@@ -129,7 +130,14 @@ func _ready() -> void:
 	body.name = "Body"
 	add_child(body)
 	body.presence = 0.0
-	_rng.randomize()
+	if not _rng_seeded:
+		_rng.randomize()
+
+
+## Its choices from a fixed seed (the arena gives the visit's); random otherwise.
+func seed_rng(value: int) -> void:
+	_rng.seed = value
+	_rng_seeded = true
 
 
 ## Called by the arena once the fight starts: the Only One forms out of the sigil.
@@ -383,15 +391,26 @@ func _between(token: int) -> bool:
 	if from_center.length() > ROAM_RADIUS:
 		_walk_target = arena_center + from_center.normalized() * ROAM_RADIUS
 	_walking = true
-	var alive := await _wait(time, token)
+	# A stale pause (the phase broke meanwhile) leaves the new brain's walk alone.
+	if not await _wait(time, token):
+		return false
 	_walking = false
 	body.pose = &"idle"
-	return alive
+	return true
 
 
 func _wait(seconds: float, token: int) -> bool:
-	await get_tree().create_timer(seconds, false).timeout
+	await _after(seconds)
 	return token == _token and not dead
+
+
+## Fires after `seconds` of the boss's own time. Its own tween, not a SceneTreeTimer: once
+## the boss is freed (its death, the map left mid-fight) the coroutines waiting on it never
+## resume on the freed instance.
+func _after(seconds: float) -> Signal:
+	var tween := create_tween()
+	tween.tween_interval(maxf(seconds, 0.0))
+	return tween.finished
 
 
 ## One or more dashes, each wound up for its time in `windups` and aimed anew at
@@ -655,17 +674,21 @@ func _attack_collapse(token: int) -> void:
 	sectors.start = arena_center.direction_to(player.global_position).angle()
 	_spawn(sectors, arena_center, DAMAGE["sectors"])
 	# A new phase takes the collapse away with it.
-	phase_changed.connect(func(_phase: int) -> void:
+	var drop := func(_phase: int) -> void:
 		if is_instance_valid(sectors):
-			sectors.queue_free(), CONNECT_ONE_SHOT)
+			sectors.queue_free()
+	phase_changed.connect(drop, CONNECT_ONE_SHOT)
 	# Show the destination before the boss can make contact at the centre.
-	if not await _wait(0.45, token):
-		return
-	if not await _blink_to(arena_center, token):
-		return
-	if not await _wait(sectors.duration() - sectors.age + 0.3, token):
-		return
-	body.pose = &"idle"
+	var alive := await _wait(0.45, token)
+	if alive:
+		alive = await _blink_to(arena_center, token)
+	if alive:
+		alive = await _wait(sectors.duration() - sectors.age + 0.3, token)
+	# Over without a phase change: the next collapse must not pile up another connection.
+	if phase_changed.is_connected(drop):
+		phase_changed.disconnect(drop)
+	if alive:
+		body.pose = &"idle"
 
 
 ## The second outward spiral crosses the first as it curls back in.
@@ -766,7 +789,7 @@ func _shift_phase() -> void:
 	_echo_burst(token)
 	if phase >= 3:
 		await _blink_to(arena_center, token)
-	await get_tree().create_timer(SHIFT_TIME, false).timeout
+	await _after(SHIFT_TIME)
 	if dead or token != _token:
 		return
 	# Whole again for the next phase (the bar has filled up meanwhile).
@@ -779,13 +802,15 @@ func _shift_phase() -> void:
 
 ## A second, wider ring a moment after the phase breaks.
 func _echo_burst(token: int) -> void:
-	await get_tree().create_timer(0.45, false).timeout
+	await _after(0.45)
 	if token == _token and not dead:
 		_burst(520.0, 0.7)
 
 
 func _die() -> void:
 	dead = true
+	# Its death takes ~3 s: no aim, split or reflection must find it meanwhile.
+	remove_from_group(&"enemies")
 	get_tree().call_group(&"player", &"register_kill")
 	_token += 1
 	active = false
@@ -816,7 +841,7 @@ func _die() -> void:
 	# Light bursting out of it here and there, faster and faster...
 	var flashes := 7
 	for i in flashes:
-		await get_tree().create_timer(DEATH_TIME * 0.5 / flashes * (1.0 - i * 0.08), false).timeout
+		await _after(DEATH_TIME * 0.5 / flashes * (1.0 - i * 0.08))
 		var at := heart + Vector2(_rng.randf_range(-28.0, 28.0), _rng.randf_range(-60.0, 60.0))
 		_burst(50.0 + i * 12.0, 0.25 + i * 0.05, at)
 		body.flare(1.0 + i * 0.3)

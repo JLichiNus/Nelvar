@@ -57,9 +57,14 @@ func _step(_delta: float) -> void:
 func _draw_glow() -> void:
 	pass
 
-func hurt() -> void:
-	if is_instance_valid(player) and not player.is_falling():
-		player.take_damage(damage, global_position)
+## Hurts the player; true if they really lost health (not in flight, not invulnerable,
+## not falling).
+func hurt() -> bool:
+	if not is_instance_valid(player) or player.is_falling():
+		return false
+	var before := player.health
+	player.take_damage(damage, global_position)
+	return player.health < before
 
 func player_point() -> Vector2:
 	return player.global_position if is_instance_valid(player) else Vector2.INF
@@ -75,10 +80,10 @@ func sound(name: StringName, at := Vector2.ZERO, volume := 0.0, pitch := 1.0) ->
 	NelvarBossSound.play(name, get_parent(), to_global(at), volume, pitch)
 
 ## Stops a continuous emitter after `delay` (its last sparks still finish).
+## The particles' own tween: freed with them, so nothing resumes on a freed hazard.
 func _stop_later(particles: CPUParticles2D, delay: float) -> void:
-	await get_tree().create_timer(delay, false).timeout
-	if is_instance_valid(particles):
-		particles.emitting = false
+	particles.create_tween().tween_callback(particles.set.bind(&"emitting", false)) \
+		.set_delay(maxf(delay, 0.0))
 
 ## A filled quad as two triangles: never fails to triangulate, even squashed flat.
 static func quad(on: CanvasItem, a: Vector2, b: Vector2, c: Vector2, d: Vector2, color: Color) -> void:

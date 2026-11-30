@@ -84,7 +84,7 @@ func clear() -> void:
 func _fade_to(target: float) -> void:
 	if _tween != null:
 		_tween.kill()
-	_tween = create_tween()
+	_tween = create_tween().set_ignore_time_scale(true)
 	_tween.tween_method(_set_presence, _presence, target, FADE_TIME * absf(target - _presence))
 
 

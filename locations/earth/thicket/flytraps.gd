@@ -163,7 +163,7 @@ func _triggered(spec: NelvarThicketData.Flytrap) -> bool:
 	var reach := spec.radius - TRIGGER_INSET
 	if _grounded(player) and player.global_position.distance_to(spec.center) < reach:
 		return true
-	for enemy in NelvarEnemy.on_ground(player.get_tree()):
+	for enemy in NelvarEnemy.on_ground(get_tree()):
 		if enemy.global_position.distance_to(spec.center) < reach:
 			return true
 	return false
@@ -199,7 +199,7 @@ func snap(trap: Trap) -> void:
 		player.take_damage(DAMAGE, spec.center)
 		player.velocity += away * PUSH
 		hurt = true
-	for enemy in NelvarEnemy.on_ground(player.get_tree()):
+	for enemy in NelvarEnemy.on_ground(get_tree()):
 		if not enemy.is_dead() and enemy.global_position.distance_to(spec.center) < spec.radius:
 			enemy.take_damage(NelvarEnemy.LETHAL_DAMAGE)
 			count += 1

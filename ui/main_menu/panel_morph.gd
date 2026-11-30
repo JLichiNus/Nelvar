@@ -140,7 +140,7 @@ func _begin() -> void:
 func _run(full_time: float) -> void:
 	if _tween != null:
 		_tween.kill()
-	_tween = create_tween()
+	_tween = create_tween().set_ignore_time_scale(true)
 	_tween.tween_method(_set_progress, progress, _goal, full_time * absf(_goal - progress))
 	_tween.tween_callback(_finish)
 

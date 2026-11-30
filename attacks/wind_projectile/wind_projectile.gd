@@ -107,6 +107,9 @@ func _on_area_entered(area: Area2D) -> void:
 
 
 func _hit(target: Node) -> void:
+	# queue_free отложенный: в том же физическом кадре могут прийти ещё сигналы.
+	if _finished:
+		return
 	var collision_object := target as CollisionObject2D
 	var is_enemy := (
 		collision_object != null

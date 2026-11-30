@@ -76,7 +76,8 @@ var _safe_floe: NelvarCraterData.Isle
 ## The floe the player stands on (null on the rim).
 var _riding: NelvarCraterData.Isle
 var _geyser_stage := PackedInt32Array()
-var _geyser_thrown := {}
+## Per geyser: who its eruption has already thrown (one eruption, one hit each).
+var _geyser_thrown: Array[Dictionary] = []
 var _fresh_timer := 0.0
 
 @onready var below: NelvarCloudSea = $Below
@@ -117,6 +118,9 @@ func _build() -> void:
 	guard.spot = _safe_spot
 	guard.safe_position = enter_player()
 	_geyser_stage.resize(data.geysers.size())
+	_geyser_thrown.clear()
+	for _i in data.geysers.size():
+		_geyser_thrown.append({})
 	splashes.struck.connect(_on_splash)
 	enemy_spawner.start(data)
 	show_seed()
@@ -359,10 +363,13 @@ func _process(delta: float) -> void:
 	_hold_on_summit()
 	var view := view_rect(200.0)
 	sway.update(time, view)
-	# Floes off screen wait (there are a couple of hundred); they only drift.
+	# Floes off screen wait (there are a couple of hundred); they only drift. Judged by the
+	# floe's place, its size and how far it strays, not by where it was last drawn: a broad
+	# floe drifting in from the edge must not show with a stale time and place.
 	var floe_view := view.grow(FLOE_VIEW_MARGIN)
 	for node in isle_nodes:
-		if floe_view.has_point(node.position):
+		var isle := node.isle
+		if floe_view.grow(isle.outer + isle.drift_reach()).has_point(isle.center):
 			node.sync(clock, time)
 	var gusts := NelvarWind.gusts_in(self)
 	embers.gusts = gusts
@@ -528,7 +535,7 @@ func _geysers() -> void:
 			embers.burst(geyser.position, 1, 0.5)
 		if stage == 2 and _geyser_stage[i] != 2:
 			eruptions += 1
-			_geyser_thrown.clear()
+			_geyser_thrown[i].clear()
 			geysers.erupt(i)
 			smoke.puff(geyser.position + Vector2(0.0, -40.0), 7)
 			embers.burst(geyser.position, 14, 1.6)
@@ -541,10 +548,10 @@ func _geysers() -> void:
 				player.take_damage(GEYSER_DAMAGE, geyser.position)
 				player.launch(player.velocity * LAUNCH_BOOST, LAUNCH_HEIGHT, LAUNCH_TIME)
 			for enemy in NelvarEnemy.on_ground(get_tree()):
-				if _geyser_thrown.has(enemy):
+				if _geyser_thrown[i].has(enemy):
 					continue
 				if enemy.global_position.distance_to(geyser.position) < geyser.radius + 22.0:
-					_geyser_thrown[enemy] = true
+					_geyser_thrown[i][enemy] = true
 					enemy.take_damage(GEYSER_ENEMY_DAMAGE)
 					var away := geyser.position.direction_to(enemy.global_position)
 					if away == Vector2.ZERO:

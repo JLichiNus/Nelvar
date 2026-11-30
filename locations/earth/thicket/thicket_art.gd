@@ -240,9 +240,11 @@ func _lay(job: Array, result: Variant, late: bool) -> void:
 				node.tree_exiting.connect(NelvarOcclusionOutline.remove_occluder.bind(node))
 				_appear(node, late)
 		"thing":
-			var node: NelvarThicketThing = job[2]
-			if not is_instance_valid(node) or node.is_queued_for_deletion():
+			# Untyped until checked: a typed assignment of a freed node (a popped dew) errors.
+			var held: Variant = job[2]
+			if not is_instance_valid(held) or (held as Node).is_queued_for_deletion():
 				return
+			var node: NelvarThicketThing = held
 			var art: NelvarSpriteArt = result
 			if art == null:
 				thing_nodes.erase(node)

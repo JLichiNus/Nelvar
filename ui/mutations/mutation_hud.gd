@@ -65,7 +65,7 @@ func _on_pending_changed(pending: bool, director: NelvarMutationDirector) -> voi
 	if is_instance_valid(player):
 		NelvarMutationBurst.spawn(player, color, false)
 	_flash.play(color, 0.6)
-	var key := _action_key_name(&"mutate")
+	var key := action_key_name(&"mutate")
 	var rows := _add_toast([MutationText.line("Мутация созрела — %s, чтобы выбрать" % key, color, 24)])
 	_ripe_toast = rows.get_parent() as PanelContainer
 
@@ -122,7 +122,8 @@ func _add_toast(lines: Array[Label]) -> VBoxContainer:
 	return rows
 
 
-func _action_key_name(action: StringName) -> String:
+## The key bound to `action` (the first one), as the player sees it.
+static func action_key_name(action: StringName) -> String:
 	for event in InputMap.action_get_events(action):
 		var key := event as InputEventKey
 		if key != null:

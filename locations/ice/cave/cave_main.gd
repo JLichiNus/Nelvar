@@ -94,7 +94,8 @@ var _field: NelvarCaveField
 var _frozen_arts: Array = []
 var _floater_arts: Array = []
 var _geyser_stage := PackedInt32Array()
-var _blasted := {}
+## Per geyser: who its eruption has already thrown (one eruption, one hit each).
+var _blasted: Array[Dictionary] = []
 var _snowfalls: Array[CPUParticles2D] = []
 var _hinted := {}
 var _wall_lines := {}
@@ -144,6 +145,9 @@ func _build() -> void:
 	hazards.hints[Fall.CHASM] = HINT_CHASM
 	hazards.fell.connect(_update_status.unbind(1))
 	_geyser_stage.resize(data.geysers.size())
+	_blasted.clear()
+	for _i in data.geysers.size():
+		_blasted.append({})
 	geysers.setup(data)
 	enemy_spawner.start(data)
 	show_seed()
@@ -516,11 +520,22 @@ func _physics_process(delta: float) -> void:
 	snow_marks.set_clock(snow_clock)
 	snow_marks.track_player(player.global_position, player.is_airborne() or player.is_falling() or hazards.falling)
 	_melting(delta)
-	if not hazards.falling and not player.is_airborne() and not _hinted.has(HINT_OPEN) \
-			and data.water_depth(player.global_position) > 0.0:
-		_hinted[HINT_OPEN] = true
-		hazards.next_hint = HINT_OPEN
+	_open_water_hint()
 	hazards.step(delta)
+
+
+## Stepping onto open water makes the next fall say why. Back on firm ground within the
+## coyote time, the hint is taken back: a later fall into a crevasse must not speak of water.
+func _open_water_hint() -> void:
+	if hazards.falling or player.is_airborne():
+		return
+	if data.water_depth(player.global_position) > 0.0:
+		if not _hinted.has(HINT_OPEN):
+			_hinted[HINT_OPEN] = true
+			hazards.next_hint = HINT_OPEN
+	elif hazards.next_hint == HINT_OPEN:
+		hazards.next_hint = ""
+		_hinted.erase(HINT_OPEN)
 
 
 ## Holes freeze over (the tests hurry them on).
@@ -557,16 +572,16 @@ func _geysers() -> void:
 		var stage := geyser.stage_at(clock)
 		if stage == 2 and _geyser_stage[i] != 2:
 			eruptions += 1
-			_blasted.clear()
+			_blasted[i].clear()
 			geysers.erupt(i)
 			steam.puff(geyser.position + Vector2(0.0, -30.0), 8)
 		if stage == 2:
 			for enemy in NelvarEnemy.on_ground(get_tree()):
-				if _blasted.has(enemy):
+				if _blasted[i].has(enemy):
 					continue
 				var offset := enemy.global_position - geyser.position
 				if offset.length() < BLAST_REACH:
-					_blasted[enemy] = true
+					_blasted[i][enemy] = true
 					var away := offset.normalized() if offset.length() > 0.1 else Vector2.from_angle(randf() * TAU)
 					enemy.apply_knockback(away * BLAST_PUSH)
 		_geyser_stage[i] = stage

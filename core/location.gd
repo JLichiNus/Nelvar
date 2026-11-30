@@ -68,6 +68,10 @@ var status_label: Label:
 func _enter_tree() -> void:
 	if visit == null:
 		visit = NelvarVisit.standalone(definition)
+	# Before the spawner is ready: with auto_start it spawns in its _ready.
+	var spawner := get_node_or_null(^"Actors/EnemySpawner") as NelvarEnemySpawner
+	if spawner != null:
+		spawner.rng = visit.rng("spawner")
 	var own_player := get_node(^"Actors/Player") as NelvarPlayer
 	# Before the player is ready: its mutations and health come from the run.
 	own_player.attach(visit.run)

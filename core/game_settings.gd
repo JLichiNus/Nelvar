@@ -100,13 +100,19 @@ var _had_focus := false
 
 ## The run pauses (the pause menu opens) when the window loses focus.
 var pause_on_focus_loss := true
+## The VSync mode last set on the window (-1: none yet).
+var _applied_vsync := -1
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var config := ConfigFile.new()
-	if config.load(PATH) == OK:
-		show_info_panel = config.get_value("hud", "show_info_panel", show_info_panel)
+	var loaded := config.load(PATH)
+	if loaded != OK and loaded != ERR_FILE_NOT_FOUND:
+		push_warning("Настройки %s не прочитаны (%s): до первого сохранения — по умолчанию." % [
+			PATH, error_string(loaded)])
+	if loaded == OK:
+		show_info_panel = _flag(config, "hud", "show_info_panel", show_info_panel)
 		dev_start = _load_dev_start(config)
 		if config.has_section_key("hud", "damage_vignette"):
 			damage_vignette = _snap_vignette(float(config.get_value("hud", "damage_vignette")))
@@ -114,23 +120,22 @@ func _ready() -> void:
 			var level := clampi(int(config.get_value("hud", "damage_vignette_level")), 0,
 				LEGACY_VIGNETTE_LEVELS.size() - 1)
 			damage_vignette = LEGACY_VIGNETTE_LEVELS[level]
-		damage_vignette_directional = config.get_value("hud", "damage_vignette_directional",
+		damage_vignette_directional = _flag(config, "hud", "damage_vignette_directional",
 			damage_vignette_directional)
 		for bus in VOLUME_BUSES:
 			volumes[bus] = clampf(float(config.get_value("audio", String(bus).to_lower(),
 				volumes[bus])), 0.0, 1.0)
-		mute_music_in_background = bool(config.get_value("audio", "mute_music_in_background",
-			mute_music_in_background))
-		pause_on_focus_loss = bool(config.get_value("game", "pause_on_focus_loss",
-			pause_on_focus_loss))
+		mute_music_in_background = _flag(config, "audio", "mute_music_in_background",
+			mute_music_in_background)
+		pause_on_focus_loss = _flag(config, "game", "pause_on_focus_loss", pause_on_focus_loss)
 		max_fps = _snap_max_fps(int(config.get_value("display", "max_fps", max_fps)))
-		vsync = bool(config.get_value("display", "vsync", vsync))
+		vsync = _flag(config, "display", "vsync", vsync)
 		window_mode = clampi(int(config.get_value("display", "window_mode", window_mode)),
 			0, WindowMode.size() - 1) as WindowMode
 		var background := int(config.get_value("display", "background_fps", background_fps))
 		background_fps = background if background in BACKGROUND_FPS else background_fps
 		brightness = _snap_brightness(float(config.get_value("display", "brightness", brightness)))
-		show_fps = bool(config.get_value("display", "show_fps", show_fps))
+		show_fps = _flag(config, "display", "show_fps", show_fps)
 	if window_mode != WindowMode.WINDOWED:
 		_last_full_screen = window_mode
 	for bus in VOLUME_BUSES:
@@ -208,7 +213,7 @@ func _fade_music() -> void:
 	if is_equal_approx(target, _music_gain):
 		return
 	var time := MUSIC_FADE_OUT if target < _music_gain else MUSIC_FADE_IN
-	_music_tween = create_tween()
+	_music_tween = create_tween().set_ignore_time_scale(true)
 	_music_tween.tween_method(_set_music_gain, _music_gain, target,
 		time * absf(target - _music_gain))
 
@@ -319,8 +324,23 @@ func _frame_cap() -> int:
 
 func _apply_display() -> void:
 	Engine.max_fps = _frame_cap()
-	DisplayServer.window_set_vsync_mode(
-		DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
+	# Only on a change: on some drivers setting it recreates the swapchain, and this runs
+	# on every focus change (Alt-Tab would stutter).
+	var mode := DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED
+	if mode != _applied_vsync:
+		_applied_vsync = mode
+		DisplayServer.window_set_vsync_mode(mode)
+
+
+## A saved on/off value: a bool or a number; anything else (a hand-edited string, nothing
+## saved) keeps `fallback` (bool() of a string is a script error that would stop _ready).
+static func _flag(config: ConfigFile, section: String, key: String, fallback: bool) -> bool:
+	var value: Variant = config.get_value(section, key, fallback)
+	if value is bool:
+		return value
+	if value is int or value is float:
+		return value != 0
+	return fallback
 
 
 func _apply_window_mode() -> void:
@@ -419,7 +439,15 @@ func _apply_volume(bus: StringName) -> void:
 
 func _save() -> void:
 	var config := ConfigFile.new()
-	config.load(PATH)  # keep any other sections already saved
+	# Keep any other sections already saved. A file that does not parse is kept aside
+	# rather than lost: it is overwritten with these settings alone.
+	var loaded := config.load(PATH)
+	if loaded != OK and loaded != ERR_FILE_NOT_FOUND:
+		var aside := PATH.get_basename() + ".broken.cfg"
+		DirAccess.copy_absolute(PATH, aside)
+		push_warning("Настройки %s не прочитаны (%s): старый файл сохранён как %s." % [
+			PATH, error_string(loaded), aside])
+		config = ConfigFile.new()
 	config.set_value("hud", "show_info_panel", show_info_panel)
 	config.set_value("dev", "start", String(dev_start))
 	for key: String in LEGACY_STARTS:

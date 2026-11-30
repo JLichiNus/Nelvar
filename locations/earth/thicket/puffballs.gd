@@ -222,7 +222,7 @@ func _bump() -> void:
 func _hurt(cloud: Cloud) -> void:
 	if is_instance_valid(player) and not player.is_airborne() and not player.is_falling() and cloud.covers(player.global_position):
 		player.take_damage(PLAYER_DAMAGE, cloud.center)
-	for enemy in NelvarEnemy.on_ground(player.get_tree()):
+	for enemy in NelvarEnemy.on_ground(get_tree()):
 		if cloud.covers(enemy.global_position):
 			enemy.take_damage(ENEMY_DAMAGE)
 
