@@ -13,8 +13,7 @@ extends CharacterBody2D
 ## The map's hazards find enemies by on_ground(): a map looks for enemies over its drops
 ## (NelvarGround.fall_at) and calls fall().
 
-## Kills any enemy at once: a fall into a drop (water, a pit, lava, a crevasse), the
-## jaws of a flytrap.
+## Kills any enemy at once: a fall into a drop (water, lava, a crevasse).
 const LETHAL_DAMAGE := 10000.0
 
 @export_category("Health")

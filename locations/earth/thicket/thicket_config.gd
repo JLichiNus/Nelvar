@@ -25,17 +25,6 @@ extends Resource
 ## The nearest giant north of the start: its centre this far north of the start.
 @export var start_giant_distance: Vector2 = Vector2(520.0, 620.0)
 
-@export_group("Roots")
-@export var roots_per_giant: Vector2i = Vector2i(0, 0)
-@export var root_length: Vector2 = Vector2(300.0, 900.0)
-## Width of a root where it leaves the trunk, and at its tip.
-@export var root_width: Vector2 = Vector2(30.0, 140.0)
-## Share of a root's length that stands higher than the player (a wall).
-@export var high_share: Vector2 = Vector2(0.4, 0.6)
-## Chance of a root to branch once, and to lift into an arch.
-@export_range(0.0, 1.0, 0.05) var branch_chance: float = 0.4
-@export_range(0.0, 1.0, 0.05) var arch_chance: float = 0.55
-
 @export_group("Clearings and trails")
 ## Clearings besides the one with the start.
 @export var clearings: Vector2i = Vector2i(5, 7)
@@ -67,16 +56,9 @@ extends Resource
 @export var breaches: Vector2i = Vector2i(1, 3)
 
 @export_group("Hazards")
-@export var flytrap_groups: Vector2i = Vector2i(0, 0)
-@export var flytraps_per_group: Vector2i = Vector2i(2, 6)
-@export var flytrap_radius: Vector2 = Vector2(55.0, 85.0)
 @export var puffball_groups: Vector2i = Vector2i(5, 8)
 @export var puffballs_per_group: Vector2i = Vector2i(2, 5)
 @export var puffball_radius: Vector2 = Vector2(24.0, 60.0)
-@export var loose_patches: Vector2i = Vector2i(0, 0)
-@export var loose_radius: Vector2 = Vector2(80.0, 200.0)
-@export var resin_lobes: Vector2i = Vector2i(0, 0)
-@export var resin_radius: Vector2 = Vector2(60.0, 160.0)
 @export var ambers: Vector2i = Vector2i(3, 6)
 ## Hazards keep this far from the start.
 @export var start_clearance: float = 300.0
@@ -103,8 +85,6 @@ func validation_error() -> String:
 		return "The forest floor is too small."
 	if giant_radius.x < 120.0 or giant_radius.y < giant_radius.x:
 		return "Invalid giant radius."
-	if root_length.x < 100.0 or root_length.y < root_length.x:
-		return "Invalid root length."
 	if trail_half_width.x < 12.0 or trail_half_width.y < trail_half_width.x:
 		return "Invalid trail width."
 	if passage_width < NelvarPlayer.BODY_RADIUS * 2.0 + 4.0:

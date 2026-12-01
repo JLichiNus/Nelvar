@@ -6,13 +6,11 @@ extends RefCounted
 ## the ring round the floor, the ponds, the fallen giant, the clearings and the ant trails
 ## between them (found by NelvarThicketRoutes).
 ##
-## The stage chain: NelvarThicketLayout → NelvarThicketRootStage → NelvarThicketWaterStage →
+## The stage chain: NelvarThicketLayout → NelvarThicketWaterStage →
 ## NelvarThicketHazardStage → NelvarThicketThingStage → NelvarThicketGenerator.
 
 const Kind = NelvarEarthData.Kind
 const Wood = NelvarThicketData.Wood
-const Part = NelvarThicketData.Part
-const STEP := NelvarThicketData.ROOT_STEP
 ## Placement grid of things.
 const GRID := 192.0
 ## The south side of the ring (no giants there): directions within this of straight down.

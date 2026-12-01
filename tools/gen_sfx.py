@@ -469,33 +469,6 @@ def runner_death(variant: int) -> np.ndarray:
 
 # --- the giant forest (Земля 2) -----------------------------------------------
 
-def flytrap_click(variant: int) -> np.ndarray:
-    """A flytrap's warning: its hairs bristle, a dry rattle of quick clicks that
-    speeds up over the 0.45 s before it snaps."""
-    rng = np.random.default_rng(30000 + variant)
-    t = seconds(0.45)
-    sound = np.zeros(t.size)
-    at = 0.0
-    gap = 0.07
-    while at < 0.43:
-        x = np.maximum(t - at, 0)
-        tick = bandpass(rng.standard_normal(t.size), 3200 + 400 * rng.random(), 2.5)
-        sound += tick * np.exp(-x / 0.004) * (t >= at) * (0.5 + at)
-        at += gap
-        gap = max(0.025, gap * 0.82)
-    return soft_edges(finish(sound, -8.0), 0.002, 0.02)
-
-
-def flytrap_snap(variant: int) -> np.ndarray:
-    """The flytrap snaps shut: a wet, leathery clap with a short thump."""
-    rng = np.random.default_rng(31000 + variant)
-    t = seconds(0.22)
-    clap = bandpass(rng.standard_normal(t.size), glide(t, [(0, 1800 + 200 * variant), (0.22, 600)]), 1.2)
-    thump = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 180), (0.22, 70)])) / RATE)
-    sound = clap * np.exp(-t / 0.03) + 0.8 * thump * np.exp(-t / 0.05)
-    return soft_edges(finish(sound, -3.0, drive=1.5), 0.001, 0.03)
-
-
 def acorn_rustle(variant: int) -> np.ndarray:
     """Up in the crown something knocks through the leaves: a rustle swelling over
     the 1.1 s before an acorn lands."""
@@ -543,18 +516,6 @@ def puffball_pop(variant: int) -> np.ndarray:
     return soft_edges(finish(sound, -5.0), 0.002, 0.08)
 
 
-def earth_crumble(variant: int) -> np.ndarray:
-    """Loose earth starts to give: soil trickling, a few small clods."""
-    rng = np.random.default_rng(36000 + variant)
-    t = seconds(0.5)
-    trickle = bandpass(rng.standard_normal(t.size), 1800, 1.0) * (0.4 + 0.6 * np.abs(wander(t, rng, 30.0)))
-    sound = trickle * np.clip(t / 0.1, 0, 1)
-    for start in rng.uniform(0.05, 0.45, 5):
-        x = np.maximum(t - start, 0)
-        sound += 0.8 * bandpass(rng.standard_normal(t.size), 500, 2.0) * np.exp(-x / 0.01) * (t >= start)
-    return soft_edges(finish(sound, -9.0), 0.01, 0.06)
-
-
 # name -> (builder, variants); 0 variants = a single file <name>.wav.
 SOUNDS = {
     "runner_step": (runner_step, 4),
@@ -581,13 +542,10 @@ SOUNDS = {
     "flight_air": (flight_air, 0),
     "flight_land": (flight_land, 2),
 
-    "flytrap_click": (flytrap_click, 2),
-    "flytrap_snap": (flytrap_snap, 2),
     "acorn_rustle": (acorn_rustle, 2),
     "acorn_thud": (acorn_thud, 2),
     "branch_crack": (branch_crack, 0),
     "puffball_pop": (puffball_pop, 2),
-    "earth_crumble": (earth_crumble, 2),
 }
 
 

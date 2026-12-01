@@ -3,7 +3,7 @@ extends NelvarEarthPainter
 ## Bakes the small things of the giant forest, grown huge: acorns like boulders,
 ## mushrooms with caps like roofs, grass blades taller than the player, clover, flowers,
 ## fallen leaves like rafts, twigs like logs, snail shells, feathers, dew drops, amber with
-## creatures caught in it, bones, the flytraps and the puffballs. Everything familiar is
+## creatures caught in it, bones and the puffballs. Everything familiar is
 ## painted with more pixels, never stretched; the earth's own kinds (rocks, statues)
 ## come from NelvarEarthPainter.
 ##
@@ -45,9 +45,6 @@ const BONE_SHADE := Color8(98, 90, 76)
 const ROOT_BARK: Array[Color] = [Color8(54, 40, 32), Color8(84, 64, 48), Color8(116, 90, 66)]
 const PAD: Array[Color] = [Color8(30, 86, 50), Color8(44, 112, 58), Color8(66, 140, 68), Color8(98, 168, 84), Color8(136, 194, 104)]
 const PAD_RIM := Color8(24, 60, 42)
-const TRAP_GREEN: Array[Color] = [Color8(40, 90, 40), Color8(62, 122, 48), Color8(98, 156, 62), Color8(146, 190, 86)]
-const TRAP_RED: Array[Color] = [Color8(110, 24, 30), Color8(160, 36, 40), Color8(206, 64, 58), Color8(236, 112, 92)]
-const TRAP_HAIR := Color8(250, 226, 160)
 const PUFF: Array[Color] = [Color8(150, 140, 110), Color8(196, 186, 156), Color8(226, 220, 196), Color8(246, 242, 228)]
 const PUFF_SKIN: Array[Color] = [Color8(88, 70, 48), Color8(124, 102, 72), Color8(160, 138, 102)]
 const REED_GREEN: Array[Color] = [Color8(34, 78, 50), Color8(50, 102, 56), Color8(84, 138, 72), Color8(150, 176, 106)]
@@ -880,81 +877,6 @@ func paint_raft(raft: NelvarThicketData.Raft) -> NelvarSpriteArt:
 
 
 # --- The hazards' sprites -------------------------------------------------------------------
-
-## A flytrap in one of its states: 0 open (flat on the ground, red inside, its teeth round
-## the rim, three hairs in each lobe), 1 trembling (the hairs up, the lobes lifting), 2 shut
-## (the lobes stood up and closed), 3 shut over prey (swollen).
-func paint_flytrap(trap: NelvarThicketData.Flytrap, state: int) -> NelvarSpriteArt:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = trap.appearance_seed
-	var r := trap.radius / STEP
-	var canvas := NelvarSpriteCanvas.new(trap.center, Rect2(-r - 6.0, -r * 1.6 - 6.0, r * 2.0 + 12.0, r * 2.6 + 12.0))
-	var salt := rng.randi() & 0xffff
-	# Leaves of the rosette under it.
-	for i in 6:
-		var angle := TAU * (i + 0.3) / 6.0 + rng.randf_range(-0.2, 0.2)
-		var tip := Vector2(cos(angle), sin(angle) * 0.6) * r * 1.05
-		for k in int(r * 0.9):
-			var p := tip * (k / (r * 0.9))
-			canvas.put_at(p, TRAP_GREEN[1], 0.4)
-			canvas.put_at(p + Vector2(0, 1), TRAP_GREEN[0], 0.3)
-	if state <= 1:
-		var lift := 1.0 if state == 1 else 0.0
-		var from := canvas.pixel(-Vector2(r, r * 0.8) - Vector2.ONE * 2.0)
-		var to := canvas.pixel(Vector2(r, r * 0.8) + Vector2.ONE * 2.0)
-		for y in range(from.y, to.y + 1):
-			for x in range(from.x, to.x + 1):
-				var local := canvas.center_of(x, y)
-				var lobe := 1.0 if local.y > 0.0 else -1.0
-				var q := Vector2(local.x / r, (local.y + lobe * lift) / (r * 0.78))
-				var d := q.length()
-				if d > 1.0 or absf(q.y) < 0.05:
-					continue
-				var level := 0.45 + q.x * 0.2 - q.y * 0.2 + canvas.grain(x, y, 0.5, salt) * 0.2
-				var color := canvas.ramp(TRAP_RED, level, x, y)
-				if d > 0.82:
-					color = canvas.ramp(TRAP_GREEN, level, x, y)
-				canvas.put(x, y, color, level)
-		# Teeth along the rim.
-		for i in 28:
-			var angle := TAU * i / 28.0
-			var base := Vector2(cos(angle) * r, sin(angle) * r * 0.78)
-			for k in 3:
-				canvas.put_at(base + Vector2(cos(angle), sin(angle) * 0.8) * (k + 1) - Vector2(0, lift * signf(sin(angle))),
-					TRAP_GREEN[3] if k == 2 else TRAP_GREEN[2], 0.7)
-		# The trigger hairs.
-		for lobe: float in [-1.0, 1.0]:
-			for i in 3:
-				var at := Vector2((i - 1) * r * 0.3, lobe * r * 0.35)
-				canvas.put_at(at, TRAP_HAIR, 0.9)
-				if state == 1:
-					canvas.put_at(at + Vector2(0, -1), TRAP_HAIR, 0.9)
-					canvas.put_at(at + Vector2(0, -2), TRAP_HAIR, 0.9)
-		return NelvarSpriteArt.from_canvas(canvas)
-	# Shut: the two lobes standing together, the teeth meshed along the top.
-	var swell := 1.25 if state == 3 else 1.0
-	var tall := r * 1.15 * swell
-	for y in range(-int(tall) - 1, 1):
-		for x in range(-int(r * swell) - 1, int(r * swell) + 2):
-			var q := Vector2(x / (r * swell), (y + 0.5) / tall)
-			if Vector2(q.x, q.y + 0.1).length() > 1.0 or q.y > 0.0:
-				continue
-			var nz := sqrt(maxf(0.0, 1.0 - q.length_squared()))
-			var level := 0.35 + q.x * 0.3 + nz * 0.25
-			var color := canvas.ramp(TRAP_GREEN, level, x, y)
-			if absf(q.x) < 0.08:
-				color = TRAP_RED[1]
-			elif nz > 0.55 and absf(q.x) < 0.5:
-				color = color.lerp(TRAP_RED[2], 0.35)
-			canvas.put_at(Vector2(x, y - 0.5), color, level)
-	for k in int(tall * 0.9):
-		var y := -tall * 0.1 - k
-		var side := 1.0 if k % 2 == 0 else -1.0
-		for j in 3:
-			canvas.put_at(Vector2(side * (j + 1), y - j * 0.3), TRAP_GREEN[3] if j == 2 else TRAP_GREEN[2], 0.7)
-	canvas.outline_silhouette(OUTLINE, 0.4)
-	return NelvarSpriteArt.from_canvas(canvas)
-
 
 ## A puffball: whole (a pale ball with fine warts), or burst (a crumpled brown skin).
 func paint_puffball(puffball: NelvarThicketData.Puffball, burst: bool) -> NelvarSpriteArt:

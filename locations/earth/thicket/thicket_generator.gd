@@ -3,9 +3,8 @@ extends NelvarThicketThingStage
 ## Lays out the giant forest from a seed: the floor and the ring of giants round
 ## it, the start on a southern clearing with a giant right north of it, the giants inside,
 ## the ponds, the fallen giant, the clearings, the ant trails between them (a spanning tree
-## and a few loops, found round the trunks, the ponds and the fallen giant), the roots
-## (walls near the trunk, low further out, now and then an arch; dipping under the
-## trails), the lily pads and the rafts, the hazards and everything lying about.
+## and a few loops, found round the trunks, the ponds and the fallen giant), the lily pads
+## and the rafts, the hazards and everything lying about.
 ##
 ## Every stage draws from its own seeded generator, so changing one stage leaves the others
 ## as they were. Solid things keep a passage wider than a hopper between them; trails, the
@@ -21,7 +20,6 @@ func generate(config: NelvarThicketConfig, world_seed: int) -> NelvarThicketData
 	_data = NelvarThicketData.new()
 	_data.world_seed = world_seed
 	_grid.clear()
-	_samples.clear()
 	_floor(_rng("floor"))
 	_fallen(_rng("fallen"))
 	_ponds(_rng("ponds"))
@@ -30,8 +28,6 @@ func generate(config: NelvarThicketConfig, world_seed: int) -> NelvarThicketData
 	_clearings(_rng("clearings"))
 	_trails(_rng("trails"))
 	_data.index_trails()
-	_roots(_rng("roots"))
-	_data.index_roots()
 	_water(_rng("water"))
 	_hazards(_rng("hazards"))
 	_data.index_hazards()
@@ -40,7 +36,6 @@ func generate(config: NelvarThicketConfig, world_seed: int) -> NelvarThicketData
 	var result := _data
 	_data = null
 	_grid.clear()
-	_samples.clear()
 	return result
 
 

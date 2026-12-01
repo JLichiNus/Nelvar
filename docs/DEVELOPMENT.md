@@ -412,12 +412,8 @@ earth's `NelvarEarthData`, so its things and the spawner work with it):
 - **The start** is on a southern clearing with a giant 500–700 to the north, so its foot
   fills the top of the first view.
 - **Giants inside** (4–6 including that one, radius 220–420, at least 700 of ground
-  between their bark): oaks, pines and birches, each with a skirt of 5–9 roots of
-  300–900. A root is a wall for its first 40–60% (layer 1), low after that (layer 6: the
-  flight passes over, hoppers bounce off), lifts into an arch here and there where it runs
-  across the screen (60–110 of free ground under it) and dips under every trail it
-  crosses. Roots of different giants never meet, and any two solid things keep a passage
-  wider than a hopper. The ring is mixed with two dead trunks.
+  between their bark): oaks, pines and birches. Any two solid things keep a passage wider
+  than a hopper. The ring is mixed with two dead trunks.
 - **Clearings** (6–8, radius 220–420) are the arenas; ant trails join them (a spanning
   tree plus 2–3 loops, found by A* round the trunks, the ponds and the fallen giant).
 - **Ponds** (1–2): the water is a fall, not a wall. Lily pads hold; fallen leaves drift
@@ -428,27 +424,20 @@ earth's `NelvarEarthData`, so its things and the spawner work with it):
 - **The fallen giant** (one, 1300–2200 long, at most 20° off the horizontal) with its root
   plate standing on edge at one end and a tunnel through it, open at the broken end and
   through 1–3 breaches in its south side.
-- **Hazards and things:** flytraps in groups at the clearings' edges and by the ponds and
-  the garden (one clearing planted in rows, a petrified creature in the middle, no
-  butterflies), puffballs on the damp ground, resin pools at the pines' feet, loose earth
-  by the roots, amber with creatures caught in it (some watch), acorns under the oaks,
-  giant mushrooms, grass blades, clover, dandelions, bluebells and daisies, fallen leaves,
-  twigs, snail shells, feathers, dew drops, bones, now and then a ribcage with roots grown
-  through it, statues half grown into the roots, glowing mushrooms and a petrified
-  wanderer in the tunnel.
+- **Hazards and things:** puffballs on the damp ground, amber with creatures caught in it
+  (some watch), acorns under the oaks, giant mushrooms, grass blades, clover, dandelions,
+  bluebells and daisies, fallen leaves, twigs, snail shells, feathers, dew drops, bones, now
+  and then a ribcage with roots grown through it, statues overgrown with roots,
+  glowing mushrooms and a petrified wanderer in the tunnel.
 
 Playing it (`NelvarThicketMain`):
 
 - **Trunks** (`NelvarGiantTrunk`) sort by the middle of their base; while the player is
   behind one, everything above its foot thins out to 30% in a dither (0.25 s, back in
   0.4 s; `giant_trunk.gdshader`). The fallen giant and the giant mushrooms' caps do the
-  same, the fallen giant also while the player is in its tunnel. Roots, the fallen giant
-  and its plate are painted whole and cut into pieces of 64 that each sort by their own
-  lowest point; the player's outline shows through the roots.
-- **Flytraps** (`NelvarFlytraps`) tremble for 0.45 s under the player or a hopper, then snap
-  (18 damage and a throw; an enemy inside is eaten and counts as the player's kill), stay
-  shut 5 s as a low obstacle and open in 1 s. A shot snaps an open trap from afar; the wave
-  throws hoppers in. A flier never sets one off.
+  same, the fallen giant also while the player is in its tunnel. The fallen giant and its
+  plate are painted whole and cut into pieces of 64 that each sort by their own lowest
+  point.
 - **Puffballs** (`NelvarPuffballs`) burst from a shot, the wave, a falling acorn or a walk
   into them: a cloud of 120–170 swells for 0.6 s and thins out over 5 s (3 damage every
   0.5 s to the player, 8 to enemies). The wave drives the whole cloud its way, a shot blows
@@ -459,30 +448,24 @@ Playing it (`NelvarThicketMain`):
   within 46 (14 damage, 30 to enemies), bursts puffballs and lies 25 s as a low obstacle.
   Now and then a branch: a long shadow for 1.6 s, 20 damage, solid cover for 40 s, never
   across a trail.
-- **Resin** halves the speed and grips; a hopper landing in it sticks for 1.5 s.
-- **Loose earth** holds a moving player, not a standing one: 0.6 s in one spot and cracks
-  run, 0.5 s more and a pit opens (it stays; 12 damage, back on safe ground).
 - **The water:** a step in holds 0.12 s, then the player goes under (10 damage, back on safe
-  ground). Hoppers blown into the water, a pit or a trap die; they never jump into them.
+  ground). Hoppers blown into the water die; they never jump into it.
 - **Enemies:** hoppers and whistlers (at most 3); the whistlers' bubbles burst on trunks and
-  high roots and float over the low ones.
+  float over low obstacles.
 
 The light: the crowns' shade is multiplied over everything (`canopy_shade.gdshader`: a
 green-brown dusk, full light on the clearings, flecks of sun trembling with the wind far
 above), the light is added on top (`canopy_shine.gdshader`: rays from the openings towards
-the upper right with pollen in them, sparks on the resin, the glow of the tunnel's
-mushrooms). Both read a coarse light map (`NelvarThicketField`: sun, damp, loose earth and
-resin as signed distances), which the logic's queries match. The floor
-(`thicket_ground.gdshader`) draws the litter of each kind of giant, moss and mycelium on
-the damp, the ant trails, the ponds with a clay north bank, resin, loose earth, cracks and
-pits, the giants' long shadows and the roots' shade, the tunnel's rotten floor, the ring's
-roots beyond the edge. Ants march along the trails and step round the player, big leaves
-glide down with their shadows. F3 shows the ring and the trunks, the roots by part, the
-clearings and trails, the oaks' reach, resin, loose earth and pits, the traps, the spore
-clouds, the rafts and lily pads, the tunnel's walls. Beetles crawl up the bark; eyes
-glint now and then in a trunk's hollow. The warnings are heard as well as seen
-(`tools/gen_sfx.py`: `flytrap_click`, `flytrap_snap`, `acorn_rustle`, `acorn_thud`,
-`branch_crack`, `puffball_pop`, `earth_crumble`).
+the upper right with pollen in them, the glow of the tunnel's mushrooms). Both read a coarse
+light map (`NelvarThicketField`: sun and damp), which the logic's queries match. The floor
+(`thicket_ground.gdshader`) draws the litter of each kind of giant, moss and mycelium on the
+damp, the ant trails, the ponds with a clay north bank, the giants' long shadows, the
+tunnel's rotten floor, the ring's roots beyond the edge. Ants march along the trails and
+step round the player, big leaves glide down with their shadows. F3 shows the ring and the
+trunks, the clearings and trails, the oaks' reach, the puffballs, the spore clouds, the
+rafts and lily pads, the tunnel's walls. Beetles crawl up the bark; eyes glint now and then
+in a trunk's hollow. The warnings are heard as well as seen (`tools/gen_sfx.py`:
+`acorn_rustle`, `acorn_thud`, `branch_crack`, `puffball_pop`).
 
 ## The volcano (fire)
 

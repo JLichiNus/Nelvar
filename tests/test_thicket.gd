@@ -1,22 +1,16 @@
 extends "res://tests/support/nelvar_test.gd"
-## The giant forest: the layout (the clearings joined by the trails, roots crossing
-## the trails only where they dip under them, room for a hopper between any two solid
-## things, the floor walkable everywhere from the start, the start on a clearing with a
-## giant right north of it, the hazards off the trails and the clearings' middles, the ponds
-## and the tunnel never on the only way, a way over each pond, the arches lying across the
-## screen and wider than a passage, the same layout for the same seed), the light map
-## against the queries, the art (every kind paints, a root's pieces fit together), the start
-## setting, and the real scene: loose earth gives under a stander and holds a runner, the
-## water drops the player, a lily pad holds, a raft carries exactly its shift and a small
-## one sinks, resin halves the speed, a flytrap snaps after its warning and spares a flier
-## and a shot snaps it, a shot bursts a puffball into a cloud that hurts and the wave drives
-## it, an acorn strikes only in its circle and only after its shadow, hoppers die in the
-## water, a pit or a trap and stick in resin, a trunk thins out while the player is behind.
+## The giant forest: the layout (the clearings joined by the trails, room for a hopper
+## between any two solid things, the floor walkable everywhere from the start, the start on
+## a clearing with a giant right north of it, the puffballs off the trails and the clearings'
+## middles, the ponds and the tunnel never on the only way, a way over each pond, the same
+## layout for the same seed), the light map against the queries, the art (every kind
+## paints), the start setting, and the real scene: the water drops the player, a lily pad holds, a raft
+## carries exactly its shift and a small one sinks, a shot bursts a puffball into a cloud
+## that hurts and the wave drives it, an acorn strikes only in its circle and only after its
+## shadow, hoppers die in the water, a trunk thins out while the player is behind.
 ## Run: godot --headless --path . --script tests/test_thicket.gd -- --seeds=6
 
 const Kind = NelvarEarthData.Kind
-const Part = NelvarThicketData.Part
-const State = NelvarThicketData.TrapState
 const BODY := NelvarPlayer.BODY_RADIUS
 const PIXEL := NelvarEarthData.PIXEL
 const SCENE_SEED := 20261127
@@ -31,16 +25,12 @@ func _run() -> void:
 	var config := NelvarThicketConfig.new()
 	var generator := NelvarThicketGenerator.new()
 	var started := Time.get_ticks_msec()
-	var roots := 0
-	var arches := 0
 	for index in count:
 		var world_seed := 20261127 + index * 7919
 		var data := generator.generate(config, world_seed)
 		_check(data != null, "Seed %d: generation failed" % world_seed)
 		if data == null:
 			continue
-		roots += data.roots.size()
-		arches += data.arch_count()
 		_check_layout(data, config)
 		if index < 2:
 			_check(_fingerprint(generator.generate(config, world_seed)) == _fingerprint(data),
@@ -50,8 +40,7 @@ func _run() -> void:
 		if index == 0:
 			_check_field(data)
 			_check_art(data)
-	print("Thicket: %d seeds in %.1f s · %.1f roots and %.1f arches each" % [count,
-		float(Time.get_ticks_msec() - started) / 1000.0, float(roots) / count, float(arches) / count])
+	print("Thicket: %d seeds in %.1f s" % [count, float(Time.get_ticks_msec() - started) / 1000.0])
 	await _check_scene()
 	_finish("%d checks; the giant forest's layout, floor, art, hazards and the scene behave" % _checks)
 
@@ -92,16 +81,6 @@ func _check_layout(data: NelvarThicketData, config: NelvarThicketConfig) -> void
 					or (data.fallen != null and data.fallen.covers(point, trail.half_width)):
 				wet += 1
 	_check(wet == 0, context + "%d trail points in the water, a trunk or the fallen giant" % wet)
-	# Roots cross the trails only where they dip under them.
-	var blocking := 0
-	for root in data.roots:
-		for i in root.points.size() - 1:
-			if NelvarThicketData.segment_layer(root, i) == 0:
-				continue
-			for point in [root.points[i], root.points[i].lerp(root.points[i + 1], 0.5), root.points[i + 1]]:
-				if data.distance_to_trails(point) < root.widths[i] * 0.5 - 2.0:
-					blocking += 1
-	_check(blocking == 0, context + "%d root walls on a trail" % blocking)
 	# The start, the giant right north of it.
 	var start := data.clearings[data.start_clearing]
 	var north := false
@@ -112,21 +91,12 @@ func _check_layout(data: NelvarThicketData, config: NelvarThicketConfig) -> void
 	_check(data.spawn_position.distance_to(start.center) < start.radius and north
 		and data.has_clearance(data.spawn_position, BODY + 10.0),
 		context + "the start is not clear on its clearing with a giant 500–700 north of it")
-	# Hazards off the trails and the clearings' middles.
+	# Puffballs off the trails and the clearings' middles.
 	var astray := 0
-	for trap in data.flytraps:
-		if data.distance_to_trails(trap.center) < trap.radius or (not trap.garden and _in_middle(data, trap.center, trap.radius)):
-			astray += 1
 	for puffball in data.puffballs:
 		if data.distance_to_trails(puffball.center) < puffball.radius or _in_middle(data, puffball.center, puffball.radius):
 			astray += 1
-	for patch in data.loose:
-		if data.distance_to_trails(patch.center) < patch.reach() or _in_middle(data, patch.center, 0.0):
-			astray += 1
-	for pool in data.resin:
-		if data.distance_to_trails(pool.center) < pool.radius or _in_middle(data, pool.center, 0.0):
-			astray += 1
-	_check(astray == 0, context + "%d hazards on a trail or in a clearing's middle" % astray)
+	_check(astray == 0, context + "%d puffballs on a trail or in a clearing's middle" % astray)
 	# A way over every pond.
 	for p in data.ponds.size():
 		var lilies: Array[NelvarThicketData.Lily] = []
@@ -138,22 +108,7 @@ func _check_layout(data: NelvarThicketData, config: NelvarThicketConfig) -> void
 			if raft.pond == p:
 				rafts.append(raft)
 		_check(NelvarThicketData.crossable(data.ponds[p], lilies, rafts), context + "no way over pond %d" % p)
-	# Arches lie across the screen and leave more than a passage under them.
-	var arches := 0
-	for root in data.roots:
-		var run := 0
-		for k in root.parts.size():
-			if root.parts[k] == Part.ARCH:
-				run += 1
-				var direction := root.points[k].direction_to(root.points[mini(k + 1, root.points.size() - 1)])
-				if absf(direction.y) > sin(deg_to_rad(35.0)) + 0.02:
-					arches += 1
-			elif run > 0:
-				if (run + 1) * NelvarThicketData.ROOT_STEP < config.passage_width + 10.0:
-					arches += 1
-				run = 0
-	_check(arches == 0, context + "%d arches steep or narrower than a passage" % arches)
-	# Room for a hopper between any two solid things, roots and trunks.
+	# Room for a hopper between any two solid things and trunks.
 	var tight := _tight(data, config.passage_width - 6.0)
 	_check(tight.is_empty(), context + "no room for a hopper: " + ", ".join(tight.slice(0, 3)))
 	# Things where they belong.
@@ -175,19 +130,15 @@ func _in_middle(data: NelvarThicketData, point: Vector2, radius: float) -> bool:
 	return false
 
 
-## Pairs of solid things (roots' walls, trunks, solid things) closer than `gap`.
+## Pairs of solid things (trunks, solid things) closer than `gap`.
 func _tight(data: NelvarThicketData, gap: float) -> Array[String]:
 	var found: Array[String] = []
 	var solids := []
-	for root in data.roots:
-		for i in root.points.size() - 1:
-			if NelvarThicketData.segment_layer(root, i) != 0:
-				solids.append(["root %d" % root.id, root.points[i], root.points[i + 1], minf(root.widths[i], root.widths[i + 1]) * 0.5, root])
 	for thing in data.things:
 		if thing.solid:
-			solids.append(["%s %d" % [Kind.keys()[thing.kind], thing.id], thing.position, thing.position, thing.spread(), null])
+			solids.append(["%s %d" % [Kind.keys()[thing.kind], thing.id], thing.position, thing.spread()])
 	for giant in data.inner_giants():
-		solids.append(["giant %d" % giant.id, giant.center, giant.center, giant.radius, giant])
+		solids.append(["giant %d" % giant.id, giant.center, giant.radius])
 	# Filed by cell (each solid reaches at most a giant's radius past its cell).
 	var cells := {}
 	for i in solids.size():
@@ -205,42 +156,10 @@ func _tight(data: NelvarThicketData, gap: float) -> Array[String]:
 					if b <= a:
 						continue
 					var q: Array = solids[b]
-					_pair(data, p, q, gap, found)
+					var gap_now := (p[1] as Vector2).distance_to(q[1]) - float(p[2]) - float(q[2])
+					if gap_now < gap:
+						found.append("%s–%s (%.0f)" % [p[0], q[0], gap_now])
 	return found
-
-
-func _pair(data: NelvarThicketData, p: Array, q: Array, gap: float, found: Array[String]) -> void:
-	if _related(data, p[4], q[4], p, q):
-		return
-	var gap_now := _segment_gap(p[1], p[2], q[1], q[2]) - float(p[3]) - float(q[3])
-	if gap_now < gap:
-		found.append("%s–%s (%.0f)" % [p[0], q[0], gap_now])
-
-
-## Parts of one root, a root and its own trunk or its branch at the fork, two roots of one
-## giant by its trunk: these may touch.
-func _related(data: NelvarThicketData, a: Variant, b: Variant, p: Array, q: Array) -> bool:
-	if a is NelvarThicketData.Root and b is NelvarThicketData.Root:
-		var ra: NelvarThicketData.Root = a
-		var rb: NelvarThicketData.Root = b
-		if ra == rb or ra.parent == rb.id or rb.parent == ra.id:
-			return true
-		if ra.giant == rb.giant:
-			var giant := data.giants[ra.giant]
-			return giant.edge_distance(p[1]) < 200.0 or giant.edge_distance(q[1]) < 200.0
-		return false
-	if a is NelvarThicketData.Root and b is NelvarThicketData.Giant:
-		return (a as NelvarThicketData.Root).giant == (b as NelvarThicketData.Giant).id
-	if b is NelvarThicketData.Root and a is NelvarThicketData.Giant:
-		return (b as NelvarThicketData.Root).giant == (a as NelvarThicketData.Giant).id
-	return false
-
-
-func _segment_gap(a: Vector2, b: Vector2, c: Vector2, d: Vector2) -> float:
-	var best := INF
-	for pair in [[a, c, d], [b, c, d], [c, a, b], [d, a, b]]:
-		best = minf(best, (pair[0] as Vector2).distance_to(Geometry2D.get_closest_point_to_segment(pair[0], pair[1], pair[2])))
-	return best
 
 
 ## The floor (out of the water, clear of everything solid by a body's width) is one piece
@@ -278,15 +197,13 @@ func _check_walkable(data: NelvarThicketData) -> void:
 
 
 func _fingerprint(data: NelvarThicketData) -> String:
-	var parts: Array[String] = [str(data.spawn_position), str(data.giants.size()), str(data.roots.size())]
+	var parts: Array[String] = [str(data.spawn_position), str(data.giants.size())]
 	for giant in data.giants:
 		parts.append("%.1f,%.1f,%.1f" % [giant.center.x, giant.center.y, giant.radius])
-	for root in data.roots:
-		parts.append("%d:%s" % [root.points.size(), str(root.parts)])
 	for thing in data.things:
 		parts.append("%d@%.1f,%.1f" % [thing.kind, thing.position.x, thing.position.y])
-	for trap in data.flytraps:
-		parts.append(str(trap.center))
+	for puffball in data.puffballs:
+		parts.append(str(puffball.center))
 	return ",".join(parts).md5_text()
 
 
@@ -306,14 +223,7 @@ func _check_field(data: NelvarThicketData) -> void:
 		checked += 1
 		if absf(light.r - data.sun_at(point)) > 0.01 or absf(light.g - data.damp_at(point)) > 0.01:
 			wrong += 1
-			continue
-		var loose := data.loose_depth(point)
-		if absf(loose) > 3.0 and is_finite(loose) and (light.b8 > 128) != (loose > 0.0) and loose > -250.0:
-			wrong += 1
-		var resin := data.resin_depth(point)
-		if absf(resin) > 3.0 and is_finite(resin) and (light.a8 > 128) != (resin > 0.0) and resin > -250.0:
-			wrong += 1
-	_check(wrong == 0, "The light map disagrees with sun_at, damp_at, is_loose or resin_at at %d of %d texels" % [wrong, checked])
+	_check(wrong == 0, "The light map disagrees with sun_at or damp_at at %d of %d texels" % [wrong, checked])
 
 
 # --- The art ------------------------------------------------------------------------------
@@ -348,10 +258,6 @@ func _check_art(data: NelvarThicketData) -> void:
 				if art.image == null or art.image.is_invisible():
 					blank += 1
 				break
-	for trap: NelvarThicketData.Flytrap in data.flytraps.slice(0, 1):
-		for state in 4:
-			if painter.paint_flytrap(trap, state).image.is_invisible():
-				blank += 1
 	for puffball: NelvarThicketData.Puffball in data.puffballs.slice(0, 1):
 		for burst in [false, true]:
 			if painter.paint_puffball(puffball, burst).image.is_invisible():
@@ -362,28 +268,6 @@ func _check_art(data: NelvarThicketData) -> void:
 	var fallen := giants.paint_fallen(data.fallen)
 	var plate := giants.paint_plate(data.fallen)
 	_check(blank == 0 and not fallen.is_empty() and plate != null, "%d things painted blank (or the fallen giant)" % blank)
-	# A root's pieces fit together: no pixel painted twice, none of its line left out.
-	var seams := 0
-	for root: NelvarThicketData.Root in data.roots.slice(0, 4):
-		var pieces := giants.paint_root(root, data.giants[root.giant].species)
-		var taken := {}
-		for piece in pieces:
-			var corner := Vector2i(((piece.origin + piece.art.local_rect.position) / PIXEL).round())
-			var image := piece.art.image
-			for y in image.get_height():
-				for x in image.get_width():
-					if image.get_pixel(x, y).a > 0.0:
-						var at := corner + Vector2i(x, y)
-						if taken.has(at):
-							seams += 1
-						taken[at] = true
-		for k in range(0, root.points.size(), 2):
-			if root.parts[k] == Part.PASS:
-				continue
-			var top := root.points[k] / PIXEL - Vector2(0.0, root.heights[k] * 0.5)
-			if not taken.has(Vector2i(top.floor())):
-				seams += 1
-	_check(seams == 0, "Roots' pieces overlap or leave gaps (%d pixels)" % seams)
 
 
 # --- The scene -------------------------------------------------------------------------------
@@ -408,16 +292,13 @@ func _check_scene() -> void:
 		if not data.has_clearance(enemy.global_position, 18.0):
 			misplaced += 1
 		enemy.queue_free()
-	_check(misplaced == 0, "%d enemies appeared in a trunk, a root, the water or a hazard" % misplaced)
+	_check(misplaced == 0, "%d enemies appeared in a trunk, the water or a hazard" % misplaced)
 	game.enemy_spawner.set_process(false)
 	await physics_frame
 	_check(game.thing_nodes.size() == data.things.size() and game.trunk_nodes.size() == data.giants.size()
-		and game.root_pieces.size() >= data.roots.size() and not game.fallen_pieces.is_empty(),
-		"Some things, trunks, roots or the fallen giant are missing")
-	await _check_loose(game, data, player)
+		and not game.fallen_pieces.is_empty(),
+		"Some things, trunks or the fallen giant are missing")
 	await _check_water(game, data, player)
-	await _check_resin(game, data, player)
-	await _check_flytrap(game, data, player)
 	await _check_puffball(game, data, player)
 	await _check_acorn(game, data, player)
 	await _check_hoppers(game, data, player)
@@ -430,56 +311,6 @@ func _check_scene() -> void:
 	_check(game.outlines.visible, "F3 does not show the outlines")
 	game.queue_free()
 	await process_frame
-
-
-## Loose earth: standing opens a pit and drops the player (back hurt); running over it holds.
-func _check_loose(game: Node, data: NelvarThicketData, player: NelvarPlayer) -> void:
-	if game.config.loose_patches.y == 0:
-		_skip("loose earth (off in thicket_config)")
-		return
-	var spot := Vector2.INF
-	for patch in data.loose:
-		for k in 24:
-			var point := patch.point_at(TAU * k / 24.0, 40.0).lerp(patch.center, 0.5)
-			if data.loose_depth(point) > 30.0 and not data.is_blocked(point, BODY):
-				spot = point
-				break
-		if spot.is_finite():
-			break
-	_check(spot.is_finite(), "No loose earth to stand on at seed %d" % SCENE_SEED)
-	if not spot.is_finite():
-		return
-	_heal(player)
-	await _place(player, data.spawn_position)
-	await _place(player, spot)
-	var health := player.health
-	var falls: int = game.pit_falls
-	for i in 75:
-		await physics_frame
-		player.velocity = Vector2.ZERO
-	_check(game.pit_falls == falls + 1 and data.pit_at(spot, 10.0) != null, "Standing on loose earth did not open a pit")
-	await create_timer(1.2).timeout
-	_check(not player.is_falling() and player.health <= health - game.PIT_DAMAGE + 0.01
-		and player.global_position.distance_to(spot) > 60.0, "The player did not come back hurt from the pit")
-	# A run across stays up.
-	_heal(player)
-	var patch: NelvarRadial = null
-	for candidate in data.loose:
-		if candidate.center.distance_to(spot) > candidate.reach() + 100.0:
-			patch = candidate
-			break
-	var from := Vector2.INF
-	if patch != null:
-		from = patch.center + Vector2(-patch.axes.x - 60.0, 0.0)
-		if data.is_blocked(from, BODY) or data.is_blocked(patch.center + Vector2(patch.axes.x + 60.0, 0.0), BODY):
-			from = Vector2.INF
-	_check(from.is_finite(), "No second loose patch to run across at seed %d" % SCENE_SEED)
-	if from.is_finite():
-		await _place(player, from)
-		falls = game.pit_falls
-		await _push(player, Vector2.RIGHT, 1.0, true, 60, func() -> bool: return false)
-		_check(game.pit_falls == falls, "Running over loose earth made it give")
-	data.pits.clear()
 
 
 ## The water drops the player; a lily pad holds; a big raft carries exactly its shift; a
@@ -538,75 +369,6 @@ func _check_water(game: Node, data: NelvarThicketData, player: NelvarPlayer) -> 
 		_check(small.sink > 0.0 or game.plunges > plunges, "A small raft did not sink under the player")
 		await _fast_wait(1.2)
 	await _place(player, data.spawn_position)
-
-
-## Resin halves the walking speed.
-func _check_resin(game: Node, data: NelvarThicketData, player: NelvarPlayer) -> void:
-	if game.config.resin_lobes.y == 0:
-		_skip("resin (off in thicket_config)")
-		return
-	var spot := Vector2.INF
-	for pool in data.resin:
-		if pool.radius > 70.0 and not data.is_blocked(pool.center, BODY) and data.pit_at(pool.center) == null:
-			spot = pool.center
-			break
-	_check(spot.is_finite(), "No open resin pool at seed %d" % SCENE_SEED)
-	if not spot.is_finite():
-		return
-	_heal(player)
-	await _place(player, spot)
-	var fastest := [0.0]
-	await _push(player, Vector2.RIGHT, 1.0, false, 30, func() -> bool:
-		if data.resin_at(player.global_position):
-			fastest[0] = maxf(fastest[0], player.velocity.length())
-		return false)
-	_check(fastest[0] > 0.35 * player.speed and fastest[0] < 0.6 * player.speed,
-		"In resin the player walks at %.0f (not about half of %.0f)" % [fastest[0], player.speed])
-
-
-## A flytrap snaps after its warning and bites; a flier does not set it off; a shot snaps it.
-func _check_flytrap(game: Node, data: NelvarThicketData, player: NelvarPlayer) -> void:
-	if game.config.flytrap_groups.y == 0:
-		_skip("flytraps (off in thicket_config)")
-		return
-	var traps: NelvarFlytraps = game.flytraps
-	var trap: NelvarFlytraps.Trap = null
-	for candidate in traps.traps:
-		if not data.is_blocked(candidate.spec.center, BODY):
-			trap = candidate
-			break
-	_check(trap != null, "No flytrap to step into at seed %d" % SCENE_SEED)
-	if trap == null:
-		return
-	_heal(player)
-	await _place(player, trap.spec.center)
-	var health := player.health
-	await create_timer(0.3).timeout
-	_check(trap.spec.state == State.TRIGGERED, "A flytrap did not tremble under the player")
-	await create_timer(0.3).timeout
-	_check(trap.spec.state == State.CLOSED and absf(health - player.health - NelvarFlytraps.DAMAGE) < 0.5,
-		"A flytrap did not snap after its warning and bite for %d" % NelvarFlytraps.DAMAGE)
-	# Open it again, then fly over it.
-	trap.spec.state = State.OPEN
-	trap.spec.timer = 0.0
-	await _place(player, data.spawn_position)
-	await create_timer(1.2).timeout
-	player.call("_try_speed_boost")
-	await _place(player, trap.spec.center)
-	await create_timer(0.7).timeout
-	_check(trap.spec.state == State.OPEN, "A flytrap snapped at a flier")
-	await create_timer(3.2).timeout
-	# A shot from afar snaps it.
-	await _place(player, trap.spec.center + Vector2(0.0, 240.0))
-	trap.spec.state = State.OPEN
-	trap.spec.timer = 0.0
-	trap.hit.collision_layer = 8
-	trap.body.collision_layer = 0
-	await physics_frame
-	_shoot(game, player, trap.spec.center + Vector2(0.0, 240.0), Vector2.UP)
-	for i in 30:
-		await physics_frame
-	_check(trap.spec.state == State.CLOSED, "A shot did not snap an open flytrap")
 
 
 ## A shot bursts a puffball into a cloud that hurts; the wave drives the cloud away.
@@ -672,58 +434,26 @@ func _check_acorn(game: Node, data: NelvarThicketData, player: NelvarPlayer) -> 
 	falling.lying.clear()
 
 
-## Hoppers die in the water, a pit or a flytrap, and stick in resin.
+## A hopper blown into the water dies.
 func _check_hoppers(game: Node, data: NelvarThicketData, player: NelvarPlayer) -> void:
 	var scene := load("res://enemies/hopper/hopper.tscn") as PackedScene
 	await _place(player, data.spawn_position)
-	var spots: Array[Vector2] = []
+	var spot := Vector2.INF
 	var pond := data.ponds[0]
 	for k in 32:
 		var point := pond.point_at(TAU * k / 32.0, 70.0)
 		if data.water_at(point, game.clock) and data.water_at(point, game.clock + 1.0):
-			spots.append(point)
+			spot = point
 			break
-	_check(spots.size() == 1, "No water edge in the first pond for a hopper")
-	var pit: NelvarThicketData.Pit = game.call("open_pit", data.spawn_position + Vector2(600.0, 0.0))
-	spots.append(pit.center)
-	var hoppers := []
-	for spot in spots:
-		var hopper := scene.instantiate() as Node2D
-		hopper.position = spot
-		game.enemy_spawner.add_child(hopper)
-		hoppers.append(hopper)
-	var stuck: Node2D = null
-	for pool in data.resin:
-		var hopper := scene.instantiate() as Node2D
-		hopper.position = pool.center
-		game.enemy_spawner.add_child(hopper)
-		stuck = hopper
-		break
+	_check(spot.is_finite(), "No water edge in the first pond for a hopper")
+	if not spot.is_finite():
+		return
+	var hopper := scene.instantiate() as Node2D
+	hopper.position = spot
+	game.enemy_spawner.add_child(hopper)
 	for i in 6:
 		await physics_frame
-	var alive := 0
-	for hopper in hoppers:
-		if is_instance_valid(hopper) and not hopper.call("is_dead"):
-			alive += 1
-	_check(alive == 0, "%d hoppers survived the water or a pit" % alive)
-	if game.config.resin_lobes.y > 0:
-		_check(stuck != null and is_instance_valid(stuck) and stuck.call("is_held"), "A hopper in resin did not stick")
-	if stuck != null and is_instance_valid(stuck):
-		stuck.queue_free()
-	data.pits.clear()
-	# One thrown into an open trap is eaten.
-	if game.config.flytrap_groups.y == 0:
-		return
-	var traps: NelvarFlytraps = game.flytraps
-	var open := traps.traps.filter(func(trap: NelvarFlytraps.Trap) -> bool: return trap.spec.state == State.OPEN)
-	_check(not open.is_empty(), "No open flytrap to throw a hopper into")
-	if not open.is_empty():
-		var hopper := scene.instantiate() as Node2D
-		hopper.position = open[0].spec.center
-		game.enemy_spawner.add_child(hopper)
-		hopper.set("_idle_time_left", 5.0)
-		await create_timer(0.7).timeout
-		_check(not is_instance_valid(hopper) or hopper.call("is_dead"), "A hopper in a flytrap was not eaten")
+	_check(not is_instance_valid(hopper) or hopper.call("is_dead"), "A hopper survived the water")
 
 
 ## A trunk thins out while the player is behind it, and comes back.

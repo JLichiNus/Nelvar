@@ -11,7 +11,7 @@ const STEP := NelvarEarthData.PIXEL
 class Piece:
 	var origin := Vector2.ZERO
 	var art: NelvarSpriteArt
-	## Along its root or trunk, from the start (world units).
+	## Along its trunk, from the start (world units).
 	var along := 0.0
 
 

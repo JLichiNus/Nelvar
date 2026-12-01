@@ -3,13 +3,11 @@ extends RefCounted
 ## What the giant forest's floor shader needs to know, one pixel per art pixel:
 ##   R — depth into a pond: 128 + art pixels (above 128 is water), 0 far from ponds;
 ##   G — distance from a trail's centre line in its half widths × 64, 255 far away;
-##   B — shade cast by the roots (south-west of a high root, under an arch);
-##   A — churned soil along the roots' flanks (255 at the flank).
+##   B, A — unused (zero).
 ## And a coarse light map, one texel per LIGHT_SCALE art pixels:
 ##   R — sun through the crowns (NelvarThicketData.sun_at);
 ##   G — damp (damp_at);
-##   B — loose earth, a signed distance: 128 + world units / 2 (above 128 is loose);
-##   A — resin, the same way (resin_depth).
+##   B, A — unused (zero).
 ## The logic asks the same queries; the test checks the map against them.
 ## Built in bands of rows on worker threads (start(), build_band() for each band, finish());
 ## the textures are made on the main thread.
@@ -18,8 +16,6 @@ const STEP := NelvarEarthData.PIXEL
 const LIGHT_SCALE := 4
 ## Ground kept round the floor so the ring's foot is covered.
 const MARGIN := 96
-## The way roots' shadows fall (the sun is up and to the right).
-const SHADOW_DIRECTION := Vector2(-0.55, 0.83)
 
 
 ## Rows of both maps built on one thread, each map's in its own bytes: art pixel rows
@@ -85,7 +81,6 @@ func build_band(thicket: NelvarThicketData, index: int) -> void:
 	blank = null
 	_ponds(thicket, band, bytes)
 	_trails(thicket, band, bytes)
-	_roots(thicket, band, bytes)
 	band.data = bytes
 	_light(thicket, band)
 
@@ -182,43 +177,6 @@ func _trails(thicket: NelvarThicketData, band: Band, bytes: PackedByteArray) -> 
 					bytes[index] = mini(bytes[index], value)
 
 
-## The roots' shade and the churned soil along them.
-func _roots(thicket: NelvarThicketData, band: Band, bytes: PackedByteArray) -> void:
-	var first := band.first
-	for root in thicket.roots:
-		for i in root.points.size() - 1:
-			var part := root.parts[i]
-			if part == NelvarThicketData.Part.PASS:
-				continue
-			var a := root.points[i]
-			var b := root.points[i + 1]
-			var half := maxf(root.widths[i], root.widths[i + 1]) * 0.5
-			var height := maxf(root.heights[i], root.heights[i + 1]) * STEP
-			var shift := SHADOW_DIRECTION * height * 0.55
-			var casts := part == NelvarThicketData.Part.HIGH or part == NelvarThicketData.Part.ARCH
-			var arch := part == NelvarThicketData.Part.ARCH
-			var shade := 190 if part == NelvarThicketData.Part.HIGH else 150
-			var reach := half + 30.0 + (shift.length() if casts else 0.0)
-			var span := _clip(band, _pixel(a.min(b) - Vector2.ONE * reach).max(Vector2i.ZERO),
-				_pixel(a.max(b) + Vector2.ONE * reach).min(size - Vector2i.ONE))
-			var along := b - a
-			var length_squared := maxf(along.length_squared(), 0.0001)
-			for y in range(span[0].y, span[1].y + 1):
-				for x in range(span[0].x, span[1].x + 1):
-					var point := (Vector2(origin + Vector2i(x, y)) + Vector2(0.5, 0.5)) * STEP
-					var t := clampf((point - a).dot(along) / length_squared, 0.0, 1.0)
-					var distance := point.distance_to(a + along * t) - half
-					var index := ((y - first) * size.x + x) * 4
-					if distance < 30.0:
-						bytes[index + 3] = maxi(bytes[index + 3], roundi(clampf(1.0 - distance / 30.0, 0.0, 1.0) * 255.0))
-					if casts:
-						var shaded := point - shift
-						var ts := clampf((shaded - a).dot(along) / length_squared, 0.0, 1.0)
-						var inside := shaded.distance_to(a + along * ts) - half
-						if inside < 0.0 or (arch and distance < 0.0):
-							bytes[index + 2] = maxi(bytes[index + 2], shade)
-
-
 ## The coarse light map: each channel is the query at the texel's middle, near the things
 ## that make it (zero, or the far value, elsewhere).
 func _light(thicket: NelvarThicketData, band: Band) -> void:
@@ -244,12 +202,7 @@ func _light(thicket: NelvarThicketData, band: Band) -> void:
 		var fallen := thicket.fallen
 		_mark(band, near, fallen.start.lerp(fallen.end, 0.5), fallen.length() * 0.5 + fallen.radius + fallen.plate_half
 			+ NelvarThicketData.DAMP_SPOT + 300.0, 2)
-	for patch in thicket.loose:
-		_mark(band, near, patch.center, patch.reach() + 300.0, 4)
-	for pool in thicket.resin:
-		_mark(band, near, pool.center, pool.radius + 300.0, 8)
-	# sun_at() and damp_at() written out over flat copies of what they read (the loose earth
-	# and the resin, rare, stay queries).
+	# sun_at() and damp_at() written out over flat copies of what they read.
 	var clearing_at := PackedVector2Array()
 	var clearing_radius := PackedFloat64Array()
 	for clearing in thicket.clearings:
@@ -347,10 +300,6 @@ func _light(thicket: NelvarThicketData, band: Band) -> void:
 					if plate < damp_spot:
 						damp = maxf(damp, 1.0 - smoothstep(0.0, damp_spot, plate))
 				bytes[index + 1] = roundi(damp * 255.0)
-			if flags & 4:
-				bytes[index + 2] = encode_depth(thicket.loose_depth(point))
-			if flags & 8:
-				bytes[index + 3] = encode_depth(thicket.resin_depth(point))
 	band.light = bytes
 
 
@@ -361,13 +310,6 @@ func _mark(band: Band, near: PackedByteArray, center: Vector2, reach: float, bit
 	for y in range(maxi(from.y, band.light_first), mini(to.y, band.light_last) + 1):
 		for x in range(from.x, to.x + 1):
 			near[(y - band.light_first) * light_size.x + x] |= bit
-
-
-## A signed distance (world units) as a byte: 128 at the edge, 2 units a step.
-static func encode_depth(depth: float) -> int:
-	if not is_finite(depth):
-		return 0
-	return clampi(128 + roundi(depth * 0.5), 0, 255)
 
 
 ## The light map's texel holding the world point (for the tests).

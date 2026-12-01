@@ -1,14 +1,12 @@
 class_name NelvarGiantArt
 extends RefCounted
-## What the painters of the giants (NelvarTrunkPainter, NelvarRootPainter,
-## NelvarFallenPainter) share: the earth's style, lit from the upper right, Bayer-dithered
+## What the painters of the giants (NelvarTrunkPainter, NelvarFallenPainter) share: the earth's style, lit from the upper right, Bayer-dithered
 ## palettes on the world's art pixel grid (ramp()), dark outlines on the shaded edges; the
 ## bark and the palettes they all use; the plan of a big picture painted in bands; the shelf
 ## fungi of the standing and the fallen giants. Stateless, like the painters.
 
 const STEP := NelvarEarthData.PIXEL
 const Wood = NelvarThicketData.Wood
-const Part = NelvarThicketData.Part
 const Sheet = preload("res://locations/earth/thicket/giant_sheet.gd")
 const Piece = NelvarGiantSheet.Piece
 ## Alpha of the pixels that thin out while the player is behind (see giant_trunk.gdshader).

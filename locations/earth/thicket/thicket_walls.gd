@@ -1,10 +1,8 @@
 class_name NelvarThicketWalls
 extends RefCounted
-## The giant forest's walls as collision, built once onto the world layer: the ring's edge,
-## the roots' walls (high on World, low on layer 6: the flight passes over) and the fallen
-## giant's shell and root plate.
+## The giant forest's walls as collision, built once onto the world layer: the ring's edge
+## and the fallen giant's shell and root plate.
 
-var root_bodies: Array[StaticBody2D] = []
 var fallen_body: StaticBody2D
 
 
@@ -25,49 +23,10 @@ static func build(data: NelvarThicketData, world_layer: Node2D) -> NelvarThicket
 	collider.shape = outline
 	ring.add_child(collider)
 	world_layer.add_child(ring)
-	for root in data.roots:
-		for layer in [NelvarProp.WORLD_LAYER, NelvarProp.LOW_OBSTACLE_LAYER]:
-			var body := _root_body(root, layer)
-			if body != null:
-				world_layer.add_child(body)
-				walls.root_bodies.append(body)
 	if data.fallen != null:
 		walls.fallen_body = _fallen_body(data.fallen)
 		world_layer.add_child(walls.fallen_body)
 	return walls
-
-
-
-static func _root_body(root: NelvarThicketData.Root, layer: int) -> StaticBody2D:
-	var body := StaticBody2D.new()
-	body.name = "Root_%d_%s" % [root.id, "high" if layer == NelvarProp.WORLD_LAYER else "low"]
-	body.collision_layer = layer
-	body.collision_mask = 0
-	for i in root.points.size() - 1:
-		if NelvarThicketData.segment_layer(root, i) != layer:
-			continue
-		# A box along the segment (flat ends: an arch or a trail starts right there), a
-		# disc at each joint with the next box of the same wall.
-		var a := root.points[i]
-		var b := root.points[i + 1]
-		var side := a.direction_to(b).orthogonal()
-		var box := ConvexPolygonShape2D.new()
-		box.points = PackedVector2Array([a + side * root.widths[i] * 0.5, b + side * root.widths[i + 1] * 0.5,
-			b - side * root.widths[i + 1] * 0.5, a - side * root.widths[i] * 0.5])
-		var shape := CollisionShape2D.new()
-		shape.shape = box
-		body.add_child(shape)
-		if i + 2 < root.points.size() and NelvarThicketData.segment_layer(root, i + 1) == layer:
-			var joint := CircleShape2D.new()
-			joint.radius = root.widths[i + 1] * 0.5
-			var disc := CollisionShape2D.new()
-			disc.shape = joint
-			disc.position = b
-			body.add_child(disc)
-	if body.get_child_count() == 0:
-		body.free()
-		return null
-	return body
 
 
 ## The fallen giant's walls: the north and south shell (breaches in the south one), the

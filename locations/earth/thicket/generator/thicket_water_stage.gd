@@ -1,5 +1,5 @@
 class_name NelvarThicketWaterStage
-extends NelvarThicketRootStage
+extends NelvarThicketLayout
 ## The water stage of the giant forest's generator: rafts drifting on a loop round each
 ## pond and lily pads across it, tried until the pond can be crossed.
 

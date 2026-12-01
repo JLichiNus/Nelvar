@@ -219,15 +219,13 @@ func _drop_branch(time: float) -> void:
 
 
 ## Room for a branch lying across `point`: under an oak, on the floor, off the trails, the
-## water, the trunks and the roots' walls.
+## water and the trunks.
 func branch_fits(point: Vector2, half: float) -> bool:
 	for k in 5:
 		var at := point + Vector2(lerpf(-half, half, k / 4.0), 0.0)
 		if data.oak_over(at) == null or data.valley.signed_distance(at) < 60.0 or data.pond_depth(at) > -30.0:
 			return false
 		if data.trail_clearance(at) < BRANCH_WIDTH or data.giant_at(at, 30.0) != null:
-			return false
-		if data.root_clearance(at, [NelvarThicketData.Part.HIGH]) < 30.0:
 			return false
 	return true
 

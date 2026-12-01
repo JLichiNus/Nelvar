@@ -1,8 +1,8 @@
 class_name NelvarThicketArt
 extends RefCounted
 ## The giant forest's art, painted on several cores (NelvarPaintQueue): the floor's maps
-## (NelvarThicketField), the trunks, the roots, the fallen giant and its root plate
-## (NelvarGiantPainter), the things and the looks of the traps, the puffballs and the rafts
+## (NelvarThicketField), the trunks, the fallen giant and its root plate
+## (NelvarGiantPainter), the things and the looks of the puffballs and the rafts
 ## (NelvarThicketPainter). The trunks and the things stand (and collide) at once and get their
 ## art when it is painted; what is laid in after the first frame fades in. The trunks, the
 ## mushrooms' caps and the fallen giant thin out while the player is behind them (fade()).
@@ -20,12 +20,9 @@ const BEHIND_MARGIN := 12.0
 
 var thing_nodes: Array[NelvarThicketThing] = []
 var trunk_nodes: Array[NelvarGiantTrunk] = []
-var root_pieces: Array[NelvarGiantTrunk.Piece] = []
 var fallen_pieces: Array[NelvarGiantTrunk.Piece] = []
 var plate_node: NelvarGiantTrunk.Piece
-## The looks of the traps, the puffballs and the rafts (by index), painted before the first
-## frame.
-var trap_arts: Array = []
+## The looks of the puffballs and the rafts (by index), painted before the first frame.
 var puff_arts: Array = []
 var raft_arts: Array = []
 ## The mushrooms whose caps thin out, the drops of dew, the tops of the glowing mushrooms.
@@ -56,11 +53,11 @@ func _init(data: NelvarThicketData, player: NelvarPlayer, actors: Node2D, sway: 
 	_sway = sway
 
 
-## Everything on the floor, the trunks, the roots, the fallen giant and the traps' and
-## puffballs' looks, painted on several cores (NelvarPaintQueue); the trunks, the fallen giant
+## Everything on the floor, the trunks, the fallen giant and the puffballs'
+## looks, painted on several cores (NelvarPaintQueue); the trunks, the fallen giant
 ## and the floor's maps in bands of rows, the root plate in bands of columns, then each laid
 ## together. The trunks and the things stand (and collide) at once and get their art when it
-## is painted. Waits for the floor's maps, the traps', puffballs' and rafts' looks and
+## is painted. Waits for the floor's maps, the puffballs' and rafts' looks and
 ## everything within READY_REACH of the start; the rest is painted while the game runs.
 ## Returns the floor's maps, built.
 func paint() -> NelvarThicketField:
@@ -70,13 +67,10 @@ func paint() -> NelvarThicketField:
 	_fallen_material.shader = NelvarGiantTrunk.SHADER
 	for band in _field.band_count():
 		_queue.add(["field", band], 0.0, true)
-	for i in _data.flytraps.size():
-		_queue.add(["trap", _data.flytraps[i], i], 0.0, true)
 	for i in _data.puffballs.size():
 		_queue.add(["puff", _data.puffballs[i], i], 0.0, true)
 	for i in _data.rafts.size():
 		_queue.add(["raft", _data.rafts[i], i], 0.0, true)
-	trap_arts.resize(_data.flytraps.size())
 	puff_arts.resize(_data.puffballs.size())
 	raft_arts.resize(_data.rafts.size())
 	var big := func(plan: NelvarGiantPainter.Plan, kind: String, parts: Array[Vector2i], node: Node2D) -> void:
@@ -98,11 +92,6 @@ func paint() -> NelvarThicketField:
 		big.call(plan, "fallen", plan.bands(), null)
 		var plate := _giant_painter.plan_plate(_data.fallen)
 		big.call(plate, "plate", plate.columns(), null)
-	for root in _data.roots:
-		var reach := Rect2(root.points[0], Vector2.ZERO)
-		for point in root.points:
-			reach = reach.expand(point)
-		_queue.add(["root", root], _distance(reach.grow(160.0)))
 	for thing in _data.things:
 		var node := NelvarThicketThing.new()
 		node.setup(thing, null)
@@ -172,18 +161,10 @@ func _paint_job(job: Array) -> Variant:
 			if plan is NelvarGiantPainter.FallenPlan:
 				return _giant_painter.finish_fallen(plan, job[2])
 			return _giant_painter.finish_plate(plan, job[2])
-		"root":
-			var root: NelvarThicketData.Root = job[1]
-			return _giant_painter.paint_root(root, _data.giants[root.giant].species)
 		"field":
 			_field.build_band(_data, job[1])
 		"thing":
 			return _painter.paint(job[1])
-		"trap":
-			var arts: Array[NelvarSpriteArt] = []
-			for state in 4:
-				arts.append(_painter.paint_flytrap(job[1], state))
-			return arts
 		"puff":
 			return [_painter.paint_puffball(job[1], false), _painter.paint_puffball(job[1], true)]
 		"raft":
@@ -191,7 +172,7 @@ func _paint_job(job: Array) -> Variant:
 	return null
 
 
-## On the main thread: art onto its node; new nodes for the roots, the fallen giant and the
+## On the main thread: art onto its node; new nodes for the fallen giant and the
 ## root plate; a big picture's finishing queued when its last band is in.
 func _lay(job: Array, result: Variant, late: bool) -> void:
 	match job[0]:
@@ -227,18 +208,6 @@ func _lay(job: Array, result: Variant, late: bool) -> void:
 				_actors.add_child(plate_node)
 				_appear(plate_node, late)
 			_plans.erase(plan)
-		"root":
-			for piece: NelvarGiantPainter.Piece in result:
-				piece.art.bake()
-				var node := NelvarGiantTrunk.Piece.new()
-				node.setup(piece)
-				node.name = "Root_%d_%d" % [job[1].id, root_pieces.size()]
-				_actors.add_child(node)
-				root_pieces.append(node)
-				NelvarOcclusionOutline.add_occluder(node, piece.art.texture,
-					Rect2(piece.origin + piece.art.local_rect.position, piece.art.local_rect.size))
-				node.tree_exiting.connect(NelvarOcclusionOutline.remove_occluder.bind(node))
-				_appear(node, late)
 		"thing":
 			# Untyped until checked: a typed assignment of a freed node (a popped dew) errors.
 			var held: Variant = job[2]
@@ -257,8 +226,6 @@ func _lay(job: Array, result: Variant, late: bool) -> void:
 			if art.sway > 0:
 				_sway.add(node)
 			_appear(node, late)
-		"trap":
-			trap_arts[job[2]] = result
 		"puff":
 			puff_arts[job[2]] = result
 		"raft":

@@ -6,7 +6,7 @@ extends NelvarThicketHazardStage
 
 
 ## Shared rules for anything lying or standing on the floor. `trail_gap` < 0 lets it lie
-## on a trail; solid things keep a passage from every other solid thing and root.
+## on a trail; solid things keep a passage from every other solid thing.
 func _fits(point: Vector2, radius: float, solid: bool, trail_gap: float, spacing: float = 0.7) -> bool:
 	if _data.valley.signed_distance(point) < radius + (70.0 if solid else 24.0):
 		return false
@@ -23,18 +23,10 @@ func _fits(point: Vector2, radius: float, solid: bool, trail_gap: float, spacing
 	var passage := _config.passage_width
 	if _data.giant_at(point, radius + (passage if solid else 6.0)) != null:
 		return false
-	var roots := _data.root_clearance(point)
-	if roots < (radius + passage if solid else radius * 0.4):
-		return false
 	var fallen := _data.fallen
 	if fallen != null and (fallen.covers(point, radius + (passage if solid else 4.0))
 			or fallen.plate_blocks(point, radius + (passage if solid else 4.0))):
 		return false
-	if _data.loose_depth(point) > -(radius + 8.0) or _data.resin_depth(point) > -(radius + 8.0):
-		return false
-	for trap in _data.flytraps:
-		if point.distance_to(trap.center) < radius + trap.radius + 10.0:
-			return false
 	for puffball in _data.puffballs:
 		if point.distance_to(puffball.center) < radius + puffball.radius + (passage if solid else 8.0):
 			return false
@@ -49,18 +41,6 @@ func _fits(point: Vector2, radius: float, solid: bool, trail_gap: float, spacing
 		elif distance < (radius + other.radius) * spacing:
 			return false
 	return true
-
-
-## A point on the floor; `corner`: by a root or a trunk, where things gather.
-func _spot(rng: RandomNumberGenerator, corner: bool) -> Vector2:
-	if corner and not _data.roots.is_empty() and rng.randf() < 0.75:
-		var root := _data.roots[rng.randi_range(0, _data.roots.size() - 1)]
-		var k := rng.randi_range(0, root.points.size() - 1)
-		var side := root.points[k].direction_to(root.points[mini(k + 1, root.points.size() - 1)]).orthogonal()
-		if side == Vector2.ZERO:
-			side = Vector2.RIGHT
-		return root.points[k] + side * (root.widths[k] * 0.5 + rng.randf_range(30.0, 140.0)) * (1.0 if rng.randf() < 0.5 else -1.0)
-	return _random_floor_point(rng, 0.95)
 
 
 func _in_crowns(point: Vector2) -> bool:
@@ -86,22 +66,22 @@ func _things(rng: RandomNumberGenerator) -> void:
 	_tunnel(rng)
 	_mushrooms(rng)
 	_place(rng, Kind.TWIG, _config.twigs, func() -> Array:
-		return [_spot(rng, true), rng.randf_range(14.0, 22.0), true, false, 30.0,
+		return [_random_floor_point(rng, 0.95), rng.randf_range(14.0, 22.0), true, false, 30.0,
 			Vector2(rng.randf_range(200.0, 400.0), 0.0)])
 	_place(rng, Kind.SHELL, _config.shells, func() -> Array:
-		return [_spot(rng, true), rng.randf_range(45.0, 70.0), true, false, 30.0, Vector2.ZERO])
+		return [_random_floor_point(rng, 0.95), rng.randf_range(45.0, 70.0), true, false, 30.0, Vector2.ZERO])
 	_place(rng, Kind.ROCK, _config.rocks, func() -> Array:
-		return [_spot(rng, true), rng.randf_range(40.0, 64.0), true, false, 30.0, Vector2.ZERO])
+		return [_random_floor_point(rng, 0.95), rng.randf_range(40.0, 64.0), true, false, 30.0, Vector2.ZERO])
 	_flowers(rng)
 	_acorns(rng)
 	# Flat and soft things last: they fill in between.
 	_place(rng, Kind.GRASS_BLADES, _config.grass_clumps, func() -> Array:
-		var point := _sunny_spot(rng) if rng.randf() < 0.3 else _spot(rng, true)
+		var point := _sunny_spot(rng) if rng.randf() < 0.3 else _random_floor_point(rng, 0.95)
 		return [point, rng.randf_range(18.0, 34.0), false, false, 4.0, Vector2(0.0, rng.randf_range(80.0, 160.0))])
 	_place(rng, Kind.CLOVER, _config.clovers, func() -> Array:
 		return [_sunny_spot(rng), rng.randf_range(34.0, 56.0), false, false, 4.0, Vector2.ZERO])
 	_place(rng, Kind.LEAF, _config.leaves, func() -> Array:
-		var point := _spot(rng, rng.randf() < 0.5)
+		var point := _random_floor_point(rng, 0.95)
 		if not _in_crowns(point):
 			return []
 		var tree := _nearest_tree(point)
@@ -110,9 +90,9 @@ func _things(rng: RandomNumberGenerator) -> void:
 			variant = [0, 2, 1, 0][tree.species]
 		return [point, rng.randf_range(60.0, 130.0), false, false, 4.0, Vector2.ZERO, variant])
 	_place(rng, Kind.FEATHER, _config.feathers, func() -> Array:
-		return [_spot(rng, false), rng.randf_range(80.0, 130.0), false, false, 10.0, Vector2.ZERO])
+		return [_random_floor_point(rng, 0.95), rng.randf_range(80.0, 130.0), false, false, 10.0, Vector2.ZERO])
 	_place(rng, Kind.BONES, _config.bones, func() -> Array:
-		return [_spot(rng, true), rng.randf_range(40.0, 70.0), false, false, 10.0, Vector2.ZERO, rng.randi_range(0, 2)])
+		return [_random_floor_point(rng, 0.95), rng.randf_range(40.0, 70.0), false, false, 10.0, Vector2.ZERO, rng.randi_range(0, 2)])
 	_dew(rng)
 	_water_things(rng)
 
@@ -144,10 +124,7 @@ func _place(rng: RandomNumberGenerator, kind: int, count: Vector2i, make: Callab
 
 
 func _sunny_spot(rng: RandomNumberGenerator) -> Vector2:
-	var index := rng.randi_range(0, _data.clearings.size() - 1)
-	if index == _data.garden:
-		index = 0
-	var clearing := _data.clearings[index]
+	var clearing := _data.clearings[rng.randi_range(0, _data.clearings.size() - 1)]
 	return clearing.center + Vector2.from_angle(rng.randf() * TAU) * clearing.radius * sqrt(rng.randf()) * 1.1
 
 
@@ -176,7 +153,7 @@ func _ambers(rng: RandomNumberGenerator) -> void:
 		placed += 1
 
 
-## Petrified creatures half grown into the roots.
+## Petrified creatures, overgrown.
 func _statues(rng: RandomNumberGenerator) -> void:
 	var wanted := rng.randi_range(_config.statues.x, _config.statues.y)
 	var placed := 0
@@ -184,7 +161,7 @@ func _statues(rng: RandomNumberGenerator) -> void:
 		if placed >= wanted:
 			break
 		var radius := rng.randf_range(42.0, 54.0)
-		var point := _spot(rng, true)
+		var point := _random_floor_point(rng, 0.95)
 		if not _fits(point, radius * 1.45, true, 40.0):
 			continue
 		var far := true
@@ -202,7 +179,7 @@ func _ribs(rng: RandomNumberGenerator) -> void:
 	if rng.randf() < 0.35:
 		return
 	for attempt in 120:
-		var center := _spot(rng, true)
+		var center := _random_floor_point(rng, 0.95)
 		if not _in_crowns(center):
 			continue
 		var pairs := rng.randi_range(3, 5)
@@ -255,7 +232,7 @@ func _mushrooms(rng: RandomNumberGenerator) -> void:
 	for attempt in 400:
 		if groups >= wanted:
 			break
-		var center := _spot(rng, true)
+		var center := _random_floor_point(rng, 0.95)
 		if _data.damp_at(center) < 0.3 or not _in_crowns(center):
 			continue
 		var count := rng.randi_range(1, 3)
@@ -282,7 +259,7 @@ func _cap_clear(point: Vector2, cap: float) -> bool:
 	return true
 
 
-## Giant flowers on the clearings (never in the garden): a dandelion, a bluebell, a daisy;
+## Giant flowers on the clearings: a dandelion, a bluebell, a daisy;
 ## their stems are low obstacles.
 func _flowers(rng: RandomNumberGenerator) -> void:
 	_place(rng, Kind.GIANT_FLOWER, _config.flowers, func() -> Array:
@@ -328,7 +305,7 @@ func _dew(rng: RandomNumberGenerator) -> void:
 			point = host.position + Vector2(rng.randf_range(-1.0, 1.0) * host.radius * 1.3, rng.randf_range(4.0, 16.0))
 		var radius := rng.randf_range(12.0, 20.0)
 		if _data.valley.signed_distance(point) < 60.0 or _data.pond_depth(point) > -20.0 \
-				or _data.trail_clearance(point) < radius or _data.root_clearance(point) < radius:
+				or _data.trail_clearance(point) < radius:
 			continue
 		var crowded := false
 		for other: NelvarEarthData.Thing in _nearby(point, 120.0):
@@ -362,7 +339,7 @@ func _water_things(rng: RandomNumberGenerator) -> void:
 			for other: NelvarEarthData.Thing in _nearby(point, 200.0):
 				if other.position.distance_to(point) < other.radius + 50.0:
 					crowded = true
-			if crowded or _data.trail_clearance(point) < 60.0 or _data.root_clearance(point) < 40.0:
+			if crowded or _data.trail_clearance(point) < 60.0:
 				continue
 			_add_item(Kind.REEDS, point, rng.randf_range(26.0, 40.0), false, false, rng, rng.randi_range(0, 1), false,
 				Vector2(0.0, rng.randf_range(160.0, 260.0)))

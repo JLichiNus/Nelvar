@@ -1,4 +1,4 @@
-[gd_scene load_steps=23 format=3]
+[gd_scene load_steps=22 format=3]
 
 [ext_resource type="Script" path="res://locations/earth/thicket/thicket_main.gd" id="1"]
 [ext_resource type="Resource" path="res://locations/earth/thicket/thicket_config.tres" id="2"]
@@ -8,7 +8,6 @@
 [ext_resource type="Script" path="res://enemies/enemy_spawner.gd" id="6"]
 [ext_resource type="PackedScene" path="res://enemies/hopper/hopper.tscn" id="7"]
 [ext_resource type="Script" path="res://locations/earth/thicket/leaf_rafts.gd" id="8"]
-[ext_resource type="Script" path="res://locations/earth/thicket/flytraps.gd" id="9"]
 [ext_resource type="Script" path="res://locations/earth/thicket/puffballs.gd" id="10"]
 [ext_resource type="Script" path="res://locations/earth/thicket/falling.gd" id="13"]
 [ext_resource type="Script" path="res://locations/shared/smoke.gd" id="14"]
@@ -66,9 +65,6 @@ enemy_scene = ExtResource("7")
 enemy_kinds = Array[ExtResource("21")]([SubResource("Resource_kind_hopper"), SubResource("Resource_kind_whistler")])
 player = NodePath("../Player")
 auto_start = false
-
-[node name="Flytraps" type="Node" parent="."]
-script = ExtResource("9")
 
 [node name="Puffballs" type="Node" parent="."]
 script = ExtResource("10")

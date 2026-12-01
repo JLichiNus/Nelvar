@@ -35,7 +35,7 @@
 | 2.1 | загрузка карт: генератор пещеры, синхронная отрисовка Воздуха и Пустоты, генератор вулкана | 0.6–1.6 с до первого кадра на каждой карте; это главная трата времени в игре (раздел 8) | средне |
 | 2.2 | `occlusion_outline` у каждого врага | треть времени кадра при 100 врагах (раздел 8) | средне |
 | 5.1 | `main_menu.wav` весит 21 МБ | почти половина всех ассетов | 5 мин |
-| 4.1 | выключенные механики чащи (мухоловки, рыхлая земля, смола) | ~600 строк кода, которые работают каждый кадр впустую | решение + удаление |
+| 4.1 | ✅ выключенные механики чащи (мухоловки, рыхлая земля, смола) | ~600 строк кода, которые работают каждый кадр впустую | удалены 01.12 |
 
 ---
 
@@ -611,6 +611,30 @@ FAIL за 0.6 с. Попутно: `test_console` иногда падал на «
 **Решение:** для каждой механики выбрать «вернуть» или «удалить». Если удалить, уйдёт
 ~600 строк, и с ними обе проблемы 3.2. Если вернуть, тесты должны падать, когда механики нет.
 
+**Сделано 01.12.** Все три механики удалены (~980 строк `.gd`/`.gdshader` вместе с тестами):
+`flytraps.gd` и узел `Flytraps` в `thicket.tscn`; `Flytrap`, `Resin`, `Pit`, `TrapState`,
+`Fall.PIT`, `garden`, `loose_depth`/`resin_depth`/`pit_at`/`flytrap_at` в `thicket_data.gd`
+(индекс опасностей теперь хранит только дождевики); `_resin`, `_loose`, `_flytraps`,
+`_trap_room`, `_add_trap`, `_garden` в генераторе; рыхлая земля, ямы, смола и `HOLD` в
+`thicket_main.gd`; задачи и `paint_flytrap` в отрисовке; каналы B/A карты света (теперь нули) и
+`encode_depth`; в шейдере пола смола, рыхлая земля, `crack` и `pits`, в `canopy_shine` искры на
+смоле; настройки в `thicket_config.gd`; звуки `flytrap_click`, `flytrap_snap`, `earth_crumble`
+(и в `tools/gen_sfx.py`). Из `test_thicket` ушли их проверки и `_skip`, хопперы проверяются
+только на воде. Раскладка карты не изменилась: `_resin` при `(0, 0)` не тратил RNG.
+`test_thicket --seeds=6`: PASS, 106 проверок, без пропусков.
+
+Тем же днём удалены и корни: `thicket_root_stage.gd` и `root_painter.gd` целиком; `Root`, `Part`,
+`ROOT_STEP`, `roots`, `Giant.roots`, `arch_count`, `root_clearance`, `root_part_at`,
+`segment_layer`, `index_roots` в `thicket_data.gd`; группа «Roots» и проверка `root_length` в
+конфиге; стены корней в `thicket_walls.gd`; куски корней и их окклюдеры в `thicket_art.gd`;
+`paint_root` в `NelvarGiantPainter`; проход `_roots` карты пола (её каналы B/A теперь нули) и в
+шейдере пола тень корней и взрыхлённая земля вдоль них; проверки корней в `falling.gd`, в
+генераторе вещей и дождевиков (`_spot(rng, corner)` заменён на `_random_floor_point`). Из
+`test_thicket` ушли проверки корней на тропах, арок и стыков кусков, `_tight` считает расстояния
+между точками. Корни кольца в шейдере пола, корневая плита упавшего исполина и корни,
+нарисованные на статуях и рёбрах, остались: это картинка, не механика. Вещи легли чуть иначе
+(одна стадия тратила лишний `randf`). `test_thicket --seeds=6`: PASS, 93 проверки.
+
 ### 4.2. 🟠 Файлы не на своём месте [П]
 
 | что | где сейчас | куда |
@@ -684,8 +708,8 @@ FAIL за 0.6 с. Попутно: `test_console` иногда падал на «
   - `NelvarLocation.set_status()` (карты пишут в `status_label.text` напрямую);
   - `GameSettings.damage_vignette_strength()` просто возвращает поле.
 - **Чаща:**
-  - `const Part` в `thicket_main.gd:28`;
-  - в `thicket_data`: `count_trees`, `in_tunnel`, `root_part_at`, `SDF_SCALE`, `TREE_NAMES`;
+  - в `thicket_data`: `count_trees`, `in_tunnel`, `SDF_SCALE`, `TREE_NAMES` (`const Part` и
+    `root_part_at` ушли вместе с корнями в 4.1);
   - `ants.ant_positions`, `puffballs.cloud_at`, `thicket_field.light_texel`;
   - `thicket_painter.ramp_at` и пустые `var x` / `x += 0` (:140, :147).
 - **Воздух:** `world_data.EDGE_LAYER_NUMBER`.

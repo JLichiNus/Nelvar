@@ -4,7 +4,7 @@ render_mode unshaded;
 // The light of the giant forest, added over everything after the crowns' shade
 // (NelvarCloudSea as an overlay with additive blending, parallax 1): slanting rays from the
 // openings in the crowns towards the upper right (the sun is there), breathing slowly, motes
-// of pollen drifting in them; sparks on the resin in the sun; the faint glow of tinder
+// of pollen drifting in them; the faint glow of tinder
 // fungi and of the glowing mushrooms in the dark (strongest in the fallen giant's tunnel).
 // All in a few dithered steps, one per art pixel.
 
@@ -86,10 +86,6 @@ void fragment() {
 		if (rays > 0.12 && hash12(cell) < 0.035 && hash12(cell + floor(time * 0.6)) < 0.65) {
 			color += MOTE * rays;
 		}
-	}
-	// Sparks on the resin in the sun.
-	if (light.a > 0.52 && hash12(np * 0.71 + floor(time * 2.0) * 13.0) < 0.004 + light.r * 0.01) {
-		color += vec3(0.6, 0.5, 0.3);
 	}
 	// The glow of fungi and mushrooms.
 	for (int i = 0; i < 16; i++) {

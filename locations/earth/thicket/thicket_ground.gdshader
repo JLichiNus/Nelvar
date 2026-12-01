@@ -3,18 +3,16 @@ render_mode unshaded;
 
 // The floor of the giant forest under the player the size of a beetle: forest
 // litter in broad patches with pine needles as long as a stick (thick under a pine),
-// grains of soil the size of pebbles, cushions of moss and
-// white threads of mycelium on the damp ground, now and then the glistening trail of a
-// snail; brighter mossy ground on the clearings; the ant trails worn bare; churned soil
-// and rootlets along the roots, their shade, the giants' long shadows down and to the left;
-// ponds with a steep clay north bank and a mossy south one; amber pools of resin with
-// bubbles; dark loose earth crumbling at its edge, cracks under a player who stands on it,
-// pits gone through; the tunnel's floor of rotten wood; beyond the floor's edge the ring's
-// tangled roots running into the dark, and on the south side a low bank of roots and ferns.
+// grains of soil the size of pebbles, cushions of moss and white threads of mycelium on the
+// damp ground, now and then the glistening trail of a snail; brighter mossy ground on the
+// clearings; the ant trails worn bare; the giants' long shadows down and to the left; ponds
+// with a steep clay north bank and a mossy south one; the tunnel's floor of rotten wood;
+// beyond the floor's edge the ring's tangled roots running into the dark, and on the south
+// side a low bank of roots and ferns.
 //
 // Runs through NelvarCloudSea with parallax 1: one fragment per art pixel of the world grid.
-// NelvarThicketField supplies the floor map (ponds, trails, roots) and the coarse light map
-// (sun, damp, loose earth, resin); the floor's outline is NelvarRadial again.
+// NelvarThicketField supplies the floor map (ponds, trails) and the coarse light map
+// (sun, damp); the floor's outline is NelvarRadial again.
 
 uniform vec2 base_pixel;
 uniform vec2 sea_size;
@@ -46,11 +44,6 @@ uniform vec2 fallen_axis = vec2(1.0, 0.0);
 uniform vec3 fallen_size = vec3(0.0);
 // The damp hollow the root plate was torn from: centre, radius (world).
 uniform vec3 plate_pit = vec3(0.0, 0.0, 0.0);
-// Pits gone through the loose earth: centre, radius (world), age (s).
-uniform vec4 pits[24];
-uniform int pit_count = 0;
-// Cracks spreading under the player on loose earth: centre (world), stage 0..1, reach.
-uniform vec4 crack = vec4(0.0);
 
 const vec3 LITTER[5] = vec3[5](vec3(46.0, 38.0, 28.0) / 255.0, vec3(64.0, 52.0, 36.0) / 255.0,
 	vec3(84.0, 68.0, 44.0) / 255.0, vec3(106.0, 88.0, 56.0) / 255.0, vec3(130.0, 110.0, 70.0) / 255.0);
@@ -63,9 +56,7 @@ const vec3 TRAIL[4] = vec3[4](vec3(98.0, 78.0, 54.0) / 255.0, vec3(124.0, 100.0,
 const vec3 WATER[4] = vec3[4](vec3(20.0, 42.0, 36.0) / 255.0, vec3(28.0, 58.0, 46.0) / 255.0,
 	vec3(40.0, 78.0, 58.0) / 255.0, vec3(58.0, 102.0, 74.0) / 255.0);
 const vec3 CLAY[3] = vec3[3](vec3(92.0, 66.0, 44.0) / 255.0, vec3(124.0, 92.0, 62.0) / 255.0, vec3(156.0, 122.0, 84.0) / 255.0);
-const vec3 RESIN[4] = vec3[4](vec3(122.0, 62.0, 10.0) / 255.0, vec3(178.0, 102.0, 20.0) / 255.0,
-	vec3(222.0, 152.0, 42.0) / 255.0, vec3(250.0, 208.0, 112.0) / 255.0);
-const vec3 LOOSE[3] = vec3[3](vec3(34.0, 24.0, 18.0) / 255.0, vec3(52.0, 38.0, 28.0) / 255.0, vec3(74.0, 56.0, 40.0) / 255.0);
+const vec3 SOIL[3] = vec3[3](vec3(34.0, 24.0, 18.0) / 255.0, vec3(52.0, 38.0, 28.0) / 255.0, vec3(74.0, 56.0, 40.0) / 255.0);
 const vec3 NEEDLE[3] = vec3[3](vec3(112.0, 56.0, 30.0) / 255.0, vec3(150.0, 82.0, 42.0) / 255.0, vec3(182.0, 112.0, 58.0) / 255.0);
 const vec3 GRAIN[3] = vec3[3](vec3(70.0, 62.0, 52.0) / 255.0, vec3(112.0, 100.0, 86.0) / 255.0, vec3(150.0, 138.0, 118.0) / 255.0);
 const vec3 BARK[4] = vec3[4](vec3(40.0, 32.0, 28.0) / 255.0, vec3(62.0, 48.0, 40.0) / 255.0,
@@ -76,7 +67,6 @@ const vec3 HAZE = vec3(18.0, 22.0, 16.0) / 255.0;
 const vec3 MYCELIUM = vec3(222.0, 218.0, 200.0) / 255.0;
 const vec3 SLIME = vec3(196.0, 214.0, 222.0) / 255.0;
 const vec3 GLINT = vec3(196.0, 226.0, 206.0) / 255.0;
-const vec3 OUTLINE = vec3(22.0, 18.0, 16.0) / 255.0;
 const vec2 SHADOW_DIR = vec2(-0.55, 0.83);
 const float BAYER[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0,
 	15.0, 7.0, 13.0, 5.0);
@@ -285,18 +275,8 @@ void fragment() {
 		vec4 light = light_at(pixel);
 		float sun = light.r;
 		float damp = light.g;
-		float loose = (floor(light.b * 255.0 + 0.5) - 128.0) * 2.0;
-		float resin = (floor(light.a * 255.0 + 0.5) - 128.0) * 2.0;
-		if (light.b == 0.0) {
-			loose = -999.0;
-		}
-		if (light.a == 0.0) {
-			resin = -999.0;
-		}
 		float pond = pond_depth(field);
 		float trail = floor(field.g * 255.0 + 0.5) / 64.0;
-		float shade = field.b;
-		float churned = field.a;
 		int kind = crown_kind(world);
 
 		float level = 0.42 + (fbm(np * vec2(0.03, 0.042)) - 0.5) * 0.55 + (value_noise(np * 0.13) - 0.5) * 0.16;
@@ -341,21 +321,6 @@ void fragment() {
 				color = vec3(1.0);
 			}
 		}
-		// Churned soil and rootlets along the roots.
-		if (churned > 0.0) {
-			float c = churned * (0.6 + value_noise(np * 0.25) * 0.6);
-			if (c * 16.0 > bayer(pixel) + 4.0) {
-				color = ramp3(LOOSE, 0.4 + value_noise(np * 0.3) * 0.6, pixel);
-			}
-			vec2 cell = floor(np / 5.0);
-			vec3 r = hash32(cell + 19.0);
-			if (churned > 0.4 && r.x < 0.35) {
-				vec2 d = np - (cell * 5.0 + 2.5);
-				if (abs(d.x - d.y * (r.y - 0.5) * 2.0) < 0.5 && abs(d.y) < 2.0) {
-					color = OUTLINE;
-				}
-			}
-		}
 		// The ant trails: bare packed earth, a few grains, a darker edge.
 		if (trail < 1.0) {
 			float t = 0.55 - trail * 0.3 + (value_noise(np * 0.35) - 0.5) * 0.4;
@@ -384,54 +349,16 @@ void fragment() {
 		if (plate_pit.z > 0.0) {
 			float d = length((world - plate_pit.xy) / vec2(1.0, 0.8)) / plate_pit.z;
 			if (d < 1.0) {
-				color = mix(color, ramp3(LOOSE, 0.5 - d * 0.3, pixel), 0.7);
+				color = mix(color, ramp3(SOIL, 0.5 - d * 0.3, pixel), 0.7);
 				if (d < 0.55 && value_noise(np * 0.12) > 0.55) {
 					color = ramp4(WATER, 0.4, pixel);
 				}
 			}
 		}
-		// Resin: glossy amber, bubbles, a bright rim.
-		if (resin > 0.0) {
-			float glossy = 0.45 + (value_noise(np * 0.06 + time * 0.02) - 0.5) * 0.4 + min(resin, 40.0) / 120.0;
-			color = ramp4(RESIN, glossy, pixel);
-			vec2 cell = floor(np / 6.0);
-			vec3 b = hash32(cell + 41.0);
-			vec2 d = np - (cell * 6.0 + 1.5 + b.yz * 3.0);
-			if (b.x < 0.25 && dot(d, d) < 1.6) {
-				color = d.x + d.y < -0.5 ? RESIN[3] : RESIN[0];
-			}
-			if (resin < 5.0) {
-				color = RESIN[3];
-			} else if (resin < 9.0) {
-				color = RESIN[0];
-			}
-		}
-		// Loose earth: dark lumpy soil, fine cracks, rootlets; it crumbles at its edge.
-		if (loose > -8.0) {
-			float lump = value_noise(np * 0.35) * 0.6 + value_noise(np * 0.11) * 0.4;
-			vec3 soil = ramp3(LOOSE, lump, pixel);
-			if (abs(value_noise(np * 0.09 + 13.0) - 0.5) < 0.02) {
-				soil = OUTLINE;
-			}
-			vec2 cell = floor(np / 7.0);
-			vec3 r = hash32(cell + 27.0);
-			vec2 d = np - (cell * 7.0 + 3.5);
-			if (r.x < 0.25 && abs(d.x + d.y * (r.y - 0.5)) < 0.5 && d.y > -2.0 && d.y < 1.0) {
-				soil = vec3(0.47, 0.35, 0.24);
-			}
-			if (loose > 0.0) {
-				color = soil;
-			} else if ((loose + 8.0) / 8.0 * 16.0 > bayer(pixel) + 0.5) {
-				color = soil;
-			}
-		}
-		// The giants' long shadows (they show most where the sun comes through), the roots'.
+		// The giants' long shadows (they show most where the sun comes through).
 		float cast = giant_shadow(world);
 		if (cast * 16.0 > bayer(pixel) + 0.5) {
 			color *= mix(0.82, 0.62, sun);
-		}
-		if (shade > 0.0) {
-			color *= 1.0 - shade * 0.42;
 		}
 		// Ponds: dark green water; a steep clay bank on the north, a mossy one on the south.
 		if (pond >= 0.0) {
@@ -455,41 +382,6 @@ void fragment() {
 			}
 		} else if (pond > -3.0) {
 			color = ramp4(MOSS, 0.4, pixel);
-		}
-		// Cracks spreading under the player on loose earth.
-		if (crack.w > 0.0) {
-			vec2 local = (world - crack.xy) / texel_size;
-			float d = length(local) / (crack.w / texel_size);
-			if (d < crack.z * 1.1) {
-				float a = atan(local.y, local.x);
-				float rays = abs(sin(a * 5.0 + value_noise(local * 0.3) * 3.0));
-				if (rays < 0.12 + crack.z * 0.1 || (d < crack.z * 0.35 && hash12(np + floor(time * 8.0)) < crack.z * 0.5)) {
-					color = OUTLINE;
-				}
-			}
-		}
-		// Pits gone through: the crumbling rim, the north wall with roots in it, then dark.
-		for (int i = 0; i < 24; i++) {
-			if (i >= pit_count) {
-				break;
-			}
-			vec2 local = (world - pits[i].xy) / texel_size;
-			float r = pits[i].z / texel_size;
-			float wobble = 1.0 + 0.08 * sin(atan(local.y, local.x) * 5.0 + pits[i].x);
-			float d = length(local) / (r * wobble);
-			if (d < 1.12) {
-				if (d >= 1.0) {
-					color = ramp3(LOOSE, 0.85, pixel);
-				} else {
-					// How far below the north rim this pixel is.
-					float rim = -sqrt(max(0.0, r * r * wobble * wobble - local.x * local.x));
-					float below = local.y - rim;
-					color = below < 4.0 ? ramp3(LOOSE, 0.6 - below * 0.15, pixel) : vec3(0.03, 0.025, 0.02);
-					if (below < 4.0 && hash12(floor(np) + 3.0) < 0.15) {
-						color = BARK[1];
-					}
-				}
-			}
 		}
 		COLOR = vec4(color, 1.0);
 	}

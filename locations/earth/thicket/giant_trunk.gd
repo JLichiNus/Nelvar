@@ -30,7 +30,7 @@ var _eyes_open := false
 var _beetles: Array[Vector3] = []
 
 
-## A piece of something long lying on the ground (a root, the fallen giant), sorted by its
+## A piece of something long lying on the ground (the fallen giant), sorted by its
 ## own lowest point. Pieces of the fallen giant share one material and thin out together.
 class Piece extends Node2D:
 	var art: NelvarSpriteArt

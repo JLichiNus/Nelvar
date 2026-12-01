@@ -4,9 +4,8 @@ extends RefCounted
 ## from the upper right, Bayer-dithered palettes on the world's art pixel grid, dark outlines
 ## on the shaded edges. A trunk is a wall wider than the screen: its foot with the flare and
 ## the solid bark going up out of the top of the screen, its top fading out smoothly
-## (NelvarTrunkPainter). The roots (NelvarRootPainter), the fallen giant and its root plate
-## (NelvarFallenPainter) lie along the ground and are cut into pieces that each sort by their
-## own lowest point.
+## (NelvarTrunkPainter). The fallen giant and its root plate (NelvarFallenPainter) lie along
+## the ground and are cut into pieces that each sort by their own lowest point.
 ##
 ## The one door to those painters for the map. A big thing is painted with more pixels,
 ## never stretched. Stateless: one painter paints from many worker threads at once.
@@ -21,7 +20,6 @@ const FADES := NelvarGiantArt.FADES
 const TOP_FADE := NelvarTrunkPainter.TOP_FADE
 
 var _trunks := NelvarTrunkPainter.new()
-var _roots := NelvarRootPainter.new()
 var _fallen := NelvarFallenPainter.new()
 
 
@@ -46,12 +44,6 @@ func paint_trunk_rows(plan: TrunkPlan, rows: Vector2i) -> Sheet:
 
 func finish_trunk(plan: TrunkPlan, bands: Array) -> NelvarSpriteArt:
 	return _trunks.finish_trunk(plan, bands)
-
-
-# --- Roots ----------------------------------------------------------------------------------
-
-func paint_root(root: NelvarThicketData.Root, species: int) -> Array[Piece]:
-	return _roots.paint_root(root, species)
 
 
 # --- The fallen giant and its root plate --------------------------------------------------

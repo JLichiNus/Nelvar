@@ -1,8 +1,7 @@
 class_name NelvarThicketLight
 extends RefCounted
 ## The giant forest's floor and light, drawn on the GPU: the floor's shader (its maps from
-## NelvarThicketField, the giants' feet, the valley, the fallen giant, the pits and the
-## crack spreading in the loose earth), the crowns' shade multiplied over everything and the
+## NelvarThicketField, the giants' feet, the valley, the fallen giant), the crowns' shade multiplied over everything and the
 ## light added on top (the flecks of sun, the rays over the clearings, the glowing
 ## mushrooms), and the pollen drifting in the light over the clearings.
 
@@ -20,11 +19,8 @@ var _pollen_layer: Node2D
 ## The tops of the glowing mushrooms.
 var _glows: Array[Vector2] = []
 var _motes: Array[CPUParticles2D] = []
-## What the shaders were last sent: the pits (padded to MAX_PITS), the crack, the glows near
-## the player (indices into _glows; [-1] before the first send).
-var _pits: Array[Vector4] = []
-var _pit_count := -1
-var _crack := Vector4(INF, 0.0, 0.0, 0.0)
+## The glowing mushrooms near the player the shaders were last sent (indices into _glows;
+## [-1] before the first send).
 var _near_glows := PackedInt32Array([-1])
 
 
@@ -35,7 +31,6 @@ func _init(data: NelvarThicketData, ground: NelvarCloudSea, shade: NelvarCloudSe
 	_shade = shade
 	_shine = shine
 	_pollen_layer = pollen_layer
-	_pits.resize(NelvarThicketData.MAX_PITS)
 
 
 ## Once the floor's maps are built: the floor, the shade and the shine, the pollen.
@@ -136,28 +131,15 @@ func _setup_pollen() -> void:
 		_motes.append(motes)
 
 
-## Every frame: the pollen near the screen, the time, the pits, the crack under a standing
-## player (x, y, stage, size; zero: none), the glowing mushrooms near the player. Only what
-## changed is sent to the shaders.
-func update(time: float, view: Rect2, player_point: Vector2, crack: Vector4) -> void:
+## Every frame: the pollen near the screen, the time, the glowing mushrooms near the player
+## (sent only when they change).
+func update(time: float, view: Rect2, player_point: Vector2) -> void:
 	for i in _motes.size():
 		var near := view.grow(_data.clearings[i].radius).has_point(_data.clearings[i].center)
 		if _motes[i].emitting != near:
 			_motes[i].emitting = near
 	var material := _ground.backdrop_material()
 	material.set_shader_parameter("time", time)
-	# The pits age every frame, so they go while there are any (and once more when none are left).
-	if not _data.pits.is_empty() or _pit_count != 0:
-		_pit_count = _data.pits.size()
-		_pits.fill(Vector4.ZERO)
-		for i in _pit_count:
-			var pit := _data.pits[i]
-			_pits[i] = Vector4(pit.center.x, pit.center.y, pit.radius, pit.age)
-		material.set_shader_parameter("pit_count", _pit_count)
-		material.set_shader_parameter("pits", _pits)
-	if crack != _crack:
-		_crack = crack
-		material.set_shader_parameter("crack", crack)
 	_shade.backdrop_material().set_shader_parameter("time", time)
 	var glow := _shine.backdrop_material()
 	glow.set_shader_parameter("time", time)

@@ -1,6 +1,6 @@
 class_name NelvarFallGuard
 extends RefCounted
-## Falls off a map's ground: the islands' clouds, the Void, the thicket's water and pits,
+## Falls off a map's ground: the islands' clouds, the Void, the thicket's water,
 ## the crater's lava, the ice's crevasses and water. The map only says, each physics frame,
 ## whether something holds the player here and whether the spot is safe to come back to
 ## (update()); a step over nothing holds for a moment (the coyote time: narrow gaps are

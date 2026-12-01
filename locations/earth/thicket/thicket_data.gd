@@ -3,7 +3,7 @@ extends NelvarEarthData
 ## The giant forest: the floor of a forest of giants with the player the size of
 ## a beetle. A ring of trunks wider than the screen closes the floor in (on the south side
 ## a low bank of roots instead, so nothing stands between the camera and the floor);
-## inside stand a few more giants with skirts of roots round them. Clearings in the
+## inside stand a few more giants. Clearings in the
 ## crowns are the arenas, ant trails join them; ponds with lily pads and leaves drifting
 ## round them as rafts; one fallen giant with a tunnel through it.
 ##
@@ -14,7 +14,7 @@ extends NelvarEarthData
 ##
 ## NelvarThicketGenerator builds it; the floor shader, NelvarGiantPainter and
 ## NelvarThicketPainter draw it. Everything here is static except the few runtime states
-## the map keeps on it (the traps, the rafts sinking, the pits).
+## the map keeps on it (the rafts sinking, the puffballs growing back).
 
 ## A step into the water holds this long (seconds) before it is a fall.
 const COYOTE_TIME := 0.12
@@ -22,18 +22,14 @@ const COYOTE_TIME := 0.12
 const EDGE_TOLERANCE := 6.0
 ## A gap this wide is crossed at a run (a run covers about 54 in COYOTE_TIME).
 const RUN_GAP := 44.0
-## Safe ground keeps this much from water, loose earth, pits, resin and traps.
+## Safe ground keeps this much from the water.
 const SAFE_MARGIN := 18.0
-## Roots are sampled this often along their line; their sprites are cut this long.
-const ROOT_STEP := 16.0
+## The fallen giant's sprite is cut into pieces this long.
 const PIECE := 64.0
 ## How far the sun of a clearing spills under the crowns.
 const SUN_EDGE := 120.0
 ## Smallest raft that holds a standing player; smaller ones sink under them.
 const SMALL_RAFT := 140.0
-## A pit opening under the player on loose earth.
-const PIT_RADIUS := 46.0
-const MAX_PITS := 24
 ## Damp ground round the pond shores, the trunks' feet and the puffballs.
 const DAMP_POND := 220.0
 const DAMP_TRUNK := 170.0
@@ -42,12 +38,8 @@ const DAMP_SPOT := 160.0
 const SDF_SCALE := 64.0
 
 enum Wood { OAK, PINE, BIRCH, DEAD }
-## Parts of a root along it: a wall higher than the player, a low one, lifted into an
-## arch (free ground under it), dipped under a trail (no collision).
-enum Part { HIGH, LOW, ARCH, PASS }
-enum TrapState { OPEN, TRIGGERED, CLOSED, OPENING }
-## What an enemy goes down into (fall_at): the water, a pit.
-enum Fall { NONE, WATER, PIT }
+## What an enemy goes down into (fall_at): the water.
+enum Fall { NONE, WATER }
 
 const TREE_NAMES: Array[String] = ["дуб", "сосна", "берёза", "сухостой"]
 
@@ -65,38 +57,9 @@ class Giant:
 	## Oaks: acorns fall within this distance of the centre (not on clearings).
 	var crown := 850.0
 	var appearance_seed := 0
-	var roots: Array[int] = []
 
 	func edge_distance(point: Vector2) -> float:
 		return point.distance_to(center) - radius
-
-
-## A root: a line of samples from under its trunk outwards.
-class Root:
-	var id := 0
-	var giant := 0
-	## A branch: the root it grows from (-1 for a main root), and the sample it forks at.
-	var parent := -1
-	var fork := 0
-	var points := PackedVector2Array()
-	## Full width of the root at each sample (world units).
-	var widths := PackedFloat32Array()
-	## Height of its top above the ground at each sample, art pixels.
-	var heights := PackedFloat32Array()
-	## Free ground under it at each sample (an arch), art pixels.
-	var lifts := PackedFloat32Array()
-	var parts := PackedInt32Array()
-	var appearance_seed := 0
-
-	func length() -> float:
-		return ROOT_STEP * maxf(0.0, points.size() - 1)
-
-	func count(part: int) -> int:
-		var total := 0
-		for p in parts:
-			if p == part:
-				total += 1
-		return total
 
 
 ## A lily pad: never sinks, holds the player.
@@ -235,22 +198,6 @@ class Fallen:
 		return q.length_squared() < 1.0
 
 
-## A Venus flytrap lying open on the ground; its state is the map's at runtime.
-class Flytrap:
-	var id := 0
-	var center := Vector2.ZERO
-	var radius := 70.0
-	## In the garden: planted in rows.
-	var garden := false
-	var appearance_seed := 0
-	var state := TrapState.OPEN
-	var timer := 0.0
-	var fed := false
-
-	func is_open() -> bool:
-		return state == TrapState.OPEN or state == TrapState.TRIGGERED
-
-
 ## A puffball: bursts into a cloud of spores, grows back.
 class Puffball:
 	var id := 0
@@ -265,20 +212,6 @@ class Puffball:
 
 	func whole() -> bool:
 		return regrow <= 0.0
-
-
-## A pool of resin at a pine's foot: one round lobe.
-class Resin:
-	var center := Vector2.ZERO
-	var radius := 100.0
-	var giant := 0
-
-
-## A pit opened in loose earth (runtime; it stays till the end of the run).
-class Pit:
-	var center := Vector2.ZERO
-	var radius := PIT_RADIUS
-	var age := 0.0
 
 
 ## Extra things this map knows about beside the earth's: a flag for low obstacles and
@@ -303,31 +236,23 @@ class Item extends NelvarEarthData.Thing:
 
 
 var giants: Array[Giant] = []
-var roots: Array[Root] = []
 var lilies: Array[Lily] = []
 var rafts: Array[Raft] = []
 var loops: Array[PondLoop] = []
 var fallen: Fallen
-var flytraps: Array[Flytrap] = []
 var puffballs: Array[Puffball] = []
-var resin: Array[Resin] = []
-var loose: Array[NelvarRadial] = []
 ## Small openings in the crowns beside the clearings: (x, y, radius).
 var windows: Array[Vector3] = []
-var pits: Array[Pit] = []
-## The clearing with the start, and the garden of flytraps (-1: none).
+## The clearing with the start.
 var start_clearing := 0
-var garden := -1
 ## The world's bounds (the floor and the ring round it).
 var bounds := Rect2()
 ## The shared clock (NelvarThicketMain sets it each physics frame): the rafts drift, and
 ## fall_at asks the water as it is now.
 var now := 0.0
 
-const _ROOT_CELL := 128.0
-## Cell -> [root id, sample index] of root segments passing near it.
-var _root_grid := {}
 const _HAZARD_CELL := 256.0
+## Cell -> the puffballs near it.
 var _hazard_grid := {}
 
 
@@ -346,17 +271,6 @@ func count_trees(species: int, ring: bool = false) -> int:
 	for giant in giants:
 		if giant.species == species and giant.ring == ring:
 			total += 1
-	return total
-
-
-func arch_count() -> int:
-	var total := 0
-	for root in roots:
-		var inside := false
-		for part in root.parts:
-			if part == Part.ARCH and not inside:
-				total += 1
-			inside = part == Part.ARCH
 	return total
 
 
@@ -404,50 +318,8 @@ func damp_at(point: Vector2) -> float:
 	return best
 
 
-## Signed distance into the nearest patch of loose earth (positive on it).
-func loose_depth(point: Vector2) -> float:
-	var best := -INF
-	for patch in loose:
-		if point.distance_squared_to(patch.center) > pow(patch.reach() + 200.0, 2.0):
-			continue
-		best = maxf(best, patch.signed_distance(point))
-	return best
-
-
-func is_loose(point: Vector2) -> bool:
-	return loose_depth(point) > 0.0
-
-
-## Signed distance into the nearest pool of resin (positive in it).
-func resin_depth(point: Vector2) -> float:
-	var best := -INF
-	for pool in resin:
-		best = maxf(best, pool.radius - point.distance_to(pool.center))
-	return best
-
-
-func resin_at(point: Vector2) -> bool:
-	return resin_depth(point) > 0.0
-
-
-## The pit under the point, if any (`margin` beyond its edge).
-func pit_at(point: Vector2, margin: float = 0.0) -> Pit:
-	for pit in pits:
-		if point.distance_to(pit.center) < pit.radius + margin:
-			return pit
-	return null
-
-
-## The flytrap whose mouth covers the point (`margin` beyond it).
-func flytrap_at(point: Vector2, margin: float = 0.0) -> Flytrap:
-	for trap: Flytrap in _hazards_near(point, "trap"):
-		if point.distance_to(trap.center) < trap.radius + margin:
-			return trap
-	return null
-
-
 func puffball_at(point: Vector2, margin: float = 0.0) -> Puffball:
-	for puffball: Puffball in _hazards_near(point, "puff"):
+	for puffball: Puffball in _hazard_grid.get(Vector2i((point / _HAZARD_CELL).floor()), []):
 		if point.distance_to(puffball.center) < puffball.radius + margin:
 			return puffball
 	return null
@@ -489,12 +361,10 @@ func water_at(point: Vector2, time: float, margin: float = 0.0) -> bool:
 
 
 ## The drop under an enemy (NelvarGround): the water (off the pads and the rafts as they
-## are now), then a pit, DROP_MARGIN in.
+## are now), DROP_MARGIN in.
 func fall_at(point: Vector2) -> int:
 	if water_at(point, now, DROP_MARGIN):
 		return Fall.WATER
-	if pit_at(point, -DROP_MARGIN) != null:
-		return Fall.PIT
 	return Fall.NONE
 
 
@@ -574,7 +444,7 @@ static func _shore_side(pond: NelvarRadial, point: Vector2) -> int:
 	return 1 if y > 0.5 else (-1 if y < -0.5 else 0)
 
 
-# --- Giants and roots -------------------------------------------------------------------
+# --- Giants -------------------------------------------------------------------------------
 
 ## The giant whose trunk covers the point (`margin` beyond its bark).
 func giant_at(point: Vector2, margin: float = 0.0) -> Giant:
@@ -584,112 +454,29 @@ func giant_at(point: Vector2, margin: float = 0.0) -> Giant:
 	return null
 
 
-## Distance from the point to the nearest root's flank (negative on a root), counting the
-## parts in `parts` only; INF with no root within a couple of cells.
-func root_clearance(point: Vector2, parts: Array = [Part.HIGH, Part.LOW, Part.ARCH]) -> float:
-	var best := INF
-	var cell := Vector2i((point / _ROOT_CELL).floor())
-	for entry: Vector2i in _root_grid.get(cell, []):
-		var root := roots[entry.x]
-		var i := entry.y
-		if not parts.has(root.parts[i]) and not parts.has(root.parts[i + 1]):
-			continue
-		var a := root.points[i]
-		var b := root.points[i + 1]
-		var along := b - a
-		var t := clampf((point - a).dot(along) / maxf(along.length_squared(), 0.0001), 0.0, 1.0)
-		var width := lerpf(root.widths[i], root.widths[i + 1], t)
-		best = minf(best, point.distance_to(a + along * t) - width * 0.5)
-	return best
-
-
-## The part of the root under the point (-1: no root), the highest where two meet.
-func root_part_at(point: Vector2, margin: float = 0.0) -> int:
-	var found := -1
-	var cell := Vector2i((point / _ROOT_CELL).floor())
-	for entry: Vector2i in _root_grid.get(cell, []):
-		var root := roots[entry.x]
-		var i := entry.y
-		var a := root.points[i]
-		var b := root.points[i + 1]
-		var along := b - a
-		var t := clampf((point - a).dot(along) / maxf(along.length_squared(), 0.0001), 0.0, 1.0)
-		var width := lerpf(root.widths[i], root.widths[i + 1], t)
-		if point.distance_to(a + along * t) < width * 0.5 + margin:
-			var part := root.parts[i] if t < 0.5 else root.parts[i + 1]
-			if found < 0 or part < found:
-				found = part
-	return found
-
-
-## The layer a root's segment stands on (NelvarProp layers): a wall where either end is
-## high, low where both are low, none over an arch or under a trail.
-static func segment_layer(root: Root, i: int) -> int:
-	var a := root.parts[i]
-	var b := root.parts[i + 1]
-	if a == Part.ARCH or b == Part.ARCH or a == Part.PASS or b == Part.PASS:
-		return 0
-	if a == Part.HIGH or b == Part.HIGH:
-		return NelvarProp.WORLD_LAYER
-	return NelvarProp.LOW_OBSTACLE_LAYER
-
-
-## Files the roots' segments by cell (each within a cell of its bounds).
-func index_roots() -> void:
-	_root_grid.clear()
-	for root in roots:
-		for i in root.points.size() - 1:
-			var reach := maxf(root.widths[i], root.widths[i + 1]) * 0.5 + 8.0
-			var a := root.points[i]
-			var b := root.points[i + 1]
-			var from := Vector2i(((a.min(b) - Vector2.ONE * reach) / _ROOT_CELL).floor()) - Vector2i.ONE
-			var to := Vector2i(((a.max(b) + Vector2.ONE * reach) / _ROOT_CELL).floor()) + Vector2i.ONE
-			for y in range(from.y, to.y + 1):
-				for x in range(from.x, to.x + 1):
-					var key := Vector2i(x, y)
-					if not _root_grid.has(key):
-						_root_grid[key] = []
-					_root_grid[key].append(Vector2i(root.id, i))
-
-
+## Files each puffball in the cells within 120 beyond it (puffball_at asks one cell).
 func index_hazards() -> void:
 	_hazard_grid.clear()
-	for trap in flytraps:
-		_file_hazard(trap.center, trap.radius, ["trap", trap])
 	for puffball in puffballs:
-		_file_hazard(puffball.center, puffball.radius, ["puff", puffball])
-
-
-func _file_hazard(center: Vector2, radius: float, entry: Array) -> void:
-	var reach := radius + 120.0
-	var from := Vector2i(((center - Vector2.ONE * reach) / _HAZARD_CELL).floor())
-	var to := Vector2i(((center + Vector2.ONE * reach) / _HAZARD_CELL).floor())
-	for y in range(from.y, to.y + 1):
-		for x in range(from.x, to.x + 1):
-			var key := Vector2i(x, y)
-			if not _hazard_grid.has(key):
-				_hazard_grid[key] = []
-			_hazard_grid[key].append(entry)
-
-
-func _hazards_near(point: Vector2, kind: String) -> Array:
-	var result := []
-	for entry: Array in _hazard_grid.get(Vector2i((point / _HAZARD_CELL).floor()), []):
-		if entry[0] == kind:
-			result.append(entry[1])
-	return result
+		var reach := puffball.radius + 120.0
+		var from := Vector2i(((puffball.center - Vector2.ONE * reach) / _HAZARD_CELL).floor())
+		var to := Vector2i(((puffball.center + Vector2.ONE * reach) / _HAZARD_CELL).floor())
+		for y in range(from.y, to.y + 1):
+			for x in range(from.x, to.x + 1):
+				var key := Vector2i(x, y)
+				if not _hazard_grid.has(key):
+					_hazard_grid[key] = []
+				_hazard_grid[key].append(puffball)
 
 
 # --- Standing, landing, spawning --------------------------------------------------------
 
-## Solid under the point for a body of `radius`: the ring, a trunk, a wall of a root
-## (high or low), the fallen giant's shell or a solid thing.
+## Solid under the point for a body of `radius`: the ring, a trunk, the fallen giant's shell
+## or a solid thing.
 func is_blocked(point: Vector2, radius: float) -> bool:
 	if valley.signed_distance(point) < radius:
 		return true
 	if giant_at(point, radius) != null:
-		return true
-	if root_clearance(point, [Part.HIGH, Part.LOW]) < radius:
 		return true
 	if fallen != null and fallen.blocks(point, radius):
 		return true
@@ -703,26 +490,20 @@ func is_blocked(point: Vector2, radius: float) -> bool:
 
 
 ## Free ground for a body of `radius` (the enemy spawner's question): on the floor, out of
-## the water, clear of trunks, roots, the fallen giant (and its tunnel), solid things and
-## every hazard.
+## the water, clear of trunks, the fallen giant (and its tunnel), solid things and
+## the puffballs.
 func has_clearance(point: Vector2, radius: float) -> bool:
 	if not super.has_clearance(point, radius):
 		return false
-	if giant_at(point, radius) != null or root_clearance(point) < radius:
+	if giant_at(point, radius) != null:
 		return false
 	if fallen != null and fallen.covers(point, radius):
 		return false
-	return not _in_hazard(point, radius)
+	return puffball_at(point, radius) == null
 
 
-func _in_hazard(point: Vector2, margin: float) -> bool:
-	if loose_depth(point) > -margin or resin_depth(point) > -margin or pit_at(point, margin) != null:
-		return true
-	return flytrap_at(point, margin) != null or puffball_at(point, margin) != null
-
-
-## Where a fall brings the player back: firm ground well away from the water, loose
-## earth, pits, resin and traps (a lily pad counts; a raft does not).
+## Where a fall brings the player back: firm ground well away from the water (a lily pad
+## counts; a raft does not).
 func is_safe_spot(point: Vector2) -> bool:
 	var spare := NelvarPlayer.BODY_RADIUS + SAFE_MARGIN
 	if valley.signed_distance(point) < spare:
@@ -731,30 +512,20 @@ func is_safe_spot(point: Vector2) -> bool:
 		var lily := lily_at(point, 0.0)
 		if lily == null or point.distance_to(lily.center) > lily.radius - spare:
 			return false
-	if loose_depth(point) > -SAFE_MARGIN or resin_depth(point) > -SAFE_MARGIN or pit_at(point, SAFE_MARGIN) != null:
-		return false
-	var trap := flytrap_at(point, SAFE_MARGIN + NelvarPlayer.BODY_RADIUS)
-	return trap == null
+	return true
 
 
-## A hopper never jumps into the water or onto a raft, into an open trap, resin, loose
-## earth or a pit, nor over a trunk, a high root or the fallen giant's shell (the middle
-## of its jump is asked too).
+## A hopper never jumps into the water or onto a raft, nor over a trunk or the fallen
+## giant's shell (the middle of its jump is asked too).
 func is_safe_landing(point: Vector2) -> bool:
 	if valley.signed_distance(point) < 30.0 or pond_depth(point) > -12.0:
 		return false
-	if giant_at(point, 24.0) != null or root_clearance(point, [Part.HIGH]) < 22.0:
+	if giant_at(point, 24.0) != null:
 		return false
-	if fallen != null and fallen.blocks(point, 22.0):
-		return false
-	if loose_depth(point) > -12.0 or resin_depth(point) > -12.0 or pit_at(point, 16.0) != null:
-		return false
-	var trap := flytrap_at(point, 16.0)
-	return trap == null or not trap.is_open()
+	return fallen == null or not fallen.blocks(point, 22.0)
 
 
 ## Called once the things and hazards are final.
 func finish() -> void:
 	super.finish()
-	index_roots()
 	index_hazards()
