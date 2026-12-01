@@ -198,6 +198,7 @@ func _check_hud() -> void:
 	_check(choice.visible and paused, "E did not open the paused choice")
 	_check(choice.call("shown_card") == 0, "The choice opens without the first card's description")
 	var cards: Node = choice.get_node("%Cards")
+	_check(cards.get_child_count() > 1, "HUD test: the choice offers a single card")
 	if cards.get_child_count() > 1:
 		var second: Button = cards.get_child(1).get_child(0)
 		second.mouse_entered.emit()

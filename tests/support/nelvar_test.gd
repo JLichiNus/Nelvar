@@ -13,6 +13,8 @@ const SILENCE_TIME := 0.5
 var _failures: Array[String] = []
 var _failed := 0
 var _checks := 0
+## What was deliberately not checked (a mechanic switched off), named on the PASS line.
+var _skipped: Array[String] = []
 
 
 ## Before the autoloads start: GameSettings keeps its defaults and writes nothing, so the
@@ -32,14 +34,24 @@ func _check(condition: bool, message: String) -> void:
 		_failures.append(message)
 
 
+## Something left unchecked on purpose, e.g. a mechanic switched off in its config. A check
+## that merely found nothing to test is a failure instead: _check(false, ...).
+func _skip(what: String) -> void:
+	if not _skipped.has(what):
+		_skipped.append(what)
+
+
+## A test that checked nothing has not passed.
 func _passed() -> bool:
-	return _failed == 0
+	return _failed == 0 and _checks > 0
 
 
 ## The end of the test: "PASS: <summary>" and exit 0, or the failures and exit 1.
 func _finish(summary: String) -> void:
 	if _passed():
-		print("PASS: " + summary)
+		print("PASS: " + summary + ("" if _skipped.is_empty() else " (skipped: %s)" % ", ".join(_skipped)))
+	elif _checks == 0:
+		print("FAIL: no checks ran")
 	else:
 		for failure in _failures:
 			push_error(failure)

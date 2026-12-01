@@ -439,6 +439,9 @@ func _check_scene() -> void:
 
 ## Loose earth: standing opens a pit and drops the player (back hurt); running over it holds.
 func _check_loose(game: Node, data: NelvarThicketData, player: NelvarPlayer) -> void:
+	if game.config.loose_patches.y == 0:
+		_skip("loose earth (off in thicket_config)")
+		return
 	var spot := Vector2.INF
 	for patch in data.loose:
 		for k in 24:
@@ -448,6 +451,7 @@ func _check_loose(game: Node, data: NelvarThicketData, player: NelvarPlayer) -> 
 				break
 		if spot.is_finite():
 			break
+	_check(spot.is_finite(), "No loose earth to stand on at seed %d" % SCENE_SEED)
 	if not spot.is_finite():
 		return
 	await _heal(player)
@@ -469,13 +473,17 @@ func _check_loose(game: Node, data: NelvarThicketData, player: NelvarPlayer) -> 
 		if candidate.center.distance_to(spot) > candidate.reach() + 100.0:
 			patch = candidate
 			break
+	var from := Vector2.INF
 	if patch != null:
-		var from := patch.center + Vector2(-patch.axes.x - 60.0, 0.0)
-		if not data.is_blocked(from, BODY) and not data.is_blocked(patch.center + Vector2(patch.axes.x + 60.0, 0.0), BODY):
-			await _place(player, from)
-			falls = game.pit_falls
-			await _push(player, Vector2.RIGHT, 1.0, true, 60, func() -> bool: return false)
-			_check(game.pit_falls == falls, "Running over loose earth made it give")
+		from = patch.center + Vector2(-patch.axes.x - 60.0, 0.0)
+		if data.is_blocked(from, BODY) or data.is_blocked(patch.center + Vector2(patch.axes.x + 60.0, 0.0), BODY):
+			from = Vector2.INF
+	_check(from.is_finite(), "No second loose patch to run across at seed %d" % SCENE_SEED)
+	if from.is_finite():
+		await _place(player, from)
+		falls = game.pit_falls
+		await _push(player, Vector2.RIGHT, 1.0, true, 60, func() -> bool: return false)
+		_check(game.pit_falls == falls, "Running over loose earth made it give")
 	data.pits.clear()
 
 
@@ -539,11 +547,15 @@ func _check_water(game: Node, data: NelvarThicketData, player: NelvarPlayer) -> 
 
 ## Resin halves the walking speed.
 func _check_resin(game: Node, data: NelvarThicketData, player: NelvarPlayer) -> void:
+	if game.config.resin_lobes.y == 0:
+		_skip("resin (off in thicket_config)")
+		return
 	var spot := Vector2.INF
 	for pool in data.resin:
 		if pool.radius > 70.0 and not data.is_blocked(pool.center, BODY) and data.pit_at(pool.center) == null:
 			spot = pool.center
 			break
+	_check(spot.is_finite(), "No open resin pool at seed %d" % SCENE_SEED)
 	if not spot.is_finite():
 		return
 	await _heal(player)
@@ -559,14 +571,18 @@ func _check_resin(game: Node, data: NelvarThicketData, player: NelvarPlayer) -> 
 
 ## A flytrap snaps after its warning and bites; a flier does not set it off; a shot snaps it.
 func _check_flytrap(game: Node, data: NelvarThicketData, player: NelvarPlayer) -> void:
-	var traps: NelvarFlytraps = game.flytraps
-	if traps.traps.is_empty():
+	if game.config.flytrap_groups.y == 0:
+		_skip("flytraps (off in thicket_config)")
 		return
-	var trap: NelvarFlytraps.Trap = traps.traps[0]
+	var traps: NelvarFlytraps = game.flytraps
+	var trap: NelvarFlytraps.Trap = null
 	for candidate in traps.traps:
 		if not data.is_blocked(candidate.spec.center, BODY):
 			trap = candidate
 			break
+	_check(trap != null, "No flytrap to step into at seed %d" % SCENE_SEED)
+	if trap == null:
+		return
 	await _heal(player)
 	await _place(player, trap.spec.center)
 	var health := player.health
@@ -601,6 +617,7 @@ func _check_flytrap(game: Node, data: NelvarThicketData, player: NelvarPlayer) -
 ## A shot bursts a puffball into a cloud that hurts; the wave drives the cloud away.
 func _check_puffball(game: Node, data: NelvarThicketData, player: NelvarPlayer) -> void:
 	var balls: NelvarPuffballs = game.puffballs
+	_check(not balls.balls.is_empty(), "No puffballs at seed %d" % SCENE_SEED)
 	if balls.balls.is_empty():
 		return
 	var ball: NelvarPuffballs.Ball = balls.balls[0]
@@ -614,6 +631,7 @@ func _check_puffball(game: Node, data: NelvarThicketData, player: NelvarPlayer) 
 				break
 		if from.is_finite():
 			break
+	_check(from.is_finite(), "No open ground to shoot a puffball from at seed %d" % SCENE_SEED)
 	if not from.is_finite():
 		return
 	await _heal(player)
@@ -670,6 +688,7 @@ func _check_hoppers(game: Node, data: NelvarThicketData, player: NelvarPlayer) -
 		if data.water_at(point, game.clock) and data.water_at(point, game.clock + 1.0):
 			spots.append(point)
 			break
+	_check(spots.size() == 1, "No water edge in the first pond for a hopper")
 	var pit: NelvarThicketData.Pit = game.call("open_pit", data.spawn_position + Vector2(600.0, 0.0))
 	spots.append(pit.center)
 	var hoppers := []
@@ -692,21 +711,24 @@ func _check_hoppers(game: Node, data: NelvarThicketData, player: NelvarPlayer) -
 		if is_instance_valid(hopper) and not hopper.call("is_dead"):
 			alive += 1
 	_check(alive == 0, "%d hoppers survived the water or a pit" % alive)
+	if game.config.resin_lobes.y > 0:
+		_check(stuck != null and is_instance_valid(stuck) and stuck.call("is_held"), "A hopper in resin did not stick")
 	if stuck != null and is_instance_valid(stuck):
-		_check(stuck.call("is_held"), "A hopper in resin did not stick")
 		stuck.queue_free()
 	data.pits.clear()
 	# One thrown into an open trap is eaten.
+	if game.config.flytrap_groups.y == 0:
+		return
 	var traps: NelvarFlytraps = game.flytraps
-	for trap in traps.traps:
-		if trap.spec.state == State.OPEN:
-			var hopper := scene.instantiate() as Node2D
-			hopper.position = trap.spec.center
-			game.enemy_spawner.add_child(hopper)
-			hopper.set("_idle_time_left", 5.0)
-			await create_timer(0.7).timeout
-			_check(not is_instance_valid(hopper) or hopper.call("is_dead"), "A hopper in a flytrap was not eaten")
-			break
+	var open := traps.traps.filter(func(trap: NelvarFlytraps.Trap) -> bool: return trap.spec.state == State.OPEN)
+	_check(not open.is_empty(), "No open flytrap to throw a hopper into")
+	if not open.is_empty():
+		var hopper := scene.instantiate() as Node2D
+		hopper.position = open[0].spec.center
+		game.enemy_spawner.add_child(hopper)
+		hopper.set("_idle_time_left", 5.0)
+		await create_timer(0.7).timeout
+		_check(not is_instance_valid(hopper) or hopper.call("is_dead"), "A hopper in a flytrap was not eaten")
 
 
 ## A trunk thins out while the player is behind it, and comes back.
@@ -738,6 +760,7 @@ func _check_fade(game: Node, data: NelvarThicketData, player: NelvarPlayer) -> v
 	var trunk: NelvarGiantTrunk = game.trunk_nodes[0]
 	var giant := trunk.giant
 	var behind := giant.center + Vector2(0.0, -giant.radius - 60.0)
+	_check(not data.is_blocked(behind, BODY), "No room behind the first giant at seed %d" % SCENE_SEED)
 	if data.is_blocked(behind, BODY):
 		return
 	await _place(player, behind)

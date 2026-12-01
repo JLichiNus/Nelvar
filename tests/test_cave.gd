@@ -690,6 +690,7 @@ func _free_direction(data: NelvarCaveData, from: Vector2, length: float, snow: b
 func _check_hoppers(game: Node, data: NelvarCaveData) -> void:
 	for kind in [NelvarIceData.Fall.CHASM, NelvarIceData.Fall.WATER]:
 		var spot := _edge_of(data, kind)
+		_check(not spot.is_empty(), "No edge of a drop (%d) to blow a hopper over" % kind)
 		if spot.is_empty():
 			continue
 		var hopper := await _hopper(game, spot[0])

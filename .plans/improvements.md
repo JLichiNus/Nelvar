@@ -478,6 +478,16 @@ cfg. Вместо этого он проверяет, что файл не из�
 **Исправить:** вместо голого `return` писать `_check(false, "no X on seed")`, как
 `tested_shore` в `test_world.gd:150`. `_finish` должен падать при `_checks == 0`.
 
+**Сделано 01.12.** `_finish` при `_checks == 0` пишет `FAIL: no checks ran` и выходит с 1.
+Все перечисленные места (и такие же пропуски в `_check_hoppers` чащи: вода, смола, мухоловка,
+бег по рыхлой земле) теперь падают через `_check(false, …)`. Пока 4.1 не решён, механика,
+выключенная в `thicket_config` (`loose_patches`/`resin_lobes`/`flytrap_groups` с `.y == 0`),
+пропускается явно через новый `_skip()`: строка PASS кончается на
+`(skipped: loose earth …, resin …, flytraps …)`. `thicket`, `cave`, `mutations` проходят.
+Проверка с включёнными механиками (3,5 / 4,7 / 2,4): смола проходит, а рыхлая земля и мухоловки
+падают («No loose earth…», «No flytrap…»), потому что `_hazards` не вызывает `_loose` и
+`_flytraps`. Ещё падает раскладка: `Seed 20276965: no room for a hopper` (смола занимает место).
+
 ### 3.3. 🟠 `run_all.gd` без таймаута [П]
 
 `run_all.gd:118`: `OS.execute(..., true)` без ограничения времени. Ошибка разбора в `--script`
