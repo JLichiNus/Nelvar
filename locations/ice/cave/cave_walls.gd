@@ -102,7 +102,7 @@ static func build(chunks: Dictionary, parent: Node) -> Array[StaticBody2D]:
 			continue
 		var body := StaticBody2D.new()
 		body.name = "Walls_%d_%d" % [key.x, key.y]
-		body.collision_layer = NelvarProp.WORLD_LAYER | NelvarCaveData.WALL_SIGHT_LAYER
+		body.collision_layer = NelvarObstacle.WORLD_LAYER | NelvarCaveData.WALL_SIGHT_LAYER
 		body.collision_mask = 0
 		var shape := ConcavePolygonShape2D.new()
 		shape.segments = list

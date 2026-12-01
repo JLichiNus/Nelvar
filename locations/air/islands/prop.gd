@@ -1,23 +1,8 @@
 class_name NelvarProp
 extends StaticBody2D
-## A rock or a bush. The origin is the ground centre of its footprint: it drives Y-sorting
-## against the player, and for rocks also the elliptic collider. Bushes do not collide.
-
-const FOOTPRINT_POINTS := 16
-## Physics layer 1 ("World"): blocks everyone.
-const WORLD_LAYER := 1
-## Physics layer 6 ("LowObstacles"): small rocks. They stop walkers, enemies and
-## projectiles, but the flying player passes over them.
-const LOW_OBSTACLE_LAYER := 32
-## Rocks up to this radius are low enough to fly over, on every map.
-const LOW_ROCK_RADIUS := 28.0
-## Colliders and outlines drawn on F3, on every map.
-const DEBUG_COLOR := Color("ff6470")
-
-
-## The layer a rock of this radius collides on.
-static func rock_layer(radius: float) -> int:
-	return LOW_OBSTACLE_LAYER if radius <= LOW_ROCK_RADIUS else WORLD_LAYER
+## A rock or a bush on the islands. The origin is the ground centre of its footprint: it
+## drives Y-sorting against the player, and for rocks also the elliptic collider. Bushes do
+## not collide.
 
 var prop_data: NelvarPropData.PropSpec
 var art: NelvarPropArt
@@ -34,21 +19,14 @@ func setup(data: NelvarPropData.PropSpec, artwork: NelvarPropArt) -> void:
 	collision_mask = 0
 	if not data.is_solid():
 		return
-	collision_layer = rock_layer(data.radius)
+	collision_layer = NelvarObstacle.rock_layer(data.radius)
 	collision_mask = 2
 	var shape := ConvexPolygonShape2D.new()
-	shape.points = footprint_polygon(data.footprint())
+	shape.points = NelvarObstacle.footprint_polygon(data.footprint())
 	var collider := CollisionShape2D.new()
 	collider.name = "RockCollision"
 	collider.shape = shape
 	add_child(collider)
-
-
-static func footprint_polygon(axes: Vector2) -> PackedVector2Array:
-	var points := PackedVector2Array()
-	for i in FOOTPRINT_POINTS:
-		points.append(Vector2.from_angle(TAU * float(i) / FOOTPRINT_POINTS) * axes)
-	return points
 
 
 func _enter_tree() -> void:
@@ -67,6 +45,6 @@ func _draw() -> void:
 		return
 	draw_texture_rect(art.texture, art.local_rect, false)
 	if show_collision and prop_data.is_solid():
-		var outline := footprint_polygon(prop_data.footprint())
+		var outline := NelvarObstacle.footprint_polygon(prop_data.footprint())
 		outline.append(outline[0])
-		draw_polyline(outline, DEBUG_COLOR, 2.0)
+		draw_polyline(outline, NelvarObstacle.DEBUG_COLOR, 2.0)

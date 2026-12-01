@@ -44,9 +44,9 @@ func setup(spec: NelvarIceData.Thing, artwork: NelvarIceArt = null) -> void:
 		set_art(artwork)
 	if not spec.solid:
 		return
-	collision_layer = NelvarProp.WORLD_LAYER
+	collision_layer = NelvarObstacle.WORLD_LAYER
 	if spec.kind in [Kind.ROCK, Kind.ICE_BLOCK, Kind.DRIFT, Kind.ICE_STONE, Kind.CRYSTAL, Kind.STALAGMITE]:
-		collision_layer = NelvarProp.rock_layer(spec.radius)
+		collision_layer = NelvarObstacle.rock_layer(spec.radius)
 	collision_mask = 2
 	var collider := CollisionShape2D.new()
 	collider.name = "Collision"
@@ -56,7 +56,7 @@ func setup(spec: NelvarIceData.Thing, artwork: NelvarIceArt = null) -> void:
 		collider.shape = circle
 	else:
 		var shape := ConvexPolygonShape2D.new()
-		shape.points = NelvarProp.footprint_polygon(spec.footprint())
+		shape.points = NelvarObstacle.footprint_polygon(spec.footprint())
 		collider.shape = shape
 	add_child(collider)
 
@@ -162,11 +162,11 @@ func _draw() -> void:
 		_draw_eye()
 	if show_collision and thing.solid:
 		if thing.is_tree():
-			draw_circle(Vector2.ZERO, thing.radius, NelvarProp.DEBUG_COLOR, false, 2.0)
+			draw_circle(Vector2.ZERO, thing.radius, NelvarObstacle.DEBUG_COLOR, false, 2.0)
 		else:
-			var outline := NelvarProp.footprint_polygon(thing.footprint())
+			var outline := NelvarObstacle.footprint_polygon(thing.footprint())
 			outline.append(outline[0])
-			draw_polyline(outline, NelvarProp.DEBUG_COLOR, 2.0)
+			draw_polyline(outline, NelvarObstacle.DEBUG_COLOR, 2.0)
 
 
 ## The open eye over the baked lid: a pale slit, then a full eye looking at the player.

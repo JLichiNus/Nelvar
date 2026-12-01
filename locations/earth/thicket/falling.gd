@@ -283,7 +283,7 @@ func _lie(drop: Drop) -> void:
 	item.life = LIE if acorn else BRANCH_LIE
 	item.position = drop.center
 	item.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	item.collision_layer = NelvarProp.LOW_OBSTACLE_LAYER if acorn else NelvarProp.WORLD_LAYER
+	item.collision_layer = NelvarObstacle.LOW_OBSTACLE_LAYER if acorn else NelvarObstacle.WORLD_LAYER
 	item.collision_mask = 0
 	var shape := CollisionShape2D.new()
 	if acorn:

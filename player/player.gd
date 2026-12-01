@@ -19,7 +19,7 @@ enum SpeedBoostState { READY, ACTIVE, COOLDOWN }
 
 # Радиус круга-«следа» под ногами; на него опираются проверки мира и спавн.
 const BODY_RADIUS := 14.0
-# Номер слоя мелких валунов (NelvarProp.LOW_OBSTACLE_LAYER) для set_collision_mask_value.
+# Номер слоя мелких валунов (NelvarObstacle.LOW_OBSTACLE_LAYER) для set_collision_mask_value.
 const LOW_OBSTACLE_LAYER_NUMBER := 6
 ## The body fades into this violet dark when it falls into the abyss (fall_into_abyss()).
 const ABYSS_TINT := Color(0.45, 0.25, 0.85, 0.0)
@@ -559,7 +559,7 @@ func _is_over_low_obstacle() -> bool:
 	var query := PhysicsShapeQueryParameters2D.new()
 	query.shape = collision_shape.shape
 	query.transform = collision_shape.global_transform
-	query.collision_mask = NelvarProp.LOW_OBSTACLE_LAYER
+	query.collision_mask = NelvarObstacle.LOW_OBSTACLE_LAYER
 	query.exclude = [get_rid()]
 	return not get_world_2d().direct_space_state.intersect_shape(query, 1).is_empty()
 

@@ -647,6 +647,25 @@ FAIL за 0.6 с. Попутно: `test_console` иногда падал на «
 | `shared/prop.gd` типизирован `NelvarPropData.PropSpec`/`NelvarPropArt` из `air/islands`, что нарушает правило «общее не знает стихий». 18 файлов берут из него только константы | `locations/shared/` | константы (`WORLD_LAYER`, `rock_layer`, `footprint_polygon`…) в общий класс, сам узел камня или куста в `air/islands/` |
 | `docs/OLD_LORE.md`, `docs/OLD_VISION.md` | `docs/` | удалить (есть в истории git) или `docs/archive/` |
 
+**Сделано 01.12.** Всё по таблице, файлы перенесены через `git mv` вместе с `.uid`, пути в
+`.tscn`/`.tres`/`preload`, комментариях, `tools/` и `DEVELOPMENT.md` обновлены:
+
+- реальности и `menu_element.gd` → `core/realities/` (класс `NelvarMenuElement` не переименован);
+- `settings_panel.*`, `panel_morph`, `hint_box`, `slider`, `volume_slider`, `option_row`,
+  `menu_panel` → `ui/settings/` (в `ui/main_menu/` остались само меню и его шейдеры);
+- `ability_bar`, `health_bar`, `level_line`, `damage_vignette.gd/.gdshader` →
+  `ui/location_ui/hud/`;
+- `wind_projectile_trail.gd` → `fx/`, класс `NelvarWindProjectileTrail`;
+- `cloud_shadows.gdshader` → `locations/fire/crater/`;
+- `prop.gd` разделён: константы и `rock_layer`/`footprint_polygon` — в новом
+  `locations/shared/obstacle.gd` (`NelvarObstacle`), узел камня или куста `NelvarProp` — в
+  `locations/air/islands/prop.gd`; 16 файлов читают константы из `NelvarObstacle`;
+- `docs/OLD_LORE.md`, `docs/OLD_VISION.md` удалены (есть в истории git).
+
+`--import` без ошибок. Тесты `locations`, `ui`, `settings`, `props`, `whistler`, `runner`,
+`crater`, `void`: PASS (`locations` поднимает все 5 карт, так что чаща и пещера с
+`NelvarObstacle` тоже компилируются).
+
 Отдельно: `ice/common` и `fire/common` (`NelvarIceData`, `NelvarIcePainter`, `NelvarIceHazards`,
 `NelvarFireField`) сейчас имеют по одному потребителю. Это нормально, пока планируются вторые
 карты стихий. Если нет, базу можно слить с картой.

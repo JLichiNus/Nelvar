@@ -44,14 +44,14 @@ func setup(spec: NelvarEarthData.Thing, artwork: NelvarSpriteArt) -> void:
 	set_process(spec.kind == Kind.STATUE)
 	if not spec.solid:
 		return
-	collision_layer = NelvarProp.WORLD_LAYER
+	collision_layer = NelvarObstacle.WORLD_LAYER
 	if spec.kind == Kind.ROCK:
-		collision_layer = NelvarProp.rock_layer(spec.radius)
+		collision_layer = NelvarObstacle.rock_layer(spec.radius)
 	collision_mask = 2
 	var collider := CollisionShape2D.new()
 	collider.name = "Collision"
 	var shape := ConvexPolygonShape2D.new()
-	shape.points = NelvarProp.footprint_polygon(spec.footprint())
+	shape.points = NelvarObstacle.footprint_polygon(spec.footprint())
 	collider.shape = shape
 	add_child(collider)
 
@@ -126,9 +126,9 @@ func _draw() -> void:
 	if _eye > 0:
 		_draw_eye()
 	if show_collision and thing.solid:
-		var outline := NelvarProp.footprint_polygon(thing.footprint())
+		var outline := NelvarObstacle.footprint_polygon(thing.footprint())
 		outline.append(outline[0])
-		draw_polyline(outline, NelvarProp.DEBUG_COLOR, 2.0)
+		draw_polyline(outline, NelvarObstacle.DEBUG_COLOR, 2.0)
 
 
 ## The top of the art leans by `lean`, the middle by half of it, the rest stands still.

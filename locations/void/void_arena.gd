@@ -136,7 +136,7 @@ func _add_obelisk(base: Vector2, remaining: float, index: int) -> void:
 	body.collision_mask = 2
 	body.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var shape := ConvexPolygonShape2D.new()
-	shape.points = NelvarProp.footprint_polygon(OBELISK_FOOTPRINT)
+	shape.points = NelvarObstacle.footprint_polygon(OBELISK_FOOTPRINT)
 	var collider := CollisionShape2D.new()
 	collider.shape = shape
 	body.add_child(collider)

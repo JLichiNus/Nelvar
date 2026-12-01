@@ -67,7 +67,7 @@ class Ball extends StaticBody2D:
 		if art != null and art.texture != null:
 			draw_texture_rect(art.texture, art.local_rect, false)
 		if show_collision and spec.whole():
-			draw_arc(Vector2.ZERO, spec.radius, 0.0, TAU, 24, NelvarProp.DEBUG_COLOR, 2.0)
+			draw_arc(Vector2.ZERO, spec.radius, 0.0, TAU, 24, NelvarObstacle.DEBUG_COLOR, 2.0)
 
 
 ## What the player's shot and wind wave hit.
@@ -109,7 +109,7 @@ func setup(thicket: NelvarThicketData, arts: Array, the_player: NelvarPlayer, pa
 		ball.skin = arts[i][1]
 		ball.whole.bake()
 		ball.skin.bake()
-		ball.layer = NelvarProp.WORLD_LAYER if spec.solid() else NelvarProp.LOW_OBSTACLE_LAYER
+		ball.layer = NelvarObstacle.WORLD_LAYER if spec.solid() else NelvarObstacle.LOW_OBSTACLE_LAYER
 		ball.collision_layer = ball.layer
 		ball.collision_mask = 0
 		var shape := CollisionShape2D.new()

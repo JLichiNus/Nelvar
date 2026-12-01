@@ -15,7 +15,7 @@ extends NelvarEnemy
 ## Slower than a walking player, so it can be kited, but it catches up when
 ## the player stops to fight.
 
-const TRAIL_SCRIPT := preload("res://attacks/wind_projectile/wind_projectile_trail.gd")
+const TRAIL_SCRIPT := preload("res://fx/wind_projectile_trail.gd")
 const DUST_SCRIPT := preload("res://enemies/runner/runner_dust.gd")
 ## Art canvas in texels; ORIGIN is where the node origin sits on it (the lower
 ## body, so the collider covers the body and its y-sort is near the feet).
@@ -115,7 +115,7 @@ var _next_blink := 0.0
 var _anim_time := 0.0
 var _pose := -1
 var _eye := -1
-var _trail: WindProjectileTrail
+var _trail: NelvarWindProjectileTrail
 var _dust: NelvarRunnerDust
 var _player: Node2D
 

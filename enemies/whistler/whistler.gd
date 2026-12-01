@@ -11,7 +11,7 @@ extends NelvarEnemy
 ## R compression breaks off the breath. Touching it hurts only a little.
 
 const BUBBLE_SCENE := preload("res://enemies/whistler/whistler_bubble.tscn")
-const TRAIL_SCRIPT := preload("res://attacks/wind_projectile/wind_projectile_trail.gd")
+const TRAIL_SCRIPT := preload("res://fx/wind_projectile_trail.gd")
 const DIRECTIONS := 16
 ## The art canvas, in texels; the sack's centre is the node origin.
 const CANVAS := Vector2i(31, 37)
@@ -98,7 +98,7 @@ var _breath_phase := 0.0
 var _quiver := Vector2.ZERO
 var _quiver_time := 0.0
 var _air_carry := 0.0
-var _air: WindProjectileTrail
+var _air: NelvarWindProjectileTrail
 var _player: Node2D
 var _idle_target := 0.0
 

@@ -13,7 +13,7 @@ const ARC_HALF_ANGLE := deg_to_rad(66.0)
 ## Клочьев в секунду и до какой доли полёта они срываются (потом серп тает).
 const AIR_RATE := 190.0
 const AIR_UNTIL := 0.8
-const TRAIL_SCRIPT := preload("res://attacks/wind_projectile/wind_projectile_trail.gd")
+const TRAIL_SCRIPT := preload("res://fx/wind_projectile_trail.gd")
 
 
 @export var travel_distance: float = 360.0
@@ -38,7 +38,7 @@ var _hit_targets: Dictionary = {}
 var _sheet_row := 0
 var _visual: Sprite2D
 ## Клочья воздуха, сорванные волной; дотаивают и после неё.
-var _air: WindProjectileTrail
+var _air: NelvarWindProjectileTrail
 var _air_carry := 0.0
 var _last_progress := 0.0
 

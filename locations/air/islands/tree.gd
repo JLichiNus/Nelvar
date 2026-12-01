@@ -39,4 +39,4 @@ func _draw() -> void:
 		return
 	draw_texture_rect(art.texture, art.local_rect, false)
 	if show_collision:
-		draw_circle(Vector2.ZERO, tree_data.trunk_radius, NelvarProp.DEBUG_COLOR, false, 2.0)
+		draw_circle(Vector2.ZERO, tree_data.trunk_radius, NelvarObstacle.DEBUG_COLOR, false, 2.0)

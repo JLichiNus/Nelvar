@@ -1,4 +1,4 @@
-class_name WindProjectileTrail
+class_name NelvarWindProjectileTrail
 extends Node2D
 ## Шлейф частиц воздуха: они срываются с задней кромки ЛКМ-шарика (или
 ## с задней кромки ПКМ-волны), разлетаются в стороны, развиваются в завитки и тают.

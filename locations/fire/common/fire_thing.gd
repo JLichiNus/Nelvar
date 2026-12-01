@@ -24,9 +24,9 @@ func setup(spec: NelvarFireData.Thing, artwork: NelvarFireArt = null) -> void:
 	collision_mask = 0
 	if not spec.solid:
 		return
-	collision_layer = NelvarProp.WORLD_LAYER
+	collision_layer = NelvarObstacle.WORLD_LAYER
 	if spec.kind in [Kind.ROCK, Kind.CRYSTALS]:
-		collision_layer = NelvarProp.rock_layer(spec.radius)
+		collision_layer = NelvarObstacle.rock_layer(spec.radius)
 	collision_mask = 2
 	var collider := CollisionShape2D.new()
 	collider.name = "Collision"
@@ -36,7 +36,7 @@ func setup(spec: NelvarFireData.Thing, artwork: NelvarFireArt = null) -> void:
 		collider.shape = circle
 	else:
 		var shape := ConvexPolygonShape2D.new()
-		shape.points = NelvarProp.footprint_polygon(spec.footprint())
+		shape.points = NelvarObstacle.footprint_polygon(spec.footprint())
 		collider.shape = shape
 	add_child(collider)
 
@@ -109,8 +109,8 @@ func _draw() -> void:
 			draw_texture_rect_region(art.texture, target, source)
 	if show_collision and thing.solid:
 		if thing.kind == Kind.TREE or thing.kind == Kind.SNAG:
-			draw_circle(Vector2.ZERO, thing.radius, NelvarProp.DEBUG_COLOR, false, 2.0)
+			draw_circle(Vector2.ZERO, thing.radius, NelvarObstacle.DEBUG_COLOR, false, 2.0)
 		else:
-			var outline := NelvarProp.footprint_polygon(thing.footprint())
+			var outline := NelvarObstacle.footprint_polygon(thing.footprint())
 			outline.append(outline[0])
-			draw_polyline(outline, NelvarProp.DEBUG_COLOR, 2.0)
+			draw_polyline(outline, NelvarObstacle.DEBUG_COLOR, 2.0)

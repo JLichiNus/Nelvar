@@ -189,7 +189,7 @@ func _draw_outlines(on: NelvarDebugOutlines) -> void:
 	var view := view_rect(100.0)
 	for key: Vector2i in _wall_lines:
 		if view.intersects(Rect2(Vector2(key) * NelvarCaveWalls.CHUNK, Vector2.ONE * NelvarCaveWalls.CHUNK)):
-			on.draw_multiline(_wall_lines[key], NelvarProp.DEBUG_COLOR, 2.0)
+			on.draw_multiline(_wall_lines[key], NelvarObstacle.DEBUG_COLOR, 2.0)
 	var colors: Array[Color] = [Color.SLATE_GRAY, Color.GOLD, Color.DEEP_SKY_BLUE, Color.MEDIUM_PURPLE]
 	for hall in data.halls:
 		on.draw_loop(hall.shape.polygon(64), colors[hall.zone], 2.0)
@@ -207,7 +207,7 @@ func _draw_outlines(on: NelvarDebugOutlines) -> void:
 			on.draw_line(arch.a, arch.b, Color.LIGHT_CYAN, arch.half_width * 2.0)
 	for crevasse in data.crevasses:
 		for edge in NelvarIceData.crevasse_edges(crevasse):
-			on.draw_polyline(edge, NelvarProp.DEBUG_COLOR, 2.0)
+			on.draw_polyline(edge, NelvarObstacle.DEBUG_COLOR, 2.0)
 		for bridge in crevasse.bridges:
 			var side := bridge.direction.orthogonal() * (crevasse.half_width_at(bridge.along) + 8.0)
 			for end in [-1.0, 1.0]:

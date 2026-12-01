@@ -3,7 +3,7 @@ extends ColorRect
 ## Red vignette over the screen when the player is hurt; fades out on its own.
 ## Strength and "only the side facing the hit" come from GameSettings.
 
-const SHADER := preload("res://ui/damage_vignette.gdshader")
+const SHADER := preload("res://ui/location_ui/hud/damage_vignette.gdshader")
 
 @export var player: NelvarPlayer
 @export var fade_time: float = 0.7

@@ -2,7 +2,7 @@ extends ColorRect
 ## A glow along the screen edges in a version's colour when a mutation takes
 ## hold. The same blocky vignette as the damage one, flaring up and fading.
 
-const SHADER := preload("res://ui/damage_vignette.gdshader")
+const SHADER := preload("res://ui/location_ui/hud/damage_vignette.gdshader")
 const RISE := 0.08
 const FADE := 1.1
 

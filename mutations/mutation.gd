@@ -15,7 +15,7 @@ enum Layer { STATS, ABILITY, RULE }
 
 const SPONTANEOUS := -1
 const VERSION_NAMES := ["Воздух", "Земля", "Огонь", "Лёд"]
-## Accents of the elements from the main menu (ui/main_menu/elements/*.tres).
+## Accents of the elements from the main menu (core/realities/*.tres).
 const VERSION_COLORS := [
 	Color(0.64, 0.9, 1.0),
 	Color(0.79, 0.88, 0.5),

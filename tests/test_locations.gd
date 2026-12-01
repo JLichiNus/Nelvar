@@ -129,7 +129,7 @@ func _check_dev_start(catalog: NelvarLocationCatalog) -> void:
 	var gone := ConfigFile.new()
 	gone.set_value("dev", "start_on_earth", true)
 	_check(settings._load_dev_start(gone).is_empty(), "The flag of a removed map still starts somewhere")
-	var panel: Control = load("res://ui/main_menu/settings_panel.tscn").instantiate()
+	var panel: Control = load("res://ui/settings/settings_panel.tscn").instantiate()
 	root.add_child(panel)
 	await process_frame
 	var page: Node = panel.get_node("%DevPage")

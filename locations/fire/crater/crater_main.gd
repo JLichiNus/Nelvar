@@ -151,7 +151,7 @@ func _update_status() -> void:
 ## F3: the summit's edge and the shore, the floes as they are now (sunk parts left out;
 ## the ones that sink in cyan), the geysers' mouths and the splashes' tongues.
 func _draw_outlines(on: NelvarDebugOutlines) -> void:
-	on.draw_loop(data.boundary, NelvarProp.DEBUG_COLOR, 3.0)
+	on.draw_loop(data.boundary, NelvarObstacle.DEBUG_COLOR, 3.0)
 	on.draw_loop(data.lake_polygons[0], Color.ORANGE, 2.0)
 	for cape in data.capes:
 		var outline := PackedVector2Array()

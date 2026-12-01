@@ -112,9 +112,9 @@ func _update_status() -> void:
 ## F3: the ring's edge and the trunks' circles, the clearings and the trails, the oaks'
 ## reach, the puffballs (their own), the spore clouds, the rafts now, the tunnel's walls.
 func _draw_outlines(on: NelvarDebugOutlines) -> void:
-	on.draw_loop(data.boundary, NelvarProp.DEBUG_COLOR, 3.0)
+	on.draw_loop(data.boundary, NelvarObstacle.DEBUG_COLOR, 3.0)
 	for giant in data.giants:
-		on.draw_arc(giant.center, giant.radius, 0.0, TAU, 64, NelvarProp.DEBUG_COLOR, 3.0)
+		on.draw_arc(giant.center, giant.radius, 0.0, TAU, 64, NelvarObstacle.DEBUG_COLOR, 3.0)
 		if giant.species == NelvarThicketData.Wood.OAK and not giant.ring:
 			on.draw_arc(giant.center, giant.crown, 0.0, TAU, 96, Color(0.8, 0.6, 0.2, 0.6), 2.0)
 	for clearing in data.clearings:

@@ -5,7 +5,7 @@ extends Area2D
 # отражением. Visual не вращается вместе с узлом — пиксели остаются
 # ровными и одного размера с пикселями игрока.
 const SHEET_TEXEL := 3.0
-const TRAIL_SCRIPT := preload("res://attacks/wind_projectile/wind_projectile_trail.gd")
+const TRAIL_SCRIPT := preload("res://fx/wind_projectile_trail.gd")
 ## Частицы, разлетающиеся при попадании и при исчезновении в конце полёта.
 const HIT_BURST := 7
 const FADE_BURST := 4
@@ -25,7 +25,7 @@ var _hit_targets: Dictionary = {}
 var _sheet_row := 0
 var _anim_time := 0.0
 var _visual: Sprite2D
-var _trail: WindProjectileTrail
+var _trail: NelvarWindProjectileTrail
 var _finished := false
 
 @onready var lifetime_timer: Timer = $Lifetime

@@ -11,7 +11,7 @@ static func build(data: NelvarThicketData, world_layer: Node2D) -> NelvarThicket
 	var walls := NelvarThicketWalls.new()
 	var ring := StaticBody2D.new()
 	ring.name = "GiantRing"
-	ring.collision_layer = NelvarProp.WORLD_LAYER
+	ring.collision_layer = NelvarObstacle.WORLD_LAYER
 	ring.collision_mask = 0
 	var segments := PackedVector2Array()
 	for i in data.boundary.size():
@@ -34,7 +34,7 @@ static func build(data: NelvarThicketData, world_layer: Node2D) -> NelvarThicket
 static func _fallen_body(fallen: NelvarThicketData.Fallen) -> StaticBody2D:
 	var body := StaticBody2D.new()
 	body.name = "FallenGiant"
-	body.collision_layer = NelvarProp.WORLD_LAYER
+	body.collision_layer = NelvarObstacle.WORLD_LAYER
 	body.collision_mask = 0
 	var axis := fallen.axis()
 	var normal := fallen.normal()

@@ -1,6 +1,6 @@
 [gd_resource type="Resource" script_class="NelvarMenuElement" format=3 uid="uid://ds2kjkmyj6xlt"]
 
-[ext_resource type="Script" uid="uid://decx3oftf16ns" path="res://ui/main_menu/menu_element.gd" id="1"]
+[ext_resource type="Script" uid="uid://decx3oftf16ns" path="res://core/realities/menu_element.gd" id="1"]
 [ext_resource type="Texture2D" uid="uid://dnpq603myoqur" path="res://assets/textures/menu/bg_air.png" id="2"]
 [ext_resource type="Texture2D" uid="uid://dvxln11lubnn8" path="res://assets/textures/menu/bg_air_fx.png" id="3"]
 [ext_resource type="FontFile" uid="uid://bv86v6751oov4" path="res://assets/fonts/nelvar_air.fnt" id="4"]

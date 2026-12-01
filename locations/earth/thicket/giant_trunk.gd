@@ -55,7 +55,7 @@ func setup(spec: NelvarThicketData.Giant, artwork: NelvarSpriteArt = null) -> vo
 	name = "Giant_%d" % spec.id
 	position = spec.center
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	collision_layer = NelvarProp.WORLD_LAYER
+	collision_layer = NelvarObstacle.WORLD_LAYER
 	collision_mask = 0
 	var collider := CollisionShape2D.new()
 	collider.name = "Collision"
@@ -153,4 +153,4 @@ func _draw() -> void:
 		for dx: float in [-2.0, 1.0]:
 			draw_rect(Rect2((art.eye + Vector2(dx, 1.0)) * STEP, cell), EYE)
 	if show_collision:
-		draw_circle(Vector2.ZERO, giant.radius, NelvarProp.DEBUG_COLOR, false, 3.0)
+		draw_circle(Vector2.ZERO, giant.radius, NelvarObstacle.DEBUG_COLOR, false, 3.0)

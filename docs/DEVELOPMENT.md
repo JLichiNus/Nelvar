@@ -139,7 +139,7 @@ its reality in `_enter_tree`, before any widget is ready, so a new map needs no
 HUD of its own.
 
 Every map has an entry in the catalog: a `NelvarLocationDef` in its folder
-(`core/location_def.gd`) with its id, reality (one of `ui/main_menu/elements/*.tres`:
+(`core/location_def.gd`) with its id, reality (one of `core/realities/*.tres`:
 accent and font for the pause menu, cursor, HUD colours; its id picks the music
 playlist), title (the info panel's, before the seed), scene, whether «Играть» may
 start there at random, and its developer start option. `locations/catalog.tres`
@@ -165,8 +165,9 @@ locations/
   catalog.tres              every map (NelvarLocationCatalog)
   shared/                   what every map uses: NelvarRadial (bent ovals), NelvarTrail,
                             the sprite canvas and art, NelvarPixelArt, the paint queue,
-                            the cloud sea, cloud shadows, smoke, NelvarWind and NelvarSway
-                            (the wind plants lean in), NelvarProp
+                            the cloud sea, smoke, NelvarWind and NelvarSway (the wind
+                            plants lean in), NelvarObstacle (physics layers, footprints,
+                            the F3 colour)
   <reality>/common/         a reality's own kit, shared by its maps: its data, painter,
                             things, shaders (earth, fire and ice have one)
   <reality>/<map>/          one map: its scene, its NelvarLocationDef (<reality>_<map>.tres),
@@ -180,8 +181,11 @@ A reality's kit knows nothing of its maps' features beyond its enums (an enum ca
 in a subclass, so a reality's `Kind` lists the kinds of all its maps), and one reality
 never reaches into another's kit: what two realities share goes to `shared/`. Outside
 `locations/`: `core/` (the location frame, the run and the visit, the catalog classes,
-the autoloads `GameFlow`, `GameSettings`, `GameMusic`, `FullscreenToggle`), `fx/` (the occlusion outline, wind
-streaks), `ui/`, `player/`, `enemies/`, `attacks/`, `mutations/`.
+the autoloads `GameFlow`, `GameSettings`, `GameMusic`, `FullscreenToggle`; the realities
+in `core/realities/`), `fx/` (the occlusion outline, wind streaks, the wind projectile's
+trail), `ui/` (`settings/` is the settings panel and its widgets, shared by the main and
+pause menus; `location_ui/hud/` the HUD widgets), `player/`, `enemies/`, `attacks/`,
+`mutations/`.
 
 ## Enemies
 

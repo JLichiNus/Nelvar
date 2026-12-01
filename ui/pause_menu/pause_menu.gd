@@ -46,7 +46,7 @@ const SETTINGS_MARGIN := Vector2(96, 64)
 const HINT_GAP := 12.0
 const HINT_SHARE := 0.6
 
-## The reality this scene belongs to (ui/main_menu/elements/).
+## The reality this scene belongs to (core/realities/).
 @export var reality: NelvarMenuElement
 
 var _settings_morph: NelvarPanelMorph
