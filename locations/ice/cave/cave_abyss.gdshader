@@ -21,27 +21,7 @@ const vec3 LEDGE[4] = vec3[4](vec3(36.0, 64.0, 112.0) / 255.0, vec3(56.0, 94.0, 
 	vec3(90.0, 136.0, 190.0) / 255.0, vec3(160.0, 204.0, 240.0) / 255.0);
 const vec3 MIST = vec3(96.0, 128.0, 172.0) / 255.0;
 const vec3 GIANT = vec3(1.0, 2.0, 7.0) / 255.0;
-const float BAYER[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0,
-	15.0, 7.0, 13.0, 5.0);
-
-float hash12(vec2 p) {
-	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-	p3 += dot(p3, p3.yzx + 33.33);
-	return fract((p3.x + p3.y) * p3.z);
-}
-
-float value_noise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	vec2 u = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x),
-		mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x), u.y);
-}
-
-float bayer(vec2 pixel) {
-	vec2 m = mod(pixel, 4.0);
-	return BAYER[int(m.y) * 4 + int(m.x)];
-}
+#include "res://locations/shared/pixel_noise.gdshaderinc"
 
 vec3 ramp5(float level, vec2 pixel) {
 	float t = clamp(level, 0.0, 0.9999) * 4.0;

@@ -78,7 +78,6 @@ enum Eyes { LEFT, CENTER, RIGHT, CLOSED }
 @export var blow_stream: AudioStream
 @export var toot_stream: AudioStream
 
-static var _texture_cache := {}
 
 var _state := State.IDLE
 var _pattern := Pattern.FAN
@@ -89,17 +88,12 @@ var _aim_angle := PI * 0.5
 var _nozzle_index := -1
 var _nozzle_in_front := true
 var _eyes := Eyes.CENTER
-var _blink_left := 0.0
-var _next_blink := 0.0
 var _swell := 0.0
-var _pulse := Vector2.ZERO
-var _pulse_velocity := Vector2.ZERO
 var _breath_phase := 0.0
 var _quiver := Vector2.ZERO
 var _quiver_time := 0.0
 var _air_carry := 0.0
 var _air: NelvarWindProjectileTrail
-var _player: Node2D
 var _idle_target := 0.0
 
 @onready var shadow_sprite: Sprite2D = $Shadow/Sprite
@@ -128,7 +122,7 @@ func _ready() -> void:
 	_air.lifetime = Vector2(0.28, 0.4)
 	_air.curl_radius = 2.2
 	add_child(_air)
-	_player = get_tree().get_first_node_in_group(&"player") as Node2D
+	_seek_player()
 	if _player != null:
 		_aim_angle = (_player.global_position - _feet()).angle()
 	_set_nozzle(_aim_angle)
@@ -139,8 +133,7 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if is_dead():
 		return
-	if not is_instance_valid(_player):
-		_player = get_tree().get_first_node_in_group(&"player") as Node2D
+	_seek_player()
 
 	if _hold_left > 0.0:
 		_update_hold(delta)
@@ -185,7 +178,7 @@ func _on_knockback() -> void:
 # R compression: held and squeezed, the breath it was drawing is lost.
 func _on_hold() -> void:
 	if _state == State.INHALE or _state == State.BLOW:
-		_stop_inhale_sound()
+		_fade_out(inhale_sound, 0.12)
 		_enter(State.RECOVER, randf_range(recover_time.x, recover_time.y) * 0.6)
 
 
@@ -282,9 +275,7 @@ func _update_hold(delta: float) -> void:
 
 
 func _player_in_range() -> bool:
-	if not is_instance_valid(_player):
-		return false
-	if _player.has_method("is_dead") and _player.call("is_dead"):
+	if not _player_alive():
 		return false
 	return _feet().distance_to(_player.global_position) <= aggro_range
 
@@ -353,21 +344,12 @@ func _release_breath(amount: float, puffs: int) -> void:
 		_air.emit_puff(mouth, forward * randf_range(90.0, 210.0) + side, forward)
 
 
-func _stop_inhale_sound() -> void:
-	if not inhale_sound.playing:
-		return
-	var tween := create_tween()
-	tween.tween_property(inhale_sound, "volume_db", -40.0, 0.12)
-	tween.tween_callback(inhale_sound.stop)
-
-
 # --- look -----------------------------------------------------------------------
 
 func _update_body(delta: float) -> void:
 	# A springy pulse on top of a slow breath, the swell of a deep breath and the
 	# squeeze of compression.
-	_pulse_velocity += (-170.0 * _pulse - 11.0 * _pulse_velocity) * delta
-	_pulse += _pulse_velocity * delta
+	_spring(delta, 170.0, 11.0)
 	_breath_phase += delta * TAU * 0.55
 	var breath := Vector2(1.0 - 0.02 * sin(_breath_phase), 1.0 + 0.035 * sin(_breath_phase))
 	var swell := Vector2.ONE + inhale_swell * _swell
@@ -387,20 +369,9 @@ func _update_body(delta: float) -> void:
 	body.self_modulate = Color(bright, bright, bright)
 
 
-func _kick(amount: Vector2) -> void:
-	_pulse += amount
-
-
 func _update_blink(delta: float) -> void:
 	var straining := _state == State.INHALE and _state_time < aim_lock_time
-	if _blink_left > 0.0:
-		_blink_left -= delta
-	else:
-		_next_blink -= delta
-		if _next_blink <= 0.0:
-			_next_blink = randf_range(2.0, 5.0)
-			_blink_left = 0.12
-	if straining or _blink_left > 0.0 or _hold_left > 0.0:
+	if _blinking(delta, 0.12) or straining or _hold_left > 0.0:
 		_set_eyes(Eyes.CLOSED)
 		return
 	var x := cos(_aim_angle)
@@ -428,7 +399,7 @@ func _set_nozzle(angle: float) -> void:
 
 
 func _break_off() -> void:
-	_stop_inhale_sound()
+	_fade_out(inhale_sound, 0.12)
 
 
 # The sack deflates with a wheeze — flattening, air escaping from the tube —
@@ -456,10 +427,7 @@ func _deflate(t: float, start_scale: Vector2) -> void:
 
 func _finish_death() -> void:
 	# The air already let out drifts on after the body is gone.
-	var parent := get_parent()
-	if is_instance_valid(_air) and parent != null:
-		remove_child(_air)
-		parent.add_child(_air)
+	if _leave_behind(_air):
 		_air.release(_mouth_position(), Vector2.UP, 6)
 	queue_free()
 
@@ -467,13 +435,11 @@ func _finish_death() -> void:
 # --- art ----------------------------------------------------------------------
 
 func _cached_texture(kind: String, variant: int, painter: Callable) -> ImageTexture:
-	var key := "%s|%d|%d|%s" % [kind, variant, pixel_size, [
+	var key := "whistler|%s|%d|%d|%s" % [kind, variant, pixel_size, [
 		outline_color, shade_color, base_color, light_color, highlight_color,
 		eye_color, reed_color, reed_outline, cattail_color, leaf_color,
 		leaf_light, mouth_rim, mouth_rim_light, mouth_hole, shadow_color]]
-	if not _texture_cache.has(key):
-		_texture_cache[key] = ImageTexture.create_from_image(painter.call())
-	return _texture_cache[key]
+	return NelvarEnemyArt.texture(key, painter)
 
 
 # Behind: reed stalks with cattail tips and two leaves at the base. Then the
@@ -599,13 +565,4 @@ func _paint_nozzle(index: int) -> Image:
 
 
 func _paint_shadow() -> Image:
-	var radii := Vector2(SACK_RADII.x * 1.15, SACK_RADII.x * 0.42)
-	var half := Vector2i(radii.ceil())
-	var size := half * 2 + Vector2i.ONE
-	var image := Image.create(size.x, size.y, false, Image.FORMAT_RGBA8)
-	for y in size.y:
-		for x in size.x:
-			var d := (Vector2(x, y) - Vector2(half)) / (radii + Vector2(0.5, 0.5))
-			if d.length_squared() <= 1.0:
-				image.set_pixel(x, y, shadow_color)
-	return image
+	return NelvarEnemyArt.shadow(Vector2(SACK_RADII.x * 1.15, SACK_RADII.x * 0.42), shadow_color)

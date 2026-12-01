@@ -259,18 +259,18 @@ func _check_field(data: NelvarCaveData) -> void:
 			continue
 		tested += 1
 		var lake := data.lake_depth(point)
-		if absf(lake) > 6.0 and (at.call(field.field, point, 0) > 128) != (lake > 0.0):
+		if absf(lake) > 6.0 and (at.call(field.data, point, 0) > 128) != (lake > 0.0):
 			wrong["lake"] = wrong.get("lake", 0) + 1
 		var chasm := data.chasm_sample(point).x
 		if absf(chasm) > 6.0 and (at.call(field.zone, point, 0) > 128) != (chasm > 0.0):
 			wrong["chasm"] = wrong.get("chasm", 0) + 1
 		var crack := data.crevasse_sample(point).x
-		if absf(crack) > 6.0 and (at.call(field.field, point, 2) > 128) != (crack > 0.0):
+		if absf(crack) > 6.0 and (at.call(field.data, point, 2) > 128) != (crack > 0.0):
 			wrong["crevasse"] = wrong.get("crevasse", 0) + 1
 		var snow := data.snow_depth(point)
-		if absf(snow) > 3.0 and (at.call(field.field, point, 1) >> 3 > 0) != (snow > 0.0):
+		if absf(snow) > 3.0 and (at.call(field.data, point, 1) >> 3 > 0) != (snow > 0.0):
 			wrong["snow"] = wrong.get("snow", 0) + 1
-		if (at.call(field.field, point, 1) & 4 != 0) != data.icy_at(point):
+		if (at.call(field.data, point, 1) & 4 != 0) != data.icy_at(point):
 			var near := data.passage_near(point)
 			if near.x < 0 or absf(data.passages[int(near.x)].half_width_at(near.z) + NelvarCaveData.ICY_SPARE - near.y) > 6.0:
 				wrong["icy"] = wrong.get("icy", 0) + 1

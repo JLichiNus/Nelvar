@@ -71,7 +71,7 @@ func setup(source: Object, wisp_points: PackedVector2Array, plume_points: Packed
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	for palette_index in 2:
 		for r in range(2, MAX_RADIUS + 1):
-			_textures[Vector2i(palette_index, r)] = _bake(r, palette if palette_index == 0 else plume_palette)
+			_textures[Vector2i(palette_index, r)] = bake_puff(r, palette if palette_index == 0 else plume_palette, 0.15)
 	# The banks lie there from the start.
 	for b in _banks.size():
 		for i in _bank_target(b):
@@ -98,7 +98,9 @@ func bank_density(bank: int) -> int:
 	return total
 
 
-func _bake(radius: int, palette: Array[Color]) -> ImageTexture:
+## A puff of `radius` art pixels lit from the upper right in `palette` (dark to light),
+## its rim thinned out in a dither; `glow` brightens the middle. The geysers' puffs too.
+static func bake_puff(radius: int, palette: Array[Color], glow: float) -> ImageTexture:
 	var size := radius * 2 + 1
 	var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
 	var light := Vector2(0.55, -0.65)
@@ -107,17 +109,14 @@ func _bake(radius: int, palette: Array[Color]) -> ImageTexture:
 			var d := Vector2(x - radius, y - radius) / (radius + 0.5)
 			if d.length() > 1.0:
 				continue
-			var lit := 0.5 + d.dot(light) * 0.45 + (1.0 - d.length()) * 0.15
 			var cell := Vector2i(x, y)
-			var level := clampf(lit, 0.0, 0.999) * (palette.size() - 1)
+			if d.length() > 0.8 and NelvarPixelArt.bayer(cell) < 8:
+				continue
+			var level := clampf(0.5 + d.dot(light) * 0.45 + (1.0 - d.length()) * glow, 0.0, 0.999) * (palette.size() - 1)
 			var index := int(level)
 			if (level - index) * 16.0 > NelvarPixelArt.bayer(cell) + 0.5:
 				index += 1
-			var color := palette[mini(index, palette.size() - 1)]
-			# The rim thins out in a dither.
-			if d.length() > 0.8 and NelvarPixelArt.bayer(cell) < 8:
-				continue
-			image.set_pixel(x, y, color)
+			image.set_pixel(x, y, palette[mini(index, palette.size() - 1)])
 	return ImageTexture.create_from_image(image)
 
 
@@ -137,9 +136,7 @@ func _bank_puff(bank: int, settled: bool) -> Puff:
 
 
 func _process(delta: float) -> void:
-	var viewport := get_viewport()
-	var to_world := viewport.get_canvas_transform().affine_inverse()
-	var screen := Rect2(to_world * Vector2.ZERO, to_world.basis_xform(viewport.get_visible_rect().size))
+	var screen := NelvarViewRect.of(get_viewport())
 	_drawn = screen.grow(MAX_RADIUS * 2 * STEP)
 	var view := screen.grow(400.0)
 	for i in wisps.size():

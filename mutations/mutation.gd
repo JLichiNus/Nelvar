@@ -15,13 +15,9 @@ enum Layer { STATS, ABILITY, RULE }
 
 const SPONTANEOUS := -1
 const VERSION_NAMES := ["Воздух", "Земля", "Огонь", "Лёд"]
-## Accents of the elements from the main menu (core/realities/*.tres).
-const VERSION_COLORS := [
-	Color(0.64, 0.9, 1.0),
-	Color(0.79, 0.88, 0.5),
-	Color(1.0, 0.62, 0.3),
-	Color(0.93, 0.95, 0.97),
-]
+## The versions' realities: their accents colour them (version_color()).
+const VERSION_REALITIES := ["res://core/realities/air.tres", "res://core/realities/earth.tres",
+	"res://core/realities/fire.tres", "res://core/realities/ice.tres"]
 const SPONTANEOUS_NAME := "Спонтанная"
 const SPONTANEOUS_COLOR := Color(0.78, 0.66, 1.0)
 const STAGE_NAMES := ["I", "II", "III", "IV"]
@@ -158,7 +154,12 @@ static func version_name(owner: int) -> String:
 
 
 static func version_color(owner: int) -> Color:
-	return SPONTANEOUS_COLOR if owner == SPONTANEOUS else VERSION_COLORS[owner]
+	if owner == SPONTANEOUS:
+		return SPONTANEOUS_COLOR
+	if _accents.is_empty():
+		for path: String in VERSION_REALITIES:
+			_accents.append((load(path) as NelvarMenuElement).accent)
+	return _accents[owner]
 
 
 static func stage_name(stage: int) -> String:
@@ -167,6 +168,8 @@ static func stage_name(stage: int) -> String:
 
 ## "{0.5}" in a description: an amount per stage. Compiled once for all mutations.
 static var _amount_pattern := RegEx.create_from_string("\\{([0-9.]+)\\}")
+## The versions' accents, read from their realities on first use (version_color()).
+static var _accents := PackedColorArray()
 
 
 func _format_line(line: String, stage: int) -> String:

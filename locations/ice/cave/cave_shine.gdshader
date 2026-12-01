@@ -34,23 +34,9 @@ const vec3 GLOW = vec3(0.08, 0.26, 0.32);
 const vec3 WARM = vec3(0.24, 0.12, 0.14);
 const vec3 FLASH = vec3(0.5, 0.36, 0.26);
 const vec3 MIST = vec3(0.16, 0.2, 0.26);
-const float BAYER[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0,
-	15.0, 7.0, 13.0, 5.0);
+#include "res://locations/shared/pixel_noise.gdshaderinc"
+
 const float STEPS = 5.0;
-
-float hash12(vec2 p) {
-	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-	p3 += dot(p3, p3.yzx + 33.33);
-	return fract((p3.x + p3.y) * p3.z);
-}
-
-float value_noise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	vec2 u = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x),
-		mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x), u.y);
-}
 
 vec4 light_at(vec2 pixel) {
 	if (light_size.x <= 0.0) {

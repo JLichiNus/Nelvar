@@ -36,7 +36,6 @@ enum State { IDLE, JUMPING }
 @export var shadow_color := Color(0.0, 0.0, 0.0, 0.35)
 
 # Текстуры одинаковы у всех прыгунов с одинаковыми параметрами — печём один раз.
-static var _texture_cache := {}
 
 var _state := State.IDLE
 var _idle_time_left := 0.0
@@ -232,16 +231,14 @@ func _restart_visual_tween() -> Tween:
 
 
 func _cached_texture(kind: String, painter: Callable) -> ImageTexture:
-	var key := "%s|%s|%d|%s" % [
+	var key := "hopper|%s|%s|%d|%s" % [
 		kind,
 		body_radius,
 		pixel_size,
 		[outline_color, shade_color, base_color, light_color,
 			highlight_color, eye_color, shadow_color],
 	]
-	if not _texture_cache.has(key):
-		_texture_cache[key] = ImageTexture.create_from_image(painter.call())
-	return _texture_cache[key]
+	return NelvarEnemyArt.texture(key, painter)
 
 
 # Шар чуть шире, чем выше: контур, три тона по свету сверху-слева, блик и глаза.
@@ -289,15 +286,7 @@ func _paint_body() -> Image:
 
 
 func _paint_shadow() -> Image:
-	var radii := Vector2(body_radius * 0.9, body_radius * 0.35) / pixel_size
-	var half := Vector2i(radii.ceil())
-	var size := half * 2 + Vector2i.ONE
-	var image := Image.create(size.x, size.y, false, Image.FORMAT_RGBA8)
-	for y in size.y:
-		for x in size.x:
-			if _in_ellipse(x, y, Vector2(half), radii + Vector2(0.5, 0.5)):
-				image.set_pixel(x, y, shadow_color)
-	return image
+	return NelvarEnemyArt.shadow(Vector2(body_radius * 0.9, body_radius * 0.35) / pixel_size, shadow_color)
 
 
 func _in_ellipse(x: int, y: int, center: Vector2, radii: Vector2) -> bool:

@@ -14,14 +14,12 @@ var fade := 0.0
 var _fade_material: ShaderMaterial
 
 
-func setup(spec: NelvarEarthData.Thing, artwork: NelvarSpriteArt) -> void:
+func setup(spec, artwork: NelvarSpriteArt = null) -> void:
 	super.setup(spec, artwork)
 	if spec is NelvarThicketData.Item and (spec as NelvarThicketData.Item).low and spec.solid:
 		collision_layer = NelvarObstacle.LOW_OBSTACLE_LAYER
 	if is_flat():
 		z_index = -1
-	if artwork != null:
-		set_art(artwork)
 	if spec.kind == Kind.GIANT_MUSHROOM and spec.variant != 2:
 		_fade_material = ShaderMaterial.new()
 		_fade_material.shader = NelvarGiantTrunk.SHADER
@@ -47,9 +45,10 @@ func occludes() -> bool:
 func hides(point: Vector2) -> bool:
 	if _fade_material == null:
 		return false
-	var offset := point - thing.position
-	var cap := thing.size.x
-	var height := thing.size.y
+	var spec: NelvarEarthData.Thing = thing
+	var offset := point - spec.position
+	var cap := spec.size.x
+	var height := spec.size.y
 	if absf(offset.x) > cap + 10.0:
 		return false
 	# Under the cap (close round the stem), or north of the stem within the cap's height.

@@ -28,8 +28,7 @@ func setup(cave: NelvarCaveData, arts: Array) -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
-	var to_world := get_viewport().get_canvas_transform().affine_inverse()
-	_view = Rect2(to_world * Vector2.ZERO, to_world.basis_xform(get_viewport_rect().size)).grow(MARGIN)
+	_view = NelvarViewRect.of(get_viewport(), MARGIN)
 	var busy := false
 	for floater in floaters:
 		if _view.has_point(floater.position_at(_time)):

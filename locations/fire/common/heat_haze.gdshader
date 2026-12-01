@@ -19,11 +19,7 @@ uniform float time = 0.0;
 uniform vec4 flares[8];
 uniform int flare_count = 0;
 
-float hash12(vec2 p) {
-	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-	p3 += dot(p3, p3.yzx + 33.33);
-	return fract((p3.x + p3.y) * p3.z);
-}
+#include "res://locations/shared/pixel_noise.gdshaderinc"
 
 void fragment() {
 	vec2 screen = SCREEN_UV / SCREEN_PIXEL_SIZE;

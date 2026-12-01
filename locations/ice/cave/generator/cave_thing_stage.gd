@@ -15,7 +15,7 @@ const DEAD_TRUNK := Vector2(9.0, 13.0)
 const DEAD_CROWN := Vector2(28.0, 44.0)
 const DEAD_HEIGHT := Vector2(120.0, 180.0)
 
-var _grid := {}
+var _grid := NelvarPointGrid.new(GRID)
 ## Per main hall: its centre and the radius of its free middle (Hall.arena()), see _list_arenas().
 var _arena_centers := PackedVector2Array()
 var _arena_radii := PackedFloat64Array()
@@ -26,20 +26,7 @@ var _arenas_ready := false
 
 func _add(thing: NelvarIceData.Thing) -> void:
 	_data.things.append(thing)
-	var cell := Vector2i((thing.position / GRID).floor())
-	if not _grid.has(cell):
-		_grid[cell] = []
-	_grid[cell].append(thing)
-
-
-func _nearby(point: Vector2, reach: float) -> Array:
-	var result := []
-	var from := Vector2i(((point - Vector2.ONE * reach) / GRID).floor())
-	var to := Vector2i(((point + Vector2.ONE * reach) / GRID).floor())
-	for y in range(from.y, to.y + 1):
-		for x in range(from.x, to.x + 1):
-			result.append_array(_grid.get(Vector2i(x, y), []))
-	return result
+	_grid.add(thing, thing.position)
 
 
 ## Shared rules for anything standing in the cave: on the floor (`wall_gap` from the ice),
@@ -87,7 +74,7 @@ func _fits(point: Vector2, radius: float, solid: bool, wall_gap: float = 4.0, on
 					return false
 	elif point.distance_to(_data.spawn_position) < 50.0 + radius:
 		return false
-	for other: NelvarIceData.Thing in _nearby(point, 260.0):
+	for other: NelvarIceData.Thing in _grid.nearby(point, 260.0):
 		var distance := point.distance_to(other.position)
 		if other.solid and solid:
 			var gap := _config.passage_width
@@ -229,7 +216,7 @@ func _tree(rng: RandomNumberGenerator, kind: Kind, point: Vector2) -> NelvarIceD
 	# A crown never reaches into the wall above.
 	if _data.wall_depth(tree.crown_center()) > -tree.size.x * 0.5:
 		return null
-	for other: NelvarIceData.Thing in _nearby(point, 300.0):
+	for other: NelvarIceData.Thing in _grid.nearby(point, 300.0):
 		if other.kind != Kind.PINE and tree.crown_hides(other.position):
 			return null
 	_add(tree)
@@ -468,7 +455,7 @@ func _embedded(rng: RandomNumberGenerator) -> void:
 		if not apart or _data.snow_depth(at) > 0.0 or not _clear_of_hazards(at, 40.0) or _data.lake_depth(at) > -30.0:
 			continue
 		var crowded := false
-		for other: NelvarIceData.Thing in _nearby(at, 120.0):
+		for other: NelvarIceData.Thing in _grid.nearby(at, 120.0):
 			if other.position.distance_to(at) < other.spread() + radius + 16.0:
 				crowded = true
 		if crowded or at.distance_to(_data.spawn_position) < 200.0:

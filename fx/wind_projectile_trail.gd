@@ -9,7 +9,7 @@ extends Node2D
 ## Тона — рампа неба из tools/gen_attack_sprites.py, без контура (как штрихи
 ## ветра у спрайтов).
 
-const TEXEL := 3.0
+const TEXEL := NelvarPixelArt.FIGURE_TEXEL
 const RAMP: Array[Color] = [
 	Color8(75, 106, 142), Color8(110, 156, 188), Color8(165, 207, 220),
 	Color8(221, 238, 230), Color8(251, 248, 232),

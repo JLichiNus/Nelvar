@@ -40,7 +40,7 @@ float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 }
 
-float value_noise(vec2 p) {
+float sine_noise(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);
 	vec2 u = f * f * (3.0 - 2.0 * f);
@@ -51,15 +51,7 @@ float value_noise(vec2 p) {
 	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
 
-// Ordered 4x4 Bayer threshold in [0, 1): crisp pixel-art dithering.
-float bayer2(vec2 a) {
-	a = floor(a);
-	return fract(a.x / 2.0 + a.y * a.y * 0.75);
-}
-
-float bayer4(vec2 a) {
-	return bayer2(0.5 * a) * 0.25 + bayer2(a);
-}
+#include "res://locations/shared/pixel_noise.gdshaderinc"
 
 vec3 rgb2hsv(vec3 c) {
 	vec4 k = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
@@ -89,7 +81,7 @@ vec3 reality(sampler2D tex, sampler2D fx, vec4 glow, vec2 uv, vec2 tex_size) {
 	float glint = pow(max(band, 0.0), 10.0) + sparkle * 0.6;
 	c += m.r * glint * glint_amount;
 	// Glow: lava and embers breathe heat.
-	float heat = 0.5 + 0.5 * sin(TIME * 1.6 + value_noise(texel * 0.08 + TIME * 0.3) * 6.28);
+	float heat = 0.5 + 0.5 * sin(TIME * 1.6 + sine_noise(texel * 0.08 + TIME * 0.3) * 6.28);
 	c += glow.rgb * m.g * heat * glow_amount;
 	return c;
 }
@@ -113,7 +105,7 @@ void fragment() {
 
 	// Reality wave front, slightly irregular so it reads as something alive.
 	vec2 rel = (UV - origin) * aspect;
-	float dist = length(rel) + (value_noise(UV * aspect * 7.0) - 0.5) * 0.1;
+	float dist = length(rel) + (sine_noise(UV * aspect * 7.0) - 0.5) * 0.1;
 	vec2 far_corner = max(origin, vec2(1.0) - origin) * aspect;
 	float front = progress * (length(far_corner) + wave_band + 0.08);
 	float active = step(0.0001, progress) * step(progress, 0.9999);

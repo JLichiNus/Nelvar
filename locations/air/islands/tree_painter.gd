@@ -171,7 +171,7 @@ func _mass(rng: RandomNumberGenerator, bias: float) -> LeafMass:
 	return mass
 
 
-## One pad (_inside() and the ramp written out; the grain and the wobble stay calls).
+## One pad (NelvarPixelArt.in_wobbly() and the ramp written out; the grain and the wobble stay calls).
 func _paint_mass(data: PackedByteArray, w: int, h: int, corner: Vector2, mass: LeafMass, step: float,
 		grid: Vector2i, leaves: Array[Color], outline: Color) -> void:
 	var reach := mass.axes * (1.0 + WOBBLE)
@@ -207,7 +207,7 @@ func _paint_mass(data: PackedByteArray, w: int, h: int, corner: Vector2, mass: L
 			var grain := NelvarPixelArt.value_noise(cx * 0.45, cy * 0.45, salt) - 0.5
 			var level := 0.32 + 0.5 * lit + bias + grain * LEAF_TEXTURE * 2.0
 			var at := (y * w + x) * 4
-			if level < OUTLINE_LEVEL and _on_edge(mass, point, step):
+			if level < OUTLINE_LEVEL and NelvarPixelArt.on_wobbly_edge(point, step, mass.center, mass.axes, mass.phase, WOBBLE):
 				data[at] = rim[0]
 				data[at + 1] = rim[1]
 				data[at + 2] = rim[2]
@@ -270,22 +270,3 @@ func _drop_stray_outline(data: PackedByteArray, w: int, h: int, outline: Color, 
 		start = is_outline.find(1, start + 1)
 
 
-## Position inside the pad's wobbly ellipse in unit coordinates, or INF when outside.
-func _inside(mass: LeafMass, point: Vector2) -> Vector2:
-	var local := (point - mass.center) / mass.axes
-	var distance := local.length()
-	var edge := 1.0
-	if distance > 0.0:
-		var direction := local / distance
-		edge += WOBBLE * (NelvarPixelArt.value_noise(direction.x * 1.7 + mass.phase.x,
-			direction.y * 1.7 + mass.phase.y, 7) * 2.0 - 1.0)
-	if distance > edge:
-		return Vector2(INF, INF)
-	return local / edge
-
-
-func _on_edge(mass: LeafMass, point: Vector2, step: float) -> bool:
-	for offset: Vector2 in [Vector2(step, 0), Vector2(-step, 0), Vector2(0, step), Vector2(0, -step)]:
-		if _inside(mass, point + offset).x == INF:
-			return true
-	return false

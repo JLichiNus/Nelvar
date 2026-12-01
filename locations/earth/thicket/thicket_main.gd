@@ -221,7 +221,7 @@ func _carry(next: float) -> void:
 ## first time says what to do.
 func _plunge() -> void:
 	plunges += 1
-	_puff(player.global_position, Color(0.6, 0.8, 0.74), 16)
+	NelvarPixelBurst.spawn(self, player.global_position, Color(0.6, 0.8, 0.74), 16)
 	_update_status()
 	guard.fall(WATER_TINT, WATER_DAMAGE, HINT_WATER)
 
@@ -231,7 +231,7 @@ func _enemies() -> void:
 	for enemy in NelvarEnemy.on_ground(get_tree()):
 		var point := enemy.global_position
 		if data.fall_at(point) == NelvarThicketData.Fall.WATER:
-			_puff(point, Color(0.6, 0.8, 0.74), 12)
+			NelvarPixelBurst.spawn(self, point, Color(0.6, 0.8, 0.74), 12)
 			enemy.fall()
 
 
@@ -240,39 +240,17 @@ func _pop_dew(gusts: Array) -> void:
 	var point := player.global_position
 	for i in range(art.dews.size() - 1, -1, -1):
 		var node := art.dews[i]
-		var spot := node.position + Vector2(0.0, -node.thing.radius)
-		var burst := not player.is_airborne() and point.distance_to(node.position) < node.thing.radius + NelvarPlayer.BODY_RADIUS
+		var radius: float = node.thing.radius
+		var spot := node.position + Vector2(0.0, -radius)
+		var burst := not player.is_airborne() and point.distance_to(node.position) < radius + NelvarPlayer.BODY_RADIUS
 		for gust: Array in gusts:
-			if (gust[0] as Vector2).distance_to(spot) < float(gust[2]) * 0.6 + node.thing.radius:
+			if (gust[0] as Vector2).distance_to(spot) < float(gust[2]) * 0.6 + radius:
 				burst = true
 		if burst:
 			art.dews.remove_at(i)
 			art.thing_nodes.erase(node)
-			_puff(spot, DEW_SPLASH, 8)
+			NelvarPixelBurst.spawn(self, spot, DEW_SPLASH, 8)
 			node.queue_free()
-
-
-## Bits thrown up (water, dew).
-func _puff(point: Vector2, color: Color, count: int) -> void:
-	var particles := CPUParticles2D.new()
-	particles.one_shot = true
-	particles.explosiveness = 0.9
-	particles.amount = count
-	particles.lifetime = 0.6
-	particles.direction = Vector2.UP
-	particles.spread = 70.0
-	particles.initial_velocity_min = 50.0
-	particles.initial_velocity_max = 140.0
-	particles.gravity = Vector2(0.0, 320.0)
-	particles.scale_amount_min = STEP
-	particles.scale_amount_max = STEP
-	particles.color = color
-	particles.position = point
-	particles.z_index = 20
-	particles.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	particles.finished.connect(particles.queue_free)
-	add_child(particles)
-	particles.emitting = true
 
 
 ## F3: the colliders (the outlines show on their own).

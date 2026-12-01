@@ -4,7 +4,7 @@ extends Area2D
 # внутри шарика, строки — направления 0..90°, прочие квадранты получаются
 # отражением. Visual не вращается вместе с узлом — пиксели остаются
 # ровными и одного размера с пикселями игрока.
-const SHEET_TEXEL := 3.0
+const SHEET_TEXEL := NelvarPixelArt.FIGURE_TEXEL
 const TRAIL_SCRIPT := preload("res://fx/wind_projectile_trail.gd")
 ## Частицы, разлетающиеся при попадании и при исчезновении в конце полёта.
 const HIT_BURST := 7
@@ -58,13 +58,7 @@ func _physics_process(delta: float) -> void:
 func _setup_visual() -> void:
 	# launch() может прийти раньше _ready, поэтому без @onready.
 	_visual = $Visual
-	var row_count := _visual.vframes
-	var base_angle := atan2(absf(direction.y), absf(direction.x))
-	_sheet_row = clampi(
-		roundi(base_angle / (PI * 0.5) * (row_count - 1)), 0, row_count - 1
-	)
-	_visual.flip_h = direction.x < 0.0
-	_visual.flip_v = direction.y < 0.0
+	_sheet_row = NelvarWindSheet.aim(_visual, direction)
 	_update_visual()
 
 

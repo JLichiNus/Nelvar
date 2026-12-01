@@ -5,7 +5,7 @@ extends Area2D
 # Кадры уже нарисованы нужного размера, поэтому Visual не масштабируется
 # и не вращается вместе с узлом — пиксели остаются ровными и одного размера
 # с пикселями игрока. При смене duration/start_size/end_size — перегенерировать.
-const SHEET_TEXEL := 3.0
+const SHEET_TEXEL := NelvarPixelArt.FIGURE_TEXEL
 ## Радиус дуги в локальных координатах узла (CollisionPolygon2D) и полуугол
 ## серпа — с его задней кромки срываются клочья воздуха.
 const ARC_RADIUS := 35.0
@@ -129,13 +129,7 @@ func _finish() -> void:
 func _setup_visual() -> void:
 	# launch() может прийти раньше _ready, поэтому без @onready.
 	_visual = $Visual
-	var row_count := _visual.vframes
-	var base_angle := atan2(absf(direction.y), absf(direction.x))
-	_sheet_row = clampi(
-		roundi(base_angle / (PI * 0.5) * (row_count - 1)), 0, row_count - 1
-	)
-	_visual.flip_h = direction.x < 0.0
-	_visual.flip_v = direction.y < 0.0
+	_sheet_row = NelvarWindSheet.aim(_visual, direction)
 	_update_visual(0.0)
 
 

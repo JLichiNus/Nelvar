@@ -20,7 +20,7 @@ const OAK_CROWN := Vector2(700.0, 1000.0)
 
 var _config: NelvarThicketConfig
 var _data: NelvarThicketData
-var _grid := {}
+var _grid := NelvarPointGrid.new(GRID)
 
 
 # --- The floor and the giants ---------------------------------------------------------
@@ -393,18 +393,5 @@ func _add_item(kind: int, point: Vector2, radius: float, solid: bool, low: bool,
 	item.size = size
 	item.appearance_seed = rng.randi()
 	_data.things.append(item)
-	var cell := Vector2i((point / GRID).floor())
-	if not _grid.has(cell):
-		_grid[cell] = []
-	_grid[cell].append(item)
+	_grid.add(item, point)
 	return item
-
-
-func _nearby(point: Vector2, reach: float) -> Array:
-	var result := []
-	var from := Vector2i(((point - Vector2.ONE * reach) / GRID).floor())
-	var to := Vector2i(((point + Vector2.ONE * reach) / GRID).floor())
-	for y in range(from.y, to.y + 1):
-		for x in range(from.x, to.x + 1):
-			result.append_array(_grid.get(Vector2i(x, y), []))
-	return result

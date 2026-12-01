@@ -487,9 +487,9 @@ func paint_trunk_rows(plan: TrunkPlan, rows: Vector2i) -> Sheet:
 				var foot := 3.0 + NelvarPixelArt.value_noise(around * 0.15, 0.0, salt + 7) * 12.0 + (1.0 - u) * 4.0
 				if above < foot * (0.5 if birch else 1.0):
 					if above < 2.5:
-						color = ramp(SOIL, level - 0.1, gx, gy)
+						color = NelvarPixelArt.ramp(SOIL, level - 0.1, Vector2i(gx, gy))
 					elif NelvarPixelArt.value_noise(gx * 0.3, gy * 0.3, salt + 13) > 0.42:
-						color = ramp(FOOT_MOSS, level, gx, gy)
+						color = NelvarPixelArt.ramp(FOOT_MOSS, level, Vector2i(gx, gy))
 			if absf(u) > 0.97:
 				color = OUTLINE if u < 0.0 else color.lerp(bright, 0.6)
 			if above < 1.0:
@@ -547,7 +547,7 @@ func _trunk_marks(sheet: Sheet, giant: NelvarThicketData.Giant, rng: RandomNumbe
 					var d := Vector2(x, y).length() / (size * (0.8 + NelvarPixelArt.value_noise(x * 0.7, y * 0.7, salt) * 0.4))
 					var p := Vector2i(at.floor()) + Vector2i(x, y) - sheet.corner
 					if d < 1.0 and sheet.inside(p.x, p.y):
-						sheet.put(p.x, p.y, ramp(CHAGA, 0.6 - y / size * 0.3 + x / size * 0.2, p.x, p.y), FADES)
+						sheet.put(p.x, p.y, NelvarPixelArt.ramp(CHAGA, 0.6 - y / size * 0.3 + x / size * 0.2, Vector2i(p.x, p.y)), FADES)
 
 
 ## Now and then a hollow: dark inside, a ring of swollen bark; its middle (art pixels from
@@ -566,8 +566,8 @@ func _hollow(sheet: Sheet, giant: NelvarThicketData.Giant, rng: RandomNumberGene
 			if not sheet.is_body(p.x, p.y):
 				continue
 			if d < 1.0:
-				sheet.put(p.x, p.y, HOLLOW if y > -axes.y * 0.6 else ramp(DARK_HOLE, 0.5, p.x, p.y), FADES)
+				sheet.put(p.x, p.y, HOLLOW if y > -axes.y * 0.6 else NelvarPixelArt.ramp(DARK_HOLE, 0.5, Vector2i(p.x, p.y)), FADES)
 			elif d < 1.35:
-				sheet.put(p.x, p.y, ramp(colors, 0.75 - y / axes.y * 0.2 + x / axes.x * 0.2, p.x, p.y), FADES)
+				sheet.put(p.x, p.y, NelvarPixelArt.ramp(colors, 0.75 - y / axes.y * 0.2 + x / axes.x * 0.2, Vector2i(p.x, p.y)), FADES)
 	return at.floor() - center
 

@@ -82,11 +82,6 @@ func paint(thing: NelvarIceData.Thing) -> NelvarIceArt:
 
 # --- Shared --------------------------------------------------------------------------
 
-## Soft bluish shadow on the snow: a dithered ellipse that only darkens empty pixels.
-static func _shadow(canvas: NelvarSpriteCanvas, center: Vector2, reach: Vector2) -> void:
-	canvas.shadow(center, reach, SHADOW)
-
-
 ## A one-pixel line; returns the pixels it covers.
 static func _line(canvas: NelvarSpriteCanvas, from: Vector2, to: Vector2, color: Color,
 		level: float) -> Array[Vector2i]:
@@ -175,7 +170,7 @@ func _pine(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> NelvarIceA
 	var total := thing.size.y / STEP
 	var canvas := NelvarSpriteCanvas.new(thing.position,
 		Rect2(-half - 4.0, -total - 4.0, half * 2.0 + 8.0, total + 8.0))
-	_shadow(canvas, Vector2(-1.5, 0.5), Vector2(half * 0.9, 3.0))
+	canvas.shadow(Vector2(-1.5, 0.5), Vector2(half * 0.9, 3.0), SHADOW)
 	var trunk_height := total * 0.14
 	var salt := rng.randi() & 0xffff
 	canvas.trunk(0.0, -trunk_height - 4.0, 0.0, maxf(1.2, thing.radius / STEP * 0.42), TRUNK, OUTLINE, salt)
@@ -242,7 +237,7 @@ func _dead_tree(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> Nelva
 	var total := thing.size.y / STEP
 	var canvas := NelvarSpriteCanvas.new(thing.position,
 		Rect2(-reach - 4.0, -total - 4.0, reach * 2.0 + 8.0, total + 8.0))
-	_shadow(canvas, Vector2(-1.5, 0.5), Vector2(maxf(4.0, reach * 0.6), 2.4))
+	canvas.shadow(Vector2(-1.5, 0.5), Vector2(maxf(4.0, reach * 0.6), 2.4), SHADOW)
 	var salt := rng.randi() & 0xffff
 	var half_width := maxf(1.2, thing.radius / STEP * 0.45)
 	var lean := rng.randf_range(-2.0, 2.0)
@@ -293,7 +288,7 @@ func _rock(origin: Vector2, radius: float, big: bool, rng: RandomNumberGenerator
 	var r := radius / STEP
 	var canvas := NelvarSpriteCanvas.new(origin, Rect2(-r * 1.4 - 3.0, -r * 2.0 - 4.0,
 		r * 2.8 + 6.0, r * 2.4 + 6.0))
-	_shadow(canvas, Vector2(-r * 0.12, r * 0.08), Vector2(r * 1.15, r * 0.5 + 0.5))
+	canvas.shadow(Vector2(-r * 0.12, r * 0.08), Vector2(r * 1.15, r * 0.5 + 0.5), SHADOW)
 	var side := -1.0 if rng.randf() < 0.5 else 1.0
 	var tall := rng.randf_range(0.85, 1.1)
 	var base := 0.5 - 0.72 * tall
@@ -352,7 +347,7 @@ func _statue(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> NelvarIc
 	var facing := -1.0 if thing.accent else 1.0
 	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-46.0 * s - 3.0, -50.0 * s - 4.0,
 		92.0 * s + 6.0, 56.0 * s + 6.0))
-	_shadow(canvas, Vector2(-2.0 * s, 1.0), Vector2(36.0 * s, 7.0 * s))
+	canvas.shadow(Vector2(-2.0 * s, 1.0), Vector2(36.0 * s, 7.0 * s), SHADOW)
 	canvas.blob(NelvarSpriteCanvas.make_blob(rng, Vector2(-16.0 * facing, -20.0) * s, Vector2(13, 11) * s,
 		-0.06, 0.14, 2.0, 0.12), STONE)
 	canvas.blob(NelvarSpriteCanvas.make_blob(rng, Vector2(0.0, -15.0) * s, Vector2(29, 18) * s,
@@ -385,7 +380,7 @@ func _drift(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> NelvarIce
 	var h := r * rng.randf_range(0.36, 0.48)
 	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-r * 1.3 - 3.0, -h * 1.7 - 8.0,
 		r * 2.6 + 6.0, h * 1.7 + 11.0))
-	_shadow(canvas, Vector2(-r * 0.15, 0.4), Vector2(r * 1.1, r * 0.3 + 1.0))
+	canvas.shadow(Vector2(-r * 0.15, 0.4), Vector2(r * 1.1, r * 0.3 + 1.0), SHADOW)
 	var lumps := rng.randi_range(1, 2)
 	for i in lumps:
 		var side := -1.0 if (i == 0) == (rng.randf() < 0.5) else 1.0
@@ -431,7 +426,7 @@ func _ice_block(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> Nelva
 	var height := r * (1.2 if ridge else 1.5)
 	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-r * 1.5 - 4.0, -height - r - 6.0,
 		r * 3.0 + 8.0, height + r * 1.7 + 10.0))
-	_shadow(canvas, Vector2(-r * 0.15, r * 0.1), Vector2(r * 1.2, r * 0.6 + 0.5))
+	canvas.shadow(Vector2(-r * 0.15, r * 0.1), Vector2(r * 1.2, r * 0.6 + 0.5), SHADOW)
 	var glints: Array[Vector2] = []
 	if ridge:
 		var slabs: Array[Vector4] = []
@@ -539,7 +534,7 @@ func _dry_grass(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> Nelva
 	var height := r * rng.randf_range(1.6, 2.5)
 	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-r * 1.6 - 3.0, -height - 3.0,
 		r * 3.2 + 6.0, height + 6.0))
-	_shadow(canvas, Vector2(-0.5, 0.5), Vector2(r * 0.8, 1.4))
+	canvas.shadow(Vector2(-0.5, 0.5), Vector2(r * 0.8, 1.4), SHADOW)
 	var specs: Array[Vector3] = []
 	for i in rng.randi_range(5, 9):
 		var base := rng.randf_range(-1.0, 1.0)
@@ -575,7 +570,7 @@ func _shrub(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> NelvarIce
 	var h := r * rng.randf_range(1.0, 1.35)
 	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-r * 1.5 - 3.0, -h * 1.4 - 4.0,
 		r * 3.0 + 6.0, h * 1.4 + 7.0))
-	_shadow(canvas, Vector2(-1.0, 0.5), Vector2(r * 0.95, r * 0.22 + 1.0))
+	canvas.shadow(Vector2(-1.0, 0.5), Vector2(r * 0.95, r * 0.22 + 1.0), SHADOW)
 	var wood: Array[Vector2i] = []
 	var tips: Array[Vector2] = []
 	var count := rng.randi_range(5, 8)

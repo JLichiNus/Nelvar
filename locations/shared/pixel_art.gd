@@ -6,6 +6,9 @@ extends RefCounted
 
 ## World units per art pixel, on every map.
 const PIXEL := 4
+## World units per texel of the figures and the wind: the player, the wind attacks and
+## their trails, the enemies' dust and bursts, the boss.
+const FIGURE_TEXEL := 3.0
 const BAYER: Array[int] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
 ## Sun from the upper right, as in the air reality of the main menu.
 const LIGHT := Vector3(0.4194, -0.5792, 0.6990)
@@ -15,7 +18,7 @@ const SHADOW := Color(0.16, 0.26, 0.3, 0.22)
 
 
 ## Palette lookup (dark to light) with ordered dithering between neighbouring shades.
-static func ramp(colors: Array[Color], level: float, cell: Vector2i) -> Color:
+static func ramp(colors: Array, level: float, cell: Vector2i) -> Color:
 	var t := clampf(level, 0.0, 0.9999) * (colors.size() - 1)
 	var index := int(t)
 	if (t - index) * 16.0 > BAYER[(cell.y & 3) * 4 + (cell.x & 3)] + 0.5:
@@ -66,3 +69,30 @@ static func shadow_at(point: Vector2, center: Vector2, reach: Vector2, cell: Vec
 	if d > 0.55 and (1.0 - (d - 0.55) / 0.45) * 16.0 <= bayer(cell) + 0.5:
 		return Color.TRANSPARENT
 	return SHADOW
+
+
+## Where a point lies in a wobbly ellipse (the Air's leaf pads and bushes, its rocks): in
+## the ellipse's unit coordinates, the edge pushed in or out by up to `wobble` with the
+## direction (value noise from `phase`); INF outside it or below unit height `flat`.
+static func in_wobbly(point: Vector2, center: Vector2, axes: Vector2, phase: Vector2, wobble: float,
+		flat := INF) -> Vector2:
+	var local := (point - center) / axes
+	if local.y > flat:
+		return Vector2(INF, INF)
+	var distance := local.length()
+	var edge := 1.0
+	if distance > 0.0:
+		var direction := local / distance
+		edge += wobble * (value_noise(direction.x * 1.7 + phase.x, direction.y * 1.7 + phase.y, 7) * 2.0 - 1.0)
+	if distance > edge:
+		return Vector2(INF, INF)
+	return local / edge
+
+
+## A point of the wobbly ellipse (in_wobbly) with a neighbour `step` away outside it.
+static func on_wobbly_edge(point: Vector2, step: float, center: Vector2, axes: Vector2, phase: Vector2,
+		wobble: float, flat := INF) -> bool:
+	for offset: Vector2 in [Vector2(step, 0), Vector2(-step, 0), Vector2(0, step), Vector2(0, -step)]:
+		if in_wobbly(point + offset, center, axes, phase, wobble, flat).x == INF:
+			return true
+	return false

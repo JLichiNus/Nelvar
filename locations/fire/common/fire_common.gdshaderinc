@@ -38,41 +38,7 @@ const vec3 PAL[39] = vec3[39](
 );
 // Ground warmed by lava or magma nearby.
 const vec3 SCORCH = vec3(120.0, 44.0, 28.0) / 255.0;
-const float BAYER[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0,
-	15.0, 7.0, 13.0, 5.0);
-
-float hash12(vec2 p) {
-	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-	p3 += dot(p3, p3.yzx + 33.33);
-	return fract((p3.x + p3.y) * p3.z);
-}
-
-vec3 hash32(vec2 p) {
-	vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
-	p3 += dot(p3, p3.yxz + 33.33);
-	return fract((p3.xxy + p3.yzz) * p3.zyx);
-}
-
-float value_noise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	vec2 u = f * f * (3.0 - 2.0 * f);
-	float a = hash12(i);
-	float b = hash12(i + vec2(1.0, 0.0));
-	float c = hash12(i + vec2(0.0, 1.0));
-	float d = hash12(i + vec2(1.0, 1.0));
-	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-}
-
-float fbm(vec2 p) {
-	return (value_noise(p) * 0.5 + value_noise(p * 2.0 + 17.0) * 0.25
-		+ value_noise(p * 4.0 + 41.0) * 0.125) / 0.875;
-}
-
-float bayer(vec2 pixel) {
-	vec2 m = mod(pixel, 4.0);
-	return BAYER[int(m.y) * 4 + int(m.x)];
-}
+#include "res://locations/shared/pixel_noise.gdshaderinc"
 
 vec3 ramp(int start, int count, float level, vec2 pixel) {
 	float t = clamp(level, 0.0, 0.9999) * float(count - 1);

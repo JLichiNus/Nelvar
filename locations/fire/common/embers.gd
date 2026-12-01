@@ -90,9 +90,7 @@ func flame(at: Vector2, count: int = 1, spread: float = 10.0) -> void:
 func _process(delta: float) -> void:
 	if data == null:
 		return
-	var viewport := get_viewport()
-	var to_world := viewport.get_canvas_transform().affine_inverse()
-	var view := Rect2(to_world * Vector2.ZERO, to_world.basis_xform(viewport.get_visible_rect().size))
+	var view := NelvarViewRect.of(get_viewport())
 	_spawn(view, delta)
 	var keep: Array[Mote] = []
 	var area := view.grow(160.0)

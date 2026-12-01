@@ -16,11 +16,7 @@ const vec3 LAVA[5] = vec3[5](vec3(150.0, 40.0, 26.0) / 255.0, vec3(212.0, 76.0, 
 	vec3(246.0, 130.0, 52.0) / 255.0, vec3(255.0, 196.0, 96.0) / 255.0, vec3(255.0, 236.0, 160.0) / 255.0);
 const vec3 COAL = vec3(110.0, 30.0, 24.0) / 255.0;
 
-float hash12(vec2 p) {
-	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-	p3 += dot(p3, p3.yzx + 33.33);
-	return fract((p3.x + p3.y) * p3.z);
-}
+#include "res://locations/shared/pixel_noise.gdshaderinc"
 
 int key_of(vec4 texel) {
 	return int(round(texel.a * 255.0));

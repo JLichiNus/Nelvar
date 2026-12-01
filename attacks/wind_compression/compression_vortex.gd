@@ -11,11 +11,9 @@ extends Node2D
 ## Живёт рядом со сжатием, а не внутри него: после конца воздух дотаивает сам.
 ## Пиксели — на сетке мира размером TEXEL, как у игрока.
 
-const TEXEL := 3.0
-const RAMP: Array[Color] = [
-	Color8(75, 106, 142), Color8(110, 156, 188), Color8(165, 207, 220),
-	Color8(221, 238, 230), Color8(251, 248, 232),
-]
+const TEXEL := NelvarPixelArt.FIGURE_TEXEL
+## The trail's colours (NelvarWindProjectileTrail).
+const RAMP := NelvarWindProjectileTrail.RAMP
 ## Сколько прошлых позиций (кадров) помнит хвост.
 const TAIL := 9
 

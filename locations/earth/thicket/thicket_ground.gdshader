@@ -68,37 +68,7 @@ const vec3 MYCELIUM = vec3(222.0, 218.0, 200.0) / 255.0;
 const vec3 SLIME = vec3(196.0, 214.0, 222.0) / 255.0;
 const vec3 GLINT = vec3(196.0, 226.0, 206.0) / 255.0;
 const vec2 SHADOW_DIR = vec2(-0.55, 0.83);
-const float BAYER[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0,
-	15.0, 7.0, 13.0, 5.0);
-
-float hash12(vec2 p) {
-	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-	p3 += dot(p3, p3.yzx + 33.33);
-	return fract((p3.x + p3.y) * p3.z);
-}
-
-vec3 hash32(vec2 p) {
-	vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
-	p3 += dot(p3, p3.yxz + 33.33);
-	return fract((p3.xxy + p3.yzz) * p3.zyx);
-}
-
-float value_noise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	vec2 u = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x),
-		mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x), u.y);
-}
-
-float fbm(vec2 p) {
-	return (value_noise(p) * 0.5 + value_noise(p * 2.0 + 17.0) * 0.25 + value_noise(p * 4.0 + 41.0) * 0.125) / 0.875;
-}
-
-float bayer(vec2 pixel) {
-	vec2 m = mod(pixel, 4.0);
-	return BAYER[int(m.y) * 4 + int(m.x)];
-}
+#include "res://locations/shared/pixel_noise.gdshaderinc"
 
 vec3 ramp5(vec3 colors[5], float level, vec2 pixel) {
 	float t = clamp(level, 0.0, 0.9999) * 4.0;

@@ -20,8 +20,13 @@ const DROP_MARGIN := 6.0
 ## fall_at() on firm ground. Any other value is the map's own kind of drop (its Fall).
 const NO_DROP := 0
 
+## Cell of the solid things' index (index_things), world units.
+const _SOLID_CELL := 192.0
+
 ## Where the player appears; the spawner rings round it while there is no player.
 var spawn_position := Vector2.ZERO
+## Cell -> the solid things whose footprint reaches into it (index_things).
+var _solid_grid := {}
 
 
 ## The drop under an enemy standing at the point, DROP_MARGIN in from its brink (the
@@ -55,3 +60,34 @@ func grip_at(_point: Vector2) -> float:
 ## spawner keeps enemies out of the passage behind a wall.
 func path_distance(_point: Vector2) -> float:
 	return -1.0
+
+
+## Numbers the things (the map's Thing: id, position, solid, footprint(), spread()) and
+## indexes the solid ones for hits_solid. A kit's finish() calls it once they are final.
+func index_things(things: Array) -> void:
+	_solid_grid.clear()
+	for i in things.size():
+		var thing = things[i]
+		thing.id = i
+		if not thing.solid:
+			continue
+		var reach: float = thing.spread()
+		var from := Vector2i(((thing.position - Vector2.ONE * reach) / _SOLID_CELL).floor())
+		var to := Vector2i(((thing.position + Vector2.ONE * reach) / _SOLID_CELL).floor())
+		for y in range(from.y, to.y + 1):
+			for x in range(from.x, to.x + 1):
+				var key := Vector2i(x, y)
+				if not _solid_grid.has(key):
+					_solid_grid[key] = []
+				_solid_grid[key].append(thing)
+
+
+## A body of `radius` at the point would overlap a solid thing's footprint.
+func hits_solid(point: Vector2, radius: float) -> bool:
+	var cell := Vector2i((point / _SOLID_CELL).floor())
+	for y in range(cell.y - 1, cell.y + 2):
+		for x in range(cell.x - 1, cell.x + 2):
+			for thing in _solid_grid.get(Vector2i(x, y), []):
+				if ((point - thing.position) / (thing.footprint() + Vector2.ONE * radius)).length_squared() < 1.0:
+					return true
+	return false

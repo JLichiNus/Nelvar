@@ -47,6 +47,14 @@ var _knockback_velocity := Vector2.ZERO
 var _appear := 1.0
 var _last_hurt_sound := -INF
 var _flash_tween: Tween
+## The player (the "player" group; _seek_player() finds it again after a restart).
+var _player: Node2D
+## The look's springy squash (scale + _pulse) and how fast it moves; _kick() jolts it.
+var _pulse := Vector2.ZERO
+var _pulse_velocity := Vector2.ZERO
+## Blinking (_blinking()): time left with the eyes shut, and till the next blink.
+var _blink_left := 0.0
+var _next_blink := 0.0
 
 ## on_ground() of this frame and what it was built from.
 static var _ground_cache: Array[NelvarEnemy] = []
@@ -164,6 +172,62 @@ func _count_hold(delta: float) -> bool:
 	if _hold_left > 0.0:
 		return false
 	_hold_left = 0.0
+	return true
+
+
+## Finds the player when it has none (or it is gone).
+func _seek_player() -> void:
+	if not is_instance_valid(_player):
+		_player = get_tree().get_first_node_in_group(&"player") as Node2D
+
+
+## The player is there and alive (a stand-in without is_dead() counts as alive).
+func _player_alive() -> bool:
+	if not is_instance_valid(_player):
+		return false
+	return not (_player.has_method("is_dead") and _player.call("is_dead"))
+
+
+## A jolt to the springy squash of the look.
+func _kick(amount: Vector2) -> void:
+	_pulse += amount
+
+
+## The squash springs back (`stiffness`, `damping`).
+func _spring(delta: float, stiffness: float, damping: float) -> void:
+	_pulse_velocity += (-stiffness * _pulse - damping * _pulse_velocity) * delta
+	_pulse += _pulse_velocity * delta
+
+
+## True while the eyes are shut in a blink of `length` seconds, now and then.
+func _blinking(delta: float, length: float) -> bool:
+	if _blink_left > 0.0:
+		_blink_left -= delta
+		return true
+	_next_blink -= delta
+	if _next_blink <= 0.0:
+		_next_blink = randf_range(2.0, 5.0)
+		_blink_left = length
+	return false
+
+
+## A sound that is playing dies away over `time` and stops.
+func _fade_out(sound: AudioStreamPlayer2D, time: float) -> void:
+	if not sound.playing:
+		return
+	var tween := create_tween()
+	tween.tween_property(sound, "volume_db", -40.0, time)
+	tween.tween_callback(sound.stop)
+
+
+## Dying: hands `effect` (a child: dust, air let out) to the parent, so it plays on after
+## the enemy is freed. False when there is nothing to hand over or nowhere to.
+func _leave_behind(effect: Node) -> bool:
+	var parent := get_parent()
+	if not is_instance_valid(effect) or parent == null:
+		return false
+	remove_child(effect)
+	parent.add_child(effect)
 	return true
 
 

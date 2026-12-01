@@ -211,7 +211,7 @@ func _snags(rng: RandomNumberGenerator) -> void:
 
 
 func _crown_is_clear(tree: NelvarFireData.Thing) -> bool:
-	for other: NelvarFireData.Thing in _nearby(tree.crown_center(), tree.size.x + 120.0):
+	for other: NelvarFireData.Thing in _grid.nearby(tree.crown_center(), tree.size.x + 120.0):
 		if other.kind != Kind.TREE and tree.crown_hides(other.position):
 			return false
 	return true

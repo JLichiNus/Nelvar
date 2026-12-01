@@ -1,5 +1,5 @@
 class_name NelvarFireField
-extends RefCounted
+extends NelvarGroundField
 ## What a fire map's ground shader reads about its ground, one pixel per art pixel of the
 ## world grid (RGBA8, `data` from `origin`), and a coarse light map, one texel per
 ## GLOW_SCALE art pixels (`glow` from `glow_origin`; the glow and the heat haze filter
@@ -8,16 +8,12 @@ extends RefCounted
 ## builds the rest (NelvarCraterField). Built on the main thread before the painters
 ## start, its rows on all of them; the textures are made there too.
 
-const STEP := NelvarFireData.PIXEL
 ## Ground kept round the map, so roads running off it are covered.
 const MARGIN := 64
 const GLOW_SCALE := 8
 ## World units over which the lava's light fades.
 const GLOW_REACH := 260.0
 
-var origin: Vector2i
-var size: Vector2i
-var data: PackedByteArray
 ## World art pixel of the light map's first texel corner, and its size.
 var glow_origin: Vector2i
 var glow_size: Vector2i
@@ -40,28 +36,8 @@ var _sulfur_top := PackedFloat64Array()
 var _sulfur_box := PackedInt32Array()
 
 
-func texture() -> ImageTexture:
-	return ImageTexture.create_from_image(
-		Image.create_from_data(size.x, size.y, false, Image.FORMAT_RGBA8, data))
-
-
 func glow_texture() -> ImageTexture:
-	return ImageTexture.create_from_image(
-		Image.create_from_data(glow_size.x, glow_size.y, false, Image.FORMAT_RGBA8, glow))
-
-
-func _pixel(point: Vector2) -> Vector2i:
-	return Vector2i((point / STEP).floor()) - origin
-
-
-func _box(from_world: Vector2, to_world: Vector2) -> Rect2i:
-	var from := _pixel(from_world).max(Vector2i.ZERO)
-	var to := _pixel(to_world).min(size - Vector2i.ONE)
-	return Rect2i(from, to - from)
-
-
-func _add_box(boxes: PackedInt32Array, box: Rect2i) -> void:
-	boxes.append_array([box.position.x, box.position.y, box.end.x, box.end.y])
+	return rgba_texture(glow_size, glow)
 
 
 ## The roads, flat (_ground_row() draws them).
@@ -84,7 +60,7 @@ func _sulfur(center: Vector2, radius: float, top: float) -> void:
 	_sulfur_at.append(center)
 	_sulfur_radius.append(radius)
 	_sulfur_top.append(top)
-	_add_box(_sulfur_box, _box(center - Vector2.ONE * radius, center + Vector2.ONE * radius))
+	_add_box(_sulfur_box, _box_around(center, radius))
 
 
 ## Sulfur round the vents.

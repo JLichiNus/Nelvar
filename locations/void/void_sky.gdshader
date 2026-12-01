@@ -29,21 +29,9 @@ const vec3 GREY[5] = vec3[5](
 const vec3 RIFT = vec3(98.0, 62.0, 168.0) / 255.0;
 const vec3 EYE_GLOW = vec3(150.0, 90.0, 255.0) / 255.0;
 
-float hash12(vec2 p) {
-	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-	p3 += dot(p3, p3.yzx + 33.33);
-	return fract((p3.x + p3.y) * p3.z);
-}
+#include "res://locations/shared/pixel_noise.gdshaderinc"
 
-float value_noise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	vec2 u = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x),
-		mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x), u.y);
-}
-
-float fbm(vec2 p) {
+float sky_fbm(vec2 p) {
 	float sum = 0.0;
 	float amp = 0.5;
 	for (int i = 0; i < 4; i++) {
@@ -52,15 +40,6 @@ float fbm(vec2 p) {
 		amp *= 0.5;
 	}
 	return sum;
-}
-
-float bayer2(vec2 a) {
-	a = floor(a);
-	return fract(a.x / 2.0 + a.y * a.y * 0.75);
-}
-
-float bayer4(vec2 a) {
-	return bayer2(0.5 * a) * 0.25 + bayer2(a);
 }
 
 vec3 pick(int ramp, int i) {
@@ -137,9 +116,9 @@ void fragment() {
 	vec2 p = pixel + 0.5;
 	float t = breath_time;
 	// Warped dark matter, drifting very slowly.
-	vec2 warp = vec2(fbm(p / 150.0 + vec2(t * 0.012, 0.0)), fbm(p / 150.0 + vec2(5.2, -t * 0.009)));
-	float n = fbm(p / 95.0 + warp * 1.6);
-	float region = fbm(p / 260.0 + warp * 0.5 + 11.0);
+	vec2 warp = vec2(sky_fbm(p / 150.0 + vec2(t * 0.012, 0.0)), sky_fbm(p / 150.0 + vec2(5.2, -t * 0.009)));
+	float n = sky_fbm(p / 95.0 + warp * 1.6);
+	float region = sky_fbm(p / 260.0 + warp * 0.5 + 11.0);
 	int ramp = region < 0.4 ? 0 : (region < 0.58 ? 1 : 2);
 	// Mostly near-black; the clouds of matter catch a little light.
 	float level = pow(n, 2.2) * 1.6 - 0.05 + dread * 0.08;
@@ -148,7 +127,7 @@ void fragment() {
 		color = mix(color, VIOLET[3], dread * 0.15 * n);
 	}
 	// Cracks of cold light where the matter folds.
-	float fold = fbm(p / 60.0 - warp * 2.0 + 3.0);
+	float fold = sky_fbm(p / 60.0 - warp * 2.0 + 3.0);
 	if (abs(fold - 0.5) < 0.0045 && value_noise(p / 120.0 + 7.0) > 0.55) {
 		color = mix(color, RIFT, 0.5 + 0.3 * sin(t * 0.7 + p.x * 0.05));
 	}

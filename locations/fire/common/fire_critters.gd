@@ -115,8 +115,7 @@ func _process(delta: float) -> void:
 		_update_moth(moth, delta, center)
 	for lizard in _lizards:
 		_update_lizard(lizard, delta, center)
-	var to_world := get_viewport().get_canvas_transform().affine_inverse()
-	_view = Rect2(to_world * Vector2.ZERO, to_world.basis_xform(get_viewport_rect().size)).grow(80.0)
+	_view = NelvarViewRect.of(get_viewport(), 80.0)
 	var busy := false
 	for moth in _moths:
 		busy = busy or _view.has_point(moth.position)

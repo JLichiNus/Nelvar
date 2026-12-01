@@ -26,22 +26,10 @@ uniform vec2 tunnel_start;
 uniform vec2 tunnel_axis = vec2(1.0, 0.0);
 uniform vec2 tunnel_size = vec2(0.0);
 
-const float BAYER[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0,
-	15.0, 7.0, 13.0, 5.0);
+#include "res://locations/shared/pixel_noise.gdshaderinc"
+
 const float STEPS = 8.0;
 const float CELL = 15.0;
-
-float hash12(vec2 p) {
-	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-	p3 += dot(p3, p3.yzx + 33.33);
-	return fract((p3.x + p3.y) * p3.z);
-}
-
-vec3 hash32(vec2 p) {
-	vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
-	p3 += dot(p3, p3.yxz + 33.33);
-	return fract((p3.xxy + p3.yzz) * p3.zyx);
-}
 
 vec4 light_at(vec2 pixel) {
 	if (light_size.x <= 0.0) {

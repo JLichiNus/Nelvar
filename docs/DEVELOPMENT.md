@@ -167,7 +167,12 @@ locations/
                             the sprite canvas and art, NelvarPixelArt, the paint queue,
                             the cloud sea, smoke, NelvarWind and NelvarSway (the wind
                             plants lean in), NelvarObstacle (physics layers, footprints,
-                            the F3 colour)
+                            the F3 colour), NelvarGround (with the solid things' grid),
+                            NelvarThing (a thing on an earth, fire or ice map: collider,
+                            occluder, lean, a statue's eye), NelvarGroundField (the
+                            ground shaders' map), NelvarGeyserSpray, NelvarPointGrid (a
+                            generator's neighbour grid), pixel_noise.gdshaderinc (hash,
+                            value noise, fbm and Bayer dither for every shader)
   <reality>/common/         a reality's own kit, shared by its maps: its data, painter,
                             things, shaders (earth, fire and ice have one)
   <reality>/<map>/          one map: its scene, its NelvarLocationDef (<reality>_<map>.tres),
@@ -182,10 +187,11 @@ in a subclass, so a reality's `Kind` lists the kinds of all its maps), and one r
 never reaches into another's kit: what two realities share goes to `shared/`. Outside
 `locations/`: `core/` (the location frame, the run and the visit, the catalog classes,
 the autoloads `GameFlow`, `GameSettings`, `GameMusic`, `FullscreenToggle`; the realities
-in `core/realities/`), `fx/` (the occlusion outline, wind streaks, the wind projectile's
-trail), `ui/` (`settings/` is the settings panel and its widgets, shared by the main and
-pause menus; `location_ui/hud/` the HUD widgets), `player/`, `enemies/`, `attacks/`,
-`mutations/`.
+in `core/realities/`; `NelvarViewRect`, the world on screen), `fx/` (the occlusion outline,
+wind streaks, the wind projectile's trail, `NelvarPixelBurst`), `ui/` (`settings/` is the
+settings panel and its widgets, shared by the main and pause menus; `location_ui/hud/`
+the HUD widgets; `NelvarButtonSounds`), `player/`, `enemies/`, `attacks/`
+(`NelvarWindSheet`: the sheets' rows and mirrors), `mutations/`.
 
 ## Enemies
 
@@ -210,7 +216,11 @@ Every enemy extends `NelvarEnemy` (`enemies/enemy.gd`): health, a hit (flash and
 cry), knockback, the hold of R compression, death and the fall into a drop. A kind
 adds only its own behaviour through hooks (`_on_hurt`, `_on_knockback`, `_on_hold`,
 `_break_off`, `_on_death`, `_appear_over`); its numbers (health, contact damage,
-death time, knockback) are set in its scene.
+death time, knockback) are set in its scene. The base also has what the kinds share:
+the player (`_seek_player`, `_player_alive`), the springy squash (`_kick`, `_spring`),
+blinking, a sound fading out and handing its dust or air to the parent on death
+(`_leave_behind`). The art is painted once per look and kept by `NelvarEnemyArt`
+(also the round shadow; the whistler's bubbles use it too).
 
 What is underfoot is `NelvarGround` (`locations/shared/ground.gd`), the only thing
 enemies and the spawner know of a map: `fall_at` (the map's own kind of drop),

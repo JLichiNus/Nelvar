@@ -78,7 +78,7 @@ func _crystal(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> NelvarI
 	var r := maxf(1.6, thing.radius / STEP)
 	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-r * 2.6 - 4.0, -r * 4.4 - 5.0, r * 5.2 + 8.0,
 		r * 5.0 + 8.0))
-	_shadow(canvas, Vector2(-r * 0.2, 0.3), Vector2(r * 1.1 + 0.5, r * 0.35 + 0.8))
+	canvas.shadow(Vector2(-r * 0.2, 0.3), Vector2(r * 1.1 + 0.5, r * 0.35 + 0.8), SHADOW)
 	var palette := _crystal_palette(thing)
 	var glowing := thing.size.y > 0.5
 	if glowing:
@@ -158,7 +158,7 @@ func _ice_stone(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> Nelva
 	var r := thing.radius / STEP
 	var tall := rng.randf_range(0.72, 1.0)
 	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-r * 1.4 - 3.0, -r * 1.9 - 4.0, r * 2.8 + 6.0, r * 2.3 + 6.0))
-	_shadow(canvas, Vector2(-r * 0.1, r * 0.1), Vector2(r * 1.15, r * 0.45 + 0.5))
+	canvas.shadow(Vector2(-r * 0.1, r * 0.1), Vector2(r * 1.15, r * 0.45 + 0.5), SHADOW)
 	var base := 0.5 - 0.72 * tall
 	if r >= 6.0 and rng.randf() < 0.5:
 		canvas.blob(NelvarSpriteCanvas.make_blob(rng, Vector2(rng.randf_range(-0.4, 0.4), 0.0) * r,
@@ -205,7 +205,7 @@ func _stalagmite(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> Nelv
 	var mineral := thing.variant == 1
 	var palette := TRAVERTINE if mineral else ICE_STONE
 	var outline := TRAVERTINE_OUTLINE if mineral else ICE_OUTLINE
-	_shadow(canvas, Vector2(-w * 0.5, 0.4), Vector2(w * 1.6 + 0.5, 1.4))
+	canvas.shadow(Vector2(-w * 0.5, 0.4), Vector2(w * 1.6 + 0.5, 1.4), SHADOW)
 	var cones: Array[Vector3] = [Vector3(0.0, w, height)]
 	if rng.randf() < 0.55:
 		var side := -1.0 if rng.randf() < 0.5 else 1.0
@@ -316,7 +316,7 @@ func _embedded(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> Nelvar
 	var r := thing.radius / STEP
 	var tall := float(NelvarCaveData.FACE) + 5.0
 	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-r * 1.5 - 3.0, -tall - 6.0, r * 3.0 + 6.0, tall + 9.0))
-	_shadow(canvas, Vector2(0.0, 0.0), Vector2(r * 1.0, 1.5))
+	canvas.shadow(Vector2(0.0, 0.0), Vector2(r * 1.0, 1.5), SHADOW)
 	var flow := NelvarSpriteCanvas.make_blob(rng, Vector2(0.0, -tall * 0.55), Vector2(r * 1.05, tall * 0.62), 0.08, 0.06, 0.88, 0.1)
 	canvas.blob(flow, FLOW)
 	var facing := -1.0 if rng.randf() < 0.5 else 1.0
@@ -411,7 +411,7 @@ func _embedded(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> Nelvar
 func _vent(thing: NelvarIceData.Thing, rng: RandomNumberGenerator) -> NelvarIceArt:
 	var r := thing.radius / STEP
 	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-r * 1.9 - 3.0, -r * 1.4 - 4.0, r * 3.8 + 6.0, r * 2.2 + 7.0))
-	_shadow(canvas, Vector2(-r * 0.1, r * 0.1), Vector2(r * 1.6, r * 0.55 + 0.5))
+	canvas.shadow(Vector2(-r * 0.1, r * 0.1), Vector2(r * 1.6, r * 0.55 + 0.5), SHADOW)
 	var tiers := 3
 	for i in tiers:
 		var scale := 1.0 - float(i) * 0.24

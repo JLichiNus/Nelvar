@@ -480,13 +480,7 @@ func is_blocked(point: Vector2, radius: float) -> bool:
 		return true
 	if fallen != null and fallen.blocks(point, radius):
 		return true
-	var cell := Vector2i((point / _GRID).floor())
-	for y in range(cell.y - 1, cell.y + 2):
-		for x in range(cell.x - 1, cell.x + 2):
-			for thing: Thing in _solid_grid.get(Vector2i(x, y), []):
-				if ((point - thing.position) / (thing.footprint() + Vector2.ONE * radius)).length_squared() < 1.0:
-					return true
-	return false
+	return hits_solid(point, radius)
 
 
 ## Free ground for a body of `radius` (the enemy spawner's question): on the floor, out of
@@ -524,8 +518,3 @@ func is_safe_landing(point: Vector2) -> bool:
 		return false
 	return fallen == null or not fallen.blocks(point, 22.0)
 
-
-## Called once the things and hazards are final.
-func finish() -> void:
-	super.finish()
-	index_hazards()

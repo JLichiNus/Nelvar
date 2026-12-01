@@ -260,12 +260,19 @@ static func make_blob(rng: RandomNumberGenerator, center: Vector2, axes: Vector2
 ## Shaded pixels on the outer edge of everything painted get the dark outline; the
 ## brightly lit upper-right edge stays open, as in the menu art.
 func outline_silhouette(color: Color, level_limit: float) -> void:
+	outline_body(image, body, levels, color, level_limit)
+
+
+## outline_silhouette() for an image painted without a canvas (`body` 1 where painted,
+## `levels` the light there; the Air's props).
+static func outline_body(image: Image, body: PackedByteArray, levels: PackedFloat32Array, color: Color,
+		level_limit: float) -> void:
 	var data := image.get_data()
 	var mark := bytes_of([color])
 	var body_now := body
 	var levels_now := levels
-	var w := size.x
-	var h := size.y
+	var w := image.get_width()
+	var h := image.get_height()
 	for y in h:
 		for x in w:
 			var index := y * w + x
@@ -282,10 +289,15 @@ func outline_silhouette(color: Color, level_limit: float) -> void:
 
 ## Body pixels whose four neighbours are body pixels too (for speckles on top).
 func interior() -> Array[Vector2i]:
+	return interior_of(body, size)
+
+
+## interior() of a `body` mask of `mask_size` painted without a canvas (the Air's props).
+static func interior_of(body: PackedByteArray, mask_size: Vector2i) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
 	var body_now := body
-	var w := size.x
-	for y in range(1, size.y - 1):
+	var w := mask_size.x
+	for y in range(1, mask_size.y - 1):
 		for x in range(1, w - 1):
 			var index := y * w + x
 			if body_now[index] == 1 and body_now[index - 1] == 1 and body_now[index + 1] == 1 \

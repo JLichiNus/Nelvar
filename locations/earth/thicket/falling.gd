@@ -300,26 +300,8 @@ func _lie(drop: Drop) -> void:
 
 
 func _dust(at: Vector2, count: int) -> void:
-	for colors: Array in [[Color(0.42, 0.34, 0.24), count], [Color(0.74, 0.6, 0.38), count / 2]]:
-		var particles := CPUParticles2D.new()
-		particles.one_shot = true
-		particles.explosiveness = 0.9
-		particles.amount = colors[1]
-		particles.lifetime = 0.7
-		particles.direction = Vector2.UP
-		particles.spread = 80.0
-		particles.initial_velocity_min = 50.0
-		particles.initial_velocity_max = 150.0
-		particles.gravity = Vector2(0.0, 300.0)
-		particles.scale_amount_min = STEP
-		particles.scale_amount_max = STEP
-		particles.color = colors[0]
-		particles.position = at
-		particles.z_index = 20
-		particles.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		particles.finished.connect(particles.queue_free)
-		add_child(particles)
-		particles.emitting = true
+	NelvarPixelBurst.spawn(self, at, Color(0.42, 0.34, 0.24), count, Vector2(50.0, 150.0), 0.7, 80.0, 300.0)
+	NelvarPixelBurst.spawn(self, at, Color(0.74, 0.6, 0.38), count / 2, Vector2(50.0, 150.0), 0.7, 80.0, 300.0)
 
 
 ## The shadows on the floor: growing from a point to their size, darker just before.

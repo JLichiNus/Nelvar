@@ -61,8 +61,6 @@ const WOBBLE_FRAMES := 3
 ## The quiet burst at the end of its way, out over the clouds.
 @export var fade_pop_volume_db: float = -14.0
 
-static var _texture_cache := {}
-
 var direction := Vector2.RIGHT
 var _deflected := false
 var _popped := false
@@ -257,10 +255,7 @@ func _update_visual() -> void:
 
 
 func _cached_texture(kind: String, frame: int, painter: Callable) -> ImageTexture:
-	var key := "%s|%d|%s" % [kind, frame, _style_key]
-	if not _texture_cache.has(key):
-		_texture_cache[key] = ImageTexture.create_from_image(painter.call())
-	return _texture_cache[key]
+	return NelvarEnemyArt.texture("bubble|%s|%d|%s" % [kind, frame, _style_key], painter)
 
 
 # A ring with a dark outline (readable on pale grass), a lighter top-left arc,
@@ -300,13 +295,4 @@ func _paint_bubble(deflected: bool, frame: int) -> Image:
 
 
 func _paint_shadow() -> Image:
-	var radii := Vector2(radius * 0.8, radius * 0.32) / pixel_size
-	var half := Vector2i(radii.ceil())
-	var size := half * 2 + Vector2i.ONE
-	var image := Image.create(size.x, size.y, false, Image.FORMAT_RGBA8)
-	for y in size.y:
-		for x in size.x:
-			var d := (Vector2(x, y) - Vector2(half)) / (radii + Vector2(0.5, 0.5))
-			if d.length_squared() <= 1.0:
-				image.set_pixel(x, y, shadow_color)
-	return image
+	return NelvarEnemyArt.shadow(Vector2(radius * 0.8, radius * 0.32) / pixel_size, shadow_color)

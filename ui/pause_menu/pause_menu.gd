@@ -62,6 +62,7 @@ var _pressed_style: StyleBox
 var _idle_style: StyleBox
 var _hover_sound: AudioStreamPlayer
 var _click_sound: AudioStreamPlayer
+var _button_sounds: NelvarButtonSounds
 
 @onready var dialog: PanelContainer = %Dialog
 @onready var resume_button: Button = %Resume
@@ -89,7 +90,8 @@ func _ready() -> void:
 	# Every button here sounds, also the settings' and the inventory's,
 	# including ones added later. Hooked up before the buttons' own handlers,
 	# so the click is already playing when a button leaves the scene.
-	_watch_buttons(self)
+	_button_sounds = NelvarButtonSounds.new(_hover_sound, _click_sound)
+	_button_sounds.watch(self)
 
 	resume_button.pressed.connect(_resume)
 	settings_button.pressed.connect(_open_settings)
@@ -325,30 +327,6 @@ func _make_player(stream: AudioStream) -> AudioStreamPlayer:
 	player.max_polyphony = 4
 	add_child(player)
 	return player
-
-
-## Gives every button under `node` its sounds, and keeps watching that branch for buttons
-## added later (each node's child_entered_tree, not the whole tree's node_added).
-func _watch_buttons(node: Node) -> void:
-	if node is BaseButton:
-		_add_button_sounds(node)
-	if not node.child_entered_tree.is_connected(_watch_buttons):
-		node.child_entered_tree.connect(_watch_buttons)
-	for child in node.get_children():
-		_watch_buttons(child)
-
-
-func _add_button_sounds(button: BaseButton) -> void:
-	if button.has_meta(&"button_sounds"):
-		return
-	button.set_meta(&"button_sounds", true)
-	button.mouse_entered.connect(_on_button_hovered.bind(button))
-	button.pressed.connect(_click_sound.play)
-
-
-func _on_button_hovered(button: BaseButton) -> void:
-	if not button.disabled and button.mouse_filter != Control.MOUSE_FILTER_IGNORE:
-		_hover_sound.play()
 
 
 # --- Settings ----------------------------------------------------------------

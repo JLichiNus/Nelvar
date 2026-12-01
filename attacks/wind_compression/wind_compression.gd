@@ -13,7 +13,7 @@ extends Node2D
 
 enum Phase { IDLE, APPROACH, SQUEEZE, FADE }
 
-const SHEET_TEXEL := 3.0
+const SHEET_TEXEL := NelvarPixelArt.FIGURE_TEXEL
 const ARC_RADIUS := 69.0  # = COMPRESSION_RADIUS (46) * 1.5 из gen_attack_sprites.py
 const ARC_HALF_ANGLE := deg_to_rad(64.0)  # как A в compression_frame()
 const VORTEX_SCRIPT := preload("res://attacks/wind_compression/compression_vortex.gd")
@@ -228,13 +228,7 @@ func _set_waves(distance: float, alpha: float) -> void:
 # facing — мировой угол, куда смотрит выпуклость серпа (на цель).
 func _setup_sprite(sprite: Sprite2D, facing: float) -> void:
 	var dir := Vector2.from_angle(facing)
-	var row_count := sprite.vframes
-	var base_angle := atan2(absf(dir.y), absf(dir.x))
-	sprite.frame_coords = Vector2i(0, clampi(
-		roundi(base_angle / (PI * 0.5) * (row_count - 1)), 0, row_count - 1
-	))
-	sprite.flip_h = dir.x < 0.0
-	sprite.flip_v = dir.y < 0.0
+	sprite.frame_coords = Vector2i(0, NelvarWindSheet.aim(sprite, dir))
 	# Центр дуги позади вершины; волна-родитель смотрит выпуклостью по +x.
 	sprite.position = Vector2(-ARC_RADIUS, 0.0)
 	sprite.global_rotation = 0.0

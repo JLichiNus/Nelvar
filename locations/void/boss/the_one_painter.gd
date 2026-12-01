@@ -10,7 +10,7 @@ extends RefCounted
 ## only its outline, which the body draws where the part *was* a moment ago.
 ## Coordinates are in texels; the body is drawn at TEXEL world units per texel.
 
-const TEXEL := 3.0
+const TEXEL := NelvarPixelArt.FIGURE_TEXEL
 const MARGIN := 2
 
 const BODY: Array[Color] = [Color("0c0817"), Color("171025"), Color("231934"), Color("33264c"),

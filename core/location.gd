@@ -177,9 +177,7 @@ func say_lines(lines: Array[String], hold := -1.0, delay := 0.0) -> void:
 
 ## The world on screen, with `margin` round it.
 func view_rect(margin := 0.0) -> Rect2:
-	var viewport := get_viewport()
-	var to_world := viewport.get_canvas_transform().affine_inverse()
-	return Rect2(to_world * Vector2.ZERO, to_world.basis_xform(viewport.get_visible_rect().size)).grow(margin)
+	return NelvarViewRect.of(get_viewport(), margin)
 
 
 ## Gives the map F3 outlines: `paint` ((NelvarDebugOutlines) -> void) draws them on the

@@ -57,11 +57,9 @@ func _process(_delta: float) -> void:
 
 
 func _follow_view() -> void:
-	var viewport := get_viewport()
-	var to_world := viewport.get_canvas_transform().affine_inverse()
-	var top_left := to_world * Vector2.ZERO
-	var size := to_world.basis_xform(viewport.get_visible_rect().size)
-	global_position = top_left + size * 0.5
+	var view := NelvarViewRect.of(get_viewport())
+	var size := view.size
+	global_position = view.get_center()
 	emission_rect_extents = size * 0.5 + Vector2.ONE * texel_size * streak_length
 	# Keep the same density when zooming; resizing restarts the system, so only do it
 	# when the view changes noticeably.

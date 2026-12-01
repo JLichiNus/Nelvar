@@ -1,5 +1,5 @@
 class_name NelvarThicketField
-extends RefCounted
+extends NelvarGroundField
 ## What the giant forest's floor shader needs to know, one pixel per art pixel:
 ##   R — depth into a pond: 128 + art pixels (above 128 is water), 0 far from ponds;
 ##   G — distance from a trail's centre line in its half widths × 64, 255 far away;
@@ -12,7 +12,6 @@ extends RefCounted
 ## Built in bands of rows on worker threads (start(), build_band() for each band, finish());
 ## the textures are made on the main thread.
 
-const STEP := NelvarEarthData.PIXEL
 const LIGHT_SCALE := 4
 ## Ground kept round the floor so the ring's foot is covered.
 const MARGIN := 96
@@ -30,9 +29,6 @@ class Band:
 	var near := PackedByteArray()
 
 
-var origin: Vector2i
-var size: Vector2i
-var data: PackedByteArray
 var light_origin: Vector2i
 var light_size: Vector2i
 var light: PackedByteArray
@@ -95,17 +91,8 @@ func finish() -> void:
 	_bands.clear()
 
 
-func texture() -> ImageTexture:
-	return ImageTexture.create_from_image(Image.create_from_data(size.x, size.y, false, Image.FORMAT_RGBA8, data))
-
-
 func light_texture() -> ImageTexture:
-	return ImageTexture.create_from_image(
-		Image.create_from_data(light_size.x, light_size.y, false, Image.FORMAT_RGBA8, light))
-
-
-func _pixel(point: Vector2) -> Vector2i:
-	return Vector2i((point / STEP).floor()) - origin
+	return rgba_texture(light_size, light)
 
 
 ## The rows of the band within from.y..to.y, and the clipped columns.

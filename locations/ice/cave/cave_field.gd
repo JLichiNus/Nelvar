@@ -1,7 +1,7 @@
 class_name NelvarCaveField
-extends RefCounted
+extends NelvarGroundField
 ## What the cave's shaders need to know about the floor, one pixel per art pixel:
-##   field — the layout ice_common.gdshaderinc reads (field_at()), so it draws the
+##   data — the layout ice_common.gdshaderinc reads (field_at()), so it draws the
 ##   lakes, the crevasses and the bridges:
 ##     R  lake: 128 + art pixels into it (any kind), down to 128 - BAND by its shore;
 ##     G  the lake's kind (Pool, bits 0–1), smooth ice of an icy passage (bit 2), snow
@@ -19,7 +19,6 @@ extends RefCounted
 ## Built on the main thread before the painters start (its passes run row by row on all of
 ## them); the textures are made there too.
 
-const STEP := NelvarIceData.PIXEL
 const BAND := 24
 const THIN_MAX := 100
 const BRIDGE := 255
@@ -28,10 +27,6 @@ const LIGHT_SCALE := 4
 ## The ice glows this far from a sunny spot.
 const SUN_GLOW := 240.0
 
-## Art pixel of the first texel.
-var origin: Vector2i
-var size: Vector2i
-var field := PackedByteArray()
 var zone := PackedByteArray()
 var light_origin: Vector2i
 var light_size: Vector2i
@@ -88,8 +83,8 @@ static func build(cave: NelvarCaveData) -> NelvarCaveField:
 	built.origin = Vector2i((cave.bounds.position / STEP).floor())
 	built.size = Vector2i((cave.bounds.size / STEP).ceil()) + Vector2i.ONE
 	# Filled here (a write), so each buffer is its own before the row tasks write into it.
-	built.field.resize(built.size.x * built.size.y * 4)
-	built.field.fill(0)
+	built.data.resize(built.size.x * built.size.y * 4)
+	built.data.fill(0)
 	built.zone.resize(built.size.x * built.size.y * 4)
 	built.zone.fill(0)
 	built._flatten_cave()
@@ -105,17 +100,12 @@ static func build(cave: NelvarCaveData) -> NelvarCaveField:
 	return built
 
 
-func texture() -> ImageTexture:
-	return ImageTexture.create_from_image(Image.create_from_data(size.x, size.y, false, Image.FORMAT_RGBA8, field))
-
-
 func zone_texture() -> ImageTexture:
-	return ImageTexture.create_from_image(Image.create_from_data(size.x, size.y, false, Image.FORMAT_RGBA8, zone))
+	return rgba_texture(size, zone)
 
 
 func light_texture() -> ImageTexture:
-	return ImageTexture.create_from_image(Image.create_from_data(light_size.x, light_size.y, false,
-		Image.FORMAT_RGBA8, light))
+	return rgba_texture(light_size, light)
 
 
 ## The walls' distance field as a float texture (one texel per sample).
@@ -123,16 +113,6 @@ static func sdf_texture(cave: NelvarCaveData) -> ImageTexture:
 	var image := Image.create_from_data(cave.sdf_size.x, cave.sdf_size.y, false, Image.FORMAT_RF,
 		cave.sdf.to_byte_array())
 	return ImageTexture.create_from_image(image)
-
-
-func _pixel(point: Vector2) -> Vector2i:
-	return Vector2i((point / STEP).floor()) - origin
-
-
-func _box(center: Vector2, reach: float) -> Rect2i:
-	var from := _pixel(center - Vector2.ONE * reach).max(Vector2i.ZERO)
-	var to := _pixel(center + Vector2.ONE * reach).min(size - Vector2i.ONE)
-	return Rect2i(from, to - from)
 
 
 ## The lakes and their thin ice, row by row on several cores. Per pixel the lakes come in
@@ -144,13 +124,13 @@ func _lakes() -> void:
 	for l in _cave.lakes.size():
 		var shape := _cave.lakes[l].shape
 		shapes.append(shape)
-		_add_box(_lake_boxes, _box(shape.center, shape.reach() + BAND * STEP + 8.0))
+		_add_box(_lake_boxes, _box_around(shape.center, shape.reach() + BAND * STEP + 8.0))
 		_lake_kinds.append(_cave.pools[l])
 		_lake_rims.append(_cave.rims[l] / STEP)
 		_lake_patches.append(patches.size())
 		for patch in _cave.lakes[l].thin:
 			patches.append(patch)
-			_add_box(_patch_boxes, _box(patch.center, patch.reach() + 8.0))
+			_add_box(_patch_boxes, _box_around(patch.center, patch.reach() + 8.0))
 	_lake_patches.append(patches.size())
 	_lake_shapes = NelvarRadial.flatten(shapes)
 	_patch_shapes = NelvarRadial.flatten(patches)
@@ -158,13 +138,9 @@ func _lakes() -> void:
 	WorkerThreadPool.wait_for_group_task_completion(group)
 
 
-func _add_box(boxes: PackedInt32Array, box: Rect2i) -> void:
-	boxes.append_array([box.position.x, box.position.y, box.end.x, box.end.y])
-
-
 ## One row of the lakes; NelvarRadial.signed_distance written out (the same to the bit).
 func _lake_row(y: int) -> void:
-	var out := field
+	var out := data
 	var water_out := zone
 	var width := size.x
 	var corner := Vector2(origin)
@@ -271,7 +247,7 @@ func _chasms() -> void:
 	for chasm in _cave.chasms:
 		for arch in chasm.arches:
 			var reach := arch.length() * 0.5 + arch.half_width + 8.0
-			var box := _box((arch.a + arch.b) * 0.5, reach)
+			var box := _box_around((arch.a + arch.b) * 0.5, reach)
 			_arch_data.append([arch.a, arch.b, arch.half_width, box])
 	_lines(_cave.chasms, BAND * STEP + 8.0, Line.CHASM)
 	_arch_data.clear()
@@ -336,7 +312,7 @@ func _lines(lines: Array, reach_out: float, mode: int) -> void:
 func _line_row(r: int) -> void:
 	var y := _line_y0 + r
 	var mode := _line_mode
-	var bytes := field
+	var bytes := data
 	var zones := zone
 	var ox := origin.x
 	var oy := origin.y
@@ -470,7 +446,7 @@ func _out_of_halls(point: Vector2) -> bool:
 func _snow() -> void:
 	_snow_boxes.clear()
 	for skylight in _cave.skylights:
-		_snow_boxes.append(_box(skylight.spot.center, skylight.spot.reach() + skylight.reach + 40.0))
+		_snow_boxes.append(_box_around(skylight.spot.center, skylight.spot.reach() + skylight.reach + 40.0))
 	for tongue in _cave.tongues:
 		var from := _pixel(tongue.box.position - Vector2.ONE * 30.0).max(Vector2i.ZERO)
 		var to := _pixel(tongue.box.end + Vector2.ONE * 30.0).min(size - Vector2i.ONE)
@@ -488,7 +464,7 @@ func _snow_row(y: int) -> void:
 	if spans.is_empty():
 		return
 	spans.sort()
-	var bytes := field
+	var bytes := data
 	var sdf := _sdf
 	var sdf_origin := _sdf_origin
 	var sdf_w := _sdf_size.x

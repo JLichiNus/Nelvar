@@ -3,7 +3,7 @@ extends Node2D
 ## droplets fly out, fall a little and fade. Pixels on the world grid, like the
 ## bubble itself; frees itself when done.
 
-const TEXEL := 3.0
+const TEXEL := NelvarPixelArt.FIGURE_TEXEL
 const DURATION := 0.32
 const RING_TIME := 0.06
 

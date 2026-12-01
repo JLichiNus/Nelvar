@@ -66,6 +66,7 @@ var _open_panel: NelvarMenuPanel
 var _panel_owner: Button
 var _music_tween: Tween
 var _settings_morph: NelvarPanelMorph
+var _button_sounds: NelvarButtonSounds
 ## Menu buttons top to bottom.
 var _menu_buttons: Array[Button] = []
 ## Positions the menu column gave the logo and the buttons; they are moved
@@ -124,7 +125,8 @@ func _ready() -> void:
 	# Every button of the menu and its panels sounds on hover and press,
 	# including ones added later. Hooked up before the buttons' own handlers so
 	# the click is already playing when Play or Quit leaves the menu.
-	_watch_buttons(self)
+	_button_sounds = NelvarButtonSounds.new(hover_sound, click_sound)
+	_button_sounds.watch(self)
 	play_button.pressed.connect(_on_play_pressed)
 	settings_button.pressed.connect(_open_settings)
 	about_button.pressed.connect(_open.bind(about_panel, about_button, about_back))
@@ -598,7 +600,7 @@ func _enable_buttons() -> void:
 
 
 ## Quitting with sounds still held by the audio server leaks them at exit:
-## stop the players and let the audio thread release them first.
+## stop the players, let the click finish, then quit as everywhere (GameMusic).
 func _quit() -> void:
 	for button: Button in _button_elements:
 		button.disabled = true
@@ -606,35 +608,10 @@ func _quit() -> void:
 	hover_sound.stop()
 	if click_sound.playing:
 		await click_sound.finished
-	await get_tree().create_timer(0.1).timeout
-	get_tree().quit()
+	GameMusic.quit_game()
 
 
 # --- Sounds ------------------------------------------------------------------
-
-## Gives every button under `node` its sounds, and keeps watching that branch for buttons
-## added later (each node's child_entered_tree, not the whole tree's node_added).
-func _watch_buttons(node: Node) -> void:
-	if node is BaseButton:
-		_add_button_sounds(node)
-	if not node.child_entered_tree.is_connected(_watch_buttons):
-		node.child_entered_tree.connect(_watch_buttons)
-	for child in node.get_children():
-		_watch_buttons(child)
-
-
-func _add_button_sounds(button: BaseButton) -> void:
-	if button.has_meta(&"button_sounds"):
-		return
-	button.set_meta(&"button_sounds", true)
-	button.mouse_entered.connect(_on_button_hovered.bind(button))
-	button.pressed.connect(click_sound.play)
-
-
-func _on_button_hovered(button: BaseButton) -> void:
-	if not button.disabled:
-		hover_sound.play()
-
 
 ## The game scene replaces the menu: the click moves to the tree root so it is
 ## not cut off, and frees itself once it has played.

@@ -90,10 +90,6 @@ static func _hot(canvas: NelvarSpriteCanvas, x: int, y: int) -> void:
 	canvas.put(x, y, NelvarFireArt.keyed(HOT, NelvarFireArt.HOT_KEY), 1.0)
 
 
-func _shadow(canvas: NelvarSpriteCanvas, center: Vector2, reach: Vector2) -> void:
-	canvas.shadow(center, reach, SHADOW)
-
-
 ## Ash flecks and bits of charcoal round the foot, on empty pixels.
 func _litter(canvas: NelvarSpriteCanvas, rng: RandomNumberGenerator, reach: Vector2, count: int,
 		colors: Array[Color]) -> void:
@@ -126,7 +122,7 @@ func _bare_tree(thing: NelvarFireData.Thing, rng: RandomNumberGenerator, bark: A
 	var trunk := maxf(1.5, thing.radius / STEP * 0.5)
 	var canvas := NelvarSpriteCanvas.new(thing.position,
 		Rect2(-reach * 1.4 - 4.0, -total - 6.0, reach * 2.8 + 8.0, total + 10.0))
-	_shadow(canvas, Vector2(-trunk * 0.4, 0.5), Vector2(reach * 0.55, maxf(2.5, trunk * 0.6)))
+	canvas.shadow(Vector2(-trunk * 0.4, 0.5), Vector2(reach * 0.55, maxf(2.5, trunk * 0.6)), SHADOW)
 	var salt := rng.randi() & 0xffff
 	var lean := rng.randf_range(-2.0, 2.0)
 	var top := -total * rng.randf_range(0.62, 0.72)
@@ -213,7 +209,7 @@ func _smouldering(thing: NelvarFireData.Thing, rng: RandomNumberGenerator) -> Ne
 	var trunk := maxf(2.2, thing.radius / STEP * 0.75)
 	var canvas := NelvarSpriteCanvas.new(thing.position,
 		Rect2(-reach * 1.4 - 5.0, -total - 6.0, reach * 2.8 + 10.0, total + 10.0))
-	_shadow(canvas, Vector2(-trunk * 0.4, 0.5), Vector2(reach * 0.7, maxf(3.0, trunk * 0.7)))
+	canvas.shadow(Vector2(-trunk * 0.4, 0.5), Vector2(reach * 0.7, maxf(3.0, trunk * 0.7)), SHADOW)
 	var salt := rng.randi() & 0xffff
 	var lean := rng.randf_range(-1.5, 1.5)
 	var fork := -total * rng.randf_range(0.66, 0.76)
@@ -275,7 +271,7 @@ func _emberleaf(thing: NelvarFireData.Thing, rng: RandomNumberGenerator) -> Nelv
 	var trunk := thing.radius / STEP
 	var canvas := NelvarSpriteCanvas.new(thing.position,
 		Rect2(-crown * 1.35 - 3.0, -total - 4.0, crown * 2.7 + 6.0, total + 8.0))
-	_shadow(canvas, Vector2(-trunk * 0.4, 0.5), Vector2(crown * 0.7, maxf(2.5, trunk * 0.55)))
+	canvas.shadow(Vector2(-trunk * 0.4, 0.5), Vector2(crown * 0.7, maxf(2.5, trunk * 0.55)), SHADOW)
 	canvas.trunk(0.0, top + 4.0 * s, 0.0, maxf(1.5, trunk * 0.5), CHAR, CHAR_OUTLINE,
 		rng.randi() & 0xffff, true, rng.randf_range(-3.0, 3.0))
 	var lumps: Array[Vector4] = ROUND_LUMPS if rng.randf() < 0.6 else BROAD_LUMPS
@@ -321,7 +317,7 @@ func _snag(thing: NelvarFireData.Thing, rng: RandomNumberGenerator) -> NelvarFir
 	var height := thing.size.y / STEP
 	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-r - 4.0, -height - 4.0,
 		r * 2.0 + 8.0, height + 8.0))
-	_shadow(canvas, Vector2(-r * 0.2, 0.5), Vector2(r * 1.3, r * 0.45 + 0.5))
+	canvas.shadow(Vector2(-r * 0.2, 0.5), Vector2(r * 1.3, r * 0.45 + 0.5), SHADOW)
 	canvas.trunk(0.0, -height, 0.0, r * 0.8, CHAR, CHAR_OUTLINE, rng.randi() & 0xffff, true)
 	var left := canvas.pixel(Vector2(-r * 0.8, -height)).x
 	var right := canvas.pixel(Vector2(r * 0.8, -height)).x
@@ -355,7 +351,7 @@ func _rock(thing: NelvarFireData.Thing, rng: RandomNumberGenerator) -> NelvarFir
 	var r := thing.radius / STEP
 	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-r * 1.4 - 3.0, -r * 2.0 - 4.0,
 		r * 2.8 + 6.0, r * 2.4 + 6.0))
-	_shadow(canvas, Vector2(-r * 0.12, r * 0.08), Vector2(r * 1.15, r * 0.5 + 0.5))
+	canvas.shadow(Vector2(-r * 0.12, r * 0.08), Vector2(r * 1.15, r * 0.5 + 0.5), SHADOW)
 	var side := -1.0 if rng.randf() < 0.5 else 1.0
 	var tall := rng.randf_range(0.8, 1.05)
 	var base := 0.5 - 0.72 * tall
@@ -459,7 +455,7 @@ func _crystals(thing: NelvarFireData.Thing, rng: RandomNumberGenerator) -> Nelva
 	var r := thing.radius / STEP
 	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-r * 1.4 - 4.0, -r * 3.2 - 4.0,
 		r * 2.8 + 8.0, r * 3.2 + 8.0))
-	_shadow(canvas, Vector2(-r * 0.15, 0.5), Vector2(r * 1.1, r * 0.4 + 0.5))
+	canvas.shadow(Vector2(-r * 0.15, 0.5), Vector2(r * 1.1, r * 0.4 + 0.5), SHADOW)
 	var colors := CRYSTAL if thing.variant == 0 else CRYSTAL_PALE
 	var prisms: Array[Vector4] = []
 	for i in rng.randi_range(3, 6):
@@ -550,7 +546,7 @@ func _ember_grass(thing: NelvarFireData.Thing, rng: RandomNumberGenerator) -> Ne
 	var height := r * rng.randf_range(1.8, 2.6)
 	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-r * 1.6 - 3.0, -height - 4.0,
 		r * 3.2 + 6.0, height + 7.0))
-	_shadow(canvas, Vector2(-0.5, 0.5), Vector2(r * 0.9, 1.6))
+	canvas.shadow(Vector2(-0.5, 0.5), Vector2(r * 0.9, 1.6), SHADOW)
 	var blades := rng.randi_range(6, 10)
 	var specs: Array[Vector3] = []
 	for i in blades:
@@ -620,7 +616,7 @@ func _shrub(thing: NelvarFireData.Thing, rng: RandomNumberGenerator) -> NelvarFi
 	var r := thing.radius / STEP
 	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-r * 1.3 - 3.0, -r * 1.5 - 4.0,
 		r * 2.6 + 6.0, r * 1.5 + 7.0))
-	_shadow(canvas, Vector2(-1.0, 0.5), Vector2(r * 1.0, r * 0.25 + 1.0))
+	canvas.shadow(Vector2(-1.0, 0.5), Vector2(r * 1.0, r * 0.25 + 1.0), SHADOW)
 	var embers := 0.35 if thing.variant == 1 else 0.12
 	var molten := false
 	for i in rng.randi_range(9, 15):

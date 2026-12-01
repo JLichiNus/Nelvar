@@ -222,25 +222,7 @@ func enemies() -> void:
 
 ## Snow thrown up (a hopper falling into a crevasse).
 func puff(point: Vector2, color: Color, count: int) -> void:
-	var particles := CPUParticles2D.new()
-	particles.one_shot = true
-	particles.explosiveness = 0.9
-	particles.amount = count
-	particles.lifetime = 0.6
-	particles.direction = Vector2.UP
-	particles.spread = 70.0
-	particles.initial_velocity_min = 60.0
-	particles.initial_velocity_max = 160.0
-	particles.gravity = Vector2(0.0, 320.0)
-	particles.scale_amount_min = NelvarIceData.PIXEL
-	particles.scale_amount_max = NelvarIceData.PIXEL
-	particles.color = color
-	particles.position = point
-	particles.z_index = 20
-	particles.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	particles.finished.connect(particles.queue_free)
-	host.add_child(particles)
-	particles.emitting = true
+	NelvarPixelBurst.spawn(host, point, color, count, Vector2(60.0, 160.0))
 
 
 ## Water and shards of ice thrown up where the ice breaks or someone goes in.

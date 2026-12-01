@@ -44,39 +44,7 @@ const vec3 RIVER[3] = vec3[3](
 // The glow of the lava below on the clouds' undersides.
 const vec3 UNDERGLOW = vec3(104.0, 46.0, 38.0) / 255.0;
 
-// Sine-free hashes stay stable for large cell coordinates.
-float hash12(vec2 p) {
-	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-	p3 += dot(p3, p3.yzx + 33.33);
-	return fract((p3.x + p3.y) * p3.z);
-}
-
-vec3 hash32(vec2 p) {
-	vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
-	p3 += dot(p3, p3.yxz + 33.33);
-	return fract((p3.xxy + p3.yzz) * p3.zyx);
-}
-
-float value_noise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	vec2 u = f * f * (3.0 - 2.0 * f);
-	float a = hash12(i);
-	float b = hash12(i + vec2(1.0, 0.0));
-	float c = hash12(i + vec2(0.0, 1.0));
-	float d = hash12(i + vec2(1.0, 1.0));
-	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-}
-
-// Ordered 4x4 Bayer threshold in [0, 1).
-float bayer2(vec2 a) {
-	a = floor(a);
-	return fract(a.x / 2.0 + a.y * a.y * 0.75);
-}
-
-float bayer4(vec2 a) {
-	return bayer2(0.5 * a) * 0.25 + bayer2(a);
-}
+#include "res://locations/shared/pixel_noise.gdshaderinc"
 
 // Same rule as NelvarPixelArt.ramp: dither between neighbouring shades.
 vec3 ramp_cloud(float level, vec2 pixel) {

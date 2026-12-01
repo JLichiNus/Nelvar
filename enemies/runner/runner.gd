@@ -91,7 +91,6 @@ enum Eye { OPEN, BLINK, FOCUS, DIZZY }
 @export var bonk_stream: AudioStream
 @export var step_volume_db: float = -13.0
 
-static var _texture_cache := {}
 ## Every Runner in the tree (_enter_tree/_exit_tree): the pack _separation() keeps
 ## apart, without asking the tree for the enemies group by every Runner each frame.
 static var _pack: Array[NelvarRunner] = []
@@ -107,17 +106,12 @@ var _side_time := 0.0
 var _step_distance := 0.0
 var _run_frame := 0
 var _scratch_time := 0.0
-var _pulse := Vector2.ZERO
-var _pulse_velocity := Vector2.ZERO
 var _hop := 0.0
-var _blink_left := 0.0
-var _next_blink := 0.0
 var _anim_time := 0.0
 var _pose := -1
 var _eye := -1
 var _trail: NelvarWindProjectileTrail
 var _dust: NelvarRunnerDust
-var _player: Node2D
 
 @onready var shadow_sprite: Sprite2D = $Shadow/Sprite
 @onready var legs: Sprite2D = $Visual/Legs
@@ -146,7 +140,7 @@ func _ready() -> void:
 	stars.draw.connect(_draw_stars)
 	_dust = DUST_SCRIPT.new()
 	add_child(_dust)
-	_player = get_tree().get_first_node_in_group(&"player") as Node2D
+	_seek_player()
 	_set_look(Pose.STAND, Eye.OPEN)
 
 
@@ -164,8 +158,7 @@ func _exit_tree() -> void:
 func _physics_process(delta: float) -> void:
 	if is_dead():
 		return
-	if not is_instance_valid(_player):
-		_player = get_tree().get_first_node_in_group(&"player") as Node2D
+	_seek_player()
 
 	if _hold_left > 0.0:
 		_update_hold(delta)
@@ -426,7 +419,7 @@ func _stun(time: float, bonk: bool) -> void:
 
 
 func _cancel_dash() -> void:
-	_stop_chirp()
+	_fade_out(chirp_sound, 0.08)
 	_release_trail()
 	contact_damage = walk_contact_damage
 
@@ -435,14 +428,6 @@ func _release_trail() -> void:
 	if is_instance_valid(_trail):
 		_trail.release(global_position + Vector2(0.0, -6.0), _dash_dir, 0)
 	_trail = null
-
-
-func _stop_chirp() -> void:
-	if not chirp_sound.playing:
-		return
-	var tween := create_tween()
-	tween.tween_property(chirp_sound, "volume_db", -40.0, 0.08)
-	tween.tween_callback(chirp_sound.stop)
 
 
 func _count_steps(delta: float) -> void:
@@ -466,12 +451,6 @@ func _count_steps(delta: float) -> void:
 			dust_color, randf_range(0.2, 0.32), 1)
 
 
-func _player_alive() -> bool:
-	if not is_instance_valid(_player):
-		return false
-	return not (_player.has_method("is_dead") and _player.call("is_dead"))
-
-
 func _ground() -> Vector2:
 	return global_position + Vector2(0.0, _feet_height())
 
@@ -483,8 +462,7 @@ func _feet_height() -> float:
 # --- look -----------------------------------------------------------------------
 
 func _update_look(delta: float) -> void:
-	_pulse_velocity += (-180.0 * _pulse - 12.0 * _pulse_velocity) * delta
-	_pulse += _pulse_velocity * delta
+	_spring(delta, 180.0, 12.0)
 	_hop = move_toward(_hop, 0.0, delta * 14.0)
 
 	var pose := Pose.STAND
@@ -517,15 +495,8 @@ func _update_look(delta: float) -> void:
 		eye = Eye.BLINK
 		shake = 1.0 if int(_anim_time * 25.0) % 2 == 0 else -1.0
 
-	if eye == Eye.OPEN:
-		if _blink_left > 0.0:
-			_blink_left -= delta
-			eye = Eye.BLINK
-		else:
-			_next_blink -= delta
-			if _next_blink <= 0.0:
-				_next_blink = randf_range(2.0, 5.0)
-				_blink_left = 0.1
+	if eye == Eye.OPEN and _blinking(delta, 0.1):
+		eye = Eye.BLINK
 	_set_look(pose, eye)
 
 	body.position = Vector2(0.0, -_feet_height() - bob * pixel_size)
@@ -543,10 +514,6 @@ func _set_look(pose: Pose, eye: Eye) -> void:
 		_eye = eye
 		var variant := _body_variant(pose)
 		body.texture = _cached_texture("body", variant * 8 + eye, _paint_body.bind(variant, eye))
-
-
-func _kick(amount: Vector2) -> void:
-	_pulse += amount
 
 
 # The dashed arrow on the ground, under the Runner (it is drawn before its
@@ -624,10 +591,7 @@ func _on_death() -> void:
 
 func _finish_death() -> void:
 	# The dust and feathers already in the air drift on without it.
-	var parent := get_parent()
-	if is_instance_valid(_dust) and parent != null:
-		remove_child(_dust)
-		parent.add_child(_dust)
+	if _leave_behind(_dust):
 		_dust.release()
 	queue_free()
 
@@ -646,12 +610,10 @@ func _body_variant(pose: Pose) -> int:
 
 
 func _cached_texture(kind: String, variant: int, painter: Callable) -> ImageTexture:
-	var key := "%s|%d|%d|%s" % [kind, variant, pixel_size, [
+	var key := "runner|%s|%d|%d|%s" % [kind, variant, pixel_size, [
 		outline_color, shade_color, base_color, light_color, wing_color, eye_white,
 		eye_color, crest_color, crest_dark, leg_color, leg_back_color, shadow_color]]
-	if not _texture_cache.has(key):
-		_texture_cache[key] = ImageTexture.create_from_image(painter.call())
-	return _texture_cache[key]
+	return NelvarEnemyArt.texture(key, painter)
 
 
 # Facing right (the sprite is flipped to face left). Tail feathers and crest
@@ -782,13 +744,4 @@ func _in_ellipse(p: Vector2, center: Vector2, radii: Vector2) -> bool:
 
 
 func _paint_shadow() -> Image:
-	var radii := Vector2(6.5, 2.2)
-	var half := Vector2i(radii.ceil())
-	var size := half * 2 + Vector2i.ONE
-	var image := Image.create(size.x, size.y, false, Image.FORMAT_RGBA8)
-	for y in size.y:
-		for x in size.x:
-			var d := (Vector2(x, y) - Vector2(half)) / (radii + Vector2(0.5, 0.5))
-			if d.length_squared() <= 1.0:
-				image.set_pixel(x, y, shadow_color)
-	return image
+	return NelvarEnemyArt.shadow(Vector2(6.5, 2.2), shadow_color)

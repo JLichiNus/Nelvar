@@ -6,7 +6,7 @@ extends Node2D
 ## kicked up and are not flipped with the Runner. After release() the node
 ## frees itself once the last puff is gone.
 
-const TEXEL := 3.0
+const TEXEL := NelvarPixelArt.FIGURE_TEXEL
 
 var _puffs: Array[Dictionary] = []
 var _released := false

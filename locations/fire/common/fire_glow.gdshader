@@ -30,24 +30,10 @@ uniform float strength = 0.62;
 const vec3 LAVA_LIGHT = vec3(0.62, 0.24, 0.07);
 const vec3 MAGMA_LIGHT = vec3(0.55, 0.2, 0.06);
 const vec3 FLARE_LIGHT = vec3(0.75, 0.42, 0.14);
-const float BAYER[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0,
-	15.0, 7.0, 13.0, 5.0);
+#include "res://locations/shared/pixel_noise.gdshaderinc"
+
 // Steps the light falls in.
 const float STEPS = 6.0;
-
-float hash12(vec2 p) {
-	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-	p3 += dot(p3, p3.yzx + 33.33);
-	return fract((p3.x + p3.y) * p3.z);
-}
-
-float value_noise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	vec2 u = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x),
-		mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x), u.y);
-}
 
 void fragment() {
 	vec2 pixel = base_pixel + floor(UV * sea_size);

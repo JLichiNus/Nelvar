@@ -11,7 +11,7 @@ const GRID := 160.0
 
 var _config: NelvarCraterConfig
 var _data: NelvarCraterData
-var _grid := {}
+var _grid := NelvarPointGrid.new(GRID)
 
 
 ## A point of the rim: `across` 0 at the shore, 1 at the edge.
@@ -24,20 +24,7 @@ func _rim_point(angle: float, across: float) -> Vector2:
 
 func _add(thing: NelvarFireData.Thing) -> void:
 	_data.things.append(thing)
-	var cell := Vector2i((thing.position / GRID).floor())
-	if not _grid.has(cell):
-		_grid[cell] = []
-	_grid[cell].append(thing)
-
-
-func _nearby(point: Vector2, reach: float) -> Array:
-	var result := []
-	var from := Vector2i(((point - Vector2.ONE * reach) / GRID).floor())
-	var to := Vector2i(((point + Vector2.ONE * reach) / GRID).floor())
-	for y in range(from.y, to.y + 1):
-		for x in range(from.x, to.x + 1):
-			result.append_array(_grid.get(Vector2i(x, y), []))
-	return result
+	_grid.add(thing, thing.position)
 
 
 ## Shared rules for anything on the rim. `trail_gap` is the free ground kept
@@ -57,7 +44,7 @@ func _fits(point: Vector2, radius: float, solid: bool, trail_gap: float, lava_ga
 			return false
 	if trail_gap >= 0.0 and _data.flow_clearance(point) < radius + trail_gap:
 		return false
-	for other: NelvarFireData.Thing in _nearby(point, 200.0):
+	for other: NelvarFireData.Thing in _grid.nearby(point, 200.0):
 		var distance := point.distance_to(other.position)
 		if other.solid and solid:
 			if distance < radius + other.spread() + _config.passage_width:

@@ -719,6 +719,63 @@ FAIL за 0.6 с. Попутно: `test_console` иногда падал на «
 - выход из игры дважды (`main_menu._quit` и `GameMusic.quit_game`);
 - `mutation.gd:18-23` `VERSION_COLORS` повторяет акценты реальностей вручную.
 
+**Сделано 01.12.** Всё по списку, 97 файлов, +1056 / −1684 строк. Новые общие классы:
+
+- `locations/shared/thing.gd` (`NelvarThing`, абстрактный): имя узла, коллайдер (круг у деревьев,
+  иначе след), слой камней, окклюдер, `set_art`, `set_gust`, рисование с наклоном, F3, глаз статуи
+  (`_watch`, `_draw_eye`). Узлы стихий задают только свои правила (`_kind_names`, `_is_rock`,
+  `_is_round`, `_eye_colors`, `occludes`): огонь — искры, лёд — блики (`_draw_marks`), земля — лилии
+  и обработку статуй. Огонь по-прежнему без `_process`. `thing` в базе без типа (у каждой стихии
+  свой `Thing`), поэтому в `thicket_main._pop_dew` и `thicket_thing.hides` добавлены типы;
+- `NelvarGround.index_things`/`hits_solid`: сетка твёрдого и нумерация вещей; у стихий
+  `has_clearance` — одна строка, `thicket_data.is_blocked` тоже через `hits_solid`. `can_spawn_at`
+  оставлен в стихиях: он абстрактный нарочно;
+- тень: обёртки `_shadow` в `ice_painter`/`fire_painter` убраны, вызывается
+  `canvas.shadow(..., SHADOW)` (параметр цвета уже был с 2.1);
+- `NelvarGeyserSpray` (`Puff`/`Drop`, `_count`, движение, отрисовка; хуки `_puff_alpha`,
+  `_draw_drop`, `_landed`, `_draw_under`) — база обоих гейзеров. Диск пара печёт
+  `NelvarSmoke.bake_puff(radius, palette, glow)`, им же пользуется дым;
+- `NelvarPointGrid`: `_add`/`_nearby` генераторов вулкана, пещеры и чащи;
+- `NelvarGroundField`: `origin`/`size`/`data`, `texture()`, `rgba_texture()`, `_pixel`, `_box`,
+  `_box_around`, `_add_box`. Поле пещеры `field` переименовано в `data`;
+- `fx/pixel_burst.gd` (`NelvarPixelBurst.spawn`): разовый выброс частиц чащи, обвала и льда;
+- `locations/shared/pixel_noise.gdshaderinc`: `BAYER`/`bayer`, `bayer2`/`bayer4`, `hash12`,
+  `hash32`, `value_noise`, `fbm`. Вырезаны только побайтно совпадающие копии из 20 шейдеров (−357
+  строк); свои `fbm` неба Пустоты и шумовая функция меню переименованы (`sky_fbm`, `sine_noise`).
+
+Воздух: `_hash` в `bridge_painter` уже был вписан в цикл (2.1), остался один. `_inside`/`_on_edge`
+деревьев и кустов → `NelvarPixelArt.in_wobbly`/`on_wobbly_edge`. Обводка и «внутренность» кустов
+→ статические `NelvarSpriteCanvas.outline_body`/`interior_of` (их же зовут методы холста).
+`NelvarGiantArt.ramp` удалён, вызовы идут в `NelvarPixelArt.ramp` (параметр стал `Array`: палитры
+коры не типизированы). `index_trails` и заодно `index_hazards` теперь строятся один раз, в
+генераторе; `finish()` их больше не повторяет.
+
+Враги: `enemies/enemy_art.gd` (`NelvarEnemyArt.texture` — общий кэш с ключом «чей|что|…»,
+`NelvarEnemyArt.shadow`). В `NelvarEnemy`: `_seek_player`, `_player_alive`, `_kick`/`_spring`,
+`_blinking`, `_fade_out`, `_leave_behind`. Моргание свистуна теперь как у бегунка (глаза
+закрываются со следующего кадра, длительность та же).
+
+Атаки: `attacks/wind_sheet.gd` (`NelvarWindSheet.aim`: строка листа и отражения),
+`NelvarPixelArt.FIGURE_TEXEL` вместо `TEXEL`/`SHEET_TEXEL = 3.0` в 8 файлах, `RAMP` вихря берётся у
+шлейфа. `core/view_rect.gd` (`NelvarViewRect.of`): `NelvarLocation.view_rect`, частицы ветра,
+гейзеры, дым, муравьи, плавучки, угольки и мотыльки.
+
+UI: `ui/button_sounds.gd` (`NelvarButtonSounds`) в обоих меню; `main_menu._quit` дожидается
+щелчка и зовёт `GameMusic.quit_game()`; `NelvarMutation.version_color` читает акценты из
+`core/realities/*.tres` (один раз).
+
+Проверка: `tests/art_prints.gd`, 15 карт-сидов — все текстуры байт-в-байт как на HEAD. Хэш
+«data» сменился только из-за порядка свойств (`_solid_grid` переехал в базу): с сортировкой имён
+данные генераторов чащи, вулкана, пещеры совпали с HEAD. 22 затронутых шейдера (и 4, что включают
+изменённые `.gdshaderinc`) отрисованы с параметрами по умолчанию на HEAD и сейчас — пиксели
+совпали, ошибок компиляции нет. Узлы вещей проверены отдельным скриптом (глаз, взгляд, блики,
+наклон, слои, коллайдеры, искры). Тесты (headless): `locations`, `ui`, `settings`, `mutations`, `hopper`, `runner`,
+`whistler`, `props`, `terrain`, `console`, `flow`, `world`, `forest`, `void`, `crater`, `cave`,
+`thicket` — все 17 PASS, ни одного `SCRIPT ERROR` в логах.
+
+Замечено попутно: `test_locations` прошёл (142 проверки), когда `thicket_main.gd` не
+компилировался, — карта молча не поднялась.
+
 ### 4.4. 🟢 Мёртвый код (0 ссылок в репозитории, включая тесты) [П]
 
 - **core/ui:**

@@ -68,7 +68,7 @@ func paint(prop: NelvarPropData.PropSpec, style: NelvarTerrainStyle) -> NelvarPr
 	levels.resize(size.x * size.y)
 	for blob in blobs:
 		_paint_blob(art, blob, step, grid, colors, body, levels)
-	_outline_silhouette(art, body, levels, outline,
+	NelvarSpriteCanvas.outline_body(art.image, body, levels, outline,
 		ROCK_OUTLINE_LEVEL if solid else BUSH_OUTLINE_LEVEL)
 	if solid:
 		if prop.radius >= 20.0:
@@ -126,7 +126,7 @@ func _blob(rng: RandomNumberGenerator, center: Vector2, axes: Vector2, flat: flo
 
 ## Paints a lit blob over the ones before it. Where its own shaded rim crosses earlier
 ## blobs it darkens to the deepest shade, which separates the clumps softly; the hard
-## outline goes only round the outer silhouette (see _outline_silhouette).
+## outline goes only round the outer silhouette (NelvarSpriteCanvas.outline_body).
 func _paint_blob(art: NelvarPropArt, blob: Blob, step: float, grid: Vector2i,
 		colors: Array[Color], body: PackedByteArray, levels: PackedFloat32Array) -> void:
 	var reach := blob.axes * (1.0 + blob.wobble)
@@ -137,7 +137,7 @@ func _paint_blob(art: NelvarPropArt, blob: Blob, step: float, grid: Vector2i,
 	for y in range(maxi(0, int(from.y)), mini(size.y, int(to.y) + 1)):
 		for x in range(maxi(0, int(from.x)), mini(size.x, int(to.x) + 1)):
 			var point := art.local_rect.position + Vector2(x + 0.5, y + 0.5) * step
-			var local := _inside(blob, point)
+			var local := NelvarPixelArt.in_wobbly(point, blob.center, blob.axes, blob.phase, blob.wobble, blob.flat)
 			if local.x == INF:
 				continue
 			var cell := grid + Vector2i(x, y)
@@ -146,55 +146,16 @@ func _paint_blob(art: NelvarPropArt, blob: Blob, step: float, grid: Vector2i,
 			var grain := NelvarPixelArt.value_noise(cell.x * 0.45, cell.y * 0.45, blob.salt + 5) - 0.5
 			var level := 0.35 + 0.5 * lit + blob.bias + grain * blob.texture * 2.0
 			var color := NelvarPixelArt.ramp(colors, level, cell)
-			if level < BUSH_OUTLINE_LEVEL and _on_edge(blob, point, step):
+			if level < BUSH_OUTLINE_LEVEL and NelvarPixelArt.on_wobbly_edge(point, step, blob.center, blob.axes, blob.phase, blob.wobble, blob.flat):
 				color = colors[0]
 			art.image.set_pixel(x, y, color)
 			body[y * size.x + x] = 1
 			levels[y * size.x + x] = level
 
 
-## Shaded pixels on the outer edge of the whole prop get the dark outline; the brightly
-## lit upper-right edge stays open, as in the menu art.
-func _outline_silhouette(art: NelvarPropArt, body: PackedByteArray, levels: PackedFloat32Array,
-		outline: Color, outline_level: float) -> void:
-	var size := art.image.get_size()
-	for y in size.y:
-		for x in size.x:
-			var index := y * size.x + x
-			if body[index] == 0 or levels[index] >= outline_level:
-				continue
-			if x == 0 or y == 0 or x == size.x - 1 or y == size.y - 1 \
-					or body[index - 1] == 0 or body[index + 1] == 0 \
-					or body[index - size.x] == 0 or body[index + size.x] == 0:
-				art.image.set_pixel(x, y, outline)
-
-
-## Position inside the blob's wobbly, flat-bottomed ellipse in unit coordinates, or INF.
-func _inside(blob: Blob, point: Vector2) -> Vector2:
-	var local := (point - blob.center) / blob.axes
-	if local.y > blob.flat:
-		return Vector2(INF, INF)
-	var distance := local.length()
-	var edge := 1.0
-	if distance > 0.0:
-		var direction := local / distance
-		edge += blob.wobble * (NelvarPixelArt.value_noise(direction.x * 1.7 + blob.phase.x,
-			direction.y * 1.7 + blob.phase.y, 7) * 2.0 - 1.0)
-	if distance > edge:
-		return Vector2(INF, INF)
-	return local / edge
-
-
-func _on_edge(blob: Blob, point: Vector2, step: float) -> bool:
-	for offset: Vector2 in [Vector2(step, 0), Vector2(-step, 0), Vector2(0, step), Vector2(0, -step)]:
-		if _inside(blob, point + offset).x == INF:
-			return true
-	return false
-
-
 ## A few short dark cracks running down the stone.
 func _cracks(art: NelvarPropArt, body: PackedByteArray, rng: RandomNumberGenerator) -> void:
-	var inner := _interior(body, art.image.get_size())
+	var inner := NelvarSpriteCanvas.interior_of(body, art.image.get_size())
 	if inner.is_empty():
 		return
 	var width := art.image.get_width()
@@ -230,21 +191,10 @@ func _moss(art: NelvarPropArt, body: PackedByteArray, grid: Vector2i, salt: int)
 
 
 func _blossoms(art: NelvarPropArt, body: PackedByteArray, rng: RandomNumberGenerator) -> void:
-	var inner := _interior(body, art.image.get_size())
+	var inner := NelvarSpriteCanvas.interior_of(body, art.image.get_size())
 	if inner.is_empty():
 		return
 	var color := BLOSSOMS[rng.randi_range(0, BLOSSOMS.size() - 1)]
 	for blossom in rng.randi_range(4, 6):
 		art.image.set_pixelv(inner[rng.randi_range(0, inner.size() - 1)], color)
 
-
-## Body pixels whose four neighbours are body pixels too.
-func _interior(body: PackedByteArray, size: Vector2i) -> Array[Vector2i]:
-	var result: Array[Vector2i] = []
-	for y in range(1, size.y - 1):
-		for x in range(1, size.x - 1):
-			var index := y * size.x + x
-			if body[index] == 1 and body[index - 1] == 1 and body[index + 1] == 1 \
-					and body[index - size.x] == 1 and body[index + size.x] == 1:
-				result.append(Vector2i(x, y))
-	return result

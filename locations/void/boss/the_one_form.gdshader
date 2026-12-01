@@ -25,11 +25,7 @@ void vertex() {
 	screen_texel = 3.0 * vec2(length(CANVAS_MATRIX[0].xy), length(CANVAS_MATRIX[1].xy));
 }
 
-float hash12(vec2 p) {
-	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-	p3 += dot(p3, p3.yzx + 33.33);
-	return fract((p3.x + p3.y) * p3.z);
-}
+#include "res://locations/shared/pixel_noise.gdshaderinc"
 
 float body_alpha(vec2 uv) {
 	return textureLod(screen_texture, uv, 0.0).a;

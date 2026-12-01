@@ -220,16 +220,16 @@ func paint_fallen_rows(plan: FallenPlan, rows: Vector2i) -> Sheet:
 						var breach := _breach_at(fallen, s * STEP)
 						var arch := (1.0 - pow(absf(s * STEP - breach.x) / (breach.y * 0.5), 2.0)) * top * 0.62
 						if z < arch - 1.0:
-							color = ramp(DARK_HOLE, z / maxf(arch, 1.0), gx, gy)
+							color = NelvarPixelArt.ramp(DARK_HOLE, z / maxf(arch, 1.0), Vector2i(gx, gy))
 							level = 0.1
 						elif z < arch + 1.0:
-							color = ramp(SPLINTER, 0.6, gx, gy)
+							color = NelvarPixelArt.ramp(SPLINTER, 0.6, Vector2i(gx, gy))
 				1:
-					color = ramp(SPLINTER, 0.55 + NelvarPixelArt.value_noise(gx * 0.5, gy * 0.5, salt) * 0.4, gx, gy)
+					color = NelvarPixelArt.ramp(SPLINTER, 0.55 + NelvarPixelArt.value_noise(gx * 0.5, gy * 0.5, salt) * 0.4, Vector2i(gx, gy))
 					level = 0.8
 				2:
-					color = ramp(ROT, 0.25 + z / maxf(1.0, tunnel) * 0.5
-						+ NelvarPixelArt.value_noise(gx * 0.3, gy * 0.3, salt + 2) * 0.3, gx, gy)
+					color = NelvarPixelArt.ramp(ROT, 0.25 + z / maxf(1.0, tunnel) * 0.5
+						+ NelvarPixelArt.value_noise(gx * 0.3, gy * 0.3, salt + 2) * 0.3, Vector2i(gx, gy))
 					level = 0.3
 					if NelvarPixelArt.hash01(floori(s / 5.0), floori(z / 3.0), salt + 4) < 0.05:
 						color = SPLINTER[1]
@@ -365,11 +365,11 @@ func paint_plate_columns(plan: PlatePlan, columns: Vector2i) -> Array:
 				var level := 0.35 + local.y * 0.15 * normal.x + (h / tall) * 0.3 + (0.15 if z == 0 else -0.1)
 				var color: Color
 				if strand > 0.55:
-					color = ramp(BARK[Wood.OAK], level + 0.1, gx, gy - z)
+					color = NelvarPixelArt.ramp(BARK[Wood.OAK], level + 0.1, Vector2i(gx, gy - z))
 				elif NelvarPixelArt.hash01(floori(local.y * half / 3.0), floori(h / 3.0), salt) < 0.04:
-					color = ramp(STONE, level, gx, gy - z)
+					color = NelvarPixelArt.ramp(STONE, level, Vector2i(gx, gy - z))
 				else:
-					color = ramp(SOIL, level + NelvarPixelArt.value_noise(gx * 0.3, (gy - z) * 0.3, salt + 1) * 0.3, gx, gy - z)
+					color = NelvarPixelArt.ramp(SOIL, level + NelvarPixelArt.value_noise(gx * 0.3, (gy - z) * 0.3, salt + 1) * 0.3, Vector2i(gx, gy - z))
 				var i := py * width + x
 				data[i * 4] = color.r8
 				data[i * 4 + 1] = color.g8

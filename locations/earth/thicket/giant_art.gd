@@ -1,7 +1,7 @@
 class_name NelvarGiantArt
 extends RefCounted
 ## What the painters of the giants (NelvarTrunkPainter, NelvarFallenPainter) share: the earth's style, lit from the upper right, Bayer-dithered
-## palettes on the world's art pixel grid (ramp()), dark outlines on the shaded edges; the
+## palettes on the world's art pixel grid (NelvarPixelArt.ramp()), dark outlines on the shaded edges; the
 ## bark and the palettes they all use; the plan of a big picture painted in bands; the shelf
 ## fungi of the standing and the fallen giants. Stateless, like the painters.
 
@@ -57,14 +57,6 @@ class Plan:
 		return whole
 
 
-static func ramp(colors: Array, level: float, x: int, y: int) -> Color:
-	var t := clampf(level, 0.0, 0.9999) * (colors.size() - 1)
-	var index := int(t)
-	if (t - index) * 16.0 > NelvarPixelArt.BAYER[(y & 3) * 4 + (x & 3)] + 0.5:
-		index += 1
-	return colors[mini(index, colors.size() - 1)]
-
-
 ## A shelf fungus on the bark: the top half of an ellipse of `axes` round `at`.
 func _shelf(sheet: Sheet, at: Vector2, axes: Vector2, salt: int) -> void:
 	for y in range(-int(axes.y) - 1, int(axes.y) + 2):
@@ -77,7 +69,7 @@ func _shelf(sheet: Sheet, at: Vector2, axes: Vector2, salt: int) -> void:
 			if not sheet.inside(p.x, p.y):
 				continue
 			var level := 0.75 - q.y * 0.3 + q.x * 0.15
-			var color := ramp(TINDER, level, p.x, p.y)
+			var color := NelvarPixelArt.ramp(TINDER, level, Vector2i(p.x, p.y))
 			if y == 1 or (y == 0 and absf(q.x) > 0.85):
 				color = TINDER[0]
 			elif y < 0 and absf(fmod(q.length() * 3.0, 1.0) - 0.5) < 0.12:

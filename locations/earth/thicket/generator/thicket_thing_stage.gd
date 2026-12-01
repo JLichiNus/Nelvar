@@ -30,7 +30,7 @@ func _fits(point: Vector2, radius: float, solid: bool, trail_gap: float, spacing
 	for puffball in _data.puffballs:
 		if point.distance_to(puffball.center) < radius + puffball.radius + (passage if solid else 8.0):
 			return false
-	for other: NelvarEarthData.Thing in _nearby(point, 300.0):
+	for other: NelvarEarthData.Thing in _grid.nearby(point, 300.0):
 		var distance := point.distance_to(other.position)
 		if other.solid and solid:
 			if distance < radius + other.spread() + passage:
@@ -253,7 +253,7 @@ func _mushrooms(rng: RandomNumberGenerator) -> void:
 
 
 func _cap_clear(point: Vector2, cap: float) -> bool:
-	for other: NelvarEarthData.Thing in _nearby(point, 400.0):
+	for other: NelvarEarthData.Thing in _grid.nearby(point, 400.0):
 		if other.kind == Kind.GIANT_MUSHROOM and other.position.distance_to(point) < (cap + other.size.x) * 0.75:
 			return false
 	return true
@@ -308,7 +308,7 @@ func _dew(rng: RandomNumberGenerator) -> void:
 				or _data.trail_clearance(point) < radius:
 			continue
 		var crowded := false
-		for other: NelvarEarthData.Thing in _nearby(point, 120.0):
+		for other: NelvarEarthData.Thing in _grid.nearby(point, 120.0):
 			if other.kind == Kind.DEW and other.position.distance_to(point) < 70.0:
 				crowded = true
 			elif other.solid and other.position.distance_to(point) < other.spread() + radius:
@@ -336,7 +336,7 @@ func _water_things(rng: RandomNumberGenerator) -> void:
 				continue
 			var point := pond.point_at(angle, rng.randf_range(10.0, 36.0))
 			var crowded := false
-			for other: NelvarEarthData.Thing in _nearby(point, 200.0):
+			for other: NelvarEarthData.Thing in _grid.nearby(point, 200.0):
 				if other.position.distance_to(point) < other.radius + 50.0:
 					crowded = true
 			if crowded or _data.trail_clearance(point) < 60.0:

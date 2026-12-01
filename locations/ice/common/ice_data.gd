@@ -223,13 +223,11 @@ var frozen: Array[Frozen] = []
 ## Holes broken in the thin ice so far (NelvarIceHazards keeps them).
 var holes: Array[Hole] = []
 
-const _GRID := 192.0
 const _CELL := 128.0
 ## Crevasse segments are listed this far round their crack, so crevasse_depth() is
 ## exact there.
 const _CREVASSE_REACH := 180.0
 const _FAR := -1000.0
-var _solid_grid := {}
 ## Cell -> crevasse segments [crevasse index, segment index].
 var _crevasse_grid := {}
 
@@ -389,15 +387,7 @@ func depth_anchors() -> PackedVector2Array:
 ## Free ground for a body of `radius`: on the ground, out of crevasses and holes, clear
 ## of trunks, rocks and other solid things. The enemy spawner uses it too.
 func has_clearance(point: Vector2, radius: float) -> bool:
-	if not is_open_ground(point, radius):
-		return false
-	var cell := Vector2i((point / _GRID).floor())
-	for y in range(cell.y - 1, cell.y + 2):
-		for x in range(cell.x - 1, cell.x + 2):
-			for thing: Thing in _solid_grid.get(Vector2i(x, y), []):
-				if ((point - thing.position) / (thing.footprint() + Vector2.ONE * radius)).length_squared() < 1.0:
-					return false
-	return true
+	return is_open_ground(point, radius) and not hits_solid(point, radius)
 
 
 ## Free ground for a new enemy (NelvarGround): what has_clearance says.
@@ -454,18 +444,4 @@ func finish() -> void:
 	index_crevasses()
 	for i in frozen.size():
 		frozen[i].id = i
-	_solid_grid.clear()
-	for i in things.size():
-		var thing := things[i]
-		thing.id = i
-		if not thing.solid:
-			continue
-		var reach := thing.spread()
-		var from := Vector2i(((thing.position - Vector2.ONE * reach) / _GRID).floor())
-		var to := Vector2i(((thing.position + Vector2.ONE * reach) / _GRID).floor())
-		for y in range(from.y, to.y + 1):
-			for x in range(from.x, to.x + 1):
-				var key := Vector2i(x, y)
-				if not _solid_grid.has(key):
-					_solid_grid[key] = []
-				_solid_grid[key].append(thing)
+	index_things(things)
