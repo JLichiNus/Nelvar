@@ -69,6 +69,11 @@ var _popped := false
 var _travelled := 0.0
 var _age := 0.0
 var _phase := 0.0
+## The look's part of the texture cache key (_ready): sizes and colours.
+var _style_key := ""
+## Wobble frame and side the sprite's texture is of; -1: none yet.
+var _shown_frame := -1
+var _shown_deflected := false
 
 @onready var visual: Node2D = $Visual
 @onready var sprite: Sprite2D = $Visual/Sprite
@@ -78,6 +83,9 @@ var _phase := 0.0
 
 func _ready() -> void:
 	_phase = randf() * TAU
+	_style_key = "%s|%s|%d|%s" % [radius, visual_radius, pixel_size, [
+		enemy_outline, enemy_rim, enemy_rim_light, enemy_fill,
+		wind_outline, wind_rim, wind_rim_light, wind_fill, highlight_color]]
 	# The shape is shared by every bubble of the scene: a different radius
 	# gets a copy of its own.
 	var circle := collision_shape.shape as CircleShape2D
@@ -236,8 +244,11 @@ func _update_visual() -> void:
 	var grow := clampf(_age / maxf(grow_duration, 0.01), 0.0, 1.0)
 	grow = 1.0 - (1.0 - grow) * (1.0 - grow)
 	var frame := int(_age * wobble_rate + _phase) % WOBBLE_FRAMES
-	var kind := "wind" if _deflected else "enemy"
-	sprite.texture = _cached_texture(kind, frame, _paint_bubble.bind(_deflected, frame))
+	if frame != _shown_frame or _deflected != _shown_deflected:
+		_shown_frame = frame
+		_shown_deflected = _deflected
+		var kind := "wind" if _deflected else "enemy"
+		sprite.texture = _cached_texture(kind, frame, _paint_bubble.bind(_deflected, frame))
 	visual.scale = Vector2.ONE * lerpf(0.25, 1.0, grow)
 	# The bob snaps to whole texels: the bubble stays on the pixel grid.
 	var bob := roundf(sin(_age * bob_rate * TAU / 2.0 + _phase) * bob_height / pixel_size) * pixel_size
@@ -246,9 +257,7 @@ func _update_visual() -> void:
 
 
 func _cached_texture(kind: String, frame: int, painter: Callable) -> ImageTexture:
-	var key := "%s|%d|%s|%s|%d|%s" % [kind, frame, radius, visual_radius, pixel_size, [
-		enemy_outline, enemy_rim, enemy_rim_light, enemy_fill,
-		wind_outline, wind_rim, wind_rim_light, wind_fill, highlight_color]]
+	var key := "%s|%d|%s" % [kind, frame, _style_key]
 	if not _texture_cache.has(key):
 		_texture_cache[key] = ImageTexture.create_from_image(painter.call())
 	return _texture_cache[key]

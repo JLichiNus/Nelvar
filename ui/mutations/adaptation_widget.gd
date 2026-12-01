@@ -26,8 +26,14 @@ func bind(director: NelvarMutationDirector) -> void:
 
 
 func _update_adaptation(value: float, threshold: float) -> void:
-	_progress = clampf(value / threshold, 0.0, 1.0) if threshold > 0.0 else 0.0
-	queue_redraw()
+	var progress := clampf(value / threshold, 0.0, 1.0) if threshold > 0.0 else 0.0
+	# The meter grows every frame by a fraction of a pixel: redrawn only when
+	# its filled part gains one.
+	var inner := _meter_rect().grow(-ART_PIXEL).size.x
+	var grown := _fill_width(inner, progress) != _fill_width(inner, _progress)
+	_progress = progress
+	if grown:
+		queue_redraw()
 
 
 func _update_queue() -> void:
@@ -59,8 +65,7 @@ func _draw() -> void:
 	if urgent:
 		accent = URGENT
 
-	var meter := Rect2(0.0, 63.0, snappedf(size.x, ART_PIXEL), 15.0)
-	_draw_bar(meter, _progress, NelvarMutation.version_color(own))
+	_draw_bar(_meter_rect(), _progress, NelvarMutation.version_color(own))
 
 	var owners := _owners.duplicate()
 	# The director has already popped the waiting turn from upcoming_owners().
@@ -98,9 +103,17 @@ func _draw_bar(rect: Rect2, ratio: float, fill: Color) -> void:
 	draw_rect(rect.grow(-ART_PIXEL / 2.0), Color.WHITE, false, ART_PIXEL)
 	var inner := rect.grow(-ART_PIXEL)
 	draw_rect(inner, BACK)
-	var width := snappedf(inner.size.x * clampf(ratio, 0.0, 1.0), ART_PIXEL)
+	var width := _fill_width(inner.size.x, ratio)
 	if width > 0.0:
 		draw_rect(Rect2(inner.position, Vector2(width, inner.size.y)), fill)
+
+
+func _meter_rect() -> Rect2:
+	return Rect2(0.0, 63.0, snappedf(size.x, ART_PIXEL), 15.0)
+
+
+static func _fill_width(inner_width: float, ratio: float) -> float:
+	return snappedf(inner_width * clampf(ratio, 0.0, 1.0), ART_PIXEL)
 
 
 func _draw_sigil(center: Vector2, owner: int, color: Color, first: bool) -> void:

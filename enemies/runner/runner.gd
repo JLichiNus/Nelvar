@@ -92,6 +92,9 @@ enum Eye { OPEN, BLINK, FOCUS, DIZZY }
 @export var step_volume_db: float = -13.0
 
 static var _texture_cache := {}
+## Every Runner in the tree (_enter_tree/_exit_tree): the pack _separation() keeps
+## apart, without asking the tree for the enemies group by every Runner each frame.
+static var _pack: Array[NelvarRunner] = []
 
 var _state := State.CHASE
 var _state_time := 0.0
@@ -147,9 +150,14 @@ func _ready() -> void:
 	_set_look(Pose.STAND, Eye.OPEN)
 
 
+func _enter_tree() -> void:
+	_pack.append(self)
+
+
 # Freed by someone else mid-dash (a restart, the spawner): the wind trail lives
 # with the parent and must be let go.
 func _exit_tree() -> void:
+	_pack.erase(self)
 	_release_trail()
 
 
@@ -265,13 +273,15 @@ func _chase_target() -> Vector2:
 # Runners keep a little apart, so a pack reads as several birds, not a heap.
 func _separation() -> Vector2:
 	var push := Vector2.ZERO
-	for node in get_tree().get_nodes_in_group(&"enemies"):
-		var other := node as NelvarRunner
-		if other == null or other == self:
+	var at := global_position
+	var reach := separation_radius * separation_radius
+	for other in _pack:
+		if other == self or other.is_dead():
 			continue
-		var away := global_position - other.global_position
-		var distance := away.length()
-		if distance > 0.01 and distance < separation_radius:
+		var away := at - other.global_position
+		var distance_squared := away.length_squared()
+		if distance_squared > 0.0001 and distance_squared < reach:
+			var distance := sqrt(distance_squared)
 			push += away / distance * (1.0 - distance / separation_radius)
 	return push
 

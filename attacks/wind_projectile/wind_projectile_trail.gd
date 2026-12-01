@@ -40,6 +40,8 @@ func _ready() -> void:
 	top_level = true
 	global_position = Vector2.ZERO
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	# Без частиц узлу нечего делать: _add() включит его снова.
+	set_process(not _puffs.is_empty())
 
 
 ## Шарик сообщает, где его центр и куда он летит, каждый физический кадр.
@@ -69,7 +71,7 @@ func release(at: Vector2, direction: Vector2, burst: int) -> void:
 	for i in burst:
 		var angle := TAU * (i + randf() * 0.6) / burst
 		var out := Vector2.from_angle(angle)
-		_puffs.append(_make_puff(at, out * randf_range(60.0, 120.0) - direction * 30.0, out))
+		_add(_make_puff(at, out * randf_range(60.0, 120.0) - direction * 30.0, out))
 	if _puffs.is_empty():
 		queue_free()
 
@@ -78,7 +80,7 @@ func release(at: Vector2, direction: Vector2, burst: int) -> void:
 ## heading — куда летел источник (штрих молодой частицы тянется вдоль него).
 func emit_puff(at: Vector2, velocity: Vector2, heading: Vector2) -> void:
 	if _emitting:
-		_puffs.append(_make_puff(at, velocity, heading))
+		_add(_make_puff(at, velocity, heading))
 
 
 func _spawn(at: Vector2, direction: Vector2) -> void:
@@ -89,7 +91,12 @@ func _spawn(at: Vector2, direction: Vector2) -> void:
 		-direction * randf_range(drift_back.x, drift_back.y)
 		+ normal * randf_range(drift_side.x, drift_side.y)
 	)
-	_puffs.append(_make_puff(at + normal * randf_range(0.0, 3.0), velocity, direction))
+	_add(_make_puff(at + normal * randf_range(0.0, 3.0), velocity, direction))
+
+
+func _add(puff: Dictionary) -> void:
+	_puffs.append(puff)
+	set_process(true)
 
 
 func _make_puff(at: Vector2, velocity: Vector2, heading: Vector2) -> Dictionary:
@@ -107,7 +114,8 @@ func _make_puff(at: Vector2, velocity: Vector2, heading: Vector2) -> Dictionary:
 
 func _process(delta: float) -> void:
 	var damping := exp(-delta * 4.0)
-	var alive: Array[Dictionary] = []
+	# Живые сдвигаются к началу на месте — без нового массива каждый кадр.
+	var alive := 0
 	for puff in _puffs:
 		puff.age += delta
 		if puff.age >= puff.life:
@@ -115,11 +123,15 @@ func _process(delta: float) -> void:
 		puff.pos += puff.vel * delta
 		puff.vel *= damping
 		puff.spin += puff.turn * delta
-		alive.append(puff)
-	_puffs = alive
-	if _puffs.is_empty() and not _emitting:
-		queue_free()
-		return
+		_puffs[alive] = puff
+		alive += 1
+	_puffs.resize(alive)
+	if _puffs.is_empty():
+		if not _emitting:
+			queue_free()
+			return
+		# Последний кадр стирает растаявшие частицы, дальше узел спит до _add().
+		set_process(false)
 	queue_redraw()
 
 

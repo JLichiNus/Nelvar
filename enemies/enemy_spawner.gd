@@ -13,7 +13,7 @@ extends Node2D
 # false — ждать вызова start(), например пока генерируется мир.
 @export var auto_start: bool = true
 @export var initial_count: int = 25
-@export var max_alive: int = 100
+@export var max_alive: int = 25
 @export var spawn_interval: float = 2.5
 @export var min_distance_from_player: float = 450.0
 @export var spawn_area := Rect2(80, 80, 3296, 1784)

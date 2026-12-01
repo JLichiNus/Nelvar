@@ -16,6 +16,8 @@ func _ready() -> void:
 	top_level = true
 	global_position = Vector2.ZERO
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	# Without puffs there is nothing to do: emit() wakes it up.
+	set_process(not _puffs.is_empty())
 
 
 ## `size` in texels; `rise` pulls it up (dust) or, negative, lets it fall;
@@ -26,6 +28,7 @@ func emit(at: Vector2, velocity: Vector2, color: Color, life: float,
 		"pos": at, "vel": velocity, "color": color, "age": 0.0, "life": life,
 		"size": size, "rise": rise, "sway": sway, "phase": randf() * TAU,
 	})
+	set_process(true)
 
 
 func release() -> void:
@@ -35,7 +38,8 @@ func release() -> void:
 
 
 func _process(delta: float) -> void:
-	var alive: Array[Dictionary] = []
+	# The living ones move up in place: no new array every frame.
+	var alive := 0
 	for puff in _puffs:
 		puff.age += delta
 		if puff.age >= puff.life:
@@ -46,11 +50,15 @@ func _process(delta: float) -> void:
 		if puff.sway > 0.0:
 			drift.x = sin(puff.age * 5.0 + puff.phase) * puff.sway
 		puff.pos += (puff.vel + drift) * delta
-		alive.append(puff)
-	_puffs = alive
-	if _puffs.is_empty() and _released:
-		queue_free()
-		return
+		_puffs[alive] = puff
+		alive += 1
+	_puffs.resize(alive)
+	if _puffs.is_empty():
+		if _released:
+			queue_free()
+			return
+		# This frame wipes the last puffs off; then it sleeps until emit().
+		set_process(false)
 	queue_redraw()
 
 

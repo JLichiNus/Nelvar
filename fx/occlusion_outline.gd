@@ -12,6 +12,10 @@ extends CanvasGroup
 const MAX_OCCLUDERS := 6
 const GRID_CELL := 256.0
 const OUTLINE_SHADER := preload("res://fx/occlusion_outline.gdshader")
+## Персонаж дальше этого от края экрана (мировые пиксели) не ищет препятствий:
+## его контур всё равно не виден.
+const SCREEN_MARGIN := 160.0
+const _NO_OCCLUDERS: Array = []
 
 
 class Occluder:
@@ -24,6 +28,10 @@ class Occluder:
 # Препятствия неподвижны, поэтому раскладываются по клеткам мира один раз.
 static var _grid := {}
 static var _occluders := {}
+# Видимая часть мира: одна на кадр и холст, её делят все персонажи.
+static var _screen := Rect2()
+static var _screen_frame := -1
+static var _screen_canvas := RID()
 
 @export var sources: Array[Node2D] = []
 @export var outline_color := Color(1.0, 1.0, 1.0, 0.9)
@@ -35,6 +43,10 @@ var _silhouette: Node2D
 var _shader_material: ShaderMaterial
 var _texture_params: Array[StringName] = []
 var _rect_params: Array[StringName] = []
+## Препятствия этого кадра; массив переиспользуется.
+var _found: Array[Occluder] = []
+## Препятствия, чьи uniform'ы сейчас стоят в материале: ставятся только изменившиеся.
+var _shown: Array[Occluder] = []
 
 
 static func add_occluder(node: Node2D, texture: Texture2D, rect: Rect2) -> void:
@@ -96,45 +108,63 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	var occluders := _find_occluders()
+	var owner_node := get_parent() as Node2D
+	if owner_node == null or _grid.is_empty() or not _on_screen(owner_node.global_position):
+		visible = false
+		return
+	_find_occluders(owner_node.global_position.y)
 	# Пустая группа всё равно стоила бы отдельного буфера — прячем её целиком.
-	visible = not occluders.is_empty()
+	visible = not _found.is_empty()
 	if not visible:
 		return
-	_shader_material.set_shader_parameter("occluder_count", occluders.size())
-	for i in occluders.size():
-		var occluder := occluders[i]
+	if _found.size() != _shown.size():
+		_shader_material.set_shader_parameter(&"occluder_count", _found.size())
+	for i in _found.size():
+		var occluder := _found[i]
+		if i < _shown.size() and _shown[i] == occluder:
+			continue
 		_shader_material.set_shader_parameter(_texture_params[i], occluder.texture)
 		_shader_material.set_shader_parameter(_rect_params[i], Vector4(
 			occluder.rect.position.x, occluder.rect.position.y,
 			occluder.rect.size.x, occluder.rect.size.y))
+	_shown.assign(_found)
 	_silhouette.queue_redraw()
 
 
-func _find_occluders() -> Array[Occluder]:
-	var found: Array[Occluder] = []
+func _on_screen(at: Vector2) -> bool:
+	var frame := Engine.get_process_frames()
+	var canvas := get_canvas()
+	if frame != _screen_frame or canvas != _screen_canvas:
+		_screen = (get_canvas_transform().affine_inverse() * get_viewport_rect()).grow(SCREEN_MARGIN)
+		_screen_frame = frame
+		_screen_canvas = canvas
+	return _screen.has_point(at)
+
+
+# Препятствия перед персонажем (depth — Y его основания) — в _found.
+func _find_occluders(depth: float) -> void:
+	_found.clear()
 	var bounds := _sources_rect()
-	var owner_node := get_parent() as Node2D
-	if not bounds.has_area() or owner_node == null:
-		return found
-	var depth := owner_node.global_position.y
-	var seen := {}
-	for cell in _cells(bounds):
-		for occluder: Occluder in _grid.get(cell, []):
-			if seen.has(occluder):
-				continue
-			seen[occluder] = true
-			# Реестр статический и переживает смену сцены — забытая запись не должна ронять игру.
-			if not is_instance_valid(occluder.node):
-				continue
-			if occluder.node.global_position.y > depth and occluder.rect.intersects(bounds):
-				found.append(occluder)
-	if found.size() > MAX_OCCLUDERS:
+	if not bounds.has_area():
+		return
+	var from := Vector2i((bounds.position / GRID_CELL).floor())
+	var to := Vector2i((bounds.end / GRID_CELL).floor())
+	for y in range(from.y, to.y + 1):
+		for x in range(from.x, to.x + 1):
+			for occluder: Occluder in _grid.get(Vector2i(x, y), _NO_OCCLUDERS):
+				# Большое препятствие лежит в нескольких клетках.
+				if _found.has(occluder):
+					continue
+				# Реестр статический и переживает смену сцены — забытая запись не должна ронять игру.
+				if not is_instance_valid(occluder.node):
+					continue
+				if occluder.node.global_position.y > depth and occluder.rect.intersects(bounds):
+					_found.append(occluder)
+	if _found.size() > MAX_OCCLUDERS:
 		# Важнее всего те, что закрывают большую часть персонажа.
-		found.sort_custom(func(a: Occluder, b: Occluder) -> bool:
+		_found.sort_custom(func(a: Occluder, b: Occluder) -> bool:
 			return _area(a.rect.intersection(bounds)) > _area(b.rect.intersection(bounds)))
-		found.resize(MAX_OCCLUDERS)
-	return found
+		_found.resize(MAX_OCCLUDERS)
 
 
 func _sources_rect() -> Rect2:
@@ -177,14 +207,30 @@ static func _source_texture(source: Node2D) -> Texture2D:
 
 
 # Как у Sprite2D: отрицательный размер прямоугольника отражает текстуру на месте.
+# source — Sprite2D или AnimatedSprite2D (у других _source_texture() даёт null).
 static func _source_rect(source: Node2D, texture: Texture2D, with_flip: bool) -> Rect2:
 	var size := texture.get_size()
-	var offset: Vector2 = source.get("offset")
-	if source.get("centered"):
+	var offset: Vector2
+	var centered: bool
+	var flip_h: bool
+	var flip_v: bool
+	var sprite := source as Sprite2D
+	if sprite != null:
+		offset = sprite.offset
+		centered = sprite.centered
+		flip_h = sprite.flip_h
+		flip_v = sprite.flip_v
+	else:
+		var animated := source as AnimatedSprite2D
+		offset = animated.offset
+		centered = animated.centered
+		flip_h = animated.flip_h
+		flip_v = animated.flip_v
+	if centered:
 		offset -= size / 2.0
-	if with_flip and source.get("flip_h"):
+	if with_flip and flip_h:
 		size.x = -size.x
-	if with_flip and source.get("flip_v"):
+	if with_flip and flip_v:
 		size.y = -size.y
 	return Rect2(offset, size)
 
