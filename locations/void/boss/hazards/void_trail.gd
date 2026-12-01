@@ -21,6 +21,8 @@ var _wave_hit := false
 var _jag := PackedFloat32Array()
 var _lights: Array[PointLight2D] = []
 var _seed := 0
+## The glow's scatter: one generator, reseeded on every draw.
+var _draw_rng := RandomNumberGenerator.new()
 var _crackle: AudioStreamPlayer2D
 
 func _setup() -> void:
@@ -192,7 +194,7 @@ func _draw_glow() -> void:
 			var bracket := mark
 			bracket.a *= 0.6
 			_glow.draw_line(end - side * reach, end + side * reach, bracket, 2.0)
-		var rng := RandomNumberGenerator.new()
+		var rng := _draw_rng
 		rng.seed = _seed
 		var thread := PALE
 		thread.a = 0.35 + 0.5 * k

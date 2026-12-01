@@ -48,6 +48,10 @@ const ERROR_COLOR := Color(1.0, 0.46, 0.4)
 var commands := NelvarCommandTree.new()
 
 var _open := false
+## The closed log needs a full pass (a line came, the console closed); some of its newest
+## lines are still fading out.
+var _log_dirty := true
+var _log_fading := false
 var _was_paused := false
 var _root: Control
 var _line: LineEdit
@@ -117,6 +121,7 @@ func close() -> void:
 	if not _open:
 		return
 	_open = false
+	_log_dirty = true
 	get_tree().paused = _was_paused
 	_line.release_focus()
 	_line.hide()
@@ -335,6 +340,7 @@ func _print(text: String, kind: int) -> void:
 	label.add_theme_stylebox_override(&"normal", _box(Color(0.02, 0.02, 0.04, 0.6), 8.0, 2.0))
 	_log.add_child(label)
 	_entries.append({"label": label, "time": Time.get_ticks_msec()})
+	_log_dirty = true
 	while _entries.size() > LOG_LIMIT:
 		var old: Label = _entries.pop_front()["label"]
 		old.queue_free()
@@ -347,13 +353,23 @@ func _clear() -> void:
 		(entry["label"] as Label).queue_free()
 	_entries.clear()
 	_scroll = 0
+	_log_dirty = true
 
 
 func _layout_log() -> void:
 	var now := Time.get_ticks_msec()
 	var newest := _entries.size() - 1 - (_scroll if _open else 0)
 	var count := LOG_SHOWN_OPEN if _open else LOG_SHOWN_CLOSED
-	for i in _entries.size():
+	# Closed with nothing new, only the newest few lines can change (fading out); once they
+	# are gone there is nothing to do until the next line.
+	var from := 0
+	if not _open and not _log_dirty:
+		if not _log_fading:
+			return
+		from = maxi(0, _entries.size() - count)
+	_log_dirty = false
+	_log_fading = false
+	for i in range(from, _entries.size()):
 		var label: Label = _entries[i]["label"]
 		var shown := i <= newest and i > newest - count
 		var alpha := 1.0
@@ -361,6 +377,7 @@ func _layout_log() -> void:
 			var age := (now - int(_entries[i]["time"])) / 1000.0
 			alpha = clampf((LOG_LIFETIME - age) / LOG_FADE, 0.0, 1.0)
 			shown = alpha > 0.0
+			_log_fading = _log_fading or shown
 		label.visible = shown
 		label.modulate.a = alpha
 	var bottom := minf(_root.size.y - LOG_BOTTOM, _line.position.y - 8.0)

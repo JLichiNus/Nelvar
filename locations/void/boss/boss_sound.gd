@@ -116,7 +116,7 @@ static func _may_play(name: StringName, host: Node) -> bool:
 	var now := Time.get_ticks_msec() / 1000.0
 	if GAP.has(name) and now - float(_last.get(name, -1000.0)) < float(GAP[name]):
 		return false
-	if VOICES.has(name) and host.get_tree().get_nodes_in_group(_group(name)).size() >= int(VOICES[name]):
+	if VOICES.has(name) and host.get_tree().get_node_count_in_group(_group(name)) >= int(VOICES[name]):
 		return false
 	_last[name] = now
 	return true

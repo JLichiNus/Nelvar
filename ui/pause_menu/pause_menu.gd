@@ -89,9 +89,7 @@ func _ready() -> void:
 	# Every button here sounds, also the settings' and the inventory's,
 	# including ones added later. Hooked up before the buttons' own handlers,
 	# so the click is already playing when a button leaves the scene.
-	for button in find_children("*", "BaseButton", true, false):
-		_add_button_sounds(button)
-	get_tree().node_added.connect(_on_node_added)
+	_watch_buttons(self)
 
 	resume_button.pressed.connect(_resume)
 	settings_button.pressed.connect(_open_settings)
@@ -329,9 +327,15 @@ func _make_player(stream: AudioStream) -> AudioStreamPlayer:
 	return player
 
 
-func _on_node_added(node: Node) -> void:
-	if node is BaseButton and is_ancestor_of(node):
+## Gives every button under `node` its sounds, and keeps watching that branch for buttons
+## added later (each node's child_entered_tree, not the whole tree's node_added).
+func _watch_buttons(node: Node) -> void:
+	if node is BaseButton:
 		_add_button_sounds(node)
+	if not node.child_entered_tree.is_connected(_watch_buttons):
+		node.child_entered_tree.connect(_watch_buttons)
+	for child in node.get_children():
+		_watch_buttons(child)
 
 
 func _add_button_sounds(button: BaseButton) -> void:

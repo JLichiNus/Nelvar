@@ -15,6 +15,8 @@ var _edge: PackedVector2Array
 var _along: PackedFloat32Array
 var _opened := false
 var _seed := 0
+## The glow's scatter: one generator, reseeded on every draw.
+var _draw_rng := RandomNumberGenerator.new()
 var _head: PointLight2D
 var _head_sparks: CPUParticles2D
 var _hum: AudioStreamPlayer2D
@@ -142,7 +144,7 @@ func _draw_glow() -> void:
 	var side := direction.orthogonal()
 	var top := PackedVector2Array()
 	var bottom := PackedVector2Array()
-	var rng := RandomNumberGenerator.new()
+	var rng := _draw_rng
 	rng.seed = _seed + int(age * 20.0)
 	for i in range(1, _edge.size()):
 		var a := open_at(_along[i - 1])

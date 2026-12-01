@@ -6,10 +6,15 @@ extends Node2D
 ## (ripples()). Where a body is depends on the time only.
 
 const STEP := NelvarIceData.PIXEL
+## How far past the screen's edge a body may still show (world units).
+const MARGIN := 300.0
 
 var floaters: Array[NelvarCaveData.Floater] = []
 var _arts: Array[NelvarIceArt] = []
 var _time := 0.0
+## What is on screen, with room for a body (only those are drawn); something was drawn last frame.
+var _view := Rect2()
+var _drawing := false
 
 
 ## `arts[i]` is the painted art of `cave.floaters[i]`.
@@ -23,7 +28,17 @@ func setup(cave: NelvarCaveData, arts: Array) -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
-	queue_redraw()
+	var to_world := get_viewport().get_canvas_transform().affine_inverse()
+	_view = Rect2(to_world * Vector2.ZERO, to_world.basis_xform(get_viewport_rect().size)).grow(MARGIN)
+	var busy := false
+	for floater in floaters:
+		if _view.has_point(floater.position_at(_time)):
+			busy = true
+			break
+	# Redrawn while a body is on screen, and once more as the last one leaves it.
+	if busy or _drawing:
+		_drawing = busy
+		queue_redraw()
 
 
 ## Where floater `i` is now (snapped to the art pixels, bobbing).
@@ -47,6 +62,8 @@ func _draw() -> void:
 		var floater := floaters[i]
 		var art := _arts[i]
 		var at := position_of(i)
+		if not _view.has_point(at):
+			continue
 		# Facing the way it drifts: the body was painted facing its own way.
 		var going := cos(floater.drift.z + TAU * _time / maxf(floater.drift.y, 1.0) + PI * 0.5)
 		var flip := (going > 0.0) == floater.facing_left

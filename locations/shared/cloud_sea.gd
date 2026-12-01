@@ -23,7 +23,11 @@ signal view_updated(shift: Vector2, breath: float)
 ## World units per cloud pixel; main.gd matches it to the terrain pixel size.
 @export var texel_size: float = 4.0
 ## Share of the sea torn open to the sky below: 0 = solid cover.
-@export_range(0.0, 0.6, 0.01) var hole_amount: float = 0.14
+@export_range(0.0, 0.6, 0.01) var hole_amount: float = 0.14:
+	set(value):
+		hole_amount = value
+		if _material != null:
+			_material.set_shader_parameter("hole_amount", value)
 ## What fills the backdrop; the Void draws its own sky with the same uniforms.
 @export var shader: Shader = SEA_SHADER
 ## Keeps the shader's alpha: what lies below the layer shows through (the ice maps'
@@ -54,6 +58,7 @@ func _ready() -> void:
 	add_child(_viewport)
 	_material = ShaderMaterial.new()
 	_material.shader = shader
+	_material.set_shader_parameter("hole_amount", hole_amount)
 	_sea = ColorRect.new()
 	_sea.material = _material
 	_viewport.add_child(_sea)
@@ -112,5 +117,4 @@ func _update_view() -> void:
 	_material.set_shader_parameter("base_pixel", base)
 	_material.set_shader_parameter("sea_size", Vector2(pixels))
 	_material.set_shader_parameter("breath_time", _time)
-	_material.set_shader_parameter("hole_amount", hole_amount)
 	view_updated.emit(corner - top_left / texel_size + _seed_offset, _time)

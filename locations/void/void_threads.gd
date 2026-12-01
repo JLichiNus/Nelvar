@@ -16,9 +16,14 @@ class Trail:
 	var from: Vector2
 	var to: Vector2
 	var gap: NelvarVoidData.Gap
+	## Around it with its halos (local).
+	var bounds: Rect2
 
 var _threads: Array[Trail] = []
 var _time := 0.0
+## What is on screen (local); whether a thread was drawn last frame.
+var _view := Rect2()
+var _drawing := false
 
 
 func setup(data: NelvarVoidData) -> void:
@@ -42,15 +47,25 @@ func setup(data: NelvarVoidData) -> void:
 		thread.to = points[1] + direction * OVERLAP
 		thread.gap = here.gap
 		_threads.append(thread)
+		thread.bounds = Rect2(thread.from, Vector2.ZERO).expand(thread.to).grow(12.0)
 
 
 func _process(delta: float) -> void:
 	_time += delta
-	queue_redraw()
+	# Redrawn only while some thread is on screen (and once more as the last one leaves).
+	_view = get_global_transform_with_canvas().affine_inverse() * get_viewport_rect()
+	var busy := false
+	for thread in _threads:
+		busy = busy or _view.intersects(thread.bounds)
+	if busy or _drawing:
+		_drawing = busy
+		queue_redraw()
 
 
 func _draw() -> void:
 	for thread in _threads:
+		if not _view.intersects(thread.bounds):
+			continue
 		var length := thread.from.distance_to(thread.to)
 		var direction := thread.from.direction_to(thread.to)
 		var spacing: float = SPACING[thread.gap]

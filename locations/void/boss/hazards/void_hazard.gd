@@ -23,6 +23,8 @@ var player: NelvarPlayer
 var damage := 20.0
 var age := 0.0
 var _glow: Node2D
+## Whether this kind draws its dark part at all (_draw); half of them only glow.
+var _draws_dark := false
 
 func _init() -> void:
 	add_to_group("void_hazards")
@@ -38,6 +40,7 @@ func _ready() -> void:
 	_glow.material = add
 	_glow.draw.connect(_draw_glow)
 	add_child(_glow)
+	_draws_dark = has_method(&"_draw")
 	_setup()
 
 func _physics_process(delta: float) -> void:
@@ -45,7 +48,8 @@ func _physics_process(delta: float) -> void:
 	_step(delta)
 
 func _process(_delta: float) -> void:
-	queue_redraw()
+	if _draws_dark:
+		queue_redraw()
 	_glow.queue_redraw()
 
 func _setup() -> void:

@@ -15,6 +15,8 @@ signal game_changed()
 ## The game window gained or lost focus (see is_window_focused()).
 signal window_focus_changed(focused: bool)
 
+## How long a slider's setting waits after its last step before it is written (ms).
+const SAVE_DELAY_MS := 500
 const PATH := "user://settings.cfg"
 ## Developer start flags of settings saved before the catalog, in the order they were
 ## read then, and the maps they stand for; the first alpha maps (earth, fire, ice: git tag
@@ -102,6 +104,8 @@ var _had_focus := false
 var pause_on_focus_loss := true
 ## The VSync mode last set on the window (-1: none yet).
 var _applied_vsync := -1
+## When a slider's setting is to be written (Time.get_ticks_msec; -1: nothing waits).
+var _save_at := -1
 
 
 func _ready() -> void:
@@ -155,6 +159,8 @@ func _notification(what: int) -> void:
 
 
 func _process(delta: float) -> void:
+	if _save_at >= 0 and Time.get_ticks_msec() >= _save_at:
+		_save()
 	# Headless runs (the tests) have no window to be focused.
 	if DisplayServer.get_name() == "headless":
 		return
@@ -244,7 +250,7 @@ func set_max_fps(fps: int) -> void:
 		return
 	max_fps = fps
 	_apply_display()
-	_save()
+	_save_soon()
 	display_changed.emit()
 
 
@@ -295,7 +301,7 @@ func set_brightness(value: float) -> void:
 	if is_equal_approx(value, brightness):
 		return
 	brightness = value
-	_save()
+	_save_soon()
 	display_changed.emit()
 
 
@@ -391,7 +397,7 @@ func set_damage_vignette(strength: float) -> void:
 	if is_equal_approx(strength, damage_vignette):
 		return
 	damage_vignette = strength
-	_save()
+	_save_soon()
 	damage_vignette_changed.emit()
 
 
@@ -419,7 +425,7 @@ func set_volume(bus: StringName, value: float) -> void:
 		return
 	volumes[bus] = value
 	_apply_volume(bus)
-	_save()
+	_save_soon()
 	volume_changed.emit(bus, value)
 
 
@@ -437,7 +443,19 @@ func _apply_volume(bus: StringName) -> void:
 	AudioServer.set_bus_volume_db(index, linear_to_db(value * value) if value > 0.0 else -80.0)
 
 
+## A slider moves in many small steps: its setting is written once it rests for
+## SAVE_DELAY_MS (or when the game quits), not on every step.
+func _save_soon() -> void:
+	_save_at = Time.get_ticks_msec() + SAVE_DELAY_MS
+
+
+func _exit_tree() -> void:
+	if _save_at >= 0:
+		_save()
+
+
 func _save() -> void:
+	_save_at = -1
 	var config := ConfigFile.new()
 	# Keep any other sections already saved. A file that does not parse is kept aside
 	# rather than lost: it is overwritten with these settings alone.

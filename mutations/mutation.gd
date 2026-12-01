@@ -165,10 +165,13 @@ static func stage_name(stage: int) -> String:
 	return STAGE_NAMES[clampi(stage - 1, 0, STAGE_NAMES.size() - 1)]
 
 
+## "{0.5}" in a description: an amount per stage. Compiled once for all mutations.
+static var _amount_pattern := RegEx.create_from_string("\\{([0-9.]+)\\}")
+
+
 func _format_line(line: String, stage: int) -> String:
 	var result := line
-	var regex := RegEx.create_from_string("\\{([0-9.]+)\\}")
-	for found in regex.search_all(line):
+	for found in _amount_pattern.search_all(line):
 		var amount := float(found.get_string(1)) * stage
 		result = result.replace(found.get_string(), ("%.1f" % amount).trim_suffix(".0"))
 	return result

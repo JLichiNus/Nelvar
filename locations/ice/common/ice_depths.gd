@@ -113,6 +113,7 @@ func _ready() -> void:
 	process_priority = 100
 	_material = ShaderMaterial.new()
 	_material.shader = SHADER
+	_material.set_shader_parameter("texel_size", float(STEP))
 	_water = ColorRect.new()
 	_water.name = "Water"
 	_water.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -193,7 +194,6 @@ func _update_view() -> void:
 	_material.set_shader_parameter("rect_origin", view.position)
 	_material.set_shader_parameter("rect_size", view.size)
 	_material.set_shader_parameter("shift", snap(center * (1.0 - PARALLAX)))
-	_material.set_shader_parameter("texel_size", float(STEP))
 	_material.set_shader_parameter("time", _time)
 	for i in _holders.size():
 		_holders[i].position = snap((center - _anchors[i]) * (1.0 - PARALLAX))

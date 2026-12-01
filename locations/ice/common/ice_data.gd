@@ -290,6 +290,11 @@ func grip_at(point: Vector2) -> float:
 	return 1.0 if lake_depth(point) <= 0.0 else ICE_GRIP
 
 
+## How well a surface (Surface) holds: 1 on snow and stone, ICE_GRIP on any ice.
+static func grip_of(surface: int) -> float:
+	return 1.0 if surface == Surface.SNOW or surface == Surface.STONE else ICE_GRIP
+
+
 ## Depth into a crevasse without the bridges (x) and with them (y): positive in the
 ## crack, negative on the snow (how far to the crack within a couple of hundred units,
 ## -1000 further away). A bridge is snow in y only.

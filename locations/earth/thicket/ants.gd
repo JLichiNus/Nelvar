@@ -208,20 +208,28 @@ func _squash(column: Column, i: int, spot: Vector2) -> void:
 
 func _draw() -> void:
 	var cell := Vector2.ONE * STEP
+	# Only what is on screen (an ant or a smear reaches 4 art pixels from its spot).
+	var to_world := get_viewport().get_canvas_transform().affine_inverse()
+	var view := Rect2(to_world * Vector2.ZERO, to_world.basis_xform(get_viewport_rect().size)).grow(STEP * 6.0)
 	for splat in splats:
-		_draw_splat(splat, cell)
+		if view.has_point(splat.position):
+			_draw_splat(splat, cell)
 	for column in columns:
 		for i in column.count:
 			if not is_walking(column, i):
 				continue
 			var spot := ant_position(column, i)
+			if not view.has_point(spot):
+				continue
 			var at := (spot / STEP).floor()
 			var step := int(_time * 10.0 + i) % 2
-			# Three body segments along the way it walks (drawn sideways or upright).
+			# Three body segments along the way it walks (drawn sideways or upright): the
+			# back two and the middle as one rect, then the shine and the head.
 			var along := _facing(column, i, spot)
 			var across := Vector2(-along.y, along.x)
-			for k in [-2, -1, 0, 1, 2]:
-				draw_rect(Rect2((at + along * k) * STEP, cell), BODY if k != 1 else SHINE)
+			draw_rect(Rect2((at - along * 2.0) * STEP, cell).merge(Rect2(at * STEP, cell)), BODY)
+			draw_rect(Rect2((at + along) * STEP, cell), SHINE)
+			draw_rect(Rect2((at + along * 2.0) * STEP, cell), BODY)
 			for k in [-1, 0, 1]:
 				var swing := (1 if (k + step) % 2 == 0 else 0)
 				draw_rect(Rect2((at + along * k + across * 2.0 + along * swing) * STEP, cell), LEG)

@@ -221,6 +221,7 @@ const _LINE_REACH := 200.0
 var _hall_grid := {}
 ## Cell -> [passage index, segment index] near it.
 var _passage_grid := {}
+const _NO_ENTRIES := []
 ## Cell -> Vector2i(chasm index, segment index) near it.
 var _chasm_grid := {}
 var _walkable := PackedByteArray()
@@ -304,7 +305,7 @@ func hall_depth(point: Vector2) -> float:
 ## there); index -1 with none within about two hundred units.
 func passage_near(point: Vector2) -> Vector3:
 	var best := Vector3(-1, INF, 0.0)
-	for entry: Vector2i in _passage_grid.get(_line_cell(point), []):
+	for entry: Vector2i in _passage_grid.get(_line_cell(point), _NO_ENTRIES):
 		var passage := passages[entry.x]
 		var a := passage.points[entry.y]
 		var b := passage.points[entry.y + 1]
@@ -327,21 +328,30 @@ func passage_depth(point: Vector2) -> float:
 ## On the smooth ice of an icy passage: inside its corridor (and a little more), out of
 ## the halls.
 func icy_at(point: Vector2) -> bool:
-	var nearest := {}
-	for entry: Vector2i in _passage_grid.get(_line_cell(point), []):
+	# No containers: this runs several times a physics frame (the player, every hopper).
+	var entries: Array = _passage_grid.get(_line_cell(point), _NO_ENTRIES)
+	var count := entries.size()
+	for i in count:
+		var entry: Vector2i = entries[i]
 		var passage := passages[entry.x]
 		if not passage.icy:
 			continue
 		var a := passage.points[entry.y]
-		var b := passage.points[entry.y + 1]
-		var closest := Geometry2D.get_closest_point_to_segment(point, a, b)
+		var closest := Geometry2D.get_closest_point_to_segment(point, a, passage.points[entry.y + 1])
 		var distance := point.distance_to(closest)
-		var known: Variant = nearest.get(entry.x)
-		if known == null or (known as Vector2).x > distance:
-			nearest[entry.x] = Vector2(distance, passage.lengths[entry.y] + a.distance_to(closest))
-	for p: int in nearest:
-		var found: Vector2 = nearest[p]
-		if found.x < passages[p].half_width_at(found.y) + ICY_SPARE and hall_depth(point) < -10.0:
+		# Only the passage's nearest segment here counts (the first of equals).
+		var nearest := true
+		for j in count:
+			var other: Vector2i = entries[j]
+			if j == i or other.x != entry.x:
+				continue
+			var d := point.distance_to(Geometry2D.get_closest_point_to_segment(point,
+				passage.points[other.y], passage.points[other.y + 1]))
+			if d < distance or (d == distance and j < i):
+				nearest = false
+				break
+		if nearest and distance < passage.half_width_at(passage.lengths[entry.y] + a.distance_to(closest)) + ICY_SPARE \
+				and hall_depth(point) < -10.0:
 			return true
 	return false
 
@@ -509,10 +519,7 @@ func ice_at(point: Vector2) -> int:
 
 ## How well the ground holds: 1 on stone and snow, ICE_GRIP on any ice.
 func grip_at(point: Vector2) -> float:
-	var surface := ice_at(point)
-	if surface == Surface.SNOW or surface == Surface.STONE:
-		return 1.0
-	return ICE_GRIP
+	return grip_of(ice_at(point))
 
 
 ## What a step onto the point leads into: a crevasse, a chasm, the water (an open hole or

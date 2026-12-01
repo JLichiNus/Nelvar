@@ -48,6 +48,8 @@ var _puffs: Array[Puff] = []
 var _drops: Array[Drop] = []
 var _textures := {}
 var _rng := RandomNumberGenerator.new()
+## Something was drawn last frame.
+var _drawing := false
 var _fountain_timer := 0.0
 var _burst_timer := 2.0
 var _embers: NelvarEmbers
@@ -176,20 +178,19 @@ func _process(delta: float) -> void:
 		elif stage == 1:
 			for i in _count(delta * 7.0 * progress):
 				_jet(geyser.position, false, 0.25)
-	var keep: Array[Puff] = []
+	var kept := 0
 	for puff in _puffs:
 		puff.age += delta
-		if puff.age < 0.0:
-			keep.append(puff)
-			continue
-		if puff.age >= puff.life:
-			continue
-		puff.velocity = puff.velocity.lerp(Vector2(WIND.x * 1.5, -30.0), minf(1.0, delta * 1.6))
-		puff.position += puff.velocity * delta
-		puff.radius = minf(puff.radius + puff.grow * delta, MAX_RADIUS)
-		keep.append(puff)
-	_puffs = keep
-	var falling: Array[Drop] = []
+		if puff.age >= 0.0:
+			if puff.age >= puff.life:
+				continue
+			puff.velocity = puff.velocity.lerp(Vector2(WIND.x * 1.5, -30.0), minf(1.0, delta * 1.6))
+			puff.position += puff.velocity * delta
+			puff.radius = minf(puff.radius + puff.grow * delta, MAX_RADIUS)
+		_puffs[kept] = puff
+		kept += 1
+	_puffs.resize(kept)
+	kept = 0
 	for drop in _drops:
 		drop.age += delta
 		drop.lift -= GRAVITY * delta
@@ -199,9 +200,14 @@ func _process(delta: float) -> void:
 			if _embers != null and _rng.randf() < 0.3:
 				_embers.burst(drop.position, 1, 0.4)
 			continue
-		falling.append(drop)
-	_drops = falling
-	queue_redraw()
+		_drops[kept] = drop
+		kept += 1
+	_drops.resize(kept)
+	# Redrawn while there is anything to draw, and once more to clear the last of it.
+	var busy := not (_puffs.is_empty() and _drops.is_empty())
+	if busy or _drawing:
+		_drawing = busy
+		queue_redraw()
 
 
 func _draw() -> void:

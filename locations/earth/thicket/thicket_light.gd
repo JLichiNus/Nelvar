@@ -9,6 +9,8 @@ extends RefCounted
 const STEP := NelvarEarthData.PIXEL
 const MAX_GLOWS := 16
 const GLOW := Color(0.18, 0.42, 0.44)
+## How near the player a glowing mushroom lights up (world units).
+const GLOW_REACH := 1000.0
 
 var _data: NelvarThicketData
 var _ground: NelvarCloudSea
@@ -18,6 +20,12 @@ var _pollen_layer: Node2D
 ## The tops of the glowing mushrooms.
 var _glows: Array[Vector2] = []
 var _motes: Array[CPUParticles2D] = []
+## What the shaders were last sent: the pits (padded to MAX_PITS), the crack, the glows near
+## the player (indices into _glows; [-1] before the first send).
+var _pits: Array[Vector4] = []
+var _pit_count := -1
+var _crack := Vector4(INF, 0.0, 0.0, 0.0)
+var _near_glows := PackedInt32Array([-1])
 
 
 func _init(data: NelvarThicketData, ground: NelvarCloudSea, shade: NelvarCloudSea, shine: NelvarCloudSea,
@@ -27,6 +35,7 @@ func _init(data: NelvarThicketData, ground: NelvarCloudSea, shade: NelvarCloudSe
 	_shade = shade
 	_shine = shine
 	_pollen_layer = pollen_layer
+	_pits.resize(NelvarThicketData.MAX_PITS)
 
 
 ## Once the floor's maps are built: the floor, the shade and the shine, the pollen.
@@ -128,32 +137,52 @@ func _setup_pollen() -> void:
 
 
 ## Every frame: the pollen near the screen, the time, the pits, the crack under a standing
-## player (x, y, stage, size; zero: none), the glowing mushrooms near the player.
+## player (x, y, stage, size; zero: none), the glowing mushrooms near the player. Only what
+## changed is sent to the shaders.
 func update(time: float, view: Rect2, player_point: Vector2, crack: Vector4) -> void:
 	for i in _motes.size():
-		_motes[i].emitting = view.grow(_data.clearings[i].radius).has_point(_data.clearings[i].center)
+		var near := view.grow(_data.clearings[i].radius).has_point(_data.clearings[i].center)
+		if _motes[i].emitting != near:
+			_motes[i].emitting = near
 	var material := _ground.backdrop_material()
 	material.set_shader_parameter("time", time)
-	var pits: Array[Vector4] = []
-	for pit in _data.pits:
-		pits.append(Vector4(pit.center.x, pit.center.y, pit.radius, pit.age))
-	material.set_shader_parameter("pit_count", pits.size())
-	while pits.size() < NelvarThicketData.MAX_PITS:
-		pits.append(Vector4.ZERO)
-	material.set_shader_parameter("pits", pits)
-	material.set_shader_parameter("crack", crack)
+	# The pits age every frame, so they go while there are any (and once more when none are left).
+	if not _data.pits.is_empty() or _pit_count != 0:
+		_pit_count = _data.pits.size()
+		_pits.fill(Vector4.ZERO)
+		for i in _pit_count:
+			var pit := _data.pits[i]
+			_pits[i] = Vector4(pit.center.x, pit.center.y, pit.radius, pit.age)
+		material.set_shader_parameter("pit_count", _pit_count)
+		material.set_shader_parameter("pits", _pits)
+	if crack != _crack:
+		_crack = crack
+		material.set_shader_parameter("crack", crack)
 	_shade.backdrop_material().set_shader_parameter("time", time)
 	var glow := _shine.backdrop_material()
 	glow.set_shader_parameter("time", time)
-	var near := _glows.filter(func(p: Vector2) -> bool: return p.distance_to(player_point) < 1000.0)
+	_update_glows(glow, player_point)
+
+
+## The glowing mushrooms within reach of the player (the first MAX_GLOWS), sent when the set changes.
+func _update_glows(glow: ShaderMaterial, player_point: Vector2) -> void:
+	var near := PackedInt32Array()
+	for i in _glows.size():
+		if _glows[i].distance_squared_to(player_point) < GLOW_REACH * GLOW_REACH:
+			near.append(i)
+			if near.size() == MAX_GLOWS:
+				break
+	if near == _near_glows:
+		return
+	_near_glows = near
 	var glows: Array[Vector4] = []
 	var tints := PackedVector3Array()
-	for p: Vector2 in near.slice(0, MAX_GLOWS):
-		glows.append(Vector4(p.x / STEP, p.y / STEP, 16.0, 0.9))
-		tints.append(Vector3(GLOW.r, GLOW.g, GLOW.b))
-	glow.set_shader_parameter("glow_count", glows.size())
-	while glows.size() < MAX_GLOWS:
-		glows.append(Vector4.ZERO)
-		tints.append(Vector3.ZERO)
+	glows.resize(MAX_GLOWS)
+	tints.resize(MAX_GLOWS)
+	for k in near.size():
+		var p := _glows[near[k]]
+		glows[k] = Vector4(p.x / STEP, p.y / STEP, 16.0, 0.9)
+		tints[k] = Vector3(GLOW.r, GLOW.g, GLOW.b)
+	glow.set_shader_parameter("glow_count", near.size())
 	glow.set_shader_parameter("glows", glows)
 	glow.set_shader_parameter("glow_tint", tints)

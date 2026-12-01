@@ -52,6 +52,8 @@ var _textures := {}
 var _rng := RandomNumberGenerator.new()
 var _timers := PackedFloat32Array()
 var _bank_timers := PackedFloat32Array()
+## What is on screen, with room for the biggest puff (only those are drawn).
+var _drawn := Rect2(-1e9, -1e9, 2e9, 2e9)
 
 
 ## `source`: the map's data — its world_seed, and its smoke_banks if it has any.
@@ -137,27 +139,37 @@ func _bank_puff(bank: int, settled: bool) -> Puff:
 func _process(delta: float) -> void:
 	var viewport := get_viewport()
 	var to_world := viewport.get_canvas_transform().affine_inverse()
-	var view := Rect2(to_world * Vector2.ZERO, to_world.basis_xform(viewport.get_visible_rect().size)).grow(400.0)
-	var points := wisps + plumes
-	for i in points.size():
-		var plume := i >= wisps.size()
-		if not view.grow(800.0 if plume else 0.0).has_point(points[i]):
+	var screen := Rect2(to_world * Vector2.ZERO, to_world.basis_xform(viewport.get_visible_rect().size))
+	_drawn = screen.grow(MAX_RADIUS * 2 * STEP)
+	var view := screen.grow(400.0)
+	for i in wisps.size():
+		if not view.has_point(wisps[i]):
 			continue
 		_timers[i] -= delta
 		if _timers[i] <= 0.0:
-			_timers[i] = _rng.randf_range(0.7, 1.2) if plume else _rng.randf_range(0.35, 0.8)
-			_emit(points[i], plume)
+			_timers[i] = _rng.randf_range(0.35, 0.8)
+			_emit(wisps[i], false)
+	var plume_view := view.grow(800.0)
+	var first := wisps.size()
+	for i in plumes.size():
+		if not plume_view.has_point(plumes[i]):
+			continue
+		_timers[first + i] -= delta
+		if _timers[first + i] <= 0.0:
+			_timers[first + i] = _rng.randf_range(0.7, 1.2)
+			_emit(plumes[i], true)
 	for b in _banks.size():
 		_bank_timers[b] -= delta
 		if _bank_timers[b] <= 0.0:
 			_bank_timers[b] = 0.5
 			if bank_density(b) < _bank_target(b):
 				_puffs.append(_bank_puff(b, false))
-	var keep: Array[Puff] = []
+	var kept := 0
 	for puff in _puffs:
 		if _update(puff, delta):
-			keep.append(puff)
-	_puffs = keep
+			_puffs[kept] = puff
+			kept += 1
+	_puffs.resize(kept)
 	queue_redraw()
 
 
@@ -251,6 +263,8 @@ func _update(puff: Puff, delta: float) -> bool:
 
 func _draw() -> void:
 	for puff in _puffs:
+		if not _drawn.has_point(puff.position):
+			continue
 		var r := clampi(roundi(puff.radius), 2, MAX_RADIUS)
 		var texture: ImageTexture = _textures[Vector2i(1 if puff.source == Source.PLUME else 0, r)]
 		var at := (puff.position / STEP).floor() * STEP - Vector2.ONE * r * STEP

@@ -100,6 +100,8 @@ var _branch_art: NelvarSpriteArt
 var _above: Node2D
 var _actors: Node2D
 var _time := 0.0
+## Something was drawn last frame (the shadows, the falling things).
+var _drawing := false
 
 
 func setup(thicket: NelvarThicketData, the_player: NelvarPlayer, actors: Node2D, balls: NelvarPuffballs) -> void:
@@ -149,22 +151,33 @@ func step(time: float, delta: float) -> void:
 		if _next_branch <= 0.0:
 			_next_branch = _rng.randf_range(BRANCH_INTERVAL.x, BRANCH_INTERVAL.y)
 			_drop_branch(time)
-	for drop: Drop in drops.duplicate():
+	var i := 0
+	while i < drops.size():
+		var drop := drops[i]
 		var age := drop.age(time)
 		if not drop.struck and age >= drop.warn:
 			drop.struck = true
 			_strike(drop)
 		if age > drop.warn + 0.4:
-			drops.erase(drop)
-	for item: Lying in lying.duplicate():
+			drops.remove_at(i)
+		else:
+			i += 1
+	i = 0
+	while i < lying.size():
+		var item := lying[i]
 		item.age += delta
 		if item.age >= item.life:
-			lying.erase(item)
+			lying.remove_at(i)
 			item.queue_free()
-		elif item.life - item.age < 2.0:
+			continue
+		if item.life - item.age < 2.0:
 			item.queue_redraw()
-	queue_redraw()
-	_above.queue_redraw()
+		i += 1
+	# Redrawn while anything falls, and once more to clear the last of it.
+	if not drops.is_empty() or _drawing:
+		_drawing = not drops.is_empty()
+		queue_redraw()
+		_above.queue_redraw()
 
 
 func _shadows() -> int:
@@ -331,15 +344,20 @@ func _dithered_ellipse(center: Vector2, axes: Vector2, color: Color) -> void:
 		return
 	var from := ((center - axes) / STEP).floor()
 	var to := ((center + axes) / STEP).ceil()
+	# Each row's runs of filled pixels go as one rect.
 	for y in range(int(from.y), int(to.y) + 1):
-		for x in range(int(from.x), int(to.x) + 1):
-			var point := (Vector2(x, y) + Vector2(0.5, 0.5)) * STEP
-			var d := ((point - center) / axes).length_squared()
-			if d > 1.0:
-				continue
-			if d > 0.6 and (1.0 - (d - 0.6) / 0.4) * 16.0 <= NelvarPixelArt.bayer(Vector2i(x, y)) + 0.5:
-				continue
-			draw_rect(Rect2(Vector2(x, y) * STEP, Vector2.ONE * STEP), color)
+		var run := -1
+		for x in range(int(from.x), int(to.x) + 2):
+			var filled := false
+			if x <= int(to.x):
+				var point := (Vector2(x, y) + Vector2(0.5, 0.5)) * STEP
+				var d := ((point - center) / axes).length_squared()
+				filled = d <= 1.0 and (d <= 0.6 or (1.0 - (d - 0.6) / 0.4) * 16.0 > NelvarPixelArt.bayer(Vector2i(x, y)) + 0.5)
+			if filled and run < 0:
+				run = x
+			elif not filled and run >= 0:
+				draw_rect(Rect2(Vector2(run, y) * STEP, Vector2(x - run, 1) * STEP), color)
+				run = -1
 
 
 ## The falling things in their last moments, and the leaves fluttering down ahead of them.

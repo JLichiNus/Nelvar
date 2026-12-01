@@ -43,6 +43,8 @@ var _drops: Array[Drop] = []
 var _bubbles := PackedVector3Array()
 var _textures := {}
 var _rng := RandomNumberGenerator.new()
+## Something was drawn last frame.
+var _drawing := false
 
 
 func setup(cave: NelvarCaveData) -> void:
@@ -130,28 +132,32 @@ func _process(delta: float) -> void:
 				_puffs.append(puff)
 			if _rng.randf() < delta * 30.0 * power:
 				_throw(geyser.position + Vector2(0.0, -geyser.mouth * 0.5), 2, 0.8 * power)
-	var keep: Array[Puff] = []
+	var kept := 0
 	for puff in _puffs:
 		puff.age += delta
-		if puff.age < 0.0:
-			keep.append(puff)
-			continue
-		if puff.age >= puff.life:
-			continue
-		puff.velocity = puff.velocity.lerp(Vector2(NelvarWind.DRIFT.x, -26.0), minf(1.0, delta * 1.6))
-		puff.position += puff.velocity * delta
-		puff.radius = minf(puff.radius + puff.grow * delta, MAX_RADIUS)
-		keep.append(puff)
-	_puffs = keep
-	var falling: Array[Drop] = []
+		if puff.age >= 0.0:
+			if puff.age >= puff.life:
+				continue
+			puff.velocity = puff.velocity.lerp(Vector2(NelvarWind.DRIFT.x, -26.0), minf(1.0, delta * 1.6))
+			puff.position += puff.velocity * delta
+			puff.radius = minf(puff.radius + puff.grow * delta, MAX_RADIUS)
+		_puffs[kept] = puff
+		kept += 1
+	_puffs.resize(kept)
+	kept = 0
 	for drop in _drops:
 		drop.lift -= GRAVITY * delta
 		drop.height += drop.lift * delta
 		drop.position += drop.velocity * delta
 		if drop.height > 0.0 or drop.lift > 0.0:
-			falling.append(drop)
-	_drops = falling
-	queue_redraw()
+			_drops[kept] = drop
+			kept += 1
+	_drops.resize(kept)
+	# Redrawn while there is anything to draw, and once more to clear the last of it.
+	var busy := not (_bubbles.is_empty() and _puffs.is_empty() and _drops.is_empty())
+	if busy or _drawing:
+		_drawing = busy
+		queue_redraw()
 
 
 func _count(rate: float) -> int:

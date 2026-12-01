@@ -96,11 +96,12 @@ func step(delta: float) -> void:
 		guard.update(delta, true, false)
 		_stand_anchor = Vector2.INF
 		return
-	player.traction = data.grip_at(point)
+	var surface := data.ice_at(point)
+	player.traction = NelvarIceData.grip_of(surface)
 	var kind := data.fall_kind(point)
 	var ground := kind == Fall.NONE
 	if ground:
-		_thin_ice(point, delta)
+		_thin_ice(point, surface, delta)
 	if guard.update(delta, ground, ground and data.is_safe_spot(point)):
 		fall(kind)
 
@@ -123,8 +124,8 @@ func fall(kind: int) -> void:
 
 ## Thin ice holds a running player, not a standing one: standing a moment in one spot
 ## cracks it; a crack that held breaks at once under the next step.
-func _thin_ice(point: Vector2, delta: float) -> void:
-	if data.ice_at(point) != NelvarIceData.Surface.THIN:
+func _thin_ice(point: Vector2, surface: int, delta: float) -> void:
+	if surface != NelvarIceData.Surface.THIN:
 		_stand_anchor = Vector2.INF
 		return
 	for crack in cracks:

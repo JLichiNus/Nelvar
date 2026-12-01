@@ -124,9 +124,7 @@ func _ready() -> void:
 	# Every button of the menu and its panels sounds on hover and press,
 	# including ones added later. Hooked up before the buttons' own handlers so
 	# the click is already playing when Play or Quit leaves the menu.
-	for button in find_children("*", "BaseButton", true, false):
-		_add_button_sounds(button)
-	get_tree().node_added.connect(_on_node_added)
+	_watch_buttons(self)
 	play_button.pressed.connect(_on_play_pressed)
 	settings_button.pressed.connect(_open_settings)
 	about_button.pressed.connect(_open.bind(about_panel, about_button, about_back))
@@ -207,7 +205,7 @@ func _show_instant(element: NelvarMenuElement) -> void:
 	logo_glow.modulate = element.accent
 	_set_cursor(element)
 	for other: NelvarMenuElement in _particles:
-		_particles[other].modulate.a = 1.0 if other == element else 0.0
+		_set_particle_alpha(1.0 if other == element else 0.0, _particles[other])
 
 
 func _request_element(element: NelvarMenuElement, origin: Vector2) -> void:
@@ -277,7 +275,8 @@ func _show_labels_and_particles(element: NelvarMenuElement) -> void:
 	_particle_tween = create_tween().set_parallel()
 	for other: NelvarMenuElement in _particles:
 		var target := 1.0 if other == element else 0.0
-		_particle_tween.tween_property(_particles[other], "modulate:a", target, PARTICLE_FADE)
+		var particles: CPUParticles2D = _particles[other]
+		_particle_tween.tween_method(_set_particle_alpha.bind(particles), particles.modulate.a, target, PARTICLE_FADE)
 
 
 ## The cursor changes together with the reality behind the menu.
@@ -391,7 +390,8 @@ func _kill_button_tween(button: Button) -> void:
 
 
 # --- Particles ---------------------------------------------------------------
-# One always-running system per reality; switching realities cross-fades them.
+# One system per reality; switching realities cross-fades them. A faded-out one stands
+# still and hidden (its particles wait where they were) until it fades in again.
 
 func _create_particles() -> CPUParticles2D:
 	var particles := CPUParticles2D.new()
@@ -405,9 +405,15 @@ func _create_particles() -> CPUParticles2D:
 	ramp.colors = PackedColorArray([
 		Color(1, 1, 1, 0), Color.WHITE, Color.WHITE, Color(1, 1, 1, 0)])
 	particles.color_ramp = ramp
-	particles.modulate.a = 0.0
+	_set_particle_alpha(0.0, particles)
 	particle_root.add_child(particles)
 	return particles
+
+
+func _set_particle_alpha(alpha: float, particles: CPUParticles2D) -> void:
+	particles.modulate.a = alpha
+	particles.visible = alpha > 0.0
+	particles.process_mode = Node.PROCESS_MODE_INHERIT if alpha > 0.0 else Node.PROCESS_MODE_DISABLED
 
 
 func _layout_particles() -> void:
@@ -606,9 +612,15 @@ func _quit() -> void:
 
 # --- Sounds ------------------------------------------------------------------
 
-func _on_node_added(node: Node) -> void:
-	if node is BaseButton and is_ancestor_of(node):
+## Gives every button under `node` its sounds, and keeps watching that branch for buttons
+## added later (each node's child_entered_tree, not the whole tree's node_added).
+func _watch_buttons(node: Node) -> void:
+	if node is BaseButton:
 		_add_button_sounds(node)
+	if not node.child_entered_tree.is_connected(_watch_buttons):
+		node.child_entered_tree.connect(_watch_buttons)
+	for child in node.get_children():
+		_watch_buttons(child)
 
 
 func _add_button_sounds(button: BaseButton) -> void:

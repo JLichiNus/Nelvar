@@ -477,10 +477,7 @@ func _process(delta: float) -> void:
 	var flares: Array[Vector4] = []
 	var heat: Array[Vector4] = []
 	var center := player.global_position
-	var near_geysers := data.geysers.duplicate()
-	near_geysers.sort_custom(func(a: NelvarCaveData.Geyser, b: NelvarCaveData.Geyser) -> bool:
-		return a.position.distance_squared_to(center) < b.position.distance_squared_to(center))
-	for geyser: NelvarCaveData.Geyser in near_geysers.slice(0, MAX_HEAT):
+	for geyser in _nearest_geysers(center):
 		var stage := geyser.stage_at(clock)
 		var progress := geyser.progress_at(clock)
 		var g := geyser.position / STEP
@@ -509,6 +506,23 @@ func _process(delta: float) -> void:
 	glow.set_shader_parameter("flare_count", flare_count)
 	glow.set_shader_parameter("heat", heat)
 	glow.set_shader_parameter("heat_count", heat_count)
+
+
+## The MAX_HEAT geysers nearest `center`, nearest first.
+func _nearest_geysers(center: Vector2) -> Array[NelvarCaveData.Geyser]:
+	var nearest: Array[NelvarCaveData.Geyser] = []
+	var distances := PackedFloat64Array()
+	for geyser in data.geysers:
+		var d := geyser.position.distance_squared_to(center)
+		if nearest.size() == MAX_HEAT and d >= distances[MAX_HEAT - 1]:
+			continue
+		var k := distances.bsearch(d, false)
+		nearest.insert(k, geyser)
+		distances.insert(k, d)
+		if nearest.size() > MAX_HEAT:
+			nearest.resize(MAX_HEAT)
+			distances.resize(MAX_HEAT)
+	return nearest
 
 
 func _physics_process(delta: float) -> void:

@@ -21,6 +21,8 @@ var reach := 0
 
 var _material: ShaderMaterial
 var _rect := Rect2()
+## The sink, warn and hot last sent to the shader.
+var _state := Vector3(-1.0, -1.0, -1.0)
 
 
 func setup(spec: NelvarCraterData.Isle, image: Image) -> void:
@@ -94,6 +96,10 @@ func _draw() -> void:
 func sync(time: float, clock: float) -> void:
 	position = (isle.position_at(time) / STEP).round() * STEP
 	_material.set_shader_parameter("time", clock)
-	_material.set_shader_parameter("sink", isle.sink_at(time))
-	_material.set_shader_parameter("warn", isle.warn_at(time))
-	_material.set_shader_parameter("hot", isle.hot_at(time))
+	# Sent only when changed: a steady isle keeps 0, 0, 0.
+	var state := Vector3(isle.sink_at(time), isle.warn_at(time), isle.hot_at(time))
+	if state != _state:
+		_state = state
+		_material.set_shader_parameter("sink", state.x)
+		_material.set_shader_parameter("warn", state.y)
+		_material.set_shader_parameter("hot", state.z)

@@ -355,14 +355,15 @@ func _enemies() -> void:
 ## A drop of dew bursts at the player's touch, their shot or wave.
 func _pop_dew(gusts: Array) -> void:
 	var point := player.global_position
-	for node: NelvarThicketThing in art.dews.duplicate():
+	for i in range(art.dews.size() - 1, -1, -1):
+		var node := art.dews[i]
 		var spot := node.position + Vector2(0.0, -node.thing.radius)
 		var burst := not player.is_airborne() and point.distance_to(node.position) < node.thing.radius + NelvarPlayer.BODY_RADIUS
 		for gust: Array in gusts:
 			if (gust[0] as Vector2).distance_to(spot) < float(gust[2]) * 0.6 + node.thing.radius:
 				burst = true
 		if burst:
-			art.dews.erase(node)
+			art.dews.remove_at(i)
 			art.thing_nodes.erase(node)
 			_puff(spot, DEW_SPLASH, 8)
 			node.queue_free()

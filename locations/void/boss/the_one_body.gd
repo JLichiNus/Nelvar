@@ -28,6 +28,9 @@ const SPARKS: Array[int] = [10, 18, 28, 40]
 const LIGHT_HEIGHT := 80.0
 const TEXEL := NelvarTheOnePainter.TEXEL
 const PART_ORDER: Array[String] = ["leg_r", "leg_l", "arm_r", "torso", "head", "arm_l"]
+## The parts hung on the torso, and the legs on the hips.
+const UPPER_PARTS: Array[String] = ["head", "arm_l", "arm_r"]
+const LEGS: Array[String] = ["leg_l", "leg_r"]
 ## How far behind its part a contour lags, seconds, per phase.
 const GHOST_DELAY: Array[float] = [0.09, 0.12, 0.16, 0.22]
 const HISTORY_TIME := 0.7
@@ -35,7 +38,7 @@ const GLOW_STRENGTH: Array[float] = [0.3, 0.7, 0.85, 1.0]
 ## Phase II: the empty gap between torso and limbs, texels.
 const LIMB_GAP := 5.0
 
-## The current action; see _targets for the list.
+## The current action; see _aim_pose for the list.
 var pose := &"idle"
 ## Direction to the player (world); the body faces it and aims the arms along it.
 var aim := Vector2.DOWN
@@ -65,14 +68,20 @@ var _sprites := {}
 var _glows := {}
 var _contours := {}
 var _rest := {}
+## The pose to move towards, per part (rotation, offset, scale): filled in place each frame.
+var _target := {}
 var _time := 0.0
 var _flip := 1.0
 var _flash_tween: Tween
-## Pose snapshot used in phase III: updated in jerks.
+## Pose snapshot used in phase III: updated in jerks (a copy of _target, once taken).
 var _snap_time := 0.0
 var _snapped := {}
-## Recent global transforms of the parts: [[time, {part: Transform2D}, {part: visible}], ...]
-var _history: Array = []
+var _has_snapped := false
+## Recent global transforms of the parts, oldest first from _history_start: the times, and
+## per time one Transform2D per part (in PART_ORDER).
+var _history_times := PackedFloat64Array()
+var _history_transforms: Array[Transform2D] = []
+var _history_start := 0
 ## Per part: extra lag while its contour "sticks" in place.
 var _stutter := {}
 var _next_stutter := 2.0
@@ -170,6 +179,8 @@ func _ready() -> void:
 		_glows[name] = glow
 		_contours[name] = part.contour
 		_rest[name] = {"rotation": 0.0, "offset": Vector2.ZERO, "scale": 1.0}
+		_target[name] = {"rotation": 0.0, "offset": Vector2.ZERO, "scale": 1.0}
+		_snapped[name] = {"rotation": 0.0, "offset": Vector2.ZERO, "scale": 1.0}
 		_stutter[name] = 0.0
 		_vanish[name] = 0.0
 	_ghosts = Node2D.new()
@@ -249,13 +260,16 @@ func _update(delta: float) -> void:
 	if absf(aim.x) > 0.15:
 		_flip = signf(aim.x)
 	_update_quirks(delta)
-	var targets := _targets()
+	_aim_pose()
+	var targets := _target
 	# Phase III and convulsions: the pose jumps in steps instead of flowing.
 	var jerky := phase >= 2 or _glitch > 0.0
 	if jerky:
 		_snap_time -= delta
-		if _snap_time <= 0.0 or _snapped.is_empty():
-			_snapped = targets
+		if _snap_time <= 0.0 or not _has_snapped:
+			for name: String in PART_ORDER:
+				(_snapped[name] as Dictionary).merge(_target[name], true)
+			_has_snapped = true
 			_snap_time = 0.11 if phase >= 2 else 0.06
 		targets = _snapped
 	var rate := 1.0 - exp(-(40.0 if jerky else 13.0) * delta)
@@ -293,21 +307,20 @@ func _apply() -> void:
 	var gap := Vector2.ZERO
 	if phase >= 1:
 		gap = Vector2(LIMB_GAP, -1.5) * TEXEL
-	var anchors := {
-		"head": NelvarTheOnePainter.NECK,
-		"arm_l": NelvarTheOnePainter.SHOULDER_L + gap,
-		"arm_r": NelvarTheOnePainter.SHOULDER_R + Vector2(-gap.x, gap.y),
-	}
-	for name: String in anchors:
+	for name: String in UPPER_PARTS:
 		var sprite: Sprite2D = _sprites[name]
 		var rest: Dictionary = _rest[name]
-		var anchor: Vector2 = anchors[name]
+		var anchor := NelvarTheOnePainter.NECK
+		if name == "arm_l":
+			anchor = NelvarTheOnePainter.SHOULDER_L + gap
+		elif name == "arm_r":
+			anchor = NelvarTheOnePainter.SHOULDER_R + Vector2(-gap.x, gap.y)
 		anchor.y *= torso_rest["scale"]
 		sprite.position = torso.position + anchor.rotated(torso.rotation) + rest["offset"]
 		sprite.rotation = torso.rotation + rest["rotation"]
 		var length: float = rest["scale"] * (reach if name == "arm_l" else 1.0)
 		sprite.scale = Vector2.ONE * TEXEL * Vector2(1.0, length)
-	for name: String in ["leg_l", "leg_r"]:
+	for name: String in LEGS:
 		var sprite: Sprite2D = _sprites[name]
 		var rest: Dictionary = _rest[name]
 		var hip := NelvarTheOnePainter.HIP_L if name == "leg_l" else NelvarTheOnePainter.HIP_R
@@ -359,14 +372,17 @@ func _apply() -> void:
 	_material.set_shader_parameter("distort", crawl)
 
 
-## The pose to move towards: rotation, offset and length per part.
-func _targets() -> Dictionary:
+## The pose to move towards (_target): rotation, offset and length per part.
+func _aim_pose() -> void:
 	var t := _time
 	var local_aim := Vector2(aim.x * _flip, aim.y).normalized()
 	var aim_angle := local_aim.angle() - PI / 2.0
-	var result := {}
+	var result := _target
 	for name: String in PART_ORDER:
-		result[name] = {"rotation": 0.0, "offset": Vector2.ZERO, "scale": 1.0}
+		var part: Dictionary = result[name]
+		part["rotation"] = 0.0
+		part["offset"] = Vector2.ZERO
+		part["scale"] = 1.0
 	# Hunched by default, the head hanging aside.
 	result["torso"]["rotation"] = 0.14 + 0.03 * sin(t * 1.3)
 	result["torso"]["offset"] = Vector2(0.0, roundf(sin(t * 1.7)) * TEXEL * 0.5)
@@ -423,7 +439,6 @@ func _targets() -> Dictionary:
 	if _glitch > 0.0:
 		for name: String in PART_ORDER:
 			result[name]["rotation"] += randf_range(-0.5, 0.5)
-	return result
 
 
 ## Unnatural twitches (I+), contours sticking (all), stretching and parts blinking
@@ -458,22 +473,28 @@ func _update_quirks(delta: float) -> void:
 
 
 func _record() -> void:
-	var transforms := {}
+	_history_times.append(_time)
 	for name: String in PART_ORDER:
-		transforms[name] = (_sprites[name] as Sprite2D).global_transform
-	_history.push_front([_time, transforms])
-	while _history.size() > 2 and _time - _history[_history.size() - 1][0] > HISTORY_TIME:
-		_history.pop_back()
+		_history_transforms.append((_sprites[name] as Sprite2D).global_transform)
+	while _history_times.size() - _history_start > 2 and _time - _history_times[_history_start] > HISTORY_TIME:
+		_history_start += 1
+	# What is forgotten is cut off now and then, not every frame.
+	if _history_start >= 64:
+		_history_times = _history_times.slice(_history_start)
+		_history_transforms = _history_transforms.slice(_history_start * PART_ORDER.size())
+		_history_start = 0
 
 
 ## Each part's contour, drawn where the part was `delay` seconds ago.
 func _draw_ghosts() -> void:
-	if _history.is_empty() or presence <= 0.01 and phase < 3:
+	if _history_times.is_empty() or presence <= 0.01 and phase < 3:
 		return
-	for name: String in PART_ORDER:
+	var newest := (_history_times.size() - 1) * PART_ORDER.size()
+	for part in PART_ORDER.size():
+		var name := PART_ORDER[part]
 		var delay: float = GHOST_DELAY[phase] + _stutter[name] + (0.15 if _glitch > 0.0 else 0.0)
-		var then := _transform_at(name, delay)
-		var now: Transform2D = _history[0][1][name]
+		var then := _transform_at(part, delay)
+		var now := _history_transforms[newest + part]
 		var drift := then.origin.distance_to(now.origin) + absf(then.get_rotation() - now.get_rotation()) * 40.0
 		# Keep the contours subdued beside the bright rim and orbiting shards.
 		var alpha := clampf((drift - 1.5) * 0.045, 0.0, 0.5)
@@ -488,12 +509,14 @@ func _draw_ghosts() -> void:
 	_ghosts.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
-func _transform_at(name: String, delay: float) -> Transform2D:
+## Where part `part` (index in PART_ORDER) was `delay` seconds ago (or as long ago as is known).
+func _transform_at(part: int, delay: float) -> Transform2D:
 	var wanted := _time - delay
-	for entry: Array in _history:
-		if entry[0] <= wanted:
-			return entry[1][name]
-	return _history[_history.size() - 1][1][name]
+	var parts := PART_ORDER.size()
+	for i in range(_history_times.size() - 1, _history_start - 1, -1):
+		if _history_times[i] <= wanted:
+			return _history_transforms[i * parts + part]
+	return _history_transforms[_history_start * parts + part]
 
 
 ## The ground and corona use separate dark and additive layers.

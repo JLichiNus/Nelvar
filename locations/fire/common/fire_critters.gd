@@ -45,6 +45,9 @@ var _moths: Array[Critter] = []
 var _lizards: Array[Critter] = []
 var _embers: NelvarEmbers
 var _rng := RandomNumberGenerator.new()
+## What is on screen, with room for a moth up high (only what is in it is drawn); something was drawn last frame.
+var _view := Rect2()
+var _drawing := false
 
 
 func setup(fire: NelvarFireData, watched: Node2D, embers: NelvarEmbers) -> void:
@@ -112,7 +115,17 @@ func _process(delta: float) -> void:
 		_update_moth(moth, delta, center)
 	for lizard in _lizards:
 		_update_lizard(lizard, delta, center)
-	queue_redraw()
+	var to_world := get_viewport().get_canvas_transform().affine_inverse()
+	_view = Rect2(to_world * Vector2.ZERO, to_world.basis_xform(get_viewport_rect().size)).grow(80.0)
+	var busy := false
+	for moth in _moths:
+		busy = busy or _view.has_point(moth.position)
+	for lizard in _lizards:
+		busy = busy or (lizard.state != State.GONE and _view.has_point(lizard.position))
+	# Redrawn while one is on screen, and once more as the last one leaves it.
+	if busy or _drawing:
+		_drawing = busy
+		queue_redraw()
 
 
 func _update_moth(moth: Critter, delta: float, center: Vector2) -> void:
@@ -191,6 +204,8 @@ func _update_lizard(lizard: Critter, delta: float, center: Vector2) -> void:
 func _draw() -> void:
 	var cell := Vector2.ONE * STEP
 	for moth in _moths:
+		if not _view.has_point(moth.position):
+			continue
 		var ground := (moth.position / STEP).floor()
 		var body := ground - Vector2(0, roundf(moth.height / STEP))
 		if moth.height > 6.0:
@@ -205,7 +220,7 @@ func _draw() -> void:
 			draw_rect(Rect2((body + Vector2(1, -1)) * STEP, cell), light)
 		draw_rect(Rect2(body * STEP, cell), MOTH_DARK)
 	for lizard in _lizards:
-		if lizard.state == State.GONE:
+		if lizard.state == State.GONE or not _view.has_point(lizard.position):
 			continue
 		var at := (lizard.position / STEP).floor()
 		var f := lizard.facing
