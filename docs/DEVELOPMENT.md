@@ -727,6 +727,8 @@ godot --headless --path . --script tests/run_all.gd -- --only=void,cave --logs=/
 ```
 
 `--only` takes the tests' names without `test_`; `--logs` saves each test's full output.
+Each test has a time limit in `TESTS` (`--timeout=S` sets one for all): past it, or as soon
+as the test's script fails to compile (Godot would hang), the test is killed and fails.
 A test (`tests/support/nelvar_test.gd`) runs on the default settings and never reads or
 writes `user://settings.cfg` (`GameSettings.persist`); losing the window's focus neither
 pauses it nor caps its frame rate.
@@ -735,7 +737,7 @@ pauses it nor caps its frame rate.
 ```sh
 godot --headless --path . --script tests/test_world.gd -- --seeds=100
 godot --headless --path . --script tests/test_terrain.gd
-godot --headless --path . --script tests/test_forest.gd -- --seed=20261120
+godot --headless --path . --script tests/test_forest.gd
 godot --headless --path . --script tests/test_props.gd
 godot --headless --path . --script tests/test_void.gd -- --seeds=50 --walks=6
 godot --headless --path . --script tests/test_crater.gd -- --seeds=30
@@ -747,12 +749,20 @@ godot --headless --path . --script tests/test_console.gd
 godot --headless --path . --script tests/test_flow.gd
 godot --headless --path . --script tests/test_whistler.gd
 godot --headless --path . --script tests/test_runner.gd
+godot --headless --path . --script tests/test_hopper.gd
+godot --headless --path . --script tests/test_settings.gd
+godot --headless --path . --script tests/test_ui.gd
 ```
 
 Every test extends `tests/support/nelvar_test.gd`: `_check(condition, message)`, and
 `_finish(summary)` at the end — "PASS: …" and exit 0, or the first failures and
 "FAIL: n failures / m checks" and exit 1 (it stops the sounds still playing first, so
-nothing leaks at exit). A new test extends it and gets a line in `TESTS` of
+nothing leaks at exit). It also holds what the tests share: `arg_int(name, fallback)`
+for `--name=N`, `_wait_frames()`, `_fast_wait(seconds)` (game time 4× faster through
+`Engine.time_scale`, for waits that only let a fall or a cooldown run its course), and the
+player's controls `_press(direction)`, `_release()`, `_place(player, point)` and
+`_push(...)`. A test of one enemy in a bare world extends `tests/support/enemy_test.gd`
+(`_fresh_world()`, `_add_player()`). A new test extends one of them and gets a line in `TESTS` of
 `tests/run_all.gd` and one here. A new `class_name` is seen by `--script` runs only once
 the editor has scanned the project (open it, or `godot --headless --editor --quit --path .`).
 
@@ -823,3 +833,16 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
 - **Runner** — chase, windup and dash, dash damage, skid and recovery, stuns
   from trunks and waves, compression cancelling the dash, getting round walls,
   death.
+- **Hopper** — the jump cycle (windup, arc over a shrinking shadow, airtime,
+  distance, airborne the whole way), safe landings and middles, the slide on ice,
+  walls and brinks, contact damage, the wave, compression, spawn, death.
+- **Settings** — every setting survives saving and loading (on a file of the test's
+  own, `GameSettings.path`; the player's cfg is checked unchanged), a missing file
+  gives the defaults, old keys carry over, bad values are clamped or ignored, a file
+  that does not parse is kept aside; losing the window's focus pauses and caps the
+  frame rate; the main menu's slider and value row change their setting, Q/E switch
+  categories.
+- **UI** — the order Esc closes things in the pause menu and the "are you sure?" of
+  leaving; the console pauses and leaves the pause it found; the boss bar follows its
+  boss's health and phases; `GameMusic`'s muffle, F11, `DisplayOverlay`'s brightness
+  and FPS counter; the occlusion outline and the wind streaks.

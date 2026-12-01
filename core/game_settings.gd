@@ -18,7 +18,11 @@ signal window_focus_changed(focused: bool)
 ## How long a slider's setting waits after its last step before it is written (ms).
 const SAVE_DELAY_MS := 500
 const PATH := "user://settings.cfg"
-## false: PATH is neither read nor written, the settings are the defaults, and the window's
+## Where the settings are read and written: PATH. Only tests/test_settings.gd points it
+## elsewhere, at a file of its own, to run the real reading and writing without touching
+## the player's settings.
+static var path := PATH
+## false: `path` is neither read nor written, the settings are the defaults, and the window's
 ## focus changes nothing (no pause, no background frame cap). Set by the tests
 ## (tests/support/nelvar_test.gd) before this autoload starts, so a test neither depends
 ## on the player's settings nor changes them.
@@ -119,34 +123,35 @@ func _ready() -> void:
 		pause_on_focus_loss = false
 		background_fps = 0
 	var config := ConfigFile.new()
-	var loaded := config.load(PATH) if persist else ERR_SKIP
+	var loaded := config.load(path) if persist else ERR_SKIP
 	if loaded != OK and loaded != ERR_FILE_NOT_FOUND and loaded != ERR_SKIP:
 		push_warning("Настройки %s не прочитаны (%s): до первого сохранения — по умолчанию." % [
-			PATH, error_string(loaded)])
+			path, error_string(loaded)])
 	if loaded == OK:
 		show_info_panel = _flag(config, "hud", "show_info_panel", show_info_panel)
 		dev_start = _load_dev_start(config)
 		if config.has_section_key("hud", "damage_vignette"):
-			damage_vignette = _snap_vignette(float(config.get_value("hud", "damage_vignette")))
+			damage_vignette = _snap_vignette(_number(config, "hud", "damage_vignette", damage_vignette))
 		elif config.has_section_key("hud", "damage_vignette_level"):
-			var level := clampi(int(config.get_value("hud", "damage_vignette_level")), 0,
-				LEGACY_VIGNETTE_LEVELS.size() - 1)
-			damage_vignette = LEGACY_VIGNETTE_LEVELS[level]
+			var level := _number(config, "hud", "damage_vignette_level", -1.0)
+			if level >= 0.0:
+				damage_vignette = LEGACY_VIGNETTE_LEVELS[clampi(int(level), 0,
+					LEGACY_VIGNETTE_LEVELS.size() - 1)]
 		damage_vignette_directional = _flag(config, "hud", "damage_vignette_directional",
 			damage_vignette_directional)
 		for bus in VOLUME_BUSES:
-			volumes[bus] = clampf(float(config.get_value("audio", String(bus).to_lower(),
-				volumes[bus])), 0.0, 1.0)
+			volumes[bus] = clampf(_number(config, "audio", String(bus).to_lower(), volumes[bus]),
+				0.0, 1.0)
 		mute_music_in_background = _flag(config, "audio", "mute_music_in_background",
 			mute_music_in_background)
 		pause_on_focus_loss = _flag(config, "game", "pause_on_focus_loss", pause_on_focus_loss)
-		max_fps = _snap_max_fps(int(config.get_value("display", "max_fps", max_fps)))
+		max_fps = _snap_max_fps(int(_number(config, "display", "max_fps", max_fps)))
 		vsync = _flag(config, "display", "vsync", vsync)
-		window_mode = clampi(int(config.get_value("display", "window_mode", window_mode)),
+		window_mode = clampi(int(_number(config, "display", "window_mode", window_mode)),
 			0, WindowMode.size() - 1) as WindowMode
-		var background := int(config.get_value("display", "background_fps", background_fps))
+		var background := int(_number(config, "display", "background_fps", background_fps))
 		background_fps = background if background in BACKGROUND_FPS else background_fps
-		brightness = _snap_brightness(float(config.get_value("display", "brightness", brightness)))
+		brightness = _snap_brightness(_number(config, "display", "brightness", brightness))
 		show_fps = _flag(config, "display", "show_fps", show_fps)
 	if window_mode != WindowMode.WINDOWED:
 		_last_full_screen = window_mode
@@ -348,6 +353,17 @@ func _apply_display() -> void:
 
 ## A saved on/off value: a bool or a number; anything else (a hand-edited string, nothing
 ## saved) keeps `fallback` (bool() of a string is a script error that would stop _ready).
+## A number saved at `section`/`key` (a numeric string too); `fallback` when it is missing
+## or not a number, so a hand-edited value neither stops the loading nor reads as 0.
+static func _number(config: ConfigFile, section: String, key: String, fallback: float) -> float:
+	var value: Variant = config.get_value(section, key, fallback)
+	if value is int or value is float:
+		return value
+	if (value is String or value is StringName) and String(value).is_valid_float():
+		return String(value).to_float()
+	return fallback
+
+
 static func _flag(config: ConfigFile, section: String, key: String, fallback: bool) -> bool:
 	var value: Variant = config.get_value(section, key, fallback)
 	if value is bool:
@@ -387,10 +403,11 @@ func set_dev_start(id: StringName) -> void:
 ## The saved developer start. Settings saved before the catalog kept one flag per map;
 ## the first of them that is on is taken (they excluded each other).
 static func _load_dev_start(config: ConfigFile) -> StringName:
-	var id := StringName(config.get_value("dev", "start", ""))
+	var saved: Variant = config.get_value("dev", "start", "")
+	var id := StringName(saved) if saved is String or saved is StringName else &""
 	if id.is_empty():
 		for key: String in LEGACY_STARTS:
-			if bool(config.get_value("dev", key, false)):
+			if _flag(config, "dev", key, false):
 				id = LEGACY_STARTS[key]
 				break
 	return id
@@ -469,12 +486,12 @@ func _save() -> void:
 	var config := ConfigFile.new()
 	# Keep any other sections already saved. A file that does not parse is kept aside
 	# rather than lost: it is overwritten with these settings alone.
-	var loaded := config.load(PATH)
+	var loaded := config.load(path)
 	if loaded != OK and loaded != ERR_FILE_NOT_FOUND:
-		var aside := PATH.get_basename() + ".broken.cfg"
-		DirAccess.copy_absolute(PATH, aside)
+		var aside := path.get_basename() + ".broken.cfg"
+		DirAccess.copy_absolute(path, aside)
 		push_warning("Настройки %s не прочитаны (%s): старый файл сохранён как %s." % [
-			PATH, error_string(loaded), aside])
+			path, error_string(loaded), aside])
 		config = ConfigFile.new()
 	config.set_value("hud", "show_info_panel", show_info_panel)
 	config.set_value("dev", "start", String(dev_start))
@@ -495,6 +512,6 @@ func _save() -> void:
 	config.set_value("display", "background_fps", background_fps)
 	config.set_value("display", "brightness", brightness)
 	config.set_value("display", "show_fps", show_fps)
-	var error := config.save(PATH)
+	var error := config.save(path)
 	if error != OK:
 		push_warning("Не удалось сохранить настройки: %s" % error_string(error))

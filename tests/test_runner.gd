@@ -1,14 +1,11 @@
-extends "res://tests/support/nelvar_test.gd"
+extends "res://tests/support/enemy_test.gd"
 ## The Runner: it chases the player, winds up and dashes when the way is clear,
 ## hurts more in a dash, skids and recovers after a miss, is stunned by a trunk
 ## or by a wave that catches it winding up, loses its dash to compression, gets
 ## round a wall when chasing and dies.
 ## Run: godot --headless --path . --script tests/test_runner.gd
 
-const PLAYER_SCENE := preload("res://player/player.tscn")
 const RUNNER_SCENE := preload("res://enemies/runner/runner.tscn")
-
-var _world: Node2D
 
 
 func _initialize() -> void:
@@ -28,21 +25,6 @@ func _run() -> void:
 	if is_instance_valid(_world):
 		_world.free()
 	_finish("%d runner checks; art, chase, dash, skid, wall, bonk, edge, wave, hold, death." % _checks)
-
-
-func _fresh_world() -> void:
-	if is_instance_valid(_world):
-		_world.free()
-	_world = Node2D.new()
-	root.add_child(_world)
-
-
-func _add_player(at: Vector2) -> NelvarPlayer:
-	var player := PLAYER_SCENE.instantiate() as NelvarPlayer
-	player.position = at
-	_world.add_child(player)
-	# Standing still: the test moves no keys.
-	return player
 
 
 func _add_runner(at: Vector2, first_delay: float = 0.05) -> NelvarRunner:
@@ -65,11 +47,6 @@ func _add_wall(at: Vector2, size: Vector2, layer: int = 1) -> void:
 	_world.add_child(wall)
 
 
-func _frames(count: int) -> void:
-	for _i in count:
-		await physics_frame
-
-
 func _check_art() -> void:
 	_fresh_world()
 	var runner := _add_runner(Vector2.ZERO)
@@ -88,9 +65,9 @@ func _check_chase() -> void:
 	_fresh_world()
 	var player := _add_player(Vector2(900, 0))
 	var runner := _add_runner(Vector2.ZERO, 30.0)
-	await _frames(2)
+	await _wait_frames(2)
 	var start := runner._ground().distance_to(player.global_position)
-	await _frames(90)
+	await _wait_frames(90)
 	var now := runner._ground().distance_to(player.global_position)
 	_check(now < start - 250.0, "Runner did not close in: %d -> %d" % [start, now])
 	_check(runner._state == NelvarRunner.State.CHASE, "Runner left the chase without a dash")
@@ -100,19 +77,19 @@ func _check_dash() -> void:
 	_fresh_world()
 	var player := _add_player(Vector2(300, 0))
 	var runner := _add_runner(Vector2(0, -runner_feet()))
-	await _frames(12)
+	await _wait_frames(12)
 	_check(runner._state == NelvarRunner.State.WINDUP, "No windup at dash range (state %d)" % runner._state)
 	var dir := runner._dash_dir
 	_check(dir.dot((player.global_position - runner._ground()).normalized()) > 0.95, "Windup not aimed at the player")
-	await _frames(int(runner.windup_duration * 60.0) + 2)
+	await _wait_frames(int(runner.windup_duration * 60.0) + 2)
 	_check(runner._state == NelvarRunner.State.DASH, "No dash after the windup")
 	_check(runner.contact_damage == runner.dash_contact_damage, "A dash does not hurt more")
 	var from := runner.global_position
-	await _frames(int(runner.dash_duration * 60.0) + 2)
+	await _wait_frames(int(runner.dash_duration * 60.0) + 2)
 	var travelled := runner.global_position.distance_to(from)
 	_check(travelled > runner.dash_speed * runner.dash_duration * 0.8, "Dash covered only %d" % travelled)
 	_check(runner._state == NelvarRunner.State.SKID, "No skid after a dash")
-	await _frames(int((runner.skid_duration + runner.recover_duration) * 60.0) + 4)
+	await _wait_frames(int((runner.skid_duration + runner.recover_duration) * 60.0) + 4)
 	_check(runner._state == NelvarRunner.State.CHASE, "Did not recover into the chase")
 	_check(runner.contact_damage == runner.walk_contact_damage, "Contact damage stayed high")
 
@@ -126,7 +103,7 @@ func _check_no_dash_through_wall() -> void:
 	_add_player(Vector2(300, 0))
 	_add_wall(Vector2(150, 0), Vector2(20, 400))
 	var runner := _add_runner(Vector2(0, -runner_feet()))
-	await _frames(20)
+	await _wait_frames(20)
 	_check(runner._state != NelvarRunner.State.WINDUP and runner._state != NelvarRunner.State.DASH,
 		"Wound up to dash through a wall")
 
@@ -135,10 +112,10 @@ func _check_bonk() -> void:
 	_fresh_world()
 	_add_wall(Vector2(120, 0), Vector2(20, 200))
 	var runner := _add_runner(Vector2.ZERO, 30.0)
-	await _frames(2)
+	await _wait_frames(2)
 	runner._dash_dir = Vector2.RIGHT
 	runner._start_dash()
-	await _frames(20)
+	await _wait_frames(20)
 	_check(runner.is_stunned(), "Running into a wall did not stun")
 	_check(runner.contact_damage == 0.0, "A stunned Runner still hurts")
 	_check(runner.global_position.x < 120.0, "Ran through the wall")
@@ -150,10 +127,10 @@ func _check_edge() -> void:
 	_fresh_world()
 	_add_wall(Vector2(120, 0), Vector2(20, 200), NelvarWorldData.EDGE_LAYER)
 	var runner := _add_runner(Vector2.ZERO, 30.0)
-	await _frames(2)
+	await _wait_frames(2)
 	runner._dash_dir = Vector2.RIGHT
 	runner._start_dash()
-	await _frames(20)
+	await _wait_frames(20)
 	_check(runner.global_position.x < 120.0 and not runner.is_stunned(),
 		"Ran off an edge or bonked into it")
 
@@ -162,11 +139,11 @@ func _check_wave_knocks_down() -> void:
 	_fresh_world()
 	_add_player(Vector2(300, 0))
 	var runner := _add_runner(Vector2(0, -runner_feet()))
-	await _frames(12)
+	await _wait_frames(12)
 	_check(runner._state == NelvarRunner.State.WINDUP, "Not winding up for the wave check")
 	runner.apply_knockback(Vector2.LEFT * 550.0)
 	_check(runner.is_stunned(), "A wave did not knock the Runner down")
-	await _frames(int(runner.windup_duration * 60.0) + 4)
+	await _wait_frames(int(runner.windup_duration * 60.0) + 4)
 	_check(runner._state != NelvarRunner.State.DASH, "Dashed after being knocked down")
 
 
@@ -174,10 +151,10 @@ func _check_hold() -> void:
 	_fresh_world()
 	_add_player(Vector2(300, 0))
 	var runner := _add_runner(Vector2(0, -runner_feet()))
-	await _frames(12)
+	await _wait_frames(12)
 	runner.apply_hold(1.0)
 	var at := runner.global_position
-	await _frames(40)
+	await _wait_frames(40)
 	_check(runner.global_position.distance_to(at) < 1.0, "A held Runner moved")
 	_check(runner._state != NelvarRunner.State.DASH, "A held Runner dashed")
 
@@ -185,8 +162,8 @@ func _check_hold() -> void:
 func _check_death() -> void:
 	_fresh_world()
 	var runner := _add_runner(Vector2.ZERO, 30.0)
-	await _frames(2)
+	await _wait_frames(2)
 	runner.take_damage(runner.max_health)
 	_check(not runner.is_in_group(&"enemies"), "A dead Runner stays an enemy")
-	await _frames(int(runner.death_duration * 60.0) + 10)
+	await _wait_frames(int(runner.death_duration * 60.0) + 10)
 	_check(not is_instance_valid(runner), "A dead Runner was not freed")

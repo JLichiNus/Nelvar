@@ -96,8 +96,12 @@ func _check_mutations(player: NelvarPlayer) -> void:
 	_run_ok("mutation ripen air")
 	_check(director.has_pending(), "ripen air did not give the player a choice")
 	director.choose(0)
+	# Fire may take the card the player just took (a second stage), so count its stages.
+	var fire_stages := func() -> int:
+		return director.owned().reduce(func(n: int, e: Dictionary) -> int:
+			return n + e["owners"].count(NelvarMutation.Version.FIRE), 0)
 	_run_ok("mutation ripen fire")
-	_check(director.owned().back()["owners"] == [NelvarMutation.Version.FIRE], "ripen fire")
+	_check(fire_stages.call() == 1 and director.mutation_count == 2, "ripen fire")
 	_run_ok("mutation adapt 5")
 	_run_ok("mutation list")
 	_run_ok("mutation remove all")

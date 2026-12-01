@@ -22,10 +22,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	var count := 6
-	for argument in OS.get_cmdline_user_args():
-		if argument.begins_with("--seeds="):
-			count = maxi(1, argument.trim_prefix("--seeds=").to_int())
+	var count := maxi(1, arg_int("seeds", 6))
 	var config := NelvarCraterConfig.new()
 	var generator := NelvarCraterGenerator.new()
 	var started := Time.get_ticks_msec()
@@ -393,7 +390,7 @@ func _check_floe(game: Node, data: NelvarCraterData, player: NelvarPlayer) -> vo
 	_check(is_equal_approx(player.health, health), "A floe hurt the player")
 	# Into the lava by the vent: back onto that floe.
 	player.position = data.vent + Vector2(data.vent_radius + 40.0, 0.0)
-	await create_timer(1.2).timeout
+	await _fast_wait(1.2)
 	_check(game.burns == burns + 1 and data.carrier_at(player.global_position, game.clock) == floe,
 		"A fall did not bring the player back onto the floe they stood on")
 
@@ -409,7 +406,7 @@ func _check_falls(game: Node, data: NelvarCraterData, player: NelvarPlayer) -> v
 	var burns: int = game.burns
 	var floes := _without_floes(data)
 	await _walk(player, inward, 90)
-	await create_timer(1.0).timeout
+	await _fast_wait(1.0)
 	_restore_floes(data, floes)
 	_check(game.burns == burns + 1, "Walking into the lava was not a fall")
 	_check(player.health <= player.max_health - _rule("LAVA_DAMAGE") + 0.5, "The lava did no damage")
@@ -448,9 +445,9 @@ func _check_sinking(game: Node, data: NelvarCraterData, player: NelvarPlayer) ->
 	_reset(player, floe.position_at(game.clock))
 	await physics_frame
 	var burns: int = game.burns
-	await create_timer(NelvarCraterData.DESCENT + 0.4).timeout
+	await _fast_wait(NelvarCraterData.DESCENT + 0.4)
 	_check(game.burns == burns + 1, "A sinking floe did not take the player down")
-	await create_timer(0.9).timeout
+	await _fast_wait(0.9)
 	_check(game.message.text == game.HINT_SINK, "Going down with a floe said nothing")
 
 
@@ -506,7 +503,7 @@ func _check_geyser(game: Node, data: NelvarCraterData, player: NelvarPlayer) -> 
 		var travelled := player.global_position.distance_to(geyser.position)
 		_check(travelled > 360.0 and travelled < 560.0, "A geyser threw a walking player %.0f" % travelled)
 		var lava := data.lava_depth_at(player.global_position, game.clock) > 0.0
-		await create_timer(1.0).timeout
+		await _fast_wait(1.0)
 		if lava:
 			burnt = true
 			_check(game.burns > burns, "Landing in the lava from a geyser did not burn")
@@ -579,7 +576,7 @@ func _check_hoppers(game: Node, data: NelvarCraterData) -> void:
 		var rider: Node2D = spawn.call(floe.position_at(game.clock))
 		await physics_frame
 		_check(is_instance_valid(rider) and not rider.call("is_dead"), "A hopper on a floe died at once")
-		await create_timer(NelvarCraterData.DESCENT + 0.5).timeout
+		await _fast_wait(NelvarCraterData.DESCENT + 0.5)
 		_check(not is_instance_valid(rider) or rider.call("is_dead"), "A hopper on a sinking floe did not burn")
 	# Hoppers never pick lava, the edge or a geyser to land on.
 	for geyser in data.geysers:
@@ -591,25 +588,8 @@ func _rule(name: String) -> float:
 	return float(_rules.get(name, 0.0))
 
 
-func _press(direction: Vector2) -> void:
-	_release()
-	if direction.x < -0.1:
-		Input.action_press("move_left", -direction.x)
-	elif direction.x > 0.1:
-		Input.action_press("move_right", direction.x)
-	if direction.y < -0.1:
-		Input.action_press("move_up", -direction.y)
-	elif direction.y > 0.1:
-		Input.action_press("move_down", direction.y)
-
-
-func _release() -> void:
-	for name: String in ["move_left", "move_right", "move_up", "move_down"]:
-		Input.action_release(name)
-
-
 func _walk(player: NelvarPlayer, direction: Vector2, frames: int) -> void:
-	_press(direction)
+	_press(direction, 0.1)
 	for frame in frames:
 		await physics_frame
 		if player.is_falling():

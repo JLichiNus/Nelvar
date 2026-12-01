@@ -9,13 +9,8 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	var count := 50
-	var walks := 6
-	for argument in OS.get_cmdline_user_args():
-		if argument.begins_with("--seeds="):
-			count = maxi(1, argument.trim_prefix("--seeds=").to_int())
-		elif argument.begins_with("--walks="):
-			walks = maxi(0, argument.trim_prefix("--walks=").to_int())
+	var count := maxi(1, arg_int("seeds", 50))
+	var walks := maxi(0, arg_int("walks", 6))
 	_check_reach_constants()
 	var generator := NelvarVoidGenerator.new()
 	var started := Time.get_ticks_msec()
@@ -408,12 +403,12 @@ func _walk_route(game) -> String:
 		if not await _cross(game, here, there, here.gap):
 			return ("fell on " if last_cross_fell else "never got a footing after ") + what
 	# Onto the monolith and into the arena.
-	_press_direction(player.global_position.direction_to(data.arena_center))
+	_press(player.global_position.direction_to(data.arena_center))
 	for frame in 60 * 12:
 		await physics_frame
 		if game.arena.started:
 			break
-	_release_controls()
+	_release()
 	if not game.arena.started:
 		return "never reached the arena"
 	if game.falls > 0:
@@ -429,12 +424,12 @@ func _go_to_middle(game, piece: NelvarVoidData.Debris) -> bool:
 		# Still in the air after a flight, the player drifts on: steer until they land.
 		if player.global_position.distance_to(middle) < 10.0 and not player.is_airborne():
 			break
-		_press_direction(player.global_position.direction_to(middle))
+		_press(player.global_position.direction_to(middle))
 		await physics_frame
 		if game.falls != falls:
-			_release_controls()
+			_release()
 			return false
-	_release_controls()
+	_release()
 	await _wait_frames(4)
 	return game.falls == falls
 
@@ -476,7 +471,7 @@ func _cross(game, here: NelvarVoidData.Debris, there: NelvarVoidData.Debris,
 	var player: NelvarPlayer = game.player
 	var falls: int = game.falls
 	var target := there.position + there.offset_at(game._time)
-	_press_direction(player.global_position.direction_to(target))
+	_press(player.global_position.direction_to(target))
 	if gap == NelvarVoidData.Gap.LEAP:
 		await physics_frame
 		await _tap("toggle_run")
@@ -488,7 +483,7 @@ func _cross(game, here: NelvarVoidData.Debris, there: NelvarVoidData.Debris,
 		if game.falls != falls:
 			break
 		var middle := there.position + there.offset_at(game._time)
-		_press_direction(player.global_position.direction_to(middle), false)
+		_press(player.global_position.direction_to(middle))
 		var local := player.global_position - middle
 		# Firm footing: landed, the whole body over the piece (logs are barely wider). A
 		# flight still carries the player on and could take them past a small piece.
@@ -496,7 +491,7 @@ func _cross(game, here: NelvarVoidData.Debris, there: NelvarVoidData.Debris,
 				and NelvarVoidData.distance_to_outline(local, there.polygon) > NelvarPlayer.BODY_RADIUS:
 			arrived = true
 			break
-	_release_controls()
+	_release()
 	last_cross_fell = game.falls != falls or player.is_falling()
 	if last_cross_fell:
 		# Let the fall finish so the next check starts clean.
@@ -519,37 +514,11 @@ func _check_seal(game) -> void:
 	var player: NelvarPlayer = game.player
 	var edge := data.monolith.world_polygon()
 	var target := (edge[11] + edge[12]) * 0.5
-	_press_direction(player.global_position.direction_to(target))
+	_press(player.global_position.direction_to(target))
 	await _wait_frames(roundi(player.global_position.distance_to(target) / player.speed * 60.0) + 40)
-	_release_controls()
+	_release()
 	_check(not player.is_falling() and data.monolith.supports(player.global_position, 0.0, 2.0),
 		"The sealed arena let the player fall")
-
-
-func _wait_frames(count: int) -> void:
-	for i in count:
-		await physics_frame
-
-
-func _press_direction(direction: Vector2, reset := true) -> void:
-	if reset:
-		_release_controls()
-	var normal := direction.normalized()
-	for action in ["move_left", "move_right", "move_up", "move_down"]:
-		Input.action_release(action)
-	if normal.x > 0.0:
-		Input.action_press("move_right", normal.x)
-	elif normal.x < 0.0:
-		Input.action_press("move_left", -normal.x)
-	if normal.y > 0.0:
-		Input.action_press("move_down", normal.y)
-	elif normal.y < 0.0:
-		Input.action_press("move_up", -normal.y)
-
-
-func _release_controls() -> void:
-	for action in ["move_left", "move_right", "move_up", "move_down", "toggle_run", "speed_boost"]:
-		Input.action_release(action)
 
 
 ## Length of the line from `from` to `to` that lies over the abyss, 1-unit samples.

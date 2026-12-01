@@ -23,10 +23,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	var count := 6
-	for argument in OS.get_cmdline_user_args():
-		if argument.begins_with("--seeds="):
-			count = maxi(1, argument.trim_prefix("--seeds=").to_int())
+	var count := maxi(1, arg_int("seeds", 6))
 	var config := NelvarCaveConfig.new()
 	var generator := NelvarCaveGenerator.new()
 	var started := Time.get_ticks_msec()
@@ -413,7 +410,7 @@ func _check_walls_hold(game: Node, data: NelvarCaveData, player: NelvarPlayer) -
 		deepest = maxf(deepest, data.wall_depth(player.global_position))
 		return false)
 	_check(deepest < -BODY + 6.0, "The player got %.0f into a wall" % (deepest + BODY))
-	await create_timer(3.5).timeout
+	await _fast_wait(3.5)
 
 
 ## Floor 80 units from a wall straight ahead: [start, direction].
@@ -445,14 +442,14 @@ func _check_melting(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> v
 	await _push(player, direction, 1.0, true, 150, func() -> bool:
 		return (player.global_position - end).dot(direction) > 0.0 or player.is_falling())
 	_check(game.breaks == breaks and not player.is_falling(), "Melting ice gave under a running player")
-	await create_timer(1.6).timeout
+	await _fast_wait(1.6)
 	await _place(player, start)
 	breaks = game.breaks
 	var plunges: int = game.plunges
 	await _push(player, direction, 1.0, false, 200, func() -> bool:
 		return game.plunges > plunges or (player.global_position - end).dot(direction) > 0.0)
 	_check(game.breaks > breaks and game.plunges > plunges, "A walker got across the melting ice")
-	await create_timer(game.FALL_TIME + 0.6).timeout
+	await _fast_wait(game.FALL_TIME + 0.6)
 	_check(not player.is_falling() and data.lake_depth(player.global_position) < 0.0,
 		"The player did not come back off the melting ice")
 	data.holes.clear()
@@ -463,7 +460,7 @@ func _check_melting(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> v
 		await physics_frame
 		stood += 1.0 / Engine.physics_ticks_per_second
 	_check(game.breaks > breaks and stood < 0.55, "Standing on melting ice took %.2f s to break it" % stood)
-	await create_timer(game.FALL_TIME + 0.6).timeout
+	await _fast_wait(game.FALL_TIME + 0.6)
 	data.holes.clear()
 
 
@@ -513,7 +510,7 @@ func _check_falls(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> voi
 		var before: int = game.falls + game.plunges
 		await _push(player, direction, 1.0, false, 120, func() -> bool: return player.is_falling())
 		_check(player.is_falling(), "Stepping off into a drop (%d) did not drop the player" % kind)
-		await create_timer(game.FALL_TIME + 0.6).timeout
+		await _fast_wait(game.FALL_TIME + 0.6)
 		_check(game.falls + game.plunges == before + 1 and not player.is_falling() and player.health < player.max_health
 			and data.is_safe_spot(player.global_position), "The player did not come back hurt on safe ground (%d)" % kind)
 	# A narrow place of a chasm is crossed at a run.
@@ -525,7 +522,7 @@ func _check_falls(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> voi
 		await _push(player, narrow[1], 1.0, true, 60, func() -> bool:
 			return (player.global_position - (narrow[2] as Vector2)).dot(narrow[1]) > 0.0 or player.is_falling())
 		_check(game.falls == before and not player.is_falling(), "A run did not get over a narrow place of a chasm")
-		await create_timer(game.FALL_TIME + 0.6).timeout
+		await _fast_wait(game.FALL_TIME + 0.6)
 	var patch: NelvarRadial = null
 	for l in data.lakes.size():
 		for candidate in data.lakes[l].thin:
@@ -539,7 +536,7 @@ func _check_falls(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> voi
 			if game.holes_broken > holes:
 				break
 		_check(game.holes_broken > holes, "Thin ice held a standing player")
-		await create_timer(game.FALL_TIME + 0.8).timeout
+		await _fast_wait(game.FALL_TIME + 0.8)
 		data.holes.clear()
 
 
@@ -814,34 +811,3 @@ func _check_spawner(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> v
 		if walk > (point as Vector2).distance_to(data.spawn_position) * 1.6 + 1.0:
 			far += 1
 	_check(picked > 10 and far == 0, "The spawner picked %d points behind walls (of %d)" % [far, picked])
-
-
-func _place(player: NelvarPlayer, point: Vector2) -> void:
-	for name: String in ["move_left", "move_right", "move_up", "move_down"]:
-		Input.action_release(name)
-	player.global_position = point
-	player.velocity = Vector2.ZERO
-	for i in 4:
-		await physics_frame
-		player.global_position = point
-		player.velocity = Vector2.ZERO
-	await physics_frame
-
-
-func _push(player: NelvarPlayer, direction: Vector2, strength: float, run: bool, frames: int, done: Callable) -> void:
-	var d := direction.normalized() * strength
-	var amounts := {"move_right": d.x, "move_left": -d.x, "move_down": d.y, "move_up": -d.y}
-	for name: String in amounts:
-		var amount: float = amounts[name]
-		if amount > 0.001:
-			Input.action_press(name, amount)
-		else:
-			Input.action_release(name)
-	for frame in frames:
-		if run:
-			player.set("_is_running", true)
-		await physics_frame
-		if done.call():
-			break
-	for name: String in ["move_left", "move_right", "move_up", "move_down"]:
-		Input.action_release(name)

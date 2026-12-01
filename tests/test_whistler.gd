@@ -1,18 +1,15 @@
-extends "res://tests/support/nelvar_test.gd"
+extends "res://tests/support/enemy_test.gd"
 ## The Whistler: it draws breath and blows a fan or a trill of bubbles at the
 ## player; a bubble hurts a walking player and not a flying one, the LMB shot
 ## bursts it, the RMB wave turns it back onto enemies, compression breaks off a
 ## breath, and the spawner keeps each kind under its own cap.
 ## Run: godot --headless --path . --script tests/test_whistler.gd
 
-const PLAYER_SCENE := preload("res://player/player.tscn")
 const WHISTLER_SCENE := preload("res://enemies/whistler/whistler.tscn")
 const BUBBLE_SCENE := preload("res://enemies/whistler/whistler_bubble.tscn")
 const HOPPER_SCENE := preload("res://enemies/hopper/hopper.tscn")
 const WAVE_SCENE := preload("res://attacks/wind_wave/wind_wave.tscn")
 const SPAWNER_SCRIPT := preload("res://enemies/enemy_spawner.gd")
-
-var _world: Node2D
 
 
 func _initialize() -> void:
@@ -34,21 +31,6 @@ func _run() -> void:
 	_finish("%d whistler checks; art, fan, trill, hits, flight, burst, deflect, hold, death, spawner." % _checks)
 
 
-func _fresh_world() -> Node2D:
-	if is_instance_valid(_world):
-		_world.free()
-	_world = Node2D.new()
-	root.add_child(_world)
-	return _world
-
-
-func _add_player(at: Vector2) -> NelvarPlayer:
-	var player := PLAYER_SCENE.instantiate() as NelvarPlayer
-	player.position = at
-	_world.add_child(player)
-	return player
-
-
 func _add_whistler(at: Vector2, trill_chance: float) -> NelvarWhistler:
 	var whistler := WHISTLER_SCENE.instantiate() as NelvarWhistler
 	whistler.first_delay = Vector2(0.05, 0.05)
@@ -67,15 +49,10 @@ func _bubbles() -> Array[NelvarWhistlerBubble]:
 	return found
 
 
-func _frames(count: int) -> void:
-	for _i in count:
-		await physics_frame
-
-
 func _check_art() -> void:
 	_fresh_world()
 	var whistler := _add_whistler(Vector2.ZERO, 0.0)
-	await _frames(2)
+	await _wait_frames(2)
 	_check(whistler.body.texture != null, "Whistler body has no texture")
 	for index in NelvarWhistler.DIRECTIONS:
 		var image := whistler._paint_nozzle(index)
@@ -89,7 +66,7 @@ func _check_fan() -> void:
 	_fresh_world()
 	var player := _add_player(Vector2(300, 16))
 	var whistler := _add_whistler(Vector2.ZERO, 0.0)
-	await _frames(int((0.05 + whistler.inhale_duration) * 60.0) + 6)
+	await _wait_frames(int((0.05 + whistler.inhale_duration) * 60.0) + 6)
 	var bubbles := _bubbles()
 	_check(bubbles.size() >= whistler.fan_count_min and bubbles.size() <= whistler.fan_count_max,
 		"Fan blew %d bubbles" % bubbles.size())
@@ -104,9 +81,9 @@ func _check_trill() -> void:
 	_fresh_world()
 	_add_player(Vector2(300, 16))
 	var whistler := _add_whistler(Vector2.ZERO, 1.0)
-	await _frames(int((0.05 + whistler.inhale_duration) * 60.0) + 3)
+	await _wait_frames(int((0.05 + whistler.inhale_duration) * 60.0) + 3)
 	var first := _bubbles().size()
-	await _frames(int(whistler.trill_interval * whistler.trill_count * 60.0) + 6)
+	await _wait_frames(int(whistler.trill_interval * whistler.trill_count * 60.0) + 6)
 	_check(first == 1, "Trill started with %d bubbles" % first)
 	_check(_bubbles().size() == whistler.trill_count, "Trill blew %d bubbles" % _bubbles().size())
 
@@ -121,10 +98,10 @@ func _launch_bubble(at: Vector2, direction: Vector2) -> NelvarWhistlerBubble:
 func _check_bubble_hits_player() -> void:
 	_fresh_world()
 	var player := _add_player(Vector2(120, 0))
-	await _frames(2)
+	await _wait_frames(2)
 	var health := player.health
 	var bubble := _launch_bubble(Vector2.ZERO, Vector2.RIGHT)
-	await _frames(60)
+	await _wait_frames(60)
 	_check(not is_instance_valid(bubble), "Bubble did not burst on the player")
 	_check(is_equal_approx(player.health, health - bubble_damage()), "Bubble hit for %s" % (health - player.health))
 
@@ -139,11 +116,11 @@ func bubble_damage() -> float:
 func _check_bubble_spares_flyer() -> void:
 	_fresh_world()
 	var player := _add_player(Vector2(60, 0))
-	await _frames(2)
+	await _wait_frames(2)
 	player._speed_boost_state = NelvarPlayer.SpeedBoostState.ACTIVE
 	var health := player.health
 	var bubble := _launch_bubble(Vector2.ZERO, Vector2.RIGHT)
-	await _frames(20)
+	await _wait_frames(20)
 	_check(is_instance_valid(bubble), "Bubble burst on a flying player")
 	_check(player.health == health, "A flying player was hurt by a bubble")
 
@@ -151,9 +128,9 @@ func _check_bubble_spares_flyer() -> void:
 func _check_shot_bursts_bubble() -> void:
 	_fresh_world()
 	var bubble := _launch_bubble(Vector2.ZERO, Vector2.RIGHT)
-	await _frames(2)
+	await _wait_frames(2)
 	bubble.take_damage(10.0)
-	await _frames(1)
+	await _wait_frames(1)
 	_check(not is_instance_valid(bubble), "A shot did not burst the bubble")
 
 
@@ -163,18 +140,18 @@ func _check_wave_deflects() -> void:
 	whistler.first_delay = Vector2(30, 30)
 	whistler._enter(NelvarWhistler.State.RECOVER, 30.0)
 	var bubble := _launch_bubble(Vector2(0, 0), Vector2.RIGHT)
-	await _frames(2)
+	await _wait_frames(2)
 	var wave := WAVE_SCENE.instantiate()
 	_world.add_child(wave)
 	wave.call("launch", Vector2(30, 0), Vector2.LEFT)
-	await _frames(4)
+	await _wait_frames(4)
 	_check(is_instance_valid(bubble) and bubble.is_deflected(), "The wave did not deflect the bubble")
 	if is_instance_valid(bubble):
 		_check(bubble.collision_layer == NelvarWhistlerBubble.LAYER_PLAYER_ATTACKS,
 			"A deflected bubble is still on the Enemies layer")
 		_check(bubble.direction.dot(Vector2.LEFT) > 0.9, "Deflected the wrong way")
 	var health := whistler.health
-	await _frames(60)
+	await _wait_frames(60)
 	_check(whistler.health < health, "A deflected bubble did not hurt the Whistler")
 
 
@@ -182,20 +159,20 @@ func _check_hold_breaks_breath() -> void:
 	_fresh_world()
 	_add_player(Vector2(300, 16))
 	var whistler := _add_whistler(Vector2.ZERO, 0.0)
-	await _frames(int((0.05 + whistler.inhale_duration * 0.5) * 60.0))
+	await _wait_frames(int((0.05 + whistler.inhale_duration * 0.5) * 60.0))
 	_check(whistler._state == NelvarWhistler.State.INHALE, "Not drawing breath yet")
 	whistler.apply_hold(1.0)
-	await _frames(int(whistler.inhale_duration * 60.0) + 6)
+	await _wait_frames(int(whistler.inhale_duration * 60.0) + 6)
 	_check(_bubbles().is_empty(), "Compression did not break off the breath")
 
 
 func _check_death() -> void:
 	_fresh_world()
 	var whistler := _add_whistler(Vector2.ZERO, 0.0)
-	await _frames(2)
+	await _wait_frames(2)
 	whistler.take_damage(whistler.max_health)
 	_check(not whistler.is_in_group(&"enemies"), "A dead Whistler stays an enemy")
-	await _frames(int(whistler.death_duration * 60.0) + 10)
+	await _wait_frames(int(whistler.death_duration * 60.0) + 10)
 	_check(not is_instance_valid(whistler), "A dead Whistler was not freed")
 
 
@@ -216,7 +193,7 @@ func _check_spawner_caps() -> void:
 	spawner.set("spawn_area", Rect2(0, 0, 2000, 2000))
 	_world.add_child(spawner)
 	spawner.call("start")
-	await _frames(2)
+	await _wait_frames(2)
 	var whistlers := 0
 	var hoppers := 0
 	for enemy in spawner.get_children():

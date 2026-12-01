@@ -19,8 +19,6 @@ const Part = NelvarThicketData.Part
 const State = NelvarThicketData.TrapState
 const BODY := NelvarPlayer.BODY_RADIUS
 const PIXEL := NelvarEarthData.PIXEL
-## A hopper's collision radius and a little to spare.
-const HOPPER := 20.0
 const SCENE_SEED := 20261127
 
 
@@ -29,10 +27,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	var count := 6
-	for argument in OS.get_cmdline_user_args():
-		if argument.begins_with("--seeds="):
-			count = maxi(1, argument.trim_prefix("--seeds=").to_int())
+	var count := maxi(1, arg_int("seeds", 6))
 	var config := NelvarThicketConfig.new()
 	var generator := NelvarThicketGenerator.new()
 	var started := Time.get_ticks_msec()
@@ -454,7 +449,7 @@ func _check_loose(game: Node, data: NelvarThicketData, player: NelvarPlayer) -> 
 	_check(spot.is_finite(), "No loose earth to stand on at seed %d" % SCENE_SEED)
 	if not spot.is_finite():
 		return
-	await _heal(player)
+	_heal(player)
 	await _place(player, data.spawn_position)
 	await _place(player, spot)
 	var health := player.health
@@ -467,7 +462,7 @@ func _check_loose(game: Node, data: NelvarThicketData, player: NelvarPlayer) -> 
 	_check(not player.is_falling() and player.health <= health - game.PIT_DAMAGE + 0.01
 		and player.global_position.distance_to(spot) > 60.0, "The player did not come back hurt from the pit")
 	# A run across stays up.
-	await _heal(player)
+	_heal(player)
 	var patch: NelvarRadial = null
 	for candidate in data.loose:
 		if candidate.center.distance_to(spot) > candidate.reach() + 100.0:
@@ -490,7 +485,7 @@ func _check_loose(game: Node, data: NelvarThicketData, player: NelvarPlayer) -> 
 ## The water drops the player; a lily pad holds; a big raft carries exactly its shift; a
 ## small one sinks under them.
 func _check_water(game: Node, data: NelvarThicketData, player: NelvarPlayer) -> void:
-	await _heal(player)
+	_heal(player)
 	var pond := data.ponds[0]
 	var water := Vector2.INF
 	for k in 64:
@@ -504,7 +499,7 @@ func _check_water(game: Node, data: NelvarThicketData, player: NelvarPlayer) -> 
 		await _place(player, water)
 		await create_timer(0.35).timeout
 		_check(game.plunges == plunges + 1, "Stepping into the water did not drop the player")
-		await create_timer(1.0).timeout
+		await _fast_wait(1.0)
 	if not data.lilies.is_empty():
 		var lily := data.lilies[0]
 		var plunges: int = game.plunges
@@ -519,7 +514,7 @@ func _check_water(game: Node, data: NelvarThicketData, player: NelvarPlayer) -> 
 		if raft.small() and small == null:
 			small = raft
 	if big != null:
-		await _heal(player)
+		_heal(player)
 		var at := big.position_at(game.clock)
 		await _place(player, at)
 		var from: Vector2 = player.global_position
@@ -531,7 +526,7 @@ func _check_water(game: Node, data: NelvarThicketData, player: NelvarPlayer) -> 
 		_check(moved.distance_to(shift) < 3.0 and shift.length() > 2.0,
 			"A raft did not carry the player by its shift (%.1f moved, raft %.1f)" % [moved.length(), shift.length()])
 	if small != null:
-		await _heal(player)
+		_heal(player)
 		var plunges: int = game.plunges
 		await _place(player, small.position_at(game.clock))
 		for i in 150:
@@ -541,7 +536,7 @@ func _check_water(game: Node, data: NelvarThicketData, player: NelvarPlayer) -> 
 			if small.sink < 0.5 and data.carrier_at(player.global_position, game.clock) == small:
 				player.global_position = small.position_at(game.clock)
 		_check(small.sink > 0.0 or game.plunges > plunges, "A small raft did not sink under the player")
-		await create_timer(1.2).timeout
+		await _fast_wait(1.2)
 	await _place(player, data.spawn_position)
 
 
@@ -558,7 +553,7 @@ func _check_resin(game: Node, data: NelvarThicketData, player: NelvarPlayer) -> 
 	_check(spot.is_finite(), "No open resin pool at seed %d" % SCENE_SEED)
 	if not spot.is_finite():
 		return
-	await _heal(player)
+	_heal(player)
 	await _place(player, spot)
 	var fastest := [0.0]
 	await _push(player, Vector2.RIGHT, 1.0, false, 30, func() -> bool:
@@ -583,7 +578,7 @@ func _check_flytrap(game: Node, data: NelvarThicketData, player: NelvarPlayer) -
 	_check(trap != null, "No flytrap to step into at seed %d" % SCENE_SEED)
 	if trap == null:
 		return
-	await _heal(player)
+	_heal(player)
 	await _place(player, trap.spec.center)
 	var health := player.health
 	await create_timer(0.3).timeout
@@ -634,7 +629,7 @@ func _check_puffball(game: Node, data: NelvarThicketData, player: NelvarPlayer) 
 	_check(from.is_finite(), "No open ground to shoot a puffball from at seed %d" % SCENE_SEED)
 	if not from.is_finite():
 		return
-	await _heal(player)
+	_heal(player)
 	await _place(player, from)
 	_shoot(game, player, from, from.direction_to(ball.spec.center))
 	for i in 30:
@@ -659,8 +654,8 @@ func _check_puffball(game: Node, data: NelvarThicketData, player: NelvarPlayer) 
 
 ## An acorn strikes only in its circle and only after its shadow.
 func _check_acorn(game: Node, data: NelvarThicketData, player: NelvarPlayer) -> void:
-	await _heal(player)
-	await create_timer(1.1).timeout
+	_heal(player)
+	await _fast_wait(1.1)
 	var spot := data.spawn_position
 	await _place(player, spot)
 	var falling: NelvarFalling = game.falling
@@ -779,37 +774,7 @@ func _shoot(game: Node, player: NelvarPlayer, from: Vector2, direction: Vector2)
 	shot.call("launch", from + direction * 30.0, direction)
 
 
+## Full health and no invulnerability left, so the next hit counts.
 func _heal(player: NelvarPlayer) -> void:
-	await create_timer(1.1).timeout
+	player.set("_invulnerability_left", 0.0)
 	player.health = player.get_max_health()
-
-
-func _place(player: NelvarPlayer, point: Vector2) -> void:
-	for name: String in ["move_left", "move_right", "move_up", "move_down"]:
-		Input.action_release(name)
-	player.global_position = point
-	player.velocity = Vector2.ZERO
-	for i in 4:
-		await physics_frame
-		player.global_position = point
-		player.velocity = Vector2.ZERO
-	await physics_frame
-
-
-func _push(player: NelvarPlayer, direction: Vector2, strength: float, run: bool, frames: int, done: Callable) -> void:
-	var d := direction.normalized() * strength
-	var amounts := {"move_right": d.x, "move_left": -d.x, "move_down": d.y, "move_up": -d.y}
-	for name: String in amounts:
-		var amount: float = amounts[name]
-		if amount > 0.001:
-			Input.action_press(name, amount)
-		else:
-			Input.action_release(name)
-	for frame in frames:
-		if run:
-			player.set("_is_running", true)
-		await physics_frame
-		if done.call():
-			break
-	for name: String in ["move_left", "move_right", "move_up", "move_down"]:
-		Input.action_release(name)

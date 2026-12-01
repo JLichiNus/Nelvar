@@ -123,23 +123,6 @@ func _walk_to(player: NelvarPlayer, target: Vector2) -> bool:
 	return false
 
 
-func _press(direction: Vector2) -> void:
-	_release()
-	if direction.x > 0:
-		Input.action_press("move_right", direction.x)
-	elif direction.x < 0:
-		Input.action_press("move_left", -direction.x)
-	if direction.y > 0:
-		Input.action_press("move_down", direction.y)
-	elif direction.y < 0:
-		Input.action_press("move_up", -direction.y)
-
-
-func _release() -> void:
-	for action: String in ["move_left", "move_right", "move_up", "move_down"]:
-		Input.action_release(action)
-
-
 func _fingerprint(layout: NelvarForestData) -> int:
 	var parts: Array = []
 	for tree in layout.trees:

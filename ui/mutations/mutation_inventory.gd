@@ -94,7 +94,9 @@ func refresh(director: NelvarMutationDirector) -> void:
 	for child in _grid.get_children():
 		_grid.remove_child(child)
 		child.queue_free()
-	var entries: Array[Dictionary] = director.owned() if director != null else []
+	var entries: Array[Dictionary] = []
+	if director != null:
+		entries = director.owned()
 	_empty.visible = entries.is_empty()
 	_grid.visible = not entries.is_empty()
 	if director != null:
