@@ -96,9 +96,15 @@ func _entry_point(_entry: StringName) -> Vector2:
 	return data.spawn_position
 
 
+## The generator, ahead of the map (NelvarLocation.prepare_scene()).
+static func prepare(scene: PackedScene, world_seed: int) -> Variant:
+	return NelvarThicketGenerator.new().generate(scene_value(scene, &"config"), world_seed)
+
+
 func _build() -> void:
 	var started := Time.get_ticks_msec()
-	data = NelvarThicketGenerator.new().generate(config, world_seed)
+	data = prepared if prepared != null else NelvarThicketGenerator.new().generate(config, world_seed)
+	prepared = null
 	if data == null:
 		fail("Лес не сложился")
 		return

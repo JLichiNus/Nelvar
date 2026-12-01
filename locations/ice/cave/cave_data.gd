@@ -589,15 +589,59 @@ func _path_cell_of(point: Vector2) -> Vector2i:
 	return Vector2i(((point - bounds.position) / PATH_CELL).floor())
 
 
-## The walkable cells of the path grid (once).
+## The walkable cells of the path grid (once), row by row on several cores: off the walls
+## by 6, out of the chasms and the open water.
 func _build_walkable() -> void:
 	_path_size = Vector2i((bounds.size / PATH_CELL).ceil())
+	# Written here, so the buffer is its own before the row tasks write into it.
 	_walkable.resize(_path_size.x * _path_size.y)
-	for y in _path_size.y:
-		for x in _path_size.x:
-			var center := bounds.position + (Vector2(x, y) + Vector2(0.5, 0.5)) * PATH_CELL
-			var open := wall_depth(center) < -6.0 and chasm_depth(center) < 0.0 and water_depth(center) < 0.0
-			_walkable[y * _path_size.x + x] = 1 if open else 0
+	_walkable.fill(0)
+	# Where water_depth() looks at all: the open lakes, each within its reach + 300.
+	var waters := PackedVector3Array()
+	for i in lakes.size():
+		if pools[i] == Pool.OPEN:
+			var shape := lakes[i].shape
+			waters.append(Vector3(shape.center.x, shape.center.y, pow(shape.reach() + 300.0, 2.0)))
+	var group := WorkerThreadPool.add_group_task(_walkable_row.bind(waters), _path_size.y, NelvarPaintQueue.threads,
+		true, "Cave paths")
+	WorkerThreadPool.wait_for_group_task_completion(group)
+
+
+## One row of the path grid. wall_depth() is written out; chasm_depth() and water_depth()
+## are only called where they can find something (a chasm listed in the cell, an open
+## lake in reach): elsewhere they give -1000.
+func _walkable_row(y: int, waters: PackedVector3Array) -> void:
+	var walkable := _walkable
+	var width := _path_size.x
+	var origin := bounds.position
+	var field := sdf
+	var field_origin := sdf_origin
+	var field_w := sdf_size.x
+	var field_h := sdf_size.y
+	var chasm_grid := _chasm_grid
+	for x in width:
+		var center := origin + (Vector2(x, y) + Vector2(0.5, 0.5)) * PATH_CELL
+		var f := (center - field_origin) / CELL
+		var fx := floori(f.x)
+		var fy := floori(f.y)
+		if fx < 0 or fy < 0 or fx >= field_w - 1 or fy >= field_h - 1:
+			continue
+		var tx := f.x - fx
+		var i := fy * field_w + fx
+		var top := lerpf(field[i], field[i + 1], tx)
+		var bottom := lerpf(field[i + field_w], field[i + field_w + 1], tx)
+		if lerpf(top, bottom, f.y - fy) >= -6.0:
+			continue
+		if chasm_grid.has(Vector2i((center / _LINE_CELL).floor())) and chasm_depth(center) >= 0.0:
+			continue
+		var near_water := false
+		for water in waters:
+			if center.distance_squared_to(Vector2(water.x, water.y)) <= water.z:
+				near_water = true
+				break
+		if near_water and water_depth(center) >= 0.0:
+			continue
+		walkable[y * width + x] = 1
 
 
 ## Dijkstra over the path grid from the player's cell (steps of 10 and 14 tenths of a
@@ -705,9 +749,9 @@ func index_chasms() -> void:
 	_index_lines(chasms, _chasm_grid)
 
 
-## Called once the things are final: numbers and indexes everything.
+## Called once the things are final: numbers and indexes everything. The halls and the
+## passages are indexed already: the generator does it once they are laid out (the walls
+## carved), and they do not change after.
 func finish() -> void:
-	index_halls()
-	index_passages()
 	index_chasms()
 	super()

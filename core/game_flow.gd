@@ -135,20 +135,31 @@ func _go_to(next_run: NelvarRunState, target: NelvarLocationDef, entry: StringNa
 	return true
 
 
-## The scene is loaded and made under the curtain, so its cost does not stall the screen
-## before the curtain comes down.
+## While the curtain comes down, a thread loads the map's scene and makes its world ahead
+## (NelvarLocation.prepare_scene(): the visit, and so its seed, is known first); the map
+## itself is made under the curtain. Neither stalls the screen before it is covered.
 func _change_to_map(next_run: NelvarRunState, target: NelvarLocationDef, entry: StringName) -> void:
+	var visit := NelvarVisit.next(next_run, target, entry)
+	var ahead := Thread.new()
+	ahead.start(_load_ahead.bind(target.scene, visit.seed))
 	await _cover()
-	var packed := load(target.scene) as PackedScene
+	# Frame by frame, not blocked: a load on a thread may need the main thread's help.
+	while ahead.is_alive():
+		await get_tree().process_frame
+	var loaded: Array = ahead.wait_to_finish()
+	var packed: PackedScene = loaded[0]
 	var made := packed.instantiate() if packed != null else null
 	var map := made as NelvarLocation
 	if map == null:
 		if made != null:
 			made.free()
+		# The visit was not made: it must not shift the seeds of the run's next visits.
+		next_run.visits.pop_back()
 		push_error("GameFlow: the map %s cannot be made from %s" % [target.id, target.scene])
 		await _fail()
 		return
-	map.visit = NelvarVisit.next(next_run, target, entry)
+	map.visit = visit
+	map.prepared = loaded[1]
 	if not _swap(map):
 		# The visit was not made: it must not shift the seeds of the run's next visits.
 		next_run.visits.pop_back()
@@ -160,6 +171,15 @@ func _change_to_map(next_run: NelvarRunState, target: NelvarLocationDef, entry: 
 	_activate(map)
 	await _reveal()
 	_busy = false
+
+
+## On a thread: the map's scene and its world made ahead, [scene, prepared] (null where
+## there is none).
+static func _load_ahead(path: String, world_seed: int) -> Array:
+	var packed := load(path) as PackedScene
+	if packed == null:
+		return [null, null]
+	return [packed, NelvarLocation.prepare_scene(packed, world_seed)]
 
 
 func _change_to_menu() -> void:

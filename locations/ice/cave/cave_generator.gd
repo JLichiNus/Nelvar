@@ -59,4 +59,6 @@ func generate(config: NelvarCaveConfig, world_seed: int) -> NelvarCaveData:
 	_data = null
 	_reach = null
 	_grid.clear()
+	_hazard_boxes.clear()
+	_arenas_ready = false
 	return result

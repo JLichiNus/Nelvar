@@ -75,8 +75,14 @@ func _entry_point(_entry: StringName) -> Vector2:
 	return data.spawn_position
 
 
+## The generator, ahead of the map (NelvarLocation.prepare_scene()).
+static func prepare(_scene: PackedScene, world_seed: int) -> Variant:
+	return NelvarVoidGenerator.new().generate(world_seed)
+
+
 func _build() -> void:
-	data = NelvarVoidGenerator.new().generate(world_seed)
+	data = prepared if prepared != null else NelvarVoidGenerator.new().generate(world_seed)
+	prepared = null
 	if data == null:
 		fail("Пустота не сложилась")
 		return

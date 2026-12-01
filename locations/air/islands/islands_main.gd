@@ -52,13 +52,31 @@ func _entry_point(_entry: StringName) -> Vector2:
 	return world_data.spawn_position
 
 
+## The generators, ahead of the map (NelvarLocation.prepare_scene()): [world, forest,
+## props], or null when the world does not come together.
+static func prepare(scene: PackedScene, world_seed: int) -> Variant:
+	return _generate(scene_value(scene, &"world_config"), scene_value(scene, &"forest_config"),
+		scene_value(scene, &"prop_config"), world_seed)
+
+
+static func _generate(world_settings: NelvarWorldConfig, forest_settings: NelvarForestConfig,
+		prop_settings: NelvarPropConfig, world_seed: int) -> Variant:
+	var world := NelvarWorldGenerator.new().generate(world_settings, world_seed)
+	if world == null:
+		return null
+	var forest := NelvarForestGenerator.new().generate(world, forest_settings)
+	return [world, forest, NelvarPropGenerator.new().generate(world, forest, forest_settings, prop_settings)]
+
+
 func _build() -> void:
-	world_data = NelvarWorldGenerator.new().generate(world_config, world_seed)
-	if world_data == null:
+	var made: Variant = prepared if prepared != null else _generate(world_config, forest_config, prop_config, world_seed)
+	prepared = null
+	if made == null:
 		fail("Не удалось построить карту")
 		return
-	forest_data = NelvarForestGenerator.new().generate(world_data, forest_config)
-	prop_data = NelvarPropGenerator.new().generate(world_data, forest_data, forest_config, prop_config)
+	world_data = made[0]
+	forest_data = made[1]
+	prop_data = made[2]
 	_paint_world()
 	world_view.build(world_data, _island_arts, _bridge_arts)
 	cloud_sea.texel_size = world_view.terrain_style.pixel_size

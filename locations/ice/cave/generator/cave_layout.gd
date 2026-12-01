@@ -87,6 +87,10 @@ func _place_hall(rng: RandomNumberGenerator, zone: Zone, radii: Vector2, needed:
 			shape.center = box.position + Vector2(rng.randf(), rng.randf()) * box.size
 			var room := INF
 			for hall in _data.halls:
+				# _between() is at least the distance less both reaches (radius_at() never
+				# passes reach()): a hall that far off cannot lower the room.
+				if shape.center.distance_to(hall.shape.center) - reach - hall.shape.reach() - 1.0 >= room:
+					continue
 				room = minf(room, _between(shape, hall.shape))
 			if room < gap:
 				continue
@@ -268,11 +272,19 @@ func _wind(rng: RandomNumberGenerator, a: Vector2, b: Vector2, own: Array) -> Pa
 			+ (NelvarPixelArt.value_noise(t * 6.0, 1.5, salt) - 0.5) * 2.0 * jitter)
 		points.append(a.lerp(b, t) + normal * wave)
 	var keep := _config.passage_half_width.y + 60.0
+	var centers := PackedVector2Array()
+	var reaches := PackedFloat64Array()
+	for hall in _data.halls:
+		centers.append(hall.shape.center)
+		reaches.append(hall.shape.reach())
 	for iteration in 6:
 		for i in range(1, points.size() - 1):
 			var p := points[i]
 			for h in _data.halls.size():
 				if own.has(h):
+					continue
+				# signed_distance() is at most reach() less the distance from the centre.
+				if p.distance_to(centers[h]) - reaches[h] > keep + 1.0:
 					continue
 				var shape := _data.halls[h].shape
 				var depth := shape.signed_distance(p)
@@ -300,17 +312,28 @@ func _grottos(rng: RandomNumberGenerator) -> void:
 	var wanted := rng.randi_range(_config.grottos.x, _config.grottos.y)
 	var placed := 0
 	var inner := _data.bounds.grow(-_config.margin)
+	# Each hall's centre and reach, kept beside the halls as grottos come and go.
+	var centers := PackedVector2Array()
+	var reaches := PackedFloat64Array()
+	for hall in _data.halls:
+		centers.append(hall.shape.center)
+		reaches.append(hall.shape.reach())
 	for attempt in 700:
 		if placed >= wanted:
 			break
 		var radius := rng.randf_range(_config.grotto_radius.x, _config.grotto_radius.y)
 		var shape := radial(Vector2.ZERO, Vector2(radius, radius * rng.randf_range(0.78, 0.95)), rng, 0.12, 0.2)
-		var box := inner.grow(-shape.reach())
+		var own := shape.reach()
+		var box := inner.grow(-own)
 		shape.center = box.position + Vector2(rng.randf(), rng.randf()) * box.size
 		var nearest := -1
 		var nearest_gap := INF
 		var fits := true
 		for h in _data.halls.size():
+			# radius_at() never passes reach(), so _between() is at least the distance less
+			# both reaches: a hall farther than 680 off is neither too near nor a host.
+			if shape.center.distance_to(centers[h]) - own - reaches[h] > 681.0:
+				continue
 			var other := _data.halls[h].shape
 			var gap := _between(shape, other)
 			if gap < 140.0:
@@ -333,9 +356,14 @@ func _grottos(rng: RandomNumberGenerator) -> void:
 				clear = false
 		if not clear:
 			continue
+		var way_from := host.center.lerp(shape.center, 0.35)
+		var way := Rect2(way_from, Vector2.ZERO).expand(shape.center)
 		for passage in _data.passages:
-			if _polyline_gap(passage, host.center.lerp(shape.center, 0.35), shape.center) \
-					< passage.widest() + _config.passage_half_width.y + 70.0:
+			var limit := passage.widest() + _config.passage_half_width.y + 70.0
+			# Farther than its box, the line is farther than the limit.
+			if not _points_box(passage.points).grow(limit + 1.0).intersects(way, true):
+				continue
+			if _polyline_gap(passage, way_from, shape.center) < limit:
 				clear = false
 				break
 		if not clear:
@@ -344,15 +372,19 @@ func _grottos(rng: RandomNumberGenerator) -> void:
 		grotto.shape = shape
 		grotto.zone = Zone.GROTTO
 		_data.halls.append(grotto)
+		centers.append(shape.center)
+		reaches.append(own)
 		var passage := _add_passage(rng, nearest, _data.halls.size() - 1, false)
 		# The way in stays narrow-ish and never touches another passage.
 		var touching := false
 		for other in _data.passages:
 			if other == passage:
 				continue
+			var limit := other.widest() + passage.widest() + 60.0
+			var near := _points_box(other.points).grow(limit + 1.0)
 			for i in range(passage.points.size() / 3, passage.points.size()):
-				if NelvarTrail.polyline_distance(other.points, passage.points[i]) \
-						< other.widest() + passage.widest() + 60.0:
+				if near.has_point(passage.points[i]) and NelvarTrail.polyline_distance(other.points,
+						passage.points[i]) < limit:
 					touching = true
 					break
 			if touching:
@@ -361,8 +393,20 @@ func _grottos(rng: RandomNumberGenerator) -> void:
 			_data.passages.pop_back()
 			_data.halls[nearest].exits.pop_back()
 			_data.halls.pop_back()
+			centers.resize(centers.size() - 1)
+			reaches.resize(reaches.size() - 1)
 			continue
 		placed += 1
+
+
+## The box of a line's points.
+static func _points_box(points: PackedVector2Array) -> Rect2:
+	var low := points[0]
+	var high := points[0]
+	for point in points:
+		low = low.min(point)
+		high = high.max(point)
+	return Rect2(low, high - low)
 
 
 ## Shortest distance between a passage's centre line and the segment a-b.

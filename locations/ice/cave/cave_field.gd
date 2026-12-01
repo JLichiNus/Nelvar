@@ -51,7 +51,10 @@ var _halls: Array = []
 var _hall_zones := PackedInt32Array()
 var _hall_grid := {}
 ## Per sunny spot: snow reaches this much past it, and is looked for within this squared
-## distance of its centre (NelvarCaveData.snow_depth).
+## distance of its centre. Its depth there (radius_at() - away + reach) is at most its
+## reach() + reach - away, and snow needs more than -22 (the noise adds at most 22): past
+## that bound a spot cannot be the deepest where snow lies (NelvarCaveData.snow_depth
+## looks as far as + 300, to the same result).
 var _spot_reaches := PackedFloat64Array()
 var _spot_limits := PackedFloat64Array()
 ## The snow tongues: boxes, then points and half widths run together (from[t]..from[t + 1]).
@@ -235,7 +238,7 @@ func _flatten_cave() -> void:
 	for skylight in _cave.skylights:
 		spots.append(skylight.spot)
 		_spot_reaches.append(skylight.reach)
-		_spot_limits.append(pow(skylight.spot.reach() + skylight.reach + 300.0, 2.0))
+		_spot_limits.append(pow(skylight.spot.reach() + skylight.reach + 23.0, 2.0))
 	_spots = NelvarRadial.flatten(spots)
 	var shapes: Array[NelvarRadial] = []
 	for hall in _cave.halls:
@@ -610,14 +613,20 @@ func _light() -> void:
 					var k := y * light_size.x + x
 					glows[k] = maxf(glows[k], pow(1.0 - d / reach, 1.4) * (0.55 + thing.radius / 80.0))
 	_glows = glows
-	var group := WorkerThreadPool.add_group_task(_light_row, light_size.y, NelvarPaintQueue.threads, true, "Cave light")
+	# A spot's distance (radius_at() - away) is at most its reach() less `away`: past
+	# reach + the wider of SUN_EDGE and SUN_GLOW it gives neither sun nor glow.
+	var spot_far := PackedFloat64Array()
+	for skylight in _cave.skylights:
+		spot_far.append(skylight.spot.reach() + maxf(NelvarCaveData.SUN_EDGE, SUN_GLOW) + 1.0)
+	var group := WorkerThreadPool.add_group_task(_light_row.bind(spot_far), light_size.y, NelvarPaintQueue.threads,
+		true, "Cave light")
 	WorkerThreadPool.wait_for_group_task_completion(group)
 	_glows = PackedFloat32Array()
 
 
 ## NelvarCaveData.sun_at, warmth_at, cold_at and wall_depth written out; each spot's
 ## distance serves the sun and the glow alike.
-func _light_row(y: int) -> void:
+func _light_row(y: int, spot_far: PackedFloat64Array) -> void:
 	var bytes := light
 	var glows := _glows
 	var sdf := _sdf
@@ -649,11 +658,13 @@ func _light_row(y: int) -> void:
 		var sun := 0.0
 		for j in spot_count:
 			var offset := point - spot_centers[j]
-			var angle := 0.0
-			var away := 0.0
-			if offset.length_squared() >= 0.0001:
-				angle = offset.angle()
-				away = offset.length()
+			var near_center := offset.length_squared() < 0.0001
+			var away := 0.0 if near_center else offset.length()
+			if away > spot_far[j]:
+				# No sun (smoothstep gives 0) and no glow (the gap is past SUN_GLOW).
+				spot_distances[j] = -INF
+				continue
+			var angle := 0.0 if near_center else offset.angle()
 			var c := cos(angle)
 			var s := sin(angle)
 			var ax := spot_axes[j]

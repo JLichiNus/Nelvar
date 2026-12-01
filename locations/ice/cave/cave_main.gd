@@ -118,11 +118,17 @@ func _entry_point(_entry: StringName) -> Vector2:
 	return data.spawn_position
 
 
+## The generator, ahead of the map (NelvarLocation.prepare_scene()).
+static func prepare(scene: PackedScene, world_seed: int) -> Variant:
+	return NelvarCaveGenerator.new().generate(scene_value(scene, &"config"), world_seed)
+
+
 func _build() -> void:
 	# NelvarCloudSea puts every layer at -1; the abyss lies under the depths.
 	abyss.layer = -3
 	var started := Time.get_ticks_msec()
-	data = NelvarCaveGenerator.new().generate(config, world_seed)
+	data = prepared if prepared != null else NelvarCaveGenerator.new().generate(config, world_seed)
+	prepared = null
 	if data == null:
 		fail("Пещера не сложилась")
 		return

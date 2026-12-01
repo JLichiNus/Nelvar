@@ -16,6 +16,13 @@ extends Node2D
 ## wheel zooms, F3 toggles the map's debug view (its outlines, add_outlines(), and
 ## _set_debug()).
 ##
+## A map may make its world ahead: a `static func prepare(scene: PackedScene,
+## world_seed: int) -> Variant` on its script runs its generator from the scene's stored
+## values (scene_value()), touching no node. GameFlow runs it on a thread while the
+## curtain comes down (prepare_scene()) and hands the result to the map as `prepared`;
+## _build() takes it instead of generating. Opened any other way, a map generates in
+## _build() as before.
+##
 ## A map that moves keeps two clocks here: `time` for its look (its _process advances it:
 ## shaders, the wind its plants lean in, `sway`) and `clock` for what it does (its
 ## _physics_process advances it: floes, rafts, geysers).
@@ -41,6 +48,9 @@ var title: String:
 var visit: NelvarVisit
 ## This visit's seed, set before _build().
 var world_seed := 0
+## This visit's world made ahead by the map's prepare() (GameFlow sets it before the map
+## enters the tree); null: _build() generates it.
+var prepared: Variant = null
 ## F3 view on.
 var show_debug := false
 ## The map's F3 outlines (add_outlines()), null if it draws none.
@@ -92,6 +102,32 @@ func _ready() -> void:
 ## Builds and starts the map for world_seed. On a generation failure: fail().
 func _build() -> void:
 	pass
+
+
+## What the map at `scene` makes ahead for `world_seed`: its script's static prepare()
+## (null when it has none). Safe on a thread: it only reads the scene's stored values.
+static func prepare_scene(scene: PackedScene, world_seed: int) -> Variant:
+	var script := scene_value(scene, &"script") as Script
+	if script == null:
+		return null
+	for method in script.get_script_method_list():
+		if method["name"] == "prepare" and method["flags"] & METHOD_FLAG_STATIC:
+			return script.call(&"prepare", scene, world_seed)
+	return null
+
+
+## A property of the scene's root as the map will have it once made: the value stored in
+## the scene, or else its script's default.
+static func scene_value(scene: PackedScene, property: StringName) -> Variant:
+	var state := scene.get_state()
+	var script: Script = null
+	for i in state.get_node_property_count(0):
+		var name := state.get_node_property_name(0, i)
+		if name == property:
+			return state.get_node_property_value(0, i)
+		if name == &"script":
+			script = state.get_node_property_value(0, i)
+	return script.get_property_default_value(property) if script != null else null
 
 
 ## Where `entry` is on this map: every map knows NelvarVisit.START (its spawn) and gives

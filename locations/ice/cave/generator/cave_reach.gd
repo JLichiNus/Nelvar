@@ -38,50 +38,69 @@ func block(box: Rect2, depth: Callable) -> bool:
 
 
 ## The open floor on the reachability grid (where the player fits): the walls' depth
-## (NelvarCaveData.wall_depth) written out.
+## (NelvarCaveData.wall_depth) written out, row by row on several cores.
 func _reach_base() -> void:
 	_reach_size = Vector2i((_data.bounds.size / CELL).ceil())
+	# Written here, so the buffer is its own before the row tasks write into it.
 	_walk.resize(_reach_size.x * _reach_size.y)
 	_walk.fill(0)
-	_free = 0
+	var group := WorkerThreadPool.add_group_task(_reach_row, _reach_size.y, NelvarPaintQueue.threads, true,
+		"Cave reach")
+	WorkerThreadPool.wait_for_group_task_completion(group)
+	_free = _walk.count(1)
+
+
+func _reach_row(y: int) -> void:
+	var walk := _walk
+	var width := _reach_size.x
+	var origin := _data.bounds.position
 	var sdf := _data.sdf
 	var sdf_origin := _data.sdf_origin
 	var sdf_w := _data.sdf_size.x
 	var sdf_h := _data.sdf_size.y
 	var sdf_cell := NelvarCaveData.CELL
-	for y in _reach_size.y:
-		for x in _reach_size.x:
-			var f := (_reach_center(x, y) - sdf_origin) / sdf_cell
-			var fx := floori(f.x)
-			var fy := floori(f.y)
-			var depth := 1000.0
-			if fx >= 0 and fy >= 0 and fx < sdf_w - 1 and fy < sdf_h - 1:
-				var tx := f.x - fx
-				var i := fy * sdf_w + fx
-				depth = lerpf(lerpf(sdf[i], sdf[i + 1], tx), lerpf(sdf[i + sdf_w], sdf[i + sdf_w + 1], tx), f.y - fy)
-			if depth < -BODY:
-				_walk[y * _reach_size.x + x] = 1
-				_free += 1
-
-
-func _reach_center(x: int, y: int) -> Vector2:
-	return _data.bounds.position + (Vector2(x, y) + Vector2(0.5, 0.5)) * CELL
+	for x in width:
+		var f := (origin + (Vector2(x, y) + Vector2(0.5, 0.5)) * CELL - sdf_origin) / sdf_cell
+		var fx := floori(f.x)
+		var fy := floori(f.y)
+		var depth := 1000.0
+		if fx >= 0 and fy >= 0 and fx < sdf_w - 1 and fy < sdf_h - 1:
+			var tx := f.x - fx
+			var i := fy * sdf_w + fx
+			depth = lerpf(lerpf(sdf[i], sdf[i + 1], tx), lerpf(sdf[i + sdf_w], sdf[i + sdf_w + 1], tx), f.y - fy)
+		if depth < -BODY:
+			walk[y * width + x] = 1
 
 
 ## Blocks the cells where `depth` (a Callable of a point) is above -4, within `box`; the
 ## result is a copy of the walkable cells without them (_newly_blocked counts those that
-## were walkable).
+## were walkable). The rows of the box are looked at on several cores (`depth` only reads).
 func _with_blocked(box: Rect2, depth: Callable) -> PackedByteArray:
-	var walk := _walk.duplicate()
-	_newly_blocked = 0
 	var from := Vector2i(((box.position - _data.bounds.position) / CELL).floor()).max(Vector2i.ZERO)
 	var to := Vector2i(((box.end - _data.bounds.position) / CELL).floor()).min(_reach_size - Vector2i.ONE)
-	for y in range(from.y, to.y + 1):
-		for x in range(from.x, to.x + 1):
-			var index := y * _reach_size.x + x
-			if walk[index] == 1 and float(depth.call(_reach_center(x, y))) > -4.0:
-				walk[index] = 0
-				_newly_blocked += 1
+	var rows: Array = []
+	rows.resize(maxi(to.y - from.y + 1, 0))
+	if not rows.is_empty() and from.x <= to.x:
+		var base := _walk
+		var width := _reach_size.x
+		var origin := _data.bounds.position
+		var group := WorkerThreadPool.add_group_task(func(r: int) -> void:
+			var y := from.y + r
+			var found := PackedInt32Array()
+			for x in range(from.x, to.x + 1):
+				var index := y * width + x
+				if base[index] == 1 and float(depth.call(origin + (Vector2(x, y) + Vector2(0.5, 0.5)) * CELL)) > -4.0:
+					found.append(index)
+			rows[r] = found, rows.size(), NelvarPaintQueue.threads, true, "Cave blocks")
+		WorkerThreadPool.wait_for_group_task_completion(group)
+	var walk := _walk.duplicate()
+	_newly_blocked = 0
+	for found in rows:
+		if found == null:
+			continue
+		for index: int in found:
+			walk[index] = 0
+		_newly_blocked += (found as PackedInt32Array).size()
 	return walk
 
 

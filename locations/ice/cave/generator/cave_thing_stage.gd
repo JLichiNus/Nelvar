@@ -16,6 +16,10 @@ const DEAD_CROWN := Vector2(28.0, 44.0)
 const DEAD_HEIGHT := Vector2(120.0, 180.0)
 
 var _grid := {}
+## Per main hall: its centre and the radius of its free middle (Hall.arena()), see _list_arenas().
+var _arena_centers := PackedVector2Array()
+var _arena_radii := PackedFloat64Array()
+var _arenas_ready := false
 
 
 # --- Placement rules -------------------------------------------------------------------------
@@ -58,14 +62,17 @@ func _fits(point: Vector2, radius: float, solid: bool, wall_gap: float = 4.0, on
 	for geyser in _data.geysers:
 		if point.distance_to(geyser.position) < geyser.mouth + radius + (40.0 if solid else 10.0):
 			return false
-	var near := _data.passage_near(point)
 	if solid:
 		if point.distance_to(_data.spawn_position) < 180.0 + radius:
 			return false
+		# Only the solid things keep off the passages' ways: the dearest test, so not for the rest.
+		var near := _data.passage_near(point)
 		if near.x >= 0 and near.y < _data.passages[int(near.x)].half_width_at(near.z) + radius + 4.0:
 			return false
-		for hall in _data.halls:
-			if hall.is_main() and point.distance_to(hall.shape.center) < hall.arena() + radius:
+		if not _arenas_ready:
+			_list_arenas()
+		for k in _arena_centers.size():
+			if point.distance_to(_arena_centers[k]) < _arena_radii[k] + radius:
 				return false
 		for chasm in _data.chasms:
 			for arch in chasm.arches:
@@ -96,6 +103,18 @@ func _fits(point: Vector2, radius: float, solid: bool, wall_gap: float = 4.0, on
 		if other.crown_hides(point, radius * 0.3):
 			return false
 	return true
+
+
+## The main halls' middles for _fits(), listed at its first call: the halls are all laid
+## out and zoned by then.
+func _list_arenas() -> void:
+	_arena_centers.clear()
+	_arena_radii.clear()
+	for hall in _data.halls:
+		if hall.is_main():
+			_arena_centers.append(hall.shape.center)
+			_arena_radii.append(hall.arena())
+	_arenas_ready = true
 
 
 ## A random point of the floor: in a hall (at `edge` 0..1 of the way out from its middle,

@@ -5,6 +5,9 @@ extends NelvarCaveDropStage
 ## sun, frozen lakes), thin ice in the frozen ones, the creatures frozen into the lakes
 ## and the walls, the giants in the ice, and the bodies floating on the open water.
 
+## _hazard_box() of each chasm and crevasse, by the line.
+var _hazard_boxes := {}
+
 
 ## Geysers in the cold halls: apart, away from the ways in, the chasms and the cracks.
 func _geysers(rng: RandomNumberGenerator) -> void:
@@ -63,13 +66,31 @@ func _mouths(h: int) -> PackedVector2Array:
 ## Clear of the chasms and the crevasses by `gap`.
 func _clear_of_hazards(point: Vector2, gap: float) -> bool:
 	for chasm in _data.chasms:
-		if _chasm_depth_of(chasm, point, false) > -gap:
+		if _hazard_box(chasm).grow(gap).has_point(point) and _chasm_depth_of(chasm, point, false) > -gap:
 			return false
 	for crevasse in _data.crevasses:
+		if not _hazard_box(crevasse).grow(gap).has_point(point):
+			continue
 		var near := _nearest_on(crevasse, point)
 		if crevasse.raw_depth(near.x, near.y) > -gap:
 			return false
 	return true
+
+
+## The box of a chasm's or a crevasse's centre line grown by its widest half width (and a
+## little for rounding): farther out its raw depth (half width - distance) is below -gap.
+## Lines are listed whole and never change after, so each box is made once.
+func _hazard_box(line: NelvarIceData.Crevasse) -> Rect2:
+	var box: Variant = _hazard_boxes.get(line)
+	if box == null:
+		var low := line.points[0]
+		var high := line.points[0]
+		for point in line.points:
+			low = low.min(point)
+			high = high.max(point)
+		box = Rect2(low, high - low).grow(line.widest() + 2.0)
+		_hazard_boxes[line] = box
+	return box
 
 
 ## Open water by the geysers and in the grottos, melting lakes by the geysers and under

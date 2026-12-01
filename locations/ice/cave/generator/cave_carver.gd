@@ -408,13 +408,19 @@ func _transform_row(y: int) -> void:
 	var want := _edt_want
 	var w := _size.x
 	var row := y * w
-	var f := PackedFloat32Array()
-	f.resize(w)
+	# The row is 0 / BIG, so its transform is the squared distance to the nearest `want`
+	# sample (BIG with none): one scan from each side instead of _line_transform().
+	var last := -1
 	for x in w:
-		f[x] = 0.0 if mask[row + x] == want else BIG
-	var d := _line_transform(f, w)
-	for x in w:
-		edt[row + x] = d[x]
+		if mask[row + x] == want:
+			last = x
+		edt[row + x] = float((x - last) * (x - last)) if last >= 0 else BIG
+	last = -1
+	for x in range(w - 1, -1, -1):
+		if mask[row + x] == want:
+			last = x
+		if last >= 0:
+			edt[row + x] = minf(edt[row + x], float((last - x) * (last - x)))
 
 
 func _transform_column(x: int) -> void:
