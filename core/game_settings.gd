@@ -18,6 +18,11 @@ signal window_focus_changed(focused: bool)
 ## How long a slider's setting waits after its last step before it is written (ms).
 const SAVE_DELAY_MS := 500
 const PATH := "user://settings.cfg"
+## false: PATH is neither read nor written, the settings are the defaults, and the window's
+## focus changes nothing (no pause, no background frame cap). Set by the tests
+## (tests/support/nelvar_test.gd) before this autoload starts, so a test neither depends
+## on the player's settings nor changes them.
+static var persist := true
 ## Developer start flags of settings saved before the catalog, in the order they were
 ## read then, and the maps they stand for; the first alpha maps (earth, fire, ice: git tag
 ## alpha-maps) are gone, their flags start nowhere.
@@ -110,9 +115,12 @@ var _save_at := -1
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	if not persist:
+		pause_on_focus_loss = false
+		background_fps = 0
 	var config := ConfigFile.new()
-	var loaded := config.load(PATH)
-	if loaded != OK and loaded != ERR_FILE_NOT_FOUND:
+	var loaded := config.load(PATH) if persist else ERR_SKIP
+	if loaded != OK and loaded != ERR_FILE_NOT_FOUND and loaded != ERR_SKIP:
 		push_warning("Настройки %s не прочитаны (%s): до первого сохранения — по умолчанию." % [
 			PATH, error_string(loaded)])
 	if loaded == OK:
@@ -456,6 +464,8 @@ func _exit_tree() -> void:
 
 func _save() -> void:
 	_save_at = -1
+	if not persist:
+		return
 	var config := ConfigFile.new()
 	# Keep any other sections already saved. A file that does not parse is kept aside
 	# rather than lost: it is overwritten with these settings alone.

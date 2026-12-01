@@ -237,8 +237,6 @@ func _bench_gpu(maps: Array) -> void:
 	if DisplayServer.get_name() == "headless":
 		_lines.append("GPU: needs a window (run without --headless)")
 		return
-	# Autoloads cannot be named in a --script at compile time.
-	root.get_node("GameSettings").set("pause_on_focus_loss", false)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	var viewport := root.get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(viewport, true)

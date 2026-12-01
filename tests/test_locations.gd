@@ -112,7 +112,8 @@ func _scenes_under(folder: String) -> Array[String]:
 
 
 ## One setting, any map of the catalog; the old flags carry over; the developer menu shows
-## one option per map and they exclude each other. The saved settings are put back.
+## one option per map and they exclude each other. The player's settings file stays as it was
+## (tests/support/nelvar_test.gd: GameSettings writes nothing in a test).
 func _check_dev_start(catalog: NelvarLocationCatalog) -> void:
 	var settings: Node = root.get_node("GameSettings")
 	var path: String = settings.PATH
@@ -149,12 +150,8 @@ func _check_dev_start(catalog: NelvarLocationCatalog) -> void:
 	panel.queue_free()
 	await process_frame
 	settings.dev_start = was
-	if saved.is_empty():
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
-	else:
-		var file := FileAccess.open(path, FileAccess.WRITE)
-		file.store_buffer(saved)
-		file.close()
+	var now := FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else PackedByteArray()
+	_check(now == saved, "A test wrote the player's settings file %s" % path)
 
 
 # --- Every map -------------------------------------------------------------------------

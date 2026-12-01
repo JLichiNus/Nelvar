@@ -456,6 +456,16 @@ HEAD `98b3080` перед правками; разброс между прого
 
 Другой вариант: путь к cfg через аргумент `--settings=`.
 
+**Сделано 01.12.** В `GameSettings` появился `static var persist := true`. Его выключает
+`_init()` в `nelvar_test.gd`: он срабатывает раньше `_ready` автозагрузки, поэтому ни один тест
+не переопределяет его, в отличие от `_initialize`. При `persist == false` cfg не читается и не
+пишется (`_save()` сразу выходит), `pause_on_focus_loss = false`, `background_fps = 0`. Остальное
+по умолчанию, `max_fps` там и так 0. `test_locations` больше не сохраняет и не восстанавливает
+cfg. Вместо этого он проверяет, что файл не изменился. Строка в `bench.gd`, которая выключала
+`pause_on_focus_loss`, убрана. Проверено: `test_locations` прошёл (159 проверок), md5 cfg тот
+же; у игрока в cfg `dev_start="ice_cave"` и `background_fps=30`, а внутри теста `dev_start`
+пуст и `background_fps=0`.
+
 ### 3.2. 🔴 Тесты, которые проходят, ничего не проверив [П]
 
 - `nelvar_test.gd:33-41`: `_finish()` печатает PASS даже при `_checks == 0`.

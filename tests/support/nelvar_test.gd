@@ -15,6 +15,13 @@ var _failed := 0
 var _checks := 0
 
 
+## Before the autoloads start: GameSettings keeps its defaults and writes nothing, so the
+## player's user://settings.cfg neither steers a test nor is changed by one. (By name, not
+## as the autoload: autoloads cannot be named in a --script at compile time.)
+func _init() -> void:
+	load("res://core/game_settings.gd").persist = false
+
+
 ## One check: `message` says what went wrong.
 func _check(condition: bool, message: String) -> void:
 	_checks += 1

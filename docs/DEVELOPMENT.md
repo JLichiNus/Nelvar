@@ -727,6 +727,9 @@ godot --headless --path . --script tests/run_all.gd -- --only=void,cave --logs=/
 ```
 
 `--only` takes the tests' names without `test_`; `--logs` saves each test's full output.
+A test (`tests/support/nelvar_test.gd`) runs on the default settings and never reads or
+writes `user://settings.cfg` (`GameSettings.persist`); losing the window's focus neither
+pauses it nor caps its frame rate.
 `tests/run_all.gd` runs each test in its own process with these arguments; one by hand:
 
 ```sh
