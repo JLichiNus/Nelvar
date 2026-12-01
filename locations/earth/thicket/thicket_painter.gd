@@ -164,21 +164,41 @@ func ramp_at(canvas: NelvarSpriteCanvas, colors: Array[Color], level: float, x: 
 	return canvas.ramp(colors, level, x, y)
 
 
-## The scales of an acorn cup: dark pixel edges in rows over what is painted with CUP.
+## The scales of an acorn cup: dark pixel edges in rows over what is painted with CUP. On
+## the image's bytes, with no calls per pixel (painters run on many threads at once).
 func _scales(canvas: NelvarSpriteCanvas, rng: RandomNumberGenerator, center_x: float = 0.0, reach: float = 1e6) -> void:
+	var w := canvas.size.x
+	var body := canvas.body
+	var top_left := canvas.offset
+	var grid := canvas.grid
+	var cup := NelvarSpriteCanvas.bytes_of(CUP)
+	var data := canvas.image.get_data()
+	var changed := false
 	for y in canvas.size.y:
-		for x in canvas.size.x:
-			if not canvas.is_body(x, y):
+		var gy := grid.y + y
+		if gy % 2 != 0:
+			continue
+		for x in w:
+			var index := y * w + x
+			if body[index] != 1 or (grid.x + x + gy / 2) % 3 != 0:
 				continue
-			var at := canvas.center_of(x, y)
-			if absf(at.x - center_x) > reach * 1.1:
+			# center_of(x, y).x: Vector2 math, float32 as there.
+			if absf((top_left + Vector2(x + 0.5, y + 0.5)).x - center_x) > reach * 1.1:
 				continue
-			var color := canvas.image.get_pixel(x, y)
-			if not CUP.has(Color8(color.r8, color.g8, color.b8)):
-				continue
-			var cell := canvas.grid + Vector2i(x, y)
-			if (cell.y % 2 == 0 and (cell.x + cell.y / 2) % 3 == 0):
-				canvas.image.set_pixel(x, y, CUP[0])
+			var at := index * 4
+			var red := data[at]
+			var green := data[at + 1]
+			var blue := data[at + 2]
+			for k in CUP.size():
+				if red == cup[k * 4] and green == cup[k * 4 + 1] and blue == cup[k * 4 + 2]:
+					data[at] = cup[0]
+					data[at + 1] = cup[1]
+					data[at + 2] = cup[2]
+					data[at + 3] = cup[3]
+					changed = true
+					break
+	if changed:
+		canvas.image.set_data(w, canvas.size.y, false, Image.FORMAT_RGBA8, data)
 
 
 ## A giant mushroom: a stem one can walk round, a cap high above like a roof (the cap thins
@@ -212,29 +232,102 @@ func _giant_mushroom(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -
 	var dome := Vector2(cap, cap * (0.55 if thing.variant == 0 else 0.4))
 	var from := canvas.pixel(top - dome - Vector2.ONE)
 	var to := canvas.pixel(top + Vector2(dome.x, dome.y * 0.35) + Vector2.ONE)
+	# The cap on the image's bytes with no calls per pixel (painters run on many threads at
+	# once): center_of(), grain(), ramp() and hash01() written out, the colours as set_pixel()
+	# writes them (the cap's alpha FADES unless it glows).
+	var alpha := 1.0 if glowing else FADES / 255.0
+	var gills: Array[Color] = GLOW_CAP if glowing else GILLS
+	var tinted: Array[Color] = []
+	for color in colors + gills + [PARASOL[0]]:
+		tinted.append(Color(color, alpha))
+	var bytes := NelvarSpriteCanvas.bytes_of(tinted)
+	var gill_first := colors.size()
+	var speck := (colors.size() + gills.size()) * 4
+	var w := canvas.size.x
+	var top_left := canvas.offset
+	var gx := canvas.grid.x
+	var gy := canvas.grid.y
+	var bayer := NelvarPixelArt.BAYER
+	var speckled := thing.variant == 1 and not glowing
+	var noise_salt := (salt + 1) * 2246822519
+	var speck_salt := salt * 2246822519
+	var data := canvas.image.get_data()
+	var body := canvas.body
+	var levels := canvas.levels
 	for y in range(maxi(0, from.y), mini(canvas.size.y, to.y + 1)):
-		for x in range(maxi(0, from.x), mini(canvas.size.x, to.x + 1)):
-			var local := canvas.center_of(x, y) - top
+		for x in range(maxi(0, from.x), mini(w, to.x + 1)):
+			var local := top_left + Vector2(x + 0.5, y + 0.5) - top
 			var q := Vector2(local.x / dome.x, local.y / dome.y)
 			if q.y > 0.3 or q.length() > 1.0 + 0.05 * sin(atan2(q.y, q.x) * 7.0):
 				continue
 			var nz := sqrt(maxf(0.0, 1.0 - q.length_squared()))
 			var level := 0.35 + 0.5 * (q.x * 0.42 - q.y * 0.58 * 0.5 + nz * 0.6)
-			var color := canvas.ramp(colors, level + canvas.grain(x, y, 0.5, salt + 1) * 0.15, x, y)
+			var dither := bayer[((gy + y) & 3) * 4 + ((gx + x) & 3)] + 0.5
+			var pick := 0
 			if q.y > 0.05:
-				color = canvas.ramp(GILLS if not glowing else GLOW_CAP, 0.3 + q.x * 0.2, x, y)
-			elif thing.variant == 1 and not glowing and NelvarPixelArt.hash01(canvas.grid.x + x, canvas.grid.y + y, salt) < 0.07:
-				color = PARASOL[0]
-			canvas.image.set_pixel(x, y, Color(color, FADES / 255.0) if not glowing else color)
-			canvas.body[y * canvas.size.x + x] = 1
-			canvas.levels[y * canvas.size.x + x] = level
+				var t := clampf(0.3 + q.x * 0.2, 0.0, 0.9999) * (gills.size() - 1)
+				pick = int(t)
+				if (t - pick) * 16.0 > dither:
+					pick += 1
+				pick = (gill_first + pick) * 4
+			else:
+				var speckle := false
+				if speckled:
+					var hh := ((gx + x) * 374761393 + (gy + y) * 668265263 + speck_salt) & 0xffffffff
+					hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+					speckle = float((hh ^ (hh >> 16)) & 0xffff) / 65535.0 < 0.07
+				if speckle:
+					pick = speck
+				else:
+					# grain(x, y, 0.5, salt + 1): NelvarPixelArt.value_noise written out.
+					var nx := (gx + x) * 0.5
+					var ny := (gy + y) * 0.5
+					var ix := floori(nx)
+					var iy := floori(ny)
+					var fx := nx - ix
+					var fy := ny - iy
+					var sx := fx * fx * (3.0 - 2.0 * fx)
+					var sy := fy * fy * (3.0 - 2.0 * fy)
+					var corner := ix * 374761393 + iy * 668265263 + noise_salt
+					var hh := corner & 0xffffffff
+					hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+					var na := float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+					hh = (corner + 374761393) & 0xffffffff
+					hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+					var nb := float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+					hh = (corner + 668265263) & 0xffffffff
+					hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+					var nc := float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+					hh = (corner + 374761393 + 668265263) & 0xffffffff
+					hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+					var nd := float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+					var grain := na + (nb - na) * sx + (nc - na) * sy + (na - nb - nc + nd) * sx * sy - 0.5
+					var t := clampf(level + grain * 0.15, 0.0, 0.9999) * (colors.size() - 1)
+					pick = int(t)
+					if (t - pick) * 16.0 > dither:
+						pick += 1
+					pick *= 4
+			var index := y * w + x
+			data[index * 4] = bytes[pick]
+			data[index * 4 + 1] = bytes[pick + 1]
+			data[index * 4 + 2] = bytes[pick + 2]
+			data[index * 4 + 3] = bytes[pick + 3]
+			body[index] = 1
+			levels[index] = level
+	canvas.image.set_data(w, canvas.size.y, false, Image.FORMAT_RGBA8, data)
 	canvas.outline_silhouette(OUTLINE, 0.36)
-	# The outline must keep the cap's alpha (the part that thins out).
-	for y in canvas.size.y:
-		for x in canvas.size.x:
-			if canvas.is_body(x, y) and canvas.center_of(x, y).y < top.y + dome.y * 0.35 and not glowing:
-				var c := canvas.image.get_pixel(x, y)
-				canvas.image.set_pixel(x, y, Color(c, FADES / 255.0))
+	# The outline must keep the cap's alpha (the part that thins out): rows above the cap's
+	# rim (center_of(x, y).y, float32 as there).
+	if not glowing:
+		var faded := canvas.image.get_data()
+		var rim := top.y + dome.y * 0.35
+		for y in canvas.size.y:
+			if (top_left + Vector2(0.5, y + 0.5)).y >= rim:
+				continue
+			for x in w:
+				if body[y * w + x] == 1:
+					faded[(y * w + x) * 4 + 3] = FADES
+		canvas.image.set_data(w, canvas.size.y, false, Image.FORMAT_RGBA8, faded)
 	var art := NelvarSpriteArt.from_canvas(canvas)
 	return art
 

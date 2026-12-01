@@ -176,35 +176,56 @@ func _paint_ground(art: NelvarIslandArt, raster: Raster, noise: FastNoiseLite,
 	art.surface_image.set_data(width, art.surface_image.get_height(), false, Image.FORMAT_RGBA8, data)
 
 
+## The cliff under the ground as bytes, _hash() written out (see _paint_ground()); what
+## does not change down a column is worked out once for it.
 func _paint_cliff(art: NelvarIslandArt, raster: Raster, style: NelvarTerrainStyle,
 		paint_seed: int) -> void:
 	var grid_origin := Vector2i((art.world_rect.position / art.pixel_size).round())
-	for x in raster.width:
-		var bottom := raster.bottom[x]
+	var width := raster.width
+	var bottoms := raster.bottom
+	# CLIFF_BODY, CLIFF_LIP, CLIFF_STRATA[0], CLIFF_STRATA[1], CLIFF_BOTTOM, CLIFF_BLOCK_LIGHT,
+	# CLIFF_BLOCK_DARK, CLIFF_STREAK, CLIFF_SPECK
+	var colors := NelvarSpriteCanvas.bytes_of([CLIFF_BODY, CLIFF_LIP, CLIFF_STRATA[0], CLIFF_STRATA[1],
+		CLIFF_BOTTOM, CLIFF_BLOCK_LIGHT, CLIFF_BLOCK_DARK, CLIFF_STREAK, CLIFF_SPECK])
+	var block_salt := paint_seed ^ 0x73A1
+	var data := art.underside_image.get_data()
+	for x in width:
+		var bottom := bottoms[x]
 		if bottom < 0:
 			continue
 		var gx := grid_origin.x + x
 		var depth := _cliff_depth(gx, style, paint_seed)
+		var streak := _hash(gx, 0, paint_seed ^ 0xA713) % 23 == 0
+		var block_x := floori(float(gx) / 7.0)
 		for drop in range(1, depth + 1):
-			var y := bottom + drop
-			var block := _hash(floori(float(gx) / 7.0), drop / 3, paint_seed ^ 0x73A1)
-			var color := CLIFF_BODY
+			var block := (block_x * 374761393 + (drop / 3) * 668265263 + block_salt) & 0x7fffffff
+			block = ((block ^ (block >> 13)) * 1274126177) & 0x7fffffff
+			block = (block ^ (block >> 16)) & 0x7fffffff
+			var pick := 0
 			if drop <= 2:
-				color = CLIFF_LIP
+				pick = 1
 			elif drop <= 4:
-				color = CLIFF_STRATA[0] if block % 3 == 0 else CLIFF_STRATA[1]
+				pick = 2 if block % 3 == 0 else 3
 			elif drop >= depth - 1:
-				color = CLIFF_BOTTOM
+				pick = 4
 			elif block % 5 == 0:
-				color = CLIFF_BLOCK_LIGHT
+				pick = 5
 			elif block % 5 == 1:
-				color = CLIFF_BLOCK_DARK
+				pick = 6
 			if drop > 3 and drop < depth - 1:
-				if _hash(gx, 0, paint_seed ^ 0xA713) % 23 == 0:
-					color = CLIFF_STREAK
-				elif _hash(gx, drop, paint_seed) % 79 == 0:
-					color = CLIFF_SPECK
-			art.underside_image.set_pixel(x, y, color)
+				if streak:
+					pick = 7
+				else:
+					var speck := (gx * 374761393 + drop * 668265263 + paint_seed) & 0x7fffffff
+					speck = ((speck ^ (speck >> 13)) * 1274126177) & 0x7fffffff
+					if ((speck ^ (speck >> 16)) & 0x7fffffff) % 79 == 0:
+						pick = 8
+			var at := ((bottom + drop) * width + x) * 4
+			data[at] = colors[pick * 4]
+			data[at + 1] = colors[pick * 4 + 1]
+			data[at + 2] = colors[pick * 4 + 2]
+			data[at + 3] = colors[pick * 4 + 3]
+	art.underside_image.set_data(width, art.underside_image.get_height(), false, Image.FORMAT_RGBA8, data)
 
 
 func _paint_roots(art: NelvarIslandArt, raster: Raster, style: NelvarTerrainStyle,

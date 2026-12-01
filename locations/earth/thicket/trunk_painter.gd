@@ -131,6 +131,47 @@ func paint_trunk_rows(plan: TrunkPlan, rows: Vector2i) -> Sheet:
 	var levels := sheet.level
 	var bayer := NelvarPixelArt.BAYER
 	var foot_limit := 23.0 * (0.5 if birch else 1.0)
+	# NelvarPixelArt.value_noise() and hash01() are written out in the loop on these (not
+	# those only looked up at the foot or now and then); the salts already multiplied.
+	var nx := 0.0
+	var ny := 0.0
+	var ix := 0
+	var iy := 0
+	var sx := 0.0
+	var sy := 0.0
+	var hc := 0
+	var hh := 0
+	var na := 0.0
+	var nb := 0.0
+	var nc := 0.0
+	var nd := 0.0
+	var salt_0 := salt * 2246822519
+	var salt_3 := (salt + 3) * 2246822519
+	var salt_4 := (salt + 4) * 2246822519
+	var salt_5 := (salt + 5) * 2246822519
+	var salt_6 := (salt + 6) * 2246822519
+	var salt_8 := (salt + 8) * 2246822519
+	var salt_9 := (salt + 9) * 2246822519
+	# A pine's plates: the jittered middle of each cell of the plate grid this band can reach
+	# and its tone, worked out once here, not nine times a pixel (`around` is within ±r·π/2,
+	# the warp within ±5; two cells to spare each way).
+	var plate_from := Vector2i.ZERO
+	var plates_wide := 0
+	var plate_points := PackedVector2Array()
+	var plate_tones := PackedFloat64Array()
+	if species == Wood.PINE:
+		var reach := r * PI * 0.5 + 5.0
+		var top := float(corner.y) + 0.5 - center.y
+		plate_from = Vector2i(floori(-reach / PINE_PLATE.x) - 2, floori(top / PINE_PLATE.y) - 2)
+		var plate_to := Vector2i(floori(reach / PINE_PLATE.x) + 2,
+			floori((top + sheet.size.y) / PINE_PLATE.y) + 2)
+		plates_wide = plate_to.x - plate_from.x + 1
+		for cy in range(plate_from.y, plate_to.y + 1):
+			for cx in range(plate_from.x, plate_to.x + 1):
+				plate_points.append(Vector2(Vector2i(cx, cy)) + Vector2(
+					0.15 + 0.7 * NelvarPixelArt.hash01(cx, cy, salt + 1),
+					0.1 + 0.8 * NelvarPixelArt.hash01(cx, cy, salt + 2)))
+				plate_tones.append(NelvarPixelArt.hash01(cx, cy, salt + 3) - 0.5)
 	for y in sheet.size.y:
 		for x in width:
 			var world := Vector2(corner + Vector2i(x, y))
@@ -167,8 +208,50 @@ func paint_trunk_rows(plan: TrunkPlan, rows: Vector2i) -> Sheet:
 			var fixed := false
 			match species:
 				Wood.OAK:
-					var furrow := NelvarPixelArt.value_noise(around * 0.32, ly * 0.035, salt)
-					var plates := NelvarPixelArt.value_noise(around * 0.32, ly * 0.16, salt + 3)
+					nx = around * 0.32
+					ny = ly * 0.035
+					ix = floori(nx)
+					iy = floori(ny)
+					sx = nx - ix
+					sy = ny - iy
+					sx = sx * sx * (3.0 - 2.0 * sx)
+					sy = sy * sy * (3.0 - 2.0 * sy)
+					hc = ix * 374761393 + iy * 668265263 + salt_0
+					hh = hc & 0xffffffff
+					hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+					na = float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+					hh = (hc + 374761393) & 0xffffffff
+					hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+					nb = float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+					hh = (hc + 668265263) & 0xffffffff
+					hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+					nc = float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+					hh = (hc + 374761393 + 668265263) & 0xffffffff
+					hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+					nd = float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+					var furrow := na + (nb - na) * sx + (nc - na) * sy + (na - nb - nc + nd) * sx * sy
+					nx = around * 0.32
+					ny = ly * 0.16
+					ix = floori(nx)
+					iy = floori(ny)
+					sx = nx - ix
+					sy = ny - iy
+					sx = sx * sx * (3.0 - 2.0 * sx)
+					sy = sy * sy * (3.0 - 2.0 * sy)
+					hc = ix * 374761393 + iy * 668265263 + salt_3
+					hh = hc & 0xffffffff
+					hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+					na = float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+					hh = (hc + 374761393) & 0xffffffff
+					hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+					nb = float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+					hh = (hc + 668265263) & 0xffffffff
+					hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+					nc = float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+					hh = (hc + 374761393 + 668265263) & 0xffffffff
+					hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+					nd = float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+					var plates := na + (nb - na) * sx + (nc - na) * sy + (na - nb - nc + nd) * sx * sy
 					if furrow < 0.36:
 						if furrow < 0.3 and above < 120.0 and NelvarPixelArt.value_noise(around * 0.5, ly * 0.08, salt + 5) > 0.55:
 							palette = MOSS
@@ -183,7 +266,29 @@ func paint_trunk_rows(plan: TrunkPlan, rows: Vector2i) -> Sheet:
 					# Thick plates of an old pine: irregular, much longer than wide, split by furrows
 					# that wander up the trunk (cells of a jittered grid measured stretched along
 					# the trunk).
-					var warp := (NelvarPixelArt.value_noise(around * 0.04, ly * 0.015, salt) - 0.5) * 10.0
+					nx = around * 0.04
+					ny = ly * 0.015
+					ix = floori(nx)
+					iy = floori(ny)
+					sx = nx - ix
+					sy = ny - iy
+					sx = sx * sx * (3.0 - 2.0 * sx)
+					sy = sy * sy * (3.0 - 2.0 * sy)
+					hc = ix * 374761393 + iy * 668265263 + salt_0
+					hh = hc & 0xffffffff
+					hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+					na = float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+					hh = (hc + 374761393) & 0xffffffff
+					hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+					nb = float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+					hh = (hc + 668265263) & 0xffffffff
+					hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+					nc = float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+					hh = (hc + 374761393 + 668265263) & 0xffffffff
+					hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+					nd = float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+					var warp_noise := na + (nb - na) * sx + (nc - na) * sy + (na - nb - nc + nd) * sx * sy
+					var warp := (warp_noise - 0.5) * 10.0
 					var q := Vector2(around + warp, ly) / PINE_PLATE
 					var base := Vector2i(q.floor())
 					var f1 := INF
@@ -194,14 +299,7 @@ func paint_trunk_rows(plan: TrunkPlan, rows: Vector2i) -> Sheet:
 					for j in range(-1, 2):
 						for i in range(-1, 2):
 							var c := base + Vector2i(i, j)
-							# NelvarPixelArt.hash01(c.x, c.y, salt + 1) and (…, salt + 2), written out.
-							var cell := c.x * 374761393 + c.y * 668265263
-							var h1 := (cell + (salt + 1) * 2246822519) & 0xffffffff
-							h1 = ((h1 ^ (h1 >> 13)) * 1274126177) & 0xffffffff
-							var h2 := (cell + (salt + 2) * 2246822519) & 0xffffffff
-							h2 = ((h2 ^ (h2 >> 13)) * 1274126177) & 0xffffffff
-							var p := Vector2(c) + Vector2(0.15 + 0.7 * (float((h1 ^ (h1 >> 16)) & 0xffff) / 65535.0),
-								0.1 + 0.8 * (float((h2 ^ (h2 >> 16)) & 0xffff) / 65535.0))
+							var p := plate_points[(c.y - plate_from.y) * plates_wide + c.x - plate_from.x]
 							var d := q.distance_to(p)
 							if d < f1:
 								f2 = f1
@@ -218,12 +316,34 @@ func paint_trunk_rows(plan: TrunkPlan, rows: Vector2i) -> Sheet:
 					var normal := (second - near).normalized() * PINE_PLATE
 					var edge := (f2 - f1) * 0.5 * normal.length()
 					var across := absf(normal.normalized().x)
-					var furrow := (0.7 + NelvarPixelArt.value_noise(around * 0.2, ly * 0.05, salt + 6) * 1.6) * lerpf(0.4, 1.0, across)
+					nx = around * 0.2
+					ny = ly * 0.05
+					ix = floori(nx)
+					iy = floori(ny)
+					sx = nx - ix
+					sy = ny - iy
+					sx = sx * sx * (3.0 - 2.0 * sx)
+					sy = sy * sy * (3.0 - 2.0 * sy)
+					hc = ix * 374761393 + iy * 668265263 + salt_6
+					hh = hc & 0xffffffff
+					hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+					na = float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+					hh = (hc + 374761393) & 0xffffffff
+					hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+					nb = float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+					hh = (hc + 668265263) & 0xffffffff
+					hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+					nc = float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+					hh = (hc + 374761393 + 668265263) & 0xffffffff
+					hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+					nd = float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+					var width_noise := na + (nb - na) * sx + (nc - na) * sy + (na - nb - nc + nd) * sx * sy
+					var furrow := (0.7 + width_noise * 1.6) * lerpf(0.4, 1.0, across)
 					if edge < furrow:
 						shade = level - (0.75 if edge < furrow * 0.5 and across > 0.5 else 0.55)
 					else:
 						var o := q - near
-						var tone := NelvarPixelArt.hash01(plate.x, plate.y, salt + 3) - 0.5
+						var tone := plate_tones[(plate.y - plate_from.y) * plates_wide + plate.x - plate_from.x]
 						# A flat plate, its edge along a deep furrow lit on the right side, shaded on
 						# the left; its lower lip in shadow.
 						var plate_shade := tone * 0.25 + o.x * 0.12
@@ -234,21 +354,66 @@ func paint_trunk_rows(plan: TrunkPlan, rows: Vector2i) -> Sheet:
 								plate_shade -= 0.15
 						# Fibres along the trunk, and the orange underneath where the top layer
 						# flaked off.
-						var fibre := NelvarPixelArt.value_noise(around * 0.6, ly * 0.07, salt + 4)
-						var flake := NelvarPixelArt.value_noise(around * 0.15, ly * 0.04, salt + 5)
+						nx = around * 0.6
+						ny = ly * 0.07
+						ix = floori(nx)
+						iy = floori(ny)
+						sx = nx - ix
+						sy = ny - iy
+						sx = sx * sx * (3.0 - 2.0 * sx)
+						sy = sy * sy * (3.0 - 2.0 * sy)
+						hc = ix * 374761393 + iy * 668265263 + salt_4
+						hh = hc & 0xffffffff
+						hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+						na = float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+						hh = (hc + 374761393) & 0xffffffff
+						hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+						nb = float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+						hh = (hc + 668265263) & 0xffffffff
+						hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+						nc = float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+						hh = (hc + 374761393 + 668265263) & 0xffffffff
+						hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+						nd = float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+						var fibre := na + (nb - na) * sx + (nc - na) * sy + (na - nb - nc + nd) * sx * sy
+						nx = around * 0.15
+						ny = ly * 0.04
+						ix = floori(nx)
+						iy = floori(ny)
+						sx = nx - ix
+						sy = ny - iy
+						sx = sx * sx * (3.0 - 2.0 * sx)
+						sy = sy * sy * (3.0 - 2.0 * sy)
+						hc = ix * 374761393 + iy * 668265263 + salt_5
+						hh = hc & 0xffffffff
+						hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+						na = float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+						hh = (hc + 374761393) & 0xffffffff
+						hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+						nb = float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+						hh = (hc + 668265263) & 0xffffffff
+						hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+						nc = float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+						hh = (hc + 374761393 + 668265263) & 0xffffffff
+						hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+						nd = float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+						var flake := na + (nb - na) * sx + (nc - na) * sy + (na - nb - nc + nd) * sx * sy
 						if flake > 0.72 and tone > -0.2:
 							shade = level + 0.25 + (fibre - 0.5) * 0.2
 						else:
 							shade = level + plate_shade + (fibre - 0.5) * 0.25
 				Wood.BIRCH:
 					var chaga := false
-					if above < 90.0 * NelvarPixelArt.value_noise(around * 0.1, 0.0, salt + 2) + 20.0:
+					# The noise is 0..1: no need to look it up higher than 110.
+					if above < 110.0 and above < 90.0 * NelvarPixelArt.value_noise(around * 0.1, 0.0, salt + 2) + 20.0:
 						# The rough black foot of an old birch.
 						if NelvarPixelArt.value_noise(around * 0.4, ly * 0.05, salt) < 0.45:
 							chaga = true
 							palette = CHAGA
 					if not chaga:
-						var mark := NelvarPixelArt.hash01(floori(around / 4.0), gy, salt + 9)
+						hh = (floori(around / 4.0) * 374761393 + gy * 668265263 + salt_9) & 0xffffffff
+						hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+						var mark := float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
 						if mark < 0.05 or (mark < 0.12 and NelvarPixelArt.value_noise(around * 0.3, ly * 0.5, salt + 4) > 0.6):
 							color = BIRCH_MARK
 							fixed = true
@@ -256,12 +421,57 @@ func paint_trunk_rows(plan: TrunkPlan, rows: Vector2i) -> Sheet:
 							shade = level + 0.1
 				_:
 					# Dead: bare grey wood, long cracks, a scrap of bark here and there.
-					if absf(NelvarPixelArt.value_noise(around * 0.5, ly * 0.012, salt) - 0.5) < 0.03:
+					nx = around * 0.5
+					ny = ly * 0.012
+					ix = floori(nx)
+					iy = floori(ny)
+					sx = nx - ix
+					sy = ny - iy
+					sx = sx * sx * (3.0 - 2.0 * sx)
+					sy = sy * sy * (3.0 - 2.0 * sy)
+					hc = ix * 374761393 + iy * 668265263 + salt_0
+					hh = hc & 0xffffffff
+					hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+					na = float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+					hh = (hc + 374761393) & 0xffffffff
+					hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+					nb = float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+					hh = (hc + 668265263) & 0xffffffff
+					hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+					nc = float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+					hh = (hc + 374761393 + 668265263) & 0xffffffff
+					hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+					nd = float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+					var crack := na + (nb - na) * sx + (nc - na) * sy + (na - nb - nc + nd) * sx * sy
+					if absf(crack - 0.5) < 0.03:
 						color = OUTLINE
 						fixed = true
-					elif NelvarPixelArt.value_noise(around * 0.08, ly * 0.03, salt + 8) > 0.72:
-						palette = BARK[Wood.OAK]
-						shade = level - 0.1
+					else:
+						nx = around * 0.08
+						ny = ly * 0.03
+						ix = floori(nx)
+						iy = floori(ny)
+						sx = nx - ix
+						sy = ny - iy
+						sx = sx * sx * (3.0 - 2.0 * sx)
+						sy = sy * sy * (3.0 - 2.0 * sy)
+						hc = ix * 374761393 + iy * 668265263 + salt_8
+						hh = hc & 0xffffffff
+						hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+						na = float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+						hh = (hc + 374761393) & 0xffffffff
+						hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+						nb = float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+						hh = (hc + 668265263) & 0xffffffff
+						hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+						nc = float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+						hh = (hc + 374761393 + 668265263) & 0xffffffff
+						hh = ((hh ^ (hh >> 13)) * 1274126177) & 0xffffffff
+						nd = float((hh ^ (hh >> 16)) & 0xffff) / 65535.0
+						var scrap := na + (nb - na) * sx + (nc - na) * sy + (na - nb - nc + nd) * sx * sy
+						if scrap > 0.72:
+							palette = BARK[Wood.OAK]
+							shade = level - 0.1
 			if not fixed:
 				# ramp(palette, shade, gx, gy) written out.
 				var t := clampf(shade, 0.0, 0.9999) * (palette.size() - 1)

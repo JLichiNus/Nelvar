@@ -12,10 +12,9 @@ const CELL := 20.0
 const BODY := NelvarPlayer.BODY_RADIUS
 
 var _data: NelvarCaveData
-## Open floor; where one can walk (open and not blocked by a hazard kept so far), and how
-## many cells that is.
+## Where one can walk (open floor not blocked by a hazard kept so far), and how many cells
+## that is.
 var _reach_size := Vector2i.ZERO
-var _open := PackedByteArray()
 var _walk := PackedByteArray()
 var _free := 0
 ## What _with_blocked() found: the cells one could walk on that it blocks.
@@ -42,8 +41,8 @@ func block(box: Rect2, depth: Callable) -> bool:
 ## (NelvarCaveData.wall_depth) written out.
 func _reach_base() -> void:
 	_reach_size = Vector2i((_data.bounds.size / CELL).ceil())
-	_open.resize(_reach_size.x * _reach_size.y)
-	_open.fill(0)
+	_walk.resize(_reach_size.x * _reach_size.y)
+	_walk.fill(0)
 	_free = 0
 	var sdf := _data.sdf
 	var sdf_origin := _data.sdf_origin
@@ -61,9 +60,8 @@ func _reach_base() -> void:
 				var i := fy * sdf_w + fx
 				depth = lerpf(lerpf(sdf[i], sdf[i + 1], tx), lerpf(sdf[i + sdf_w], sdf[i + sdf_w + 1], tx), f.y - fy)
 			if depth < -BODY:
-				_open[y * _reach_size.x + x] = 1
+				_walk[y * _reach_size.x + x] = 1
 				_free += 1
-	_walk = _open.duplicate()
 
 
 func _reach_center(x: int, y: int) -> Vector2:
@@ -88,81 +86,82 @@ func _with_blocked(box: Rect2, depth: Callable) -> PackedByteArray:
 
 
 ## True when, on `walk` (`free` cells), nearly all the open floor and every hall can be
-## walked to from the start. A breadth-first search with the 8 neighbours written out: a
-## diagonal step needs both corner cells walkable.
+## walked to from the start. A diagonal step needs both corner cells walkable, so one can
+## walk to the cells joined side by side: the runs of walkable cells in each row, joined
+## where they overlap the runs of the row above (union-find), are found by native find()
+## instead of a search cell by cell.
 func _reachable(walk: PackedByteArray, free: int) -> bool:
 	var start := Vector2i(((_data.spawn_position - _data.bounds.position) / CELL).floor())
-	var first := start.y * _reach_size.x + start.x
-	if walk[first] == 0:
+	if walk[start.y * _reach_size.x + start.x] == 0:
 		return false
 	var w := _reach_size.x
-	var n := walk.size()
-	var seen := PackedByteArray()
-	seen.resize(n)
-	seen.fill(0)
-	seen[first] = 1
-	var queue := PackedInt32Array()
-	queue.resize(n)
-	queue[0] = first
-	var tail := 1
+	var h := _reach_size.y
+	# Runs [from, to) of each row; a row's runs are row_runs[y] up to row_runs[y + 1].
+	var run_from := PackedInt32Array()
+	var run_to := PackedInt32Array()
+	var row_runs := PackedInt32Array()
+	row_runs.resize(h + 1)
+	for y in h:
+		row_runs[y] = run_from.size()
+		var row := y * w
+		var end := row + w
+		var at := walk.find(1, row)
+		while at != -1 and at < end:
+			var stop := walk.find(0, at)
+			if stop == -1 or stop > end:
+				stop = end
+			run_from.append(at - row)
+			run_to.append(stop - row)
+			if stop == end:
+				break
+			at = walk.find(1, stop)
+	row_runs[h] = run_from.size()
+	var parent := PackedInt32Array()
+	parent.resize(run_from.size())
+	for i in parent.size():
+		parent[i] = i
+	for y in range(1, h):
+		var a := row_runs[y - 1]
+		var a_end := row_runs[y]
+		var b := a_end
+		var b_end := row_runs[y + 1]
+		while a < a_end and b < b_end:
+			if run_from[a] < run_to[b] and run_from[b] < run_to[a]:
+				var ra := a
+				while parent[ra] != ra:
+					ra = parent[ra]
+				var rb := b
+				while parent[rb] != rb:
+					rb = parent[rb]
+				if ra != rb:
+					parent[maxi(ra, rb)] = mini(ra, rb)
+				parent[a] = mini(ra, rb)
+				parent[b] = mini(ra, rb)
+			if run_to[a] < run_to[b]:
+				a += 1
+			else:
+				b += 1
+	# Roots in order: a run's parent comes before it, so one pass resolves them all.
+	for i in parent.size():
+		parent[i] = parent[parent[i]]
+	var home := -1
+	for r in range(row_runs[start.y], row_runs[start.y + 1]):
+		if run_from[r] <= start.x and start.x < run_to[r]:
+			home = parent[r]
 	var total := 0
-	while total < tail:
-		var index := queue[total]
-		total += 1
-		var x := index % w
-		var left := x > 0
-		var right := x < w - 1
-		var up := index >= w
-		var down := index < n - w
-		var walk_left := left and walk[index - 1] == 1
-		var walk_right := right and walk[index + 1] == 1
-		var walk_up := up and walk[index - w] == 1
-		var walk_down := down and walk[index + w] == 1
-		if walk_left and seen[index - 1] == 0:
-			seen[index - 1] = 1
-			queue[tail] = index - 1
-			tail += 1
-		if walk_right and seen[index + 1] == 0:
-			seen[index + 1] = 1
-			queue[tail] = index + 1
-			tail += 1
-		if walk_up and seen[index - w] == 0:
-			seen[index - w] = 1
-			queue[tail] = index - w
-			tail += 1
-		if walk_down and seen[index + w] == 0:
-			seen[index + w] = 1
-			queue[tail] = index + w
-			tail += 1
-		var k := index - w - 1
-		if walk_up and walk_left and walk[k] == 1 and seen[k] == 0:
-			seen[k] = 1
-			queue[tail] = k
-			tail += 1
-		k = index - w + 1
-		if walk_up and walk_right and walk[k] == 1 and seen[k] == 0:
-			seen[k] = 1
-			queue[tail] = k
-			tail += 1
-		k = index + w - 1
-		if walk_down and walk_left and walk[k] == 1 and seen[k] == 0:
-			seen[k] = 1
-			queue[tail] = k
-			tail += 1
-		k = index + w + 1
-		if walk_down and walk_right and walk[k] == 1 and seen[k] == 0:
-			seen[k] = 1
-			queue[tail] = k
-			tail += 1
+	for r in parent.size():
+		if parent[r] == home:
+			total += run_to[r] - run_from[r]
 	if total < free * 0.97:
 		return false
 	for hall in _data.halls:
 		var cell := Vector2i(((hall.shape.center - _data.bounds.position) / CELL).floor())
+		var low := maxi(cell.x - 6, 0)
+		var high := mini(cell.x + 6, w - 1)
 		var found := false
-		for dy in range(-6, 7):
-			for dx in range(-6, 7):
-				var c := cell + Vector2i(dx, dy)
-				if c.x >= 0 and c.y >= 0 and c.x < w and c.y < _reach_size.y and seen[c.y * w + c.x] == 1:
+		for y in range(maxi(cell.y - 6, 0), mini(cell.y + 6, h - 1) + 1):
+			for r in range(row_runs[y], row_runs[y + 1]):
+				if parent[r] == home and run_from[r] <= high and run_to[r] > low:
 					found = true
 		if not found:
 			return false
