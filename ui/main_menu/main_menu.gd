@@ -3,25 +3,6 @@ extends Control
 ## wave from that button across the landscape, turning it into the same place in
 ## that button's reality.
 
-## The air map: islands and bridges over a sea of clouds (developer setting
-## "Запускать игру в Воздухе").
-const GAME_SCENE := "res://scenes/main.tscn"
-## Developer setting "Запускать игру в Пустоте" starts here instead.
-const VOID_SCENE := "res://scenes/void.tscn"
-## Developer setting "Запускать игру на Земле alpha": the earth valley.
-const EARTH_SCENE := "res://scenes/earth.tscn"
-## Developer setting "Запускать игру на Земле": the giant forest (Земля 2).
-const EARTH2_SCENE := "res://scenes/earth2.tscn"
-## Developer setting "Запускать игру в Огне alpha": the fire forge.
-const FIRE_SCENE := "res://scenes/fire.tscn"
-## Developer setting "Запускать игру на Льду alpha": the ice valley.
-const ICE_SCENE := "res://scenes/ice.tscn"
-## Developer setting "Запускать игру в Огне": the volcano (Огонь 2).
-const FIRE2_SCENE := "res://scenes/fire2.tscn"
-## Developer setting "Запускать игру на Льду": the ice cave (Лёд 2).
-const ICE2_SCENE := "res://scenes/ice2.tscn"
-## With no developer start option on, «Играть» picks one of these at random.
-const RANDOM_SCENES: Array[String] = [GAME_SCENE, FIRE2_SCENE, ICE2_SCENE, EARTH2_SCENE]
 const TRANSITION_TIME := 0.3
 ## Speed-up for a wave that is interrupted by another hover.
 const HURRY_SPEED := 2.5
@@ -85,6 +66,7 @@ var _open_panel: NelvarMenuPanel
 var _panel_owner: Button
 var _music_tween: Tween
 var _settings_morph: NelvarPanelMorph
+var _button_sounds: NelvarButtonSounds
 ## Menu buttons top to bottom.
 var _menu_buttons: Array[Button] = []
 ## Positions the menu column gave the logo and the buttons; they are moved
@@ -110,8 +92,6 @@ var _homes: Dictionary = {}
 
 
 func _ready() -> void:
-	# The run's music fades out; the menu plays its own.
-	GameMusic.stop()
 	_material = background.material as ShaderMaterial
 	logo.custom_minimum_size = logo.texture.get_size() * LOGO_SCALE
 	_button_elements = {
@@ -145,9 +125,8 @@ func _ready() -> void:
 	# Every button of the menu and its panels sounds on hover and press,
 	# including ones added later. Hooked up before the buttons' own handlers so
 	# the click is already playing when Play or Quit leaves the menu.
-	for button in find_children("*", "BaseButton", true, false):
-		_add_button_sounds(button)
-	get_tree().node_added.connect(_on_node_added)
+	_button_sounds = NelvarButtonSounds.new(hover_sound, click_sound)
+	_button_sounds.watch(self)
 	play_button.pressed.connect(_on_play_pressed)
 	settings_button.pressed.connect(_open_settings)
 	about_button.pressed.connect(_open.bind(about_panel, about_button, about_back))
@@ -228,7 +207,7 @@ func _show_instant(element: NelvarMenuElement) -> void:
 	logo_glow.modulate = element.accent
 	_set_cursor(element)
 	for other: NelvarMenuElement in _particles:
-		_particles[other].modulate.a = 1.0 if other == element else 0.0
+		_set_particle_alpha(1.0 if other == element else 0.0, _particles[other])
 
 
 func _request_element(element: NelvarMenuElement, origin: Vector2) -> void:
@@ -298,7 +277,8 @@ func _show_labels_and_particles(element: NelvarMenuElement) -> void:
 	_particle_tween = create_tween().set_parallel()
 	for other: NelvarMenuElement in _particles:
 		var target := 1.0 if other == element else 0.0
-		_particle_tween.tween_property(_particles[other], "modulate:a", target, PARTICLE_FADE)
+		var particles: CPUParticles2D = _particles[other]
+		_particle_tween.tween_method(_set_particle_alpha.bind(particles), particles.modulate.a, target, PARTICLE_FADE)
 
 
 ## The cursor changes together with the reality behind the menu.
@@ -412,7 +392,8 @@ func _kill_button_tween(button: Button) -> void:
 
 
 # --- Particles ---------------------------------------------------------------
-# One always-running system per reality; switching realities cross-fades them.
+# One system per reality; switching realities cross-fades them. A faded-out one stands
+# still and hidden (its particles wait where they were) until it fades in again.
 
 func _create_particles() -> CPUParticles2D:
 	var particles := CPUParticles2D.new()
@@ -426,9 +407,15 @@ func _create_particles() -> CPUParticles2D:
 	ramp.colors = PackedColorArray([
 		Color(1, 1, 1, 0), Color.WHITE, Color.WHITE, Color(1, 1, 1, 0)])
 	particles.color_ramp = ramp
-	particles.modulate.a = 0.0
+	_set_particle_alpha(0.0, particles)
 	particle_root.add_child(particles)
 	return particles
+
+
+func _set_particle_alpha(alpha: float, particles: CPUParticles2D) -> void:
+	particles.modulate.a = alpha
+	particles.visible = alpha > 0.0
+	particles.process_mode = Node.PROCESS_MODE_INHERIT if alpha > 0.0 else Node.PROCESS_MODE_DISABLED
 
 
 func _layout_particles() -> void:
@@ -593,32 +580,27 @@ static func _ease_out(x: float) -> float:
 func _on_play_pressed() -> void:
 	for button: Button in _button_elements:
 		button.disabled = true
+	# GameFlow picks the map (the developer start or the run's seed) and changes to it.
+	if not GameFlow.start_run():
+		_enable_buttons()
+		return
+	# The menu's sounds are handed over below: if the change fails, a fresh menu.
+	GameFlow.change_failed.connect(_on_change_failed, CONNECT_ONE_SHOT)
 	_fade_out_music()
 	_keep_click_sound()
-	var scene: String = RANDOM_SCENES.pick_random()
-	# Developer start options: public builds ignore a saved one.
-	if OS.is_debug_build():
-		if GameSettings.start_in_void:
-			scene = VOID_SCENE
-		elif GameSettings.start_in_air:
-			scene = GAME_SCENE
-		elif GameSettings.start_in_fire2:
-			scene = FIRE2_SCENE
-		elif GameSettings.start_on_ice2:
-			scene = ICE2_SCENE
-		elif GameSettings.start_on_earth2:
-			scene = EARTH2_SCENE
-		elif GameSettings.start_in_fire:
-			scene = FIRE_SCENE
-		elif GameSettings.start_on_ice:
-			scene = ICE_SCENE
-		elif GameSettings.start_on_earth:
-			scene = EARTH_SCENE
-	get_tree().change_scene_to_file(scene)
+
+
+func _on_change_failed() -> void:
+	GameFlow.to_menu()
+
+
+func _enable_buttons() -> void:
+	for button: Button in _button_elements:
+		button.disabled = false
 
 
 ## Quitting with sounds still held by the audio server leaks them at exit:
-## stop the players and let the audio thread release them first.
+## stop the players, let the click finish, then quit as everywhere (GameMusic).
 func _quit() -> void:
 	for button: Button in _button_elements:
 		button.disabled = true
@@ -626,29 +608,10 @@ func _quit() -> void:
 	hover_sound.stop()
 	if click_sound.playing:
 		await click_sound.finished
-	await get_tree().create_timer(0.1).timeout
-	get_tree().quit()
+	GameMusic.quit_game()
 
 
 # --- Sounds ------------------------------------------------------------------
-
-func _on_node_added(node: Node) -> void:
-	if node is BaseButton and is_ancestor_of(node):
-		_add_button_sounds(node)
-
-
-func _add_button_sounds(button: BaseButton) -> void:
-	if button.has_meta(&"button_sounds"):
-		return
-	button.set_meta(&"button_sounds", true)
-	button.mouse_entered.connect(_on_button_hovered.bind(button))
-	button.pressed.connect(click_sound.play)
-
-
-func _on_button_hovered(button: BaseButton) -> void:
-	if not button.disabled:
-		hover_sound.play()
-
 
 ## The game scene replaces the menu: the click moves to the tree root so it is
 ## not cut off, and frees itself once it has played.

@@ -1,0 +1,29 @@
+class_name NelvarButtonSounds
+extends RefCounted
+## Hover and click sounds for every button under a node (the main menu, the pause menu),
+## and for the buttons added under it later: each node's child_entered_tree is watched,
+## not the whole tree's node_added. The menu keeps the object while it lives.
+
+var _hover: AudioStreamPlayer
+var _click: AudioStreamPlayer
+
+
+func _init(hover: AudioStreamPlayer, click: AudioStreamPlayer) -> void:
+	_hover = hover
+	_click = click
+
+
+func watch(node: Node) -> void:
+	if node is BaseButton and not node.has_meta(&"button_sounds"):
+		node.set_meta(&"button_sounds", true)
+		node.mouse_entered.connect(_on_hovered.bind(node))
+		node.pressed.connect(_click.play)
+	if not node.child_entered_tree.is_connected(watch):
+		node.child_entered_tree.connect(watch)
+	for child in node.get_children():
+		watch(child)
+
+
+func _on_hovered(button: BaseButton) -> void:
+	if not button.disabled and button.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+		_hover.play()

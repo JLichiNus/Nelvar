@@ -1,0 +1,291 @@
+{
+ "boss": {
+  "phase 1": {
+   "avg": 0.803843333333334,
+   "hazards": 2,
+   "max": 7.346,
+   "p95": 1.07
+  },
+  "phase 2": {
+   "avg": 0.798048333333333,
+   "hazards": 4,
+   "max": 6.818,
+   "p95": 0.986
+  },
+  "phase 3": {
+   "avg": 1.09779666666667,
+   "hazards": 7,
+   "max": 2.6,
+   "p95": 2.088
+  },
+  "phase 4": {
+   "avg": 1.24417833333333,
+   "hazards": 2,
+   "max": 8.465,
+   "p95": 1.796
+  }
+ },
+ "enemies": {
+  "hopper 100": {
+   "alive": 100,
+   "avg": 1.44272333333333,
+   "max": 2.006,
+   "p95": 1.737
+  },
+  "mixed 100": {
+   "alive": 99,
+   "avg": 3.81212,
+   "max": 5.537,
+   "p95": 4.49
+  },
+  "mixed 100, outlines off": {
+   "alive": 99,
+   "avg": 2.49981333333333,
+   "max": 3.78,
+   "p95": 2.919
+  },
+  "mixed 25": {
+   "alive": 25,
+   "avg": 1.10437666666667,
+   "max": 1.592,
+   "p95": 1.319
+  },
+  "mixed 50": {
+   "alive": 50,
+   "avg": 2.12805333333333,
+   "max": 2.99,
+   "p95": 2.438
+  },
+  "runner 100": {
+   "alive": 100,
+   "avg": 8.49651666666667,
+   "max": 12.628,
+   "p95": 9.908
+  },
+  "whistler 100": {
+   "alive": 100,
+   "avg": 3.20582333333334,
+   "max": 4.327,
+   "p95": 3.912
+  }
+ },
+ "idle": {
+  "cave": {
+   "avg": 0.60024,
+   "max": 0.788,
+   "p95": 0.683
+  },
+  "crater": {
+   "avg": 0.916886666666666,
+   "max": 3.826,
+   "p95": 1.14
+  },
+  "islands": {
+   "avg": 0.1496,
+   "max": 0.203,
+   "p95": 0.162
+  },
+  "thicket": {
+   "avg": 1.05465,
+   "max": 1.336,
+   "p95": 1.181
+  },
+  "void": {
+   "avg": 0.203796666666667,
+   "max": 0.258,
+   "p95": 0.21
+  }
+ },
+ "load": {
+  "cave": [
+   {
+    "gen": 1096.151,
+    "late": 6.449,
+    "late_max_frame": 6.441,
+    "late_slow_frames": 0,
+    "ready": 1637.601,
+    "seed": 20261130
+   },
+   {
+    "gen": 856.325,
+    "late": 6.369,
+    "late_max_frame": 6.361,
+    "late_slow_frames": 0,
+    "ready": 1416.969,
+    "seed": 20269049
+   },
+   {
+    "gen": 980.216,
+    "late": 6.986,
+    "late_max_frame": 6.978,
+    "late_slow_frames": 0,
+    "ready": 1441.191,
+    "seed": 20276968
+   }
+  ],
+  "crater": [
+   {
+    "gen": 431.733,
+    "late": 306.588,
+    "late_max_frame": 5.808,
+    "late_slow_frames": 0,
+    "ready": 784.927,
+    "seed": 20261130
+   },
+   {
+    "gen": 578.395,
+    "late": 285.771,
+    "late_max_frame": 5.255,
+    "late_slow_frames": 0,
+    "ready": 906.825,
+    "seed": 20269049
+   },
+   {
+    "gen": 552.766,
+    "late": 270.591,
+    "late_max_frame": 6.04,
+    "late_slow_frames": 0,
+    "ready": 912.691,
+    "seed": 20276968
+   }
+  ],
+  "islands": [
+   {
+    "gen": 85.208,
+    "late": 0.0,
+    "late_max_frame": 0.0,
+    "late_slow_frames": 0,
+    "ready": 893.062,
+    "seed": 20261130
+   },
+   {
+    "gen": 68.843,
+    "late": 0.0,
+    "late_max_frame": 0.0,
+    "late_slow_frames": 0,
+    "ready": 900.566,
+    "seed": 20269049
+   },
+   {
+    "gen": 76.404,
+    "late": 0.0,
+    "late_max_frame": 0.0,
+    "late_slow_frames": 0,
+    "ready": 834.54,
+    "seed": 20276968
+   }
+  ],
+  "thicket": [
+   {
+    "gen": 259.79,
+    "late": 1146.763,
+    "late_max_frame": 7.805,
+    "late_slow_frames": 0,
+    "ready": 885.12,
+    "seed": 20261130
+   },
+   {
+    "gen": 247.405,
+    "late": 1142.934,
+    "late_max_frame": 11.858,
+    "late_slow_frames": 0,
+    "ready": 1256.692,
+    "seed": 20269049
+   },
+   {
+    "gen": 208.151,
+    "late": 862.424,
+    "late_max_frame": 7.476,
+    "late_slow_frames": 0,
+    "ready": 652.162,
+    "seed": 20276968
+   }
+  ],
+  "void": [
+   {
+    "gen": 92.69,
+    "late": 0.0,
+    "late_max_frame": 0.0,
+    "late_slow_frames": 0,
+    "ready": 749.51,
+    "seed": 20261130
+   },
+   {
+    "gen": 51.692,
+    "late": 0.0,
+    "late_max_frame": 0.0,
+    "late_slow_frames": 0,
+    "ready": 588.225,
+    "seed": 20269049
+   },
+   {
+    "gen": 49.333,
+    "late": 0.0,
+    "late_max_frame": 0.0,
+    "late_slow_frames": 0,
+    "ready": 556.011,
+    "seed": 20276968
+   }
+  ]
+ },
+ "meta": {
+  "commit": "b27cea1",
+  "cores": 24,
+  "date": "2026-11-30T16:58:30",
+  "debug_build": true,
+  "engine": "4.7.2-stable (official)",
+  "painters": 12
+ },
+ "gpu": {
+  "cave": {
+   "frame_avg": 16.6771166666667,
+   "gpu_avg": 0.963446662227313,
+   "gpu_p95": 1.13800001144409,
+   "render_cpu": 0.413396666944027,
+   "view": [
+    1422.0,
+    800.0
+   ]
+  },
+  "crater": {
+   "frame_avg": 16.7434266666667,
+   "gpu_avg": 0.820450000166893,
+   "gpu_p95": 0.805000007152557,
+   "render_cpu": 0.515106666187445,
+   "view": [
+    1422.0,
+    800.0
+   ]
+  },
+  "islands": {
+   "frame_avg": 16.5753233333333,
+   "gpu_avg": 0.447353340586026,
+   "gpu_p95": 0.46399998664856,
+   "render_cpu": 0.405573333501816,
+   "view": [
+    1422.0,
+    800.0
+   ]
+  },
+  "thicket": {
+   "frame_avg": 16.67259,
+   "gpu_avg": 0.668353335062663,
+   "gpu_p95": 0.791999995708466,
+   "render_cpu": 0.502763332823912,
+   "view": [
+    1422.0,
+    800.0
+   ]
+  },
+  "void": {
+   "frame_avg": 16.6676733333333,
+   "gpu_avg": 0.855670001109441,
+   "gpu_p95": 0.931999981403351,
+   "render_cpu": 0.710060000022252,
+   "view": [
+    1422.0,
+    800.0
+   ]
+  }
+ }
+}

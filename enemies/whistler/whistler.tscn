@@ -1,7 +1,7 @@
 [gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://enemies/whistler/whistler.gd" id="1_script"]
-[ext_resource type="Script" path="res://scripts/fx/occlusion_outline.gd" id="2_outline"]
+[ext_resource type="Script" path="res://fx/occlusion_outline.gd" id="2_outline"]
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/whistler_inhale.tres" id="3_inhale"]
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/whistler_blow.tres" id="4_blow"]
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/whistler_toot.tres" id="5_toot"]
@@ -15,8 +15,12 @@ radius = 16.0
 collision_layer = 8
 collision_mask = 177
 motion_mode = 1
-texture_filter = 1
 script = ExtResource("1_script")
+max_health = 45.0
+contact_damage = 6.0
+death_duration = 0.5
+knockback_scale = 0.3
+knockback_friction = 2400.0
 inhale_stream = ExtResource("3_inhale")
 blow_stream = ExtResource("4_blow")
 toot_stream = ExtResource("5_toot")

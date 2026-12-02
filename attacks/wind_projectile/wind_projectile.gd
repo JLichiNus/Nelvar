@@ -1,11 +1,12 @@
+class_name NelvarWindProjectile
 extends Area2D
 
 # Спрайтшит генерирует tools/gen_attack_sprites.py: колонки — кадры завитка
 # внутри шарика, строки — направления 0..90°, прочие квадранты получаются
 # отражением. Visual не вращается вместе с узлом — пиксели остаются
 # ровными и одного размера с пикселями игрока.
-const SHEET_TEXEL := 3.0
-const TRAIL_SCRIPT := preload("res://attacks/wind_projectile/wind_projectile_trail.gd")
+const SHEET_TEXEL := NelvarPixelArt.FIGURE_TEXEL
+const TRAIL_SCRIPT := preload("res://fx/wind_projectile_trail.gd")
 ## Частицы, разлетающиеся при попадании и при исчезновении в конце полёта.
 const HIT_BURST := 7
 const FADE_BURST := 4
@@ -25,7 +26,7 @@ var _hit_targets: Dictionary = {}
 var _sheet_row := 0
 var _anim_time := 0.0
 var _visual: Sprite2D
-var _trail: WindProjectileTrail
+var _trail: NelvarWindProjectileTrail
 var _finished := false
 
 @onready var lifetime_timer: Timer = $Lifetime
@@ -36,6 +37,13 @@ func _ready() -> void:
 	area_entered.connect(_on_area_entered)
 	lifetime_timer.timeout.connect(_finish.bind(FADE_BURST))
 	lifetime_timer.start(lifetime)
+
+
+## The player's numbers for this shot (NelvarPlayerAttacks), before launch().
+func setup(shot_damage: float, speed_scale: float, pierce_count: int) -> void:
+	damage = shot_damage
+	speed *= speed_scale
+	pierce = pierce_count
 
 
 func launch(origin: Vector2, launch_direction: Vector2) -> void:
@@ -58,13 +66,7 @@ func _physics_process(delta: float) -> void:
 func _setup_visual() -> void:
 	# launch() может прийти раньше _ready, поэтому без @onready.
 	_visual = $Visual
-	var row_count := _visual.vframes
-	var base_angle := atan2(absf(direction.y), absf(direction.x))
-	_sheet_row = clampi(
-		roundi(base_angle / (PI * 0.5) * (row_count - 1)), 0, row_count - 1
-	)
-	_visual.flip_h = direction.x < 0.0
-	_visual.flip_v = direction.y < 0.0
+	_sheet_row = NelvarWindSheet.aim(_visual, direction)
 	_update_visual()
 
 
@@ -107,6 +109,9 @@ func _on_area_entered(area: Area2D) -> void:
 
 
 func _hit(target: Node) -> void:
+	# queue_free отложенный: в том же физическом кадре могут прийти ещё сигналы.
+	if _finished:
+		return
 	var collision_object := target as CollisionObject2D
 	var is_enemy := (
 		collision_object != null

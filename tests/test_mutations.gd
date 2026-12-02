@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/support/nelvar_test.gd"
 ## Mutations: every one gains and costs, the meter ripens them, the player's
 ## own wait and get seized, the other versions pick by their element, and the
 ## stats really change the player and the HUD.
@@ -6,9 +6,6 @@ extends SceneTree
 
 const PLAYER_SCENE := preload("res://player/player.tscn")
 const HUD_SCENE := preload("res://ui/mutations/mutation_hud.tscn")
-
-var _failures: Array[String] = []
-var _checks := 0
 
 
 func _initialize() -> void:
@@ -21,13 +18,8 @@ func _run() -> void:
 	await _check_director()
 	await _check_player_stats()
 	await _check_hud()
-	if _failures.is_empty():
-		print("PASS: %d mutation checks; catalog, meter, choice, interception, versions, stats, HUD." % _checks)
-		quit(0)
-	else:
-		for failure in _failures:
-			push_error(failure)
-		quit(1)
+	await _check_run()
+	_finish("%d mutation checks; catalog, meter, choice, interception, versions, stats, HUD, run." % _checks)
 
 
 # VISION §3: no mutation is a pure gain or a pure loss, at any stage.
@@ -112,7 +104,9 @@ func _check_director() -> void:
 		"Owner of a stage not recorded")
 	_check(player.stats.sources().has(StringName("mutation:%s" % card.id)), "Stats did not get the mutation")
 
-	# Waiting too long: another version seizes it from the same cards.
+	# Waiting too long: another version seizes it from the same cards. A short
+	# wait instead of the real 40 s: the countdown starts from it on ripening.
+	director.pending_duration = 0.3
 	director.add_adaptation(director.threshold)
 	var offers := director.pending_offers()
 	await _wait_seconds(director, director.pending_duration + 0.5)
@@ -166,8 +160,8 @@ func _check_player_stats() -> void:
 
 	player.stats.set_source(&"test", [{"stat": &"damage", "percent": 100.0},
 		{"stat": &"wave_damage", "percent": 50.0}])
-	var expected := player.base_damage() * player.wave_damage_percent / 100.0 * 3.0
-	_check(is_equal_approx(player.call("_damage", player.wave_damage_percent, &"wave_damage"), expected),
+	var expected := player.base_damage() * player.attacks.wave_damage_percent / 100.0 * 3.0
+	_check(is_equal_approx(player.attacks.damage(player.attacks.wave_damage_percent, &"wave_damage"), expected),
 		"Damage multipliers do not combine")
 
 	player.stats.set_source(&"test", [{"stat": &"flight_unprotected", "flat": 1.0}])
@@ -202,6 +196,13 @@ func _check_hud() -> void:
 	await process_frame
 	var choice: Control = hud.get_node("Choice")
 	_check(choice.visible and paused, "E did not open the paused choice")
+	_check(choice.call("shown_card") == 0, "The choice opens without the first card's description")
+	var cards: Node = choice.get_node("%Cards")
+	_check(cards.get_child_count() > 1, "HUD test: the choice offers a single card")
+	if cards.get_child_count() > 1:
+		var second: Button = cards.get_child(1).get_child(0)
+		second.mouse_entered.emit()
+		_check(choice.call("shown_card") == 1, "Pointing at a card does not describe it")
 	_press_key(KEY_2)
 	await process_frame
 	_check(not choice.visible and not paused, "Choosing did not close the panel and unpause")
@@ -223,16 +224,73 @@ func _check_hud() -> void:
 	root.add_child(inventory)
 	inventory.refresh(director)
 	await process_frame
-	var list: Node = inventory.get("_list")
-	_check(list.get_child_count() == 1, "The inventory does not list the mutation")
+	var grid: Node = inventory.get("_grid")
+	_check(grid.get_child_count() == 1, "The inventory does not list the mutation")
+	if grid.get_child_count() == 1:
+		# Pointing at a tile shows its full description beside it.
+		var slot: Button = grid.get_child(0)
+		slot.mouse_entered.emit()
+		_check(inventory.shown_slot() == slot, "Hovering an inventory tile shows no description")
+		slot.mouse_exited.emit()
+		_check(inventory.shown_slot() == null, "The description stays after the mouse left")
+		slot.grab_focus()
+		_check(inventory.shown_slot() == slot, "Focusing an inventory tile shows no description")
 	inventory.queue_free()
 	hud.queue_free()
 	player.queue_free()
 	await process_frame
 
 
-func _spawn_player() -> NelvarPlayer:
+# The run (NelvarRunState, attached by the map): the next location's player goes on with
+# the same health, level and mutations, a waiting choice included; a player nobody
+# attached has its own.
+func _check_run() -> void:
+	var run := NelvarRunState.create(1)
+	var first := await _spawn_player(run)
+	var director: NelvarMutationDirector = first.get_node("Mutations")
+	director.start_share = 1.0
+	director.final_share = 1.0
+	director.spontaneous_chance = 0.0
+	director.set_seed(11)
+	director.grant(&"light_body", 1)
+	first.take_damage(10.0)
+	first.level = 3
+	director.add_adaptation(director.threshold)
+	var health := first.health
+	var max_health := first.get_max_health()
+	var offers := director.pending_offers().map(func(m: NelvarMutation) -> StringName: return m.id)
+	_check(director.has_pending() and health < max_health, "Run test: nothing ripened or nothing hurt")
+	first.queue_free()
+	await process_frame
+
+	var second := await _spawn_player(run)
+	var next: NelvarMutationDirector = second.get_node("Mutations")
+	_check(second.run == run, "The next player did not take the run")
+	_check(is_equal_approx(second.health, health) and is_equal_approx(second.get_max_health(), max_health),
+		"Health or its maximum did not carry to the next player")
+	_check(second.level == 3, "The level did not carry to the next player")
+	_check(next.stage_of(&"light_body") == 1 and next.mutation_count == 1,
+		"The mutations did not carry to the next player")
+	_check(next.has_pending() and next.pending_offers().map(func(m: NelvarMutation) -> StringName: return m.id) == offers,
+		"The waiting choice did not carry to the next player")
+	next.choose(0)
+	_check(next.mutation_count == 2 and not next.has_pending(), "The carried choice could not be taken")
+	second.queue_free()
+	await process_frame
+
+	var alone := await _spawn_player()
+	var other := await _spawn_player()
+	_check(alone.run != other.run and alone.level == 1 and alone.health == alone.get_max_health(),
+		"Without a run the players share a state or do not start fresh")
+	alone.queue_free()
+	other.queue_free()
+	await process_frame
+
+
+func _spawn_player(run: NelvarRunState = null) -> NelvarPlayer:
 	var player: NelvarPlayer = PLAYER_SCENE.instantiate()
+	if run != null:
+		player.attach(run)
 	root.add_child(player)
 	await process_frame
 	return player
@@ -255,9 +313,3 @@ func _press_key(keycode: Key) -> void:
 	event.keycode = keycode
 	event.pressed = true
 	root.push_input(event)
-
-
-func _check(condition: bool, message: String) -> void:
-	_checks += 1
-	if not condition:
-		_failures.append(message)

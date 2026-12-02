@@ -1,8 +1,5 @@
-extends SceneTree
+extends "res://tests/support/nelvar_test.gd"
 ## Checks that the pixel skin is reproducible and cannot change map geometry.
-
-var _failures: Array[String] = []
-var _checks := 0
 
 
 func _initialize() -> void:
@@ -75,13 +72,7 @@ func _run() -> void:
 					root_pixels += 1
 		_check(root_pixels > 0, "Island has no hanging root pixels below the cliff")
 	_check_bridges(data, bridge_artwork, repeated_bridges, grassless_bridges, style)
-	if _failures.is_empty():
-		print("PASS: %d terrain checks; islands and bridges share a deterministic pixel grid." % _checks)
-		quit(0)
-	else:
-		for failure in _failures:
-			push_error(failure)
-		quit(1)
+	_finish("%d terrain checks; islands and bridges share a deterministic pixel grid." % _checks)
 
 
 func _check_bridges(data: NelvarWorldData, artwork: Array[NelvarBridgeArt],
@@ -131,9 +122,3 @@ func _geometry_fingerprint(data: NelvarWorldData) -> int:
 	for border in data.borders:
 		parts.append([border.start, border.finish])
 	return hash(parts)
-
-
-func _check(condition: bool, message: String) -> void:
-	_checks += 1
-	if not condition and _failures.size() < 20:
-		_failures.append(message)

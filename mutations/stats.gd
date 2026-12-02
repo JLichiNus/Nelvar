@@ -62,28 +62,38 @@ const INFO := {
 }
 ## No stat falls below this share of its base, however many penalties stack.
 const MIN_FACTOR := 0.15
+const _NO_INFO := {}
 
 var _base := {}
 ## source id -> Array[Dictionary] of modifiers.
 var _sources := {}
 var _flat := {}
 var _percent := {}
+## stat -> value(): the player asks several stats every frame, they change only with
+## set_base() and set_source().
+var _values := {}
 
 
 func set_base(stat: StringName, value: float) -> void:
 	_base[stat] = value
+	_values.clear()
 	changed.emit()
 
 
 func base(stat: StringName) -> float:
 	if _base.has(stat):
 		return _base[stat]
-	return float(INFO.get(stat, {}).get("base", 0.0))
+	var info: Dictionary = INFO.get(stat, _NO_INFO)
+	return float(info.get("base", 0.0))
 
 
 func value(stat: StringName) -> float:
+	var known: Variant = _values.get(stat)
+	if known != null:
+		return known
 	var raw := base(stat) + float(_flat.get(stat, 0.0))
 	var factor := maxf(1.0 + float(_percent.get(stat, 0.0)) / 100.0, MIN_FACTOR)
+	_values[stat] = raw * factor
 	return raw * factor
 
 
@@ -102,6 +112,7 @@ func set_source(source: StringName, modifiers: Array) -> void:
 	changed.emit()
 
 
+## Only tests use it.
 func sources() -> Array:
 	return _sources.keys()
 
@@ -109,6 +120,7 @@ func sources() -> Array:
 func _recount() -> void:
 	_flat.clear()
 	_percent.clear()
+	_values.clear()
 	for modifiers in _sources.values():
 		for modifier: Dictionary in modifiers:
 			var stat: StringName = modifier["stat"]

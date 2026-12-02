@@ -1,3 +1,4 @@
+class_name NelvarWindWave
 extends Area2D
 
 # Спрайтшит генерирует tools/gen_attack_sprites.py: колонки — кадры расширения,
@@ -5,7 +6,7 @@ extends Area2D
 # Кадры уже нарисованы нужного размера, поэтому Visual не масштабируется
 # и не вращается вместе с узлом — пиксели остаются ровными и одного размера
 # с пикселями игрока. При смене duration/start_size/end_size — перегенерировать.
-const SHEET_TEXEL := 3.0
+const SHEET_TEXEL := NelvarPixelArt.FIGURE_TEXEL
 ## Радиус дуги в локальных координатах узла (CollisionPolygon2D) и полуугол
 ## серпа — с его задней кромки срываются клочья воздуха.
 const ARC_RADIUS := 35.0
@@ -13,7 +14,7 @@ const ARC_HALF_ANGLE := deg_to_rad(66.0)
 ## Клочьев в секунду и до какой доли полёта они срываются (потом серп тает).
 const AIR_RATE := 190.0
 const AIR_UNTIL := 0.8
-const TRAIL_SCRIPT := preload("res://attacks/wind_projectile/wind_projectile_trail.gd")
+const TRAIL_SCRIPT := preload("res://fx/wind_projectile_trail.gd")
 
 
 @export var travel_distance: float = 360.0
@@ -28,15 +29,17 @@ const TRAIL_SCRIPT := preload("res://attacks/wind_projectile/wind_projectile_tra
 ## the size snaps to multiples of 1/SHEET_TEXEL (4/3, 5/3, 2/3...).
 @export var size_multiplier: float = 1.0
 ## Where the player stood when they cast it: on a map with walls that block sight
-## (NelvarPlayer.sight_mask) it only reaches enemies seen from there. INF: no check.
+## (the caster's NelvarPlayer.sight_mask, copied to sight_mask) it only reaches enemies
+## seen from there. INF: no check.
 var sight_from := Vector2.INF
+var sight_mask := 0
 
 var direction := Vector2.RIGHT
 var _hit_targets: Dictionary = {}
 var _sheet_row := 0
 var _visual: Sprite2D
 ## Клочья воздуха, сорванные волной; дотаивают и после неё.
-var _air: WindProjectileTrail
+var _air: NelvarWindProjectileTrail
 var _air_carry := 0.0
 var _last_progress := 0.0
 
@@ -46,11 +49,25 @@ func _ready() -> void:
 	area_entered.connect(_on_area_entered)
 
 
-func launch(
-	origin: Vector2,
-	launch_direction: Vector2,
-	collision_enabled: bool = true
-) -> void:
+## The player's numbers for this wave (NelvarPlayerAttacks), before launch(): ranges and
+## the duration scale the scene's own; `attack_rate` speeds the wave up.
+func setup(wave_damage: float, range_scale: float, size_scale: float, attack_rate: float) -> void:
+	damage = wave_damage
+	travel_distance *= range_scale
+	size_multiplier = size_scale
+	if attack_rate != 1.0:
+		duration /= maxf(attack_rate, 0.05)
+
+
+## Hits only what can be seen from `from` (walls on `mask` block it); mask 0: everything.
+func set_sight(from: Vector2, mask: int) -> void:
+	sight_from = from
+	sight_mask = mask
+
+
+## Monitoring and monitorable stay as wind_wave.tscn has them: the wave finds what it
+## hits, nothing needs to find the wave.
+func launch(origin: Vector2, launch_direction: Vector2) -> void:
 	global_position = origin
 	if launch_direction.length_squared() > 0.0001:
 		direction = launch_direction.normalized()
@@ -61,8 +78,6 @@ func launch(
 	_hit_targets.clear()
 	_setup_visual()
 	_setup_air()
-	monitoring = collision_enabled
-	monitorable = collision_enabled
 
 	var tween := create_tween().set_parallel(true)
 	tween.tween_property(
@@ -131,13 +146,7 @@ func _finish() -> void:
 func _setup_visual() -> void:
 	# launch() может прийти раньше _ready, поэтому без @onready.
 	_visual = $Visual
-	var row_count := _visual.vframes
-	var base_angle := atan2(absf(direction.y), absf(direction.x))
-	_sheet_row = clampi(
-		roundi(base_angle / (PI * 0.5) * (row_count - 1)), 0, row_count - 1
-	)
-	_visual.flip_h = direction.x < 0.0
-	_visual.flip_v = direction.y < 0.0
+	_sheet_row = NelvarWindSheet.aim(_visual, direction)
 	_update_visual(0.0)
 
 
@@ -171,7 +180,8 @@ func _hit(target: Node) -> void:
 		return
 	# Behind a wall: out of reach.
 	if sight_from.is_finite() and target is Node2D \
-			and not NelvarPlayer.sight_clear(get_world_2d(), sight_from, (target as Node2D).global_position):
+			and not NelvarPlayer.sight_clear(get_world_2d(), sight_from, (target as Node2D).global_position,
+				sight_mask):
 		return
 	_hit_targets[target_id] = true
 	# Enemy projectiles that can be turned back (a Whistler's bubble) are sent

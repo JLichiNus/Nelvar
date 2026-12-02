@@ -1,0 +1,45 @@
+class_name NelvarThicketGenerator
+extends NelvarThicketThingStage
+## Lays out the giant forest from a seed: the floor and the ring of giants round
+## it, the start on a southern clearing with a giant right north of it, the giants inside,
+## the ponds, the fallen giant, the clearings, the ant trails between them (a spanning tree
+## and a few loops, found round the trunks, the ponds and the fallen giant), the lily pads
+## and the rafts, the hazards and everything lying about.
+##
+## Every stage draws from its own seeded generator, so changing one stage leaves the others
+## as they were. Solid things keep a passage wider than a hopper between them; trails, the
+## clearings' middles and the start stay free.
+
+
+func generate(config: NelvarThicketConfig, world_seed: int) -> NelvarThicketData:
+	var error := config.validation_error()
+	if not error.is_empty():
+		push_error("Thicket config: " + error)
+		return null
+	_config = config
+	_data = NelvarThicketData.new()
+	_data.world_seed = world_seed
+	_grid.clear()
+	_floor(_rng("floor"))
+	_fallen(_rng("fallen"))
+	_ponds(_rng("ponds"))
+	_inner_giants(_rng("giants"))
+	_ring(_rng("ring"))
+	_clearings(_rng("clearings"))
+	_trails(_rng("trails"))
+	_data.index_trails()
+	_water(_rng("water"))
+	_hazards(_rng("hazards"))
+	_data.index_hazards()
+	_things(_rng("things"))
+	_data.finish()
+	var result := _data
+	_data = null
+	_grid.clear()
+	return result
+
+
+func _rng(stage: String) -> RandomNumberGenerator:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = ("%d:thicket:%s" % [_data.world_seed, stage]).hash()
+	return rng

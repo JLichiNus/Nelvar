@@ -1,10 +1,9 @@
-extends SceneTree
-## The volcano (Огонь 2): layout rules (the rim, the capes, broad floes of crust sharing
+extends "res://tests/support/nelvar_test.gd"
+## The volcano: layout rules (the rim, the capes, broad floes of crust sharing
 ## out most of the lake and stones between them, never touching the shore or each other,
 ## drifting slowly and making a way on foot from the shore to the middle, some stones
 ## sinking; geysers and things on the rock), the ground and light maps, the floes' masks,
-## the start setting, and the real
-## scene: a step into the lava is a fall that throws the player back hurt (onto the floe
+## and the real scene: a step into the lava is a fall that throws the player back hurt (onto the floe
 ## they last stood on safely, if it never sinks), the summit's edge holds them, a floe holds and carries
 ## them unharmed, a sinking floe takes them down, geysers throw them, splashes burn,
 ## hoppers die in the lava, off the edge and on a sinking floe.
@@ -13,8 +12,6 @@ extends SceneTree
 const Kind = NelvarFireData.Kind
 const STEP := NelvarFireData.PIXEL
 
-var _failures: Array[String] = []
-var _checks := 0
 ## NelvarCraterMain's constants (read from the scene's script: compiling against it here
 ## would need the autoloads).
 var _rules := {}
@@ -25,10 +22,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	var count := 6
-	for argument in OS.get_cmdline_user_args():
-		if argument.begins_with("--seeds="):
-			count = maxi(1, argument.trim_prefix("--seeds=").to_int())
+	var count := maxi(1, arg_int("seeds", 6))
 	var config := NelvarCraterConfig.new()
 	var generator := NelvarCraterGenerator.new()
 	var started := Time.get_ticks_msec()
@@ -50,16 +44,8 @@ func _run() -> void:
 			_check_art(data)
 	print("Volcano: %d seeds in %.2f s · %.1f floes each" % [count,
 		float(Time.get_ticks_msec() - started) / 1000.0, float(floes) / count])
-	_check_settings()
 	await _check_scene()
-	if _failures.is_empty():
-		print("PASS: %d checks; volcano layout, floes, maps, art, falls, rides, geysers, splashes and the scene behave" % _checks)
-		quit(0)
-	else:
-		for failure in _failures:
-			push_error(failure)
-		print("FAIL: %d failures / %d checks" % [_failures.size(), _checks])
-		quit(1)
+	_finish("%d checks; volcano layout, floes, maps, art, falls, rides, geysers, splashes and the scene behave" % _checks)
 
 
 # --- Layout --------------------------------------------------------------------
@@ -297,55 +283,16 @@ func _check_art(data: NelvarCraterData) -> void:
 		var art := painter.paint(thing)
 		_check(art != null and not art.image.is_invisible(), "%s has no art" % Kind.keys()[thing.kind])
 	# Shaders compile (a broken one would print errors; it also must load).
-	for path in ["res://scripts/crater/crater_ground.gdshader", "res://scripts/crater/crater_below.gdshader",
-			"res://scripts/crater/crater_island.gdshader", "res://scripts/crater/lava_splashes.gdshader"]:
+	for path in ["res://locations/fire/crater/crater_ground.gdshader", "res://locations/fire/crater/crater_below.gdshader",
+			"res://locations/fire/crater/crater_island.gdshader", "res://locations/fire/crater/lava_splashes.gdshader"]:
 		_check(load(path) is Shader, path + " does not load")
-
-
-# --- The start setting -------------------------------------------------------------
-
-## The start options exclude each other. The saved settings are put back as they were.
-func _check_settings() -> void:
-	var settings: Node = root.get_node("GameSettings")
-	var path: String = settings.PATH
-	var saved := FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else PackedByteArray()
-	var was := [settings.start_in_void, settings.start_on_earth, settings.start_in_fire, settings.start_on_ice,
-		settings.start_in_fire2, settings.start_on_ice2, settings.start_on_earth2]
-	var setters := ["set_start_in_void", "set_start_on_earth", "set_start_in_fire", "set_start_on_ice",
-		"set_start_in_fire2", "set_start_on_ice2", "set_start_on_earth2"]
-	var flags := ["start_in_void", "start_on_earth", "start_in_fire", "start_on_ice", "start_in_fire2", "start_on_ice2",
-		"start_on_earth2"]
-	for i in setters.size():
-		settings.call(setters[i], true)
-		for j in flags.size():
-			_check(bool(settings.get(flags[j])) == (i == j), "Start options %s and %s do not exclude each other" % [flags[i], flags[j]])
-	settings.set_start_in_fire2(true)
-	settings.set_start_in_fire2(false)
-	for flag in flags:
-		_check(not settings.get(flag), "Turning Fire 2 off left %s on" % flag)
-	for i in flags.size():
-		settings.set(flags[i], was[i])
-	if saved.is_empty():
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
-	else:
-		var file := FileAccess.open(path, FileAccess.WRITE)
-		file.store_buffer(saved)
-		file.close()
-	var menu := FileAccess.get_file_as_string("res://ui/main_menu/main_menu.gd")
-	_check(menu.contains("res://scenes/fire2.tscn") and menu.contains("GameSettings.start_in_fire2"),
-		"«Играть» does not open the volcano")
-	var panel: Node = load("res://ui/main_menu/settings_panel.tscn").instantiate()
-	var check: Node = panel.get_node_or_null("Rows/Body/PageColumn/Scroll/Pages/DevPage/StartInFire2")
-	_check(check is CheckButton and (check as CheckButton).text == "Запускать игру в Огне",
-		"The developer menu has no Fire 2 start")
-	panel.free()
 
 
 # --- The scene ---------------------------------------------------------------------
 
 func _check_scene() -> void:
-	var game = load("res://scenes/fire2.tscn").instantiate()
-	game.set_meta("seed_override", 20261125)
+	var game = load("res://locations/fire/crater/crater.tscn").instantiate()
+	game.visit = NelvarVisit.standalone(game.definition, 20261125)
 	root.add_child(game)
 	await physics_frame
 	await physics_frame
@@ -366,6 +313,7 @@ func _check_scene() -> void:
 	game.enemy_spawner.set_process(false)
 	game.splashes.set("_next", INF)
 	await physics_frame
+	game.finish_painting()
 	_check(game.thing_nodes.size() == data.things.size(), "Some things are missing")
 	_check(game.isle_nodes.size() == data.floes.size(), "Some floes are missing")
 	_check(game.below.layer < game.ground.layer, "The clouds are not under the floor")
@@ -382,7 +330,7 @@ func _check_scene() -> void:
 	key.keycode = KEY_F3
 	key.pressed = true
 	game._unhandled_input(key)
-	_check(game.get("_outlines").visible, "F3 does not show the outlines")
+	_check(game.outlines.visible, "F3 does not show the outlines")
 	game.queue_free()
 	await process_frame
 
@@ -442,7 +390,7 @@ func _check_floe(game: Node, data: NelvarCraterData, player: NelvarPlayer) -> vo
 	_check(is_equal_approx(player.health, health), "A floe hurt the player")
 	# Into the lava by the vent: back onto that floe.
 	player.position = data.vent + Vector2(data.vent_radius + 40.0, 0.0)
-	await create_timer(1.2).timeout
+	await _fast_wait(1.2)
 	_check(game.burns == burns + 1 and data.carrier_at(player.global_position, game.clock) == floe,
 		"A fall did not bring the player back onto the floe they stood on")
 
@@ -458,7 +406,7 @@ func _check_falls(game: Node, data: NelvarCraterData, player: NelvarPlayer) -> v
 	var burns: int = game.burns
 	var floes := _without_floes(data)
 	await _walk(player, inward, 90)
-	await create_timer(1.0).timeout
+	await _fast_wait(1.0)
 	_restore_floes(data, floes)
 	_check(game.burns == burns + 1, "Walking into the lava was not a fall")
 	_check(player.health <= player.max_health - _rule("LAVA_DAMAGE") + 0.5, "The lava did no damage")
@@ -497,9 +445,9 @@ func _check_sinking(game: Node, data: NelvarCraterData, player: NelvarPlayer) ->
 	_reset(player, floe.position_at(game.clock))
 	await physics_frame
 	var burns: int = game.burns
-	await create_timer(NelvarCraterData.DESCENT + 0.4).timeout
+	await _fast_wait(NelvarCraterData.DESCENT + 0.4)
 	_check(game.burns == burns + 1, "A sinking floe did not take the player down")
-	await create_timer(0.9).timeout
+	await _fast_wait(0.9)
 	_check(game.message.text == game.HINT_SINK, "Going down with a floe said nothing")
 
 
@@ -555,7 +503,7 @@ func _check_geyser(game: Node, data: NelvarCraterData, player: NelvarPlayer) -> 
 		var travelled := player.global_position.distance_to(geyser.position)
 		_check(travelled > 360.0 and travelled < 560.0, "A geyser threw a walking player %.0f" % travelled)
 		var lava := data.lava_depth_at(player.global_position, game.clock) > 0.0
-		await create_timer(1.0).timeout
+		await _fast_wait(1.0)
 		if lava:
 			burnt = true
 			_check(game.burns > burns, "Landing in the lava from a geyser did not burn")
@@ -628,7 +576,7 @@ func _check_hoppers(game: Node, data: NelvarCraterData) -> void:
 		var rider: Node2D = spawn.call(floe.position_at(game.clock))
 		await physics_frame
 		_check(is_instance_valid(rider) and not rider.call("is_dead"), "A hopper on a floe died at once")
-		await create_timer(NelvarCraterData.DESCENT + 0.5).timeout
+		await _fast_wait(NelvarCraterData.DESCENT + 0.5)
 		_check(not is_instance_valid(rider) or rider.call("is_dead"), "A hopper on a sinking floe did not burn")
 	# Hoppers never pick lava, the edge or a geyser to land on.
 	for geyser in data.geysers:
@@ -640,33 +588,10 @@ func _rule(name: String) -> float:
 	return float(_rules.get(name, 0.0))
 
 
-func _press(direction: Vector2) -> void:
-	_release()
-	if direction.x < -0.1:
-		Input.action_press("move_left", -direction.x)
-	elif direction.x > 0.1:
-		Input.action_press("move_right", direction.x)
-	if direction.y < -0.1:
-		Input.action_press("move_up", -direction.y)
-	elif direction.y > 0.1:
-		Input.action_press("move_down", direction.y)
-
-
-func _release() -> void:
-	for name: String in ["move_left", "move_right", "move_up", "move_down"]:
-		Input.action_release(name)
-
-
 func _walk(player: NelvarPlayer, direction: Vector2, frames: int) -> void:
-	_press(direction)
+	_press(direction, 0.1)
 	for frame in frames:
 		await physics_frame
 		if player.is_falling():
 			break
 	_release()
-
-
-func _check(condition: bool, message: String) -> void:
-	_checks += 1
-	if not condition and _failures.size() < 40:
-		_failures.append(message)

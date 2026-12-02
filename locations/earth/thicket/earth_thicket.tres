@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="NelvarLocationDef" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://core/location_def.gd" id="1"]
+[ext_resource type="Resource" path="res://core/realities/earth.tres" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"earth_thicket"
+reality = ExtResource("2")
+title = "ЗЕМЛЯ · ИСПОЛИНСКИЙ ЛЕС"
+scene = "res://locations/earth/thicket/thicket.tscn"
+random_start = true
+dev_label = "Запускать игру на Земле"
+dev_hint = "«Играть» откроет исполинский лес вместо случайной карты"

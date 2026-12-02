@@ -10,7 +10,6 @@ radius = 9.0
 [node name="WhistlerBubble" type="Area2D"]
 collision_layer = 8
 collision_mask = 3
-texture_filter = 1
 script = ExtResource("1_script")
 pop_stream = ExtResource("2_pop")
 deflect_stream = ExtResource("3_deflect")

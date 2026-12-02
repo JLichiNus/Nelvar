@@ -45,7 +45,6 @@ static func spawn(player: NelvarPlayer, color: Color, strong: bool = true) -> Ne
 
 func _ready() -> void:
 	z_index = 30
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 
 func _process(delta: float) -> void:
@@ -128,7 +127,7 @@ func _flash_body(player: NelvarPlayer, strong: bool) -> void:
 		return
 	var peak := Color.WHITE.lerp(_color, 0.5) * (FLASH_BOOST if strong else FLASH_BOOST * 0.7)
 	peak.a = 1.0
-	for sprite: CanvasItem in [player.vortex_sprite, player.torso_sprite]:
+	for sprite: CanvasItem in [player.body_visual.vortex_sprite, player.body_visual.torso_sprite]:
 		if sprite.has_meta(&"mutation_flash"):
 			var previous: Tween = sprite.get_meta(&"mutation_flash")
 			if previous != null and previous.is_valid():

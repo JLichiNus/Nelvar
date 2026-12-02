@@ -1,7 +1,7 @@
 [gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://enemies/hopper/hopper.gd" id="1_script"]
-[ext_resource type="Script" path="res://scripts/fx/occlusion_outline.gd" id="2_outline"]
+[ext_resource type="Script" path="res://fx/occlusion_outline.gd" id="2_outline"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_hopper"]
 radius = 20.0
@@ -10,7 +10,6 @@ radius = 20.0
 collision_layer = 8
 collision_mask = 177
 motion_mode = 1
-texture_filter = 1
 script = ExtResource("1_script")
 
 [node name="Shadow" type="Node2D" parent="."]

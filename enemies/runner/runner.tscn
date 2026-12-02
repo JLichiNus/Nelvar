@@ -1,7 +1,7 @@
 [gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://enemies/runner/runner.gd" id="1_script"]
-[ext_resource type="Script" path="res://scripts/fx/occlusion_outline.gd" id="2_outline"]
+[ext_resource type="Script" path="res://fx/occlusion_outline.gd" id="2_outline"]
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/runner_step.tres" id="3_step"]
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/runner_chirp.tres" id="4_chirp"]
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/runner_dash.tres" id="5_dash"]
@@ -17,8 +17,10 @@ radius = 13.0
 collision_layer = 8
 collision_mask = 177
 motion_mode = 1
-texture_filter = 1
 script = ExtResource("1_script")
+max_health = 35.0
+contact_damage = 8.0
+death_duration = 0.35
 step_stream = ExtResource("3_step")
 chirp_stream = ExtResource("4_chirp")
 dash_stream = ExtResource("5_dash")

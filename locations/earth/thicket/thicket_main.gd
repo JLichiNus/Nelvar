@@ -1,0 +1,261 @@
+class_name NelvarThicketMain
+extends NelvarLocation
+## The giant forest (developer setting "Запускать игру на Земле"): the floor of a
+## forest of giants, the player the size of a beetle. Trunks wider than the screen go up
+## into the dark of the crowns; grass blades are taller than the player, an acorn is a
+## boulder, a mushroom's cap a roof. The sun comes through the crowns in flecks and in rays
+## over the clearings. The plants are alive and dangerous: puffballs burst into clouds of
+## spores, acorns and branches fall from the oaks. The player's wind turns it all against
+## the enemies.
+##
+## The ring of giants closes the floor in (a low bank of roots on the south side). The water
+## is a fall, not a wall: lily pads hold, the leaves drifting round a pond carry whoever
+## stands on them, the small ones sink under a standing player. A trunk, the fallen giant and
+## a mushroom's cap thin out while the player is behind or under them.
+##
+## Loading paints everything on several cores (NelvarThicketArt); the floor, the crowns'
+## shade and the light are drawn on the GPU (NelvarThicketLight). The game starts once the
+## floor's maps, the puffballs' looks and the art near the start are painted; the trunks and the
+## things stand and collide from the start, the rest of the art comes in nearest first while
+## the game runs. The walls are NelvarThicketWalls.
+
+const STEP := NelvarEarthData.PIXEL
+## The water: the player holds for a moment, then goes in.
+const WATER_TIME := NelvarThicketData.COYOTE_TIME
+const WATER_DAMAGE := 10.0
+const WATER_TINT := Color(0.12, 0.34, 0.24, 0.0)
+const FALL_TIME := 0.6
+const HINT_WATER := "Вода не держит. Иди по кувшинкам и листьям, разбегись (Ctrl) или взлети (Shift)"
+const HINT_SINK := "Маленький лист тонет под весом. Не стой на нём"
+const DEW_SPLASH := Color(0.74, 0.9, 0.96)
+
+@export var config: NelvarThicketConfig = preload("res://locations/earth/thicket/thicket_config.tres")
+
+var data: NelvarThicketData
+var walls: NelvarThicketWalls
+var art: NelvarThicketArt
+var light: NelvarThicketLight
+## The art's nodes (NelvarThicketArt).
+var thing_nodes: Array[NelvarThicketThing]:
+	get: return art.thing_nodes
+var trunk_nodes: Array[NelvarGiantTrunk]:
+	get: return art.trunk_nodes
+var fallen_pieces: Array[NelvarGiantTrunk.Piece]:
+	get: return art.fallen_pieces
+## Falls into the water.
+var guard: NelvarFallGuard
+## Falls into the water so far.
+var plunges := 0
+
+var _riding: NelvarThicketData.Raft
+var _hinted := {}
+
+@onready var ground: NelvarCloudSea = $Ground
+@onready var world_layer: Node2D = $World
+@onready var rafts: NelvarLeafRafts = $World/Rafts
+@onready var actors: Node2D = $Actors
+@onready var puffballs: NelvarPuffballs = $Puffballs
+@onready var falling: NelvarFalling = $Falling
+@onready var spores: NelvarSmoke = $Spores
+@onready var leaves: NelvarLeaves = $Leaves
+@onready var ants: NelvarAnts = $Ants
+@onready var pollen_layer: Node2D = $Pollen
+@onready var shade: NelvarCloudSea = $Shade
+@onready var shine: NelvarCloudSea = $Shine
+
+
+func _entry_point(_entry: StringName) -> Vector2:
+	return data.spawn_position
+
+
+## The generator, ahead of the map (NelvarLocation.prepare_scene()).
+static func prepare(scene: PackedScene, world_seed: int) -> Variant:
+	return NelvarThicketGenerator.new().generate(scene_value(scene, &"config"), world_seed)
+
+
+func _build() -> void:
+	var started := Time.get_ticks_msec()
+	data = prepared if prepared != null else NelvarThicketGenerator.new().generate(config, world_seed)
+	prepared = null
+	if data == null:
+		fail("Лес не сложился")
+		return
+	walls = NelvarThicketWalls.build(data, world_layer)
+	add_outlines(_draw_outlines)
+	# The wind high up in the crowns; the grass and the flecks of sun move with it.
+	sway = NelvarSway.new(Vector4(0.65, 0.0045, 0.0012, 1.5), Vector4(0.35, 0.011, -0.006, 2.4))
+	var field := _paint_world()
+	light = NelvarThicketLight.new(data, ground, shade, shine, pollen_layer)
+	light.setup(field, art.glows)
+	guard = NelvarFallGuard.new(self, player, WATER_TIME, FALL_TIME)
+	guard.safe_position = enter_player()
+	falling.setup(data, player, actors, puffballs)
+	leaves.setup(data.world_seed, player)
+	ants.setup(data, player)
+	puffballs.burst.connect(_update_status.unbind(1))
+	enemy_spawner.start(data)
+	show_seed()
+	_update_status()
+	print("Nelvar giant forest seed: %d | giants: %d inside, %d in the ring | clearings: %d | trails: %d | ponds: %d (%d lily pads, %d rafts) | fallen giant: %s | puffballs: %d | things: %d | %d ms" % [
+		data.world_seed, data.inner_giants().size(), data.giants.size() - data.inner_giants().size(),
+		data.clearings.size(), data.trails.size(), data.ponds.size(), data.lilies.size(),
+		data.rafts.size(), "yes" if data.fallen != null else "no", data.puffballs.size(), data.things.size(),
+		Time.get_ticks_msec() - started])
+
+
+func _update_status() -> void:
+	status_label.text = "%d исполинов · %d полян · %d дождевиков · %d прудов · жёлудей: %d · падений: %d" % [
+		data.inner_giants().size(), data.clearings.size(), data.puffballs.size(), data.ponds.size(),
+		falling.acorns, plunges]
+
+
+## F3: the ring's edge and the trunks' circles, the clearings and the trails, the oaks'
+## reach, the puffballs (their own), the spore clouds, the rafts now, the tunnel's walls.
+func _draw_outlines(on: NelvarDebugOutlines) -> void:
+	on.draw_loop(data.boundary, NelvarObstacle.DEBUG_COLOR, 3.0)
+	for giant in data.giants:
+		on.draw_arc(giant.center, giant.radius, 0.0, TAU, 64, NelvarObstacle.DEBUG_COLOR, 3.0)
+		if giant.species == NelvarThicketData.Wood.OAK and not giant.ring:
+			on.draw_arc(giant.center, giant.crown, 0.0, TAU, 96, Color(0.8, 0.6, 0.2, 0.6), 2.0)
+	for clearing in data.clearings:
+		on.draw_arc(clearing.center, clearing.radius, 0.0, TAU, 64, Color.GOLD, 2.0)
+	for trail in data.trails:
+		on.draw_polyline(trail.points, Color(1.0, 0.9, 0.6, 0.6), trail.half_width * 2.0)
+	for cloud in puffballs.clouds:
+		on.draw_arc(cloud.center, cloud.size(), 0.0, TAU, 32, Color.YELLOW_GREEN, 2.0)
+	for p in data.pond_polygons:
+		on.draw_loop(p, Color.DODGER_BLUE, 2.0)
+	for lily in data.lilies:
+		on.draw_arc(lily.center, lily.radius, 0.0, TAU, 32, Color.GREEN, 2.0)
+	walls.draw_outlines(on)
+
+
+## The art painted on several cores (NelvarThicketArt): waits for the floor's maps, the
+## puffballs' and rafts' looks and everything near the start; the puffballs and the rafts
+## get their looks. Returns the floor's maps.
+func _paint_world() -> NelvarThicketField:
+	art = NelvarThicketArt.new(data, player, actors, sway)
+	var field := art.paint()
+	puffballs.setup(data, art.puff_arts, player, actors, spores)
+	spores.palette = NelvarPuffballs.SPORES
+	spores.plume_palette = NelvarPuffballs.JET
+	spores.setup(data, PackedVector2Array(), PackedVector2Array())
+	rafts.setup(data, art.raft_arts)
+	return field
+
+
+## Waits until all the art is painted and laid in (the tests).
+func finish_painting() -> void:
+	if art != null:
+		art.finish()
+
+
+func is_painting() -> bool:
+	return art != null and art.busy()
+
+
+## Leaving while still painting: the painters drop what is left, then the scene can go.
+func _exit_tree() -> void:
+	if art != null:
+		art.stop()
+
+
+# --- Every frame --------------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	if data == null:
+		return
+	art.lay_in()
+	time += delta
+	var view := view_rect(200.0)
+	sway.update(time, view)
+	rafts.sync(clock)
+	art.fade(player.global_position, delta)
+	var gusts := NelvarWind.gusts_in(self)
+	puffballs.gusts = gusts
+	spores.gusts = gusts
+	_pop_dew(gusts)
+	light.update(time, view, player.global_position)
+
+
+func _physics_process(delta: float) -> void:
+	if data == null:
+		return
+	var next := clock + delta
+	_carry(next)
+	clock = next
+	data.now = clock
+	rafts.step(delta, _riding)
+	puffballs.step(delta)
+	falling.step(clock, delta)
+	_enemies()
+	if guard.is_down():
+		return
+	if player.is_airborne():
+		# The flight passes over the water.
+		guard.update(delta, true, false)
+		return
+	var point := player.global_position
+	var ground := not data.water_at(point, clock)
+	if guard.update(delta, ground, ground and _riding == null and data.is_safe_spot(point), WATER_TIME):
+		_plunge()
+
+
+## Rafts carry whoever stands on them from `clock` to `next`.
+func _carry(next: float) -> void:
+	_riding = null
+	if not player.is_falling() and not player.is_airborne() and not guard.falling:
+		_riding = data.carrier_at(player.global_position, clock)
+		if _riding != null:
+			player.global_position += _riding.position_at(next) - _riding.position_at(clock)
+			if _riding.small() and not _hinted.has(HINT_SINK) and _riding.sink > 0.2:
+				_hinted[HINT_SINK] = true
+				say(HINT_SINK)
+	for enemy in NelvarEnemy.on_ground(get_tree()):
+		var carrier := data.carrier_at(enemy.global_position, clock, 0.0)
+		if carrier != null:
+			enemy.global_position += carrier.position_at(next) - carrier.position_at(clock)
+
+
+## The player goes into the water and comes back where they last stood safely, hurt; the
+## first time says what to do.
+func _plunge() -> void:
+	plunges += 1
+	NelvarPixelBurst.spawn(self, player.global_position, Color(0.6, 0.8, 0.74), 16)
+	_update_status()
+	guard.fall(WATER_TINT, WATER_DAMAGE, HINT_WATER)
+
+
+## Hoppers blown into the water die.
+func _enemies() -> void:
+	for enemy in NelvarEnemy.on_ground(get_tree()):
+		var point := enemy.global_position
+		if data.fall_at(point) == NelvarThicketData.Fall.WATER:
+			NelvarPixelBurst.spawn(self, point, Color(0.6, 0.8, 0.74), 12)
+			enemy.fall()
+
+
+## A drop of dew bursts at the player's touch, their shot or wave.
+func _pop_dew(gusts: Array) -> void:
+	var point := player.global_position
+	for i in range(art.dews.size() - 1, -1, -1):
+		var node := art.dews[i]
+		var radius: float = node.thing.radius
+		var spot := node.position + Vector2(0.0, -radius)
+		var burst := not player.is_airborne() and point.distance_to(node.position) < radius + NelvarPlayer.BODY_RADIUS
+		for gust: Array in gusts:
+			if (gust[0] as Vector2).distance_to(spot) < float(gust[2]) * 0.6 + radius:
+				burst = true
+		if burst:
+			art.dews.remove_at(i)
+			art.thing_nodes.erase(node)
+			NelvarPixelBurst.spawn(self, spot, DEW_SPLASH, 8)
+			node.queue_free()
+
+
+## F3: the colliders (the outlines show on their own).
+func _set_debug(shown: bool) -> bool:
+	art.set_debug(shown)
+	puffballs.set_debug(shown)
+	rafts.set_debug(shown)
+	return true

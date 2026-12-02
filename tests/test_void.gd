@@ -1,9 +1,7 @@
-extends SceneTree
+extends "res://tests/support/nelvar_test.gd"
 ## Run: godot --headless --path . --script tests/test_void.gd -- --seeds=50 --walks=6
 
-var _failures: Array[String] = []
 var last_cross_fell := false
-var _checks := 0
 
 
 func _initialize() -> void:
@@ -11,13 +9,8 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	var count := 50
-	var walks := 6
-	for argument in OS.get_cmdline_user_args():
-		if argument.begins_with("--seeds="):
-			count = maxi(1, argument.trim_prefix("--seeds=").to_int())
-		elif argument.begins_with("--walks="):
-			walks = maxi(0, argument.trim_prefix("--walks=").to_int())
+	var count := maxi(1, arg_int("seeds", 50))
+	var walks := maxi(0, arg_int("walks", 6))
 	_check_reach_constants()
 	var generator := NelvarVoidGenerator.new()
 	var started := Time.get_ticks_msec()
@@ -46,14 +39,7 @@ func _run() -> void:
 		count, float(Time.get_ticks_msec() - started) / 1000.0, float(stats.x) / count,
 		float(stats.y) / count, float(stats.z) / count, float(stats.w) / count])
 	await _check_gameplay(walks)
-	if _failures.is_empty():
-		print("PASS: %d checks; a bot walked %d Voids to the arena; hazards and the Only One behave" % [_checks, walks])
-		quit(0)
-	else:
-		for failure in _failures.slice(0, 30):
-			push_error(failure)
-		print("FAIL: %d failures / %d checks" % [_failures.size(), _checks])
-		quit(1)
+	_finish("%d checks; a bot walked %d Voids to the arena; hazards and the Only One behave" % [_checks, walks])
 
 
 ## Walking must not clear a LEAP, running must; flight covers every FLIGHT gap.
@@ -184,42 +170,42 @@ func _check_hazards() -> void:
 	root.add_child(layer)
 	var cases := {
 		"rift on the line": [func() -> Node2D:
-			var rift := NelvarVoidHazards.Rift.new()
+			var rift := NelvarVoidRift.new()
 			rift.length = 400.0
 			rift.telegraph = 0.3
 			rift.position = Vector2(-200.0, 0.0)
 			return rift, Vector2.ZERO, true],
 		"rift beside the line": [func() -> Node2D:
-			var rift := NelvarVoidHazards.Rift.new()
+			var rift := NelvarVoidRift.new()
 			rift.length = 400.0
 			rift.telegraph = 0.3
 			rift.position = Vector2(-200.0, 90.0)
 			return rift, Vector2.ZERO, false],
 		"pull burst": [func() -> Node2D:
-			var pull := NelvarVoidHazards.Pull.new()
+			var pull := NelvarVoidPull.new()
 			pull.duration = 0.6
 			return pull, Vector2(0.0, 120.0), true],
 		"collapse sector": [func() -> Node2D:
-			var sectors := NelvarVoidHazards.Sectors.new()
+			var sectors := NelvarVoidSectors.new()
 			sectors.cycles = 1
 			sectors.start = -sectors.turn * (sectors.telegraph + sectors.fire_time * 0.5)
 			return sectors, Vector2.from_angle(deg_to_rad(18.0)) * 300.0, true],
 		"between sectors": [func() -> Node2D:
-			var sectors := NelvarVoidHazards.Sectors.new()
+			var sectors := NelvarVoidSectors.new()
 			sectors.cycles = 1
 			sectors.start = -sectors.turn * (sectors.telegraph + sectors.fire_time * 0.5)
 			return sectors, Vector2.from_angle(PI / 6.0) * 300.0, false],
 		"collapse sector at the boss's feet": [func() -> Node2D:
-			var sectors := NelvarVoidHazards.Sectors.new()
+			var sectors := NelvarVoidSectors.new()
 			sectors.cycles = 1
 			return sectors, Vector2(20.0, 0.0), true],
 		"between sectors next to the boss": [func() -> Node2D:
-			var sectors := NelvarVoidHazards.Sectors.new()
+			var sectors := NelvarVoidSectors.new()
 			sectors.cycles = 1
 			sectors.start = -sectors.turn * (sectors.telegraph + sectors.fire_time * 0.5)
 			return sectors, Vector2.from_angle(PI / 6.0 + 0.25) * 50.0, false],
 		"collapse sector after the reversal": [func() -> Node2D:
-			var sectors := NelvarVoidHazards.Sectors.new()
+			var sectors := NelvarVoidSectors.new()
 			var third := 2.0 * (sectors.telegraph + sectors.fire_time)
 			var a := sectors.rotation_at(third)
 			var b := sectors.rotation_at(third + 0.6)
@@ -231,11 +217,11 @@ func _check_hazards() -> void:
 			sectors.age = sectors.duration() - sectors.fire_time - 0.1
 			return sectors, Vector2.from_angle(0.54) * 500.0, true],
 		"squeeze ring": [func() -> Node2D:
-			var squeeze := NelvarVoidHazards.Squeeze.new()
+			var squeeze := NelvarVoidSqueeze.new()
 			squeeze.age = 4.5
 			return squeeze, Vector2(480.0, 0.0), true],
 		"squeeze gap": [func() -> Node2D:
-			var squeeze := NelvarVoidHazards.Squeeze.new()
+			var squeeze := NelvarVoidSqueeze.new()
 			var step := 1.0 / 60.0
 			var fastest := 0.0
 			for i in roundi(squeeze.duration / step):
@@ -248,49 +234,49 @@ func _check_hazards() -> void:
 			squeeze.age = 4.5
 			return squeeze, Vector2.from_angle(0.88) * 480.0, false],
 		"squeeze ring final burst": [func() -> Node2D:
-			var squeeze := NelvarVoidHazards.Squeeze.new()
+			var squeeze := NelvarVoidSqueeze.new()
 			squeeze.age = squeeze.duration - 0.1
 			return squeeze, Vector2.ZERO, true],
 		"squeeze gap beyond the final burst": [func() -> Node2D:
-			var squeeze := NelvarVoidHazards.Squeeze.new()
+			var squeeze := NelvarVoidSqueeze.new()
 			squeeze.age = squeeze.duration - 0.1
 			return squeeze, Vector2(181.0, 0.0), false],
 		"shard": [func() -> Node2D:
-			var shard := NelvarVoidHazards.Shard.new()
+			var shard := NelvarVoidShard.new()
 			return shard, Vector2.from_angle(0.56) * 318.5, true],
 		"shard launch warning": [func() -> Node2D:
-			var shard := NelvarVoidHazards.Shard.new()
+			var shard := NelvarVoidShard.new()
 			shard.telegraph = 4.0
 			return shard, Vector2(110.0, 0.0), false],
 		"shard return curl": [func() -> Node2D:
-			var shard := NelvarVoidHazards.Shard.new()
-			shard.age = shard.telegraph + NelvarVoidHazards.Shard.OUT_TIME + NelvarVoidHazards.Shard.HOLD
+			var shard := NelvarVoidShard.new()
+			shard.age = shard.telegraph + NelvarVoidShard.OUT_TIME + NelvarVoidShard.HOLD
 			return shard, Vector2.from_angle(1.0) * 595.0, true],
 		"shard return spares the outward path": [func() -> Node2D:
-			var shard := NelvarVoidHazards.Shard.new()
-			shard.age = shard.telegraph + NelvarVoidHazards.Shard.OUT_TIME + NelvarVoidHazards.Shard.HOLD
+			var shard := NelvarVoidShard.new()
+			shard.age = shard.telegraph + NelvarVoidShard.OUT_TIME + NelvarVoidShard.HOLD
 			return shard, Vector2.from_angle(0.88) * 595.0, false],
 		"shard spacing at the crossing": [func() -> Node2D:
-			var shard := NelvarVoidHazards.Shard.new()
-			var second := NelvarVoidHazards.Shard.new()
-			var spacing := NelvarVoidHazards.Shard.LAUNCH_SPACING
-			second.heading = NelvarVoidHazards.Shard.crossing_offset(spacing)
-			var travel := NelvarVoidHazards.Shard.OUT_TIME + NelvarVoidHazards.Shard.BACK_TIME
-			var fraction := (NelvarVoidHazards.Shard.FLIGHT_TIME - spacing) / travel
-			var crossing := fraction * NelvarVoidHazards.Shard.OUT_TIME
+			var shard := NelvarVoidShard.new()
+			var second := NelvarVoidShard.new()
+			var spacing := NelvarVoidShard.LAUNCH_SPACING
+			second.heading = NelvarVoidShard.crossing_offset(spacing)
+			var travel := NelvarVoidShard.OUT_TIME + NelvarVoidShard.BACK_TIME
+			var fraction := (NelvarVoidShard.FLIGHT_TIME - spacing) / travel
+			var crossing := fraction * NelvarVoidShard.OUT_TIME
 			var at := second._point_at(crossing)
 			_check(at.distance_to(shard._point_at(crossing + spacing)) < 0.01,
 				"The second shard ring did not cross the first on its return")
 			second.free()
-			var chord := 2.0 * NelvarVoidHazards.Shard.INNER * sin(TAU / NelvarVoidHazards.Shard.COUNT)
-			var back_speed := (NelvarVoidHazards.Shard.OUTER - NelvarVoidHazards.Shard.INNER) / NelvarVoidHazards.Shard.BACK_TIME
-			var stagger := back_speed * NelvarVoidHazards.Shard.SPOKE_STAGGER
-			_check(minf(chord, stagger) > 2.0 * (NelvarVoidHazards.Shard.HIT_RADIUS + NelvarPlayer.BODY_RADIUS),
+			var chord := 2.0 * NelvarVoidShard.INNER * sin(TAU / NelvarVoidShard.COUNT)
+			var back_speed := (NelvarVoidShard.OUTER - NelvarVoidShard.INNER) / NelvarVoidShard.BACK_TIME
+			var stagger := back_speed * NelvarVoidShard.SPOKE_STAGGER
+			_check(minf(chord, stagger) > 2.0 * (NelvarVoidShard.HIT_RADIUS + NelvarPlayer.BODY_RADIUS),
 				"The minimum shard gap was too small for the player")
 			shard.age = shard.telegraph + crossing + spacing - 0.1
 			return shard, Vector2.from_angle(1.26) * 797.0, false],
 		"dash trail": [func() -> Node2D:
-			var trail := NelvarVoidHazards.Trail.new()
+			var trail := NelvarVoidTrail.new()
 			trail.from = Vector2(-100.0, 0.0)
 			trail.to = Vector2(100.0, 0.0)
 			return trail, Vector2.ZERO, true],
@@ -300,7 +286,7 @@ func _check_hazards() -> void:
 		var player: NelvarPlayer = (load("res://player/player.tscn") as PackedScene).instantiate()
 		layer.add_child(player)
 		player.global_position = spec[1]
-		var hazard: NelvarVoidHazards.Hazard = spec[0].call()
+		var hazard: NelvarVoidHazard = spec[0].call()
 		hazard.player = player
 		hazard.damage = 20.0
 		layer.add_child(hazard)
@@ -371,29 +357,12 @@ func _check_boss() -> void:
 	_check(game.arena.get_node("Seal").collision_layer == 0, "The seal stayed after the fight")
 	game.queue_free()
 	await process_frame
-	# Lose a fight: the next Void starts at the arena.
-	game = await _spawn(777)
-	player = game.player
-	player.global_position = game.data.arena_center + Vector2(0.0, NelvarVoidData.ARENA_TRIGGER_RADIUS - 30.0)
-	await _wait_frames(3)
-	player.health = 0.0
-	game.queue_free()
-	await process_frame
-	var retry = (load("res://scenes/void.tscn") as PackedScene).instantiate()
-	root.add_child(retry)
-	await _wait_frames(2)
-	var last: NelvarVoidData.Debris = retry.data.debris[retry.data.route[retry.data.route.size() - 1]]
-	_check(retry.data.world_seed == 777, "A lost fight did not bring the same Void back")
-	_check(retry.data.support_at(retry.player.global_position, 0.0) == last,
-		"After a lost fight the player did not start at the arena's door")
-	retry.queue_free()
-	await process_frame
 
 
 ## Untyped: the scene script uses autoloads, which tests cannot name at compile time.
 func _spawn(world_seed: int):
-	var game = (load("res://scenes/void.tscn") as PackedScene).instantiate()
-	game.set_meta("seed_override", world_seed)
+	var game = (load("res://locations/void/void.tscn") as PackedScene).instantiate()
+	game.visit = NelvarVisit.standalone(game.definition, world_seed)
 	root.add_child(game)
 	await _wait_frames(2)
 	_check(game.data != null and game.data.world_seed == world_seed,
@@ -420,42 +389,49 @@ func _walk_route(game) -> String:
 		if not await _go_to_middle(game, here):
 			return "fell walking to the middle before " + what
 		var waited := 0
+		var falls: int = game.falls
 		while not _good_moment(game, here, there):
 			await physics_frame
 			waited += 1
+			if game.falls != falls:
+				var middle := here.position + here.offset_at(game._time)
+				return "fell waiting (%s, %.0f px from the middle) before %s" % [
+					NelvarVoidData.Motion.keys()[here.motion],
+					player.global_position.distance_to(middle), what]
 			if waited > 60 * 25:
 				return "waited too long before " + what
 		if not await _cross(game, here, there, here.gap):
 			return ("fell on " if last_cross_fell else "never got a footing after ") + what
 	# Onto the monolith and into the arena.
-	_press_direction(player.global_position.direction_to(data.arena_center))
+	_press(player.global_position.direction_to(data.arena_center))
 	for frame in 60 * 12:
 		await physics_frame
 		if game.arena.started:
 			break
-	_release_controls()
+	_release()
 	if not game.arena.started:
 		return "never reached the arena"
-	if game._falls > 0:
-		return "%d falls on the way" % game._falls
+	if game.falls > 0:
+		return "%d falls on the way" % game.falls
 	return ""
 
 
 func _go_to_middle(game, piece: NelvarVoidData.Debris) -> bool:
 	var player: NelvarPlayer = game.player
-	var falls: int = game._falls
+	var falls: int = game.falls
 	for frame in 60 * 4:
 		var middle := piece.position + piece.offset_at(game._time)
-		if player.global_position.distance_to(middle) < 10.0:
+		# Still in the air after a flight, the player drifts on: steer until they land.
+		if player.global_position.distance_to(middle) < 10.0 and not player.is_airborne():
 			break
-		_press_direction(player.global_position.direction_to(middle))
+		_press(player.global_position.direction_to(middle))
 		await physics_frame
-		if game._falls != falls:
-			_release_controls()
+		if game.falls != falls:
+			_release()
 			return false
-	_release_controls()
+	_release()
 	await _wait_frames(4)
-	return game._falls == falls
+	return game.falls == falls
 
 
 func _good_moment(game, here: NelvarVoidData.Debris, there: NelvarVoidData.Debris) -> bool:
@@ -493,9 +469,9 @@ func _crossing(data: NelvarVoidData, gap: NelvarVoidData.Gap) -> int:
 func _cross(game, here: NelvarVoidData.Debris, there: NelvarVoidData.Debris,
 		gap: NelvarVoidData.Gap) -> bool:
 	var player: NelvarPlayer = game.player
-	var falls: int = game._falls
+	var falls: int = game.falls
 	var target := there.position + there.offset_at(game._time)
-	_press_direction(player.global_position.direction_to(target))
+	_press(player.global_position.direction_to(target))
 	if gap == NelvarVoidData.Gap.LEAP:
 		await physics_frame
 		await _tap("toggle_run")
@@ -504,18 +480,19 @@ func _cross(game, here: NelvarVoidData.Debris, there: NelvarVoidData.Debris,
 	var arrived := false
 	for frame in 60 * 5:
 		await physics_frame
-		if game._falls != falls:
+		if game.falls != falls:
 			break
 		var middle := there.position + there.offset_at(game._time)
-		_press_direction(player.global_position.direction_to(middle), false)
+		_press(player.global_position.direction_to(middle))
 		var local := player.global_position - middle
-		# Firm footing: the whole body is over the piece (logs are barely wider).
-		if there.supports(player.global_position, game._time, 0.0) \
+		# Firm footing: landed, the whole body over the piece (logs are barely wider). A
+		# flight still carries the player on and could take them past a small piece.
+		if not player.is_airborne() and there.supports(player.global_position, game._time, 0.0) \
 				and NelvarVoidData.distance_to_outline(local, there.polygon) > NelvarPlayer.BODY_RADIUS:
 			arrived = true
 			break
-	_release_controls()
-	last_cross_fell = game._falls != falls or player.is_falling()
+	_release()
+	last_cross_fell = game.falls != falls or player.is_falling()
 	if last_cross_fell:
 		# Let the fall finish so the next check starts clean.
 		await _wait_frames(90)
@@ -537,37 +514,11 @@ func _check_seal(game) -> void:
 	var player: NelvarPlayer = game.player
 	var edge := data.monolith.world_polygon()
 	var target := (edge[11] + edge[12]) * 0.5
-	_press_direction(player.global_position.direction_to(target))
+	_press(player.global_position.direction_to(target))
 	await _wait_frames(roundi(player.global_position.distance_to(target) / player.speed * 60.0) + 40)
-	_release_controls()
+	_release()
 	_check(not player.is_falling() and data.monolith.supports(player.global_position, 0.0, 2.0),
 		"The sealed arena let the player fall")
-
-
-func _wait_frames(count: int) -> void:
-	for i in count:
-		await physics_frame
-
-
-func _press_direction(direction: Vector2, reset := true) -> void:
-	if reset:
-		_release_controls()
-	var normal := direction.normalized()
-	for action in ["move_left", "move_right", "move_up", "move_down"]:
-		Input.action_release(action)
-	if normal.x > 0.0:
-		Input.action_press("move_right", normal.x)
-	elif normal.x < 0.0:
-		Input.action_press("move_left", -normal.x)
-	if normal.y > 0.0:
-		Input.action_press("move_down", normal.y)
-	elif normal.y < 0.0:
-		Input.action_press("move_up", -normal.y)
-
-
-func _release_controls() -> void:
-	for action in ["move_left", "move_right", "move_up", "move_down", "toggle_run", "speed_boost"]:
-		Input.action_release(action)
 
 
 ## Length of the line from `from` to `to` that lies over the abyss, 1-unit samples.
@@ -588,9 +539,3 @@ func _fingerprint(data: NelvarVoidData) -> String:
 		parts.append("%d:%d:%s:%s" % [piece.kind, piece.motion, piece.position.snapped(Vector2.ONE * 0.01),
 			piece.travel.snapped(Vector2.ONE * 0.01)])
 	return ",".join(parts)
-
-
-func _check(condition: bool, message: String) -> void:
-	_checks += 1
-	if not condition:
-		_failures.append(message)

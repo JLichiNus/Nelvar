@@ -3,14 +3,13 @@ extends Node2D
 ## droplets fly out, fall a little and fade. Pixels on the world grid, like the
 ## bubble itself; frees itself when done.
 
-const TEXEL := 3.0
+const TEXEL := NelvarPixelArt.FIGURE_TEXEL
 const DURATION := 0.32
 const RING_TIME := 0.06
 
 var radius := 9.0
 var height := 19.0
 var rim := Color.WHITE
-var outline := Color.BLACK
 var droplets := 7
 
 var _age := 0.0
@@ -18,7 +17,6 @@ var _drops: Array[Dictionary] = []
 
 
 func _ready() -> void:
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	for i in droplets:
 		var angle := TAU * (i + randf() * 0.7) / droplets
 		_drops.append({

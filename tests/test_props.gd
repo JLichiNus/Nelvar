@@ -1,9 +1,6 @@
-extends SceneTree
+extends "res://tests/support/nelvar_test.gd"
 ## Rocks and bushes: placement rules, reproducible artwork, rock collision, walk-through bushes.
 ## Run: godot --headless --path . --script tests/test_props.gd
-
-var _failures: Array[String] = []
-var _checks := 0
 
 
 func _initialize() -> void:
@@ -40,13 +37,7 @@ func _run() -> void:
 				images[hash(art.image.get_data())] = true
 			_check(images.size() >= 10, "Props share identical artwork")
 	await _physics_check()
-	if _failures.is_empty():
-		print("PASS: %d prop checks; placement, artwork, solid rocks and walk-through bushes." % _checks)
-		quit(0)
-	else:
-		for failure in _failures:
-			push_error(failure)
-		quit(1)
+	_finish("%d prop checks; placement, artwork, solid rocks and walk-through bushes." % _checks)
 
 
 func _check_prop(prop: NelvarPropData.PropSpec, props: NelvarPropData, world: NelvarWorldData,
@@ -86,7 +77,7 @@ func _check_prop(prop: NelvarPropData.PropSpec, props: NelvarPropData, world: Ne
 
 
 func _physics_check() -> void:
-	var game = load("res://scenes/main.tscn").instantiate()
+	var game = load("res://locations/air/islands/islands.tscn").instantiate()
 	root.add_child(game)
 	await physics_frame
 	await physics_frame
@@ -101,7 +92,7 @@ func _physics_check() -> void:
 			"Prop cannot sort against the player")
 		var collider := node.get_node_or_null("RockCollision") as CollisionShape2D
 		if node.prop_data.is_solid():
-			_check(collider != null and node.collision_layer == NelvarProp.rock_layer(node.prop_data.radius),
+			_check(collider != null and node.collision_layer == NelvarObstacle.rock_layer(node.prop_data.radius),
 				"A rock has no collider")
 			if rock == null and _open_around(game, node.position, node.prop_data.radius + 60.0):
 				rock = node
@@ -167,9 +158,3 @@ func _fingerprint(props: NelvarPropData) -> int:
 		parts.append([prop.kind, prop.position, prop.radius, prop.anchor_id, prop.accent,
 			prop.palette, prop.appearance_seed])
 	return hash(parts)
-
-
-func _check(condition: bool, message: String) -> void:
-	_checks += 1
-	if not condition and _failures.size() < 30:
-		_failures.append(message)

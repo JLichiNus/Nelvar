@@ -1,0 +1,49 @@
+class_name NelvarProp
+extends StaticBody2D
+## A rock or a bush on the islands. The origin is the ground centre of its footprint: it
+## drives Y-sorting against the player, and for rocks also the elliptic collider. Bushes do
+## not collide.
+
+var prop_data: NelvarPropData.PropSpec
+var art: NelvarPropArt
+var show_collision := false
+
+
+func setup(data: NelvarPropData.PropSpec, artwork: NelvarPropArt) -> void:
+	prop_data = data
+	art = artwork
+	name = "%s_%d" % ["Rock" if data.is_solid() else "Bush", data.id]
+	position = data.position
+	collision_layer = 0
+	collision_mask = 0
+	if not data.is_solid():
+		return
+	collision_layer = NelvarObstacle.rock_layer(data.radius)
+	collision_mask = 2
+	var shape := ConvexPolygonShape2D.new()
+	shape.points = NelvarObstacle.footprint_polygon(data.footprint())
+	var collider := CollisionShape2D.new()
+	collider.name = "RockCollision"
+	collider.shape = shape
+	add_child(collider)
+
+
+func _enter_tree() -> void:
+	# Like tree crowns: whoever stands behind gets an outline drawn over the prop.
+	if art != null:
+		NelvarOcclusionOutline.add_occluder(self, art.texture,
+			Rect2(global_position + art.local_rect.position, art.local_rect.size))
+
+
+func _exit_tree() -> void:
+	NelvarOcclusionOutline.remove_occluder(self)
+
+
+func _draw() -> void:
+	if art == null:
+		return
+	draw_texture_rect(art.texture, art.local_rect, false)
+	if show_collision and prop_data.is_solid():
+		var outline := NelvarObstacle.footprint_polygon(prop_data.footprint())
+		outline.append(outline[0])
+		draw_polyline(outline, NelvarObstacle.DEBUG_COLOR, 2.0)

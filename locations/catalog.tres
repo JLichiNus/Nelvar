@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="NelvarLocationCatalog" load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://core/location_catalog.gd" id="1"]
+[ext_resource type="Script" path="res://core/location_def.gd" id="def"]
+[ext_resource type="Resource" path="res://locations/void/void.tres" id="void"]
+[ext_resource type="Resource" path="res://locations/air/islands/air_islands.tres" id="air_islands"]
+[ext_resource type="Resource" path="res://locations/fire/crater/fire_crater.tres" id="fire_crater"]
+[ext_resource type="Resource" path="res://locations/ice/cave/ice_cave.tres" id="ice_cave"]
+[ext_resource type="Resource" path="res://locations/earth/thicket/earth_thicket.tres" id="earth_thicket"]
+
+[resource]
+script = ExtResource("1")
+locations = Array[ExtResource("def")]([ExtResource("void"), ExtResource("air_islands"), ExtResource("fire_crater"), ExtResource("ice_cave"), ExtResource("earth_thicket")])

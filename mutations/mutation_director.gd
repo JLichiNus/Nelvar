@@ -17,7 +17,10 @@ extends Node
 ##
 ## The player's share of ripenings goes from start_share to final_share as
 ## the mutations pile up (LORE, discussed part §1: 70% falling to 25%).
-## Lives under the player (player.tscn) so every scene with a player has it.
+## Lives under the player (player.tscn) so every scene with a player has it. The
+## numbers themselves are the run's (NelvarMutationState, attach()): the director
+## holds only the rules, so a new location's director goes on where the last one
+## stopped.
 
 signal adaptation_changed(value: float, threshold: float)
 ## The upcoming owners changed (upcoming_owners()).
@@ -27,6 +30,8 @@ signal pending_changed(pending: bool)
 ## A mutation took effect. owner: NelvarMutation.Version or SPONTANEOUS.
 ## intercepted: the player's mutation was seized by another version.
 signal mutation_applied(mutation: NelvarMutation, stage: int, owner: int, intercepted: bool)
+## A mutation was taken away (console).
+signal mutation_removed(mutation: NelvarMutation)
 
 @export_category("Adaptation")
 @export var first_threshold: float = 100.0
@@ -54,45 +59,65 @@ signal mutation_applied(mutation: NelvarMutation, stage: int, owner: int, interc
 ## Developer key that fills the meter (debug builds only).
 @export var debug_fill_key: Key = KEY_F4
 
-var adaptation := 0.0
-var threshold := 0.0
+## The run's mutations (attach()); an idle one of its own until the player attaches it.
+var state := NelvarMutationState.new()
+var adaptation: float:
+	get:
+		return state.adaptation
+	set(value):
+		state.adaptation = value
+var threshold: float:
+	get:
+		return state.threshold
+	set(value):
+		state.threshold = value
 ## Mutations received so far, of any owner.
-var mutation_count := 0
+var mutation_count: int:
+	get:
+		return state.mutation_count
+	set(value):
+		state.mutation_count = value
 
 var _player: NelvarPlayer
-var _rng := RandomNumberGenerator.new()
 var _pool: Array[NelvarMutation] = []
-var _queue: Array[int] = []
-## id -> stage reached.
-var _stages := {}
-## Ids in the order they were first received.
-var _order: Array[StringName] = []
-## id -> Array[int]: who picked each stage (Version or SPONTANEOUS).
-var _owners := {}
-var _pending := false
-var _pending_left := 0.0
-var _offers: Array[NelvarMutation] = []
 
 
 func _ready() -> void:
+	_pool = NelvarMutationCatalog.all()
 	_player = get_parent() as NelvarPlayer
 	if _player == null:
 		push_warning("Директор мутаций должен быть дочерним узлом игрока.")
 		set_process(false)
 		return
-	_rng.randomize()
-	_pool = NelvarMutationCatalog.all()
-	threshold = first_threshold
 	_player.enemy_killed.connect(func() -> void: add_adaptation(per_kill))
 	_player.damaged.connect(func(amount: float, _from: Vector2) -> void:
 		add_adaptation(amount * per_health_lost))
-	_refill_queue()
+	# The state is the run's: the player attaches it from its own _ready, which runs
+	# right after this one.
+
+
+## Takes the run's mutations (the player calls it from its _ready). A fresh state is
+## set going: the meter at its first threshold, the owners' queue rolled. One that is
+## already going puts every mutation received back onto the player's stats.
+func attach(value: NelvarMutationState) -> void:
+	state = value
+	if not state.started:
+		state.started = true
+		state.threshold = first_threshold
+		_refill_queue()
+		return
+	if _player == null:
+		return
+	for id in state.order:
+		var mutation := _find(id)
+		if mutation != null:
+			_player.stats.set_source(_source(id), mutation.modifiers_at(state.stages[id]))
 
 
 func _process(delta: float) -> void:
-	if _pending:
-		_pending_left -= delta
-		if _pending_left <= 0.0:
+	if state.pending:
+		state.pending_left -= delta
+		if state.pending_left <= 0.0:
 			_intercept()
 		return
 	add_adaptation(per_second * delta)
@@ -107,20 +132,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## Restarts with a fixed seed (tests).
+## Restarts with a fixed seed. Only tests use it.
 func set_seed(value: int) -> void:
-	_rng.seed = value
-	_queue.clear()
+	state.rng.seed = value
+	state.queue.clear()
 	_refill_queue()
 
 
 ## Grows the meter (scaled by the adaptation_gain stat). Nothing grows while
 ## the player's mutation waits.
 func add_adaptation(amount: float) -> void:
-	if _pending or _player == null or _player.is_dead() or amount <= 0.0:
+	if state.pending or _player == null or _player.is_dead() or amount <= 0.0:
 		return
 	adaptation += amount * _player.stats.value(&"adaptation_gain")
-	while adaptation >= threshold and not _pending:
+	while adaptation >= threshold and not state.pending:
 		adaptation -= threshold
 		threshold *= threshold_growth
 		_ripen()
@@ -129,7 +154,7 @@ func add_adaptation(amount: float) -> void:
 
 ## Owners of the next ripenings, [0] is the next one.
 func upcoming_owners() -> Array[int]:
-	return _queue.duplicate()
+	return state.queue.duplicate()
 
 
 ## The player's share of ripenings right now (0..1).
@@ -139,38 +164,38 @@ func player_share() -> float:
 
 
 func has_pending() -> bool:
-	return _pending
+	return state.pending
 
 
 func pending_time_left() -> float:
-	return maxf(_pending_left, 0.0) if _pending else 0.0
+	return maxf(state.pending_left, 0.0) if state.pending else 0.0
 
 
 ## The cards of the waiting mutation; empty when nothing waits.
 func pending_offers() -> Array[NelvarMutation]:
-	return _offers.duplicate() if _pending else []
+	return _offers() if state.pending else []
 
 
 ## Takes card `index` of pending_offers().
 func choose(index: int) -> void:
-	if not _pending or index < 0 or index >= _offers.size():
+	if not state.pending or index < 0 or index >= state.offers.size():
 		return
-	var mutation := _offers[index]
+	var mutation := _find(state.offers[index])
 	_resolve_pending()
 	_apply(mutation, player_version, false)
 
 
 ## Stage reached for `id`, 0 if not received.
 func stage_of(id: StringName) -> int:
-	return int(_stages.get(id, 0))
+	return int(state.stages.get(id, 0))
 
 
 ## Received mutations, in the order they first came: [{mutation, stage,
 ## owners}], owners[i] picked stage i + 1.
 func owned() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
-	for id in _order:
-		result.append({"mutation": _find(id), "stage": _stages[id], "owners": _owners[id].duplicate()})
+	for id in state.order:
+		result.append({"mutation": _find(id), "stage": state.stages[id], "owners": state.owners[id].duplicate()})
 	return result
 
 
@@ -179,16 +204,76 @@ func next_stage(mutation: NelvarMutation) -> int:
 	return stage_of(mutation.id) + 1
 
 
+## Every mutation that can come.
+func catalog() -> Array[NelvarMutation]:
+	return _pool.duplicate()
+
+
+## The catalog's mutation `id`, null if there is none.
+func find(id: StringName) -> NelvarMutation:
+	return _find(id)
+
+
+## Console: `id` takes `stage` at once, as if `owner` picked every stage it
+## gains. A lower stage than the current one takes the rest back. False for
+## an unknown id or a stage outside 1..max_stage.
+func grant(id: StringName, stage: int, owner: int = player_version) -> bool:
+	var mutation := _find(id)
+	if mutation == null or stage < 1 or stage > mutation.max_stage or _player == null:
+		return false
+	if not state.stages.has(id):
+		state.order.append(id)
+		state.owners[id] = [] as Array[int]
+	var owners: Array[int] = state.owners[id]
+	mutation_count += stage - stage_of(id)
+	while owners.size() < stage:
+		owners.append(owner)
+	owners.resize(stage)
+	state.stages[id] = stage
+	_player.stats.set_source(_source(id), mutation.modifiers_at(stage))
+	mutation_applied.emit(mutation, stage, owners[stage - 1], false)
+	return true
+
+
+## Console: takes `id` away with all its stages. False if it is not received.
+func remove(id: StringName) -> bool:
+	if not state.stages.has(id) or _player == null:
+		return false
+	mutation_count -= int(state.stages[id])
+	state.stages.erase(id)
+	state.owners.erase(id)
+	state.order.erase(id)
+	_player.stats.set_source(_source(id), [])
+	mutation_removed.emit(_find(id))
+	return true
+
+
+## Console: the next mutation ripens now, as if the meter filled. `owner`
+## (a Version or SPONTANEOUS) takes the turn of the queued one; any other
+## value keeps the queue. False while the player's mutation already waits.
+func ripen_now(owner: int = -2) -> bool:
+	if state.pending or _player == null or _player.is_dead():
+		return false
+	if owner == NelvarMutation.SPONTANEOUS or (owner >= 0 and owner < NelvarMutation.Version.size()):
+		state.queue[0] = owner
+	adaptation = 0.0
+	threshold *= threshold_growth
+	_ripen()
+	adaptation_changed.emit(adaptation, threshold)
+	return true
+
+
 func _ripen() -> void:
-	var owner: int = _queue.pop_front()
+	var owner: int = state.queue.pop_front()
 	_refill_queue()
 	queue_changed.emit()
 	if owner == player_version:
-		_offers = _draw_offers(offer_count)
-		if _offers.is_empty():
+		var offers := _draw_offers(offer_count)
+		if offers.is_empty():
 			return
-		_pending = true
-		_pending_left = pending_duration
+		state.offers.assign(offers.map(func(mutation: NelvarMutation) -> StringName: return mutation.id))
+		state.pending = true
+		state.pending_left = pending_duration
 		pending_changed.emit(true)
 	elif owner == NelvarMutation.SPONTANEOUS:
 		var drawn := _draw_offers(1)
@@ -206,17 +291,17 @@ func _intercept() -> void:
 	for version in NelvarMutation.Version.size():
 		if version != player_version:
 			others.append(version)
-	var owner := others[_rng.randi_range(0, others.size() - 1)]
-	var choice := _pick_for(owner, _offers)
+	var owner := others[state.rng.randi_range(0, others.size() - 1)]
+	var choice := _pick_for(owner, _offers())
 	_resolve_pending()
 	if choice != null:
 		_apply(choice, owner, true)
 
 
 func _resolve_pending() -> void:
-	_pending = false
-	_pending_left = 0.0
-	_offers.clear()
+	state.pending = false
+	state.pending_left = 0.0
+	state.offers.clear()
 	pending_changed.emit(false)
 
 
@@ -225,7 +310,7 @@ func _pick_for(version: int, offers: Array[NelvarMutation]) -> NelvarMutation:
 	var best_score := -INF
 	for mutation in offers:
 		# A little noise so a version is predictable, not mechanical.
-		var score := mutation.score_for(version, next_stage(mutation)) + _rng.randf_range(0.0, 8.0)
+		var score := mutation.score_for(version, next_stage(mutation)) + state.rng.randf_range(0.0, 8.0)
 		if score > best_score:
 			best_score = score
 			best = mutation
@@ -234,13 +319,13 @@ func _pick_for(version: int, offers: Array[NelvarMutation]) -> NelvarMutation:
 
 func _apply(mutation: NelvarMutation, owner: int, intercepted: bool) -> void:
 	var stage := next_stage(mutation)
-	if not _stages.has(mutation.id):
-		_order.append(mutation.id)
-		_owners[mutation.id] = [] as Array[int]
-	_stages[mutation.id] = stage
-	_owners[mutation.id].append(owner)
+	if not state.stages.has(mutation.id):
+		state.order.append(mutation.id)
+		state.owners[mutation.id] = [] as Array[int]
+	state.stages[mutation.id] = stage
+	state.owners[mutation.id].append(owner)
 	mutation_count += 1
-	_player.stats.set_source(StringName("mutation:%s" % mutation.id), mutation.modifiers_at(stage))
+	_player.stats.set_source(_source(mutation.id), mutation.modifiers_at(stage))
 	# The share changed: owners already queued keep their place, new ones
 	# follow the new share.
 	mutation_applied.emit(mutation, stage, owner, intercepted)
@@ -257,7 +342,7 @@ func _draw_offers(count: int) -> Array[NelvarMutation]:
 		var total := 0.0
 		for mutation in candidates:
 			total += mutation.weight
-		var roll := _rng.randf() * total
+		var roll := state.rng.randf() * total
 		var picked := candidates.size() - 1
 		for i in candidates.size():
 			roll -= candidates[i].weight
@@ -270,20 +355,20 @@ func _draw_offers(count: int) -> Array[NelvarMutation]:
 
 
 func _refill_queue() -> void:
-	while _queue.size() < queue_length:
-		_queue.append(_roll_owner())
+	while state.queue.size() < queue_length:
+		state.queue.append(_roll_owner())
 
 
 func _roll_owner() -> int:
-	if _rng.randf() < spontaneous_chance:
+	if state.rng.randf() < spontaneous_chance:
 		return NelvarMutation.SPONTANEOUS
-	if _rng.randf() < player_share():
+	if state.rng.randf() < player_share():
 		return player_version
 	var others: Array[int] = []
 	for version in NelvarMutation.Version.size():
 		if version != player_version:
 			others.append(version)
-	return others[_rng.randi_range(0, others.size() - 1)]
+	return others[state.rng.randi_range(0, others.size() - 1)]
 
 
 func _find(id: StringName) -> NelvarMutation:
@@ -291,3 +376,16 @@ func _find(id: StringName) -> NelvarMutation:
 		if mutation.id == id:
 			return mutation
 	return null
+
+
+## The waiting cards as mutations.
+func _offers() -> Array[NelvarMutation]:
+	var result: Array[NelvarMutation] = []
+	for id in state.offers:
+		result.append(_find(id))
+	return result
+
+
+## The stats source of mutation `id` (NelvarStats.set_source).
+static func _source(id: StringName) -> StringName:
+	return StringName("mutation:%s" % id)

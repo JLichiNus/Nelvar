@@ -1,0 +1,65 @@
+[gd_scene load_steps=17 format=3]
+
+[ext_resource type="Script" path="res://locations/air/islands/islands_main.gd" id="1"]
+[ext_resource type="Script" path="res://locations/air/islands/world_view.gd" id="2"]
+[ext_resource type="PackedScene" path="res://player/player.tscn" id="3"]
+[ext_resource type="PackedScene" path="res://enemies/hopper/hopper.tscn" id="5"]
+[ext_resource type="Script" path="res://enemies/enemy_spawner.gd" id="6"]
+[ext_resource type="Resource" path="res://locations/air/islands/world_config.tres" id="4"]
+[ext_resource type="Script" path="res://locations/shared/cloud_sea.gd" id="9"]
+[ext_resource type="Script" path="res://fx/wind_particles.gd" id="10"]
+[ext_resource type="PackedScene" path="res://enemies/whistler/whistler.tscn" id="whistler"]
+[ext_resource type="Script" path="res://enemies/enemy_kind.gd" id="enemy_kind"]
+[ext_resource type="PackedScene" path="res://enemies/runner/runner.tscn" id="runner"]
+[ext_resource type="PackedScene" path="res://ui/location_ui/location_ui.tscn" id="location_ui"]
+[ext_resource type="Resource" path="res://locations/air/islands/air_islands.tres" id="definition"]
+
+[sub_resource type="Resource" id="Resource_kind_hopper"]
+script = ExtResource("enemy_kind")
+scene = ExtResource("5")
+weight = 3.0
+
+[sub_resource type="Resource" id="Resource_kind_runner"]
+script = ExtResource("enemy_kind")
+scene = ExtResource("runner")
+weight = 2.0
+max_alive = 4
+
+[sub_resource type="Resource" id="Resource_kind_whistler"]
+script = ExtResource("enemy_kind")
+scene = ExtResource("whistler")
+weight = 1.0
+max_alive = 3
+
+[node name="Nelvar" type="Node2D"]
+script = ExtResource("1")
+world_config = ExtResource("4")
+definition = ExtResource("definition")
+controls = "WASD / стрелки — ходьба   ·   Ctrl — бег   ·   Shift — полёт\nЛКМ — снаряд   ·   ПКМ — волна   ·   R — сжатие (наведи на врага)   ·   E — мутация\nКолесо — масштаб   ·   F3 — чанки и коллизии   ·   F12 — скрыть панель   ·   Esc — пауза"
+
+[node name="CloudSea" type="CanvasLayer" parent="."]
+layer = -1
+script = ExtResource("9")
+
+[node name="World" type="Node2D" parent="."]
+z_index = -10
+script = ExtResource("2")
+
+[node name="Actors" type="Node2D" parent="."]
+y_sort_enabled = true
+
+[node name="Player" parent="Actors" instance=ExtResource("3")]
+
+[node name="EnemySpawner" type="Node2D" parent="Actors" node_paths=PackedStringArray("player")]
+y_sort_enabled = true
+script = ExtResource("6")
+enemy_scene = ExtResource("5")
+enemy_kinds = Array[ExtResource("enemy_kind")]([SubResource("Resource_kind_hopper"), SubResource("Resource_kind_whistler"), SubResource("Resource_kind_runner")])
+player = NodePath("../Player")
+auto_start = false
+
+[node name="Wind" type="CPUParticles2D" parent="."]
+z_index = 20
+script = ExtResource("10")
+
+[node name="Interface" parent="." instance=ExtResource("location_ui")]

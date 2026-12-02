@@ -1,9 +1,8 @@
+class_name NelvarEnemySpawner
 extends Node2D
-## Без мира враги появляются в spawn_area (тестовая сцена). Со сгенерированным
-## миром (start(world, forest, props)) — на суше в кольце вокруг игрока,
-## не в небе, не в стволах деревьев и не в камнях. Другие карты (земляная
-## долина) передают start_on(ground): у него есть spawn_position и
-## has_clearance(point, radius) или can_spawn_at(point, radius).
+## Без карты враги появляются в spawn_area (тестовая сцена). Карта передаёт
+## start(ground) — свою землю (NelvarGround): враги появляются в кольце вокруг
+## игрока там, где ground.can_spawn_at, и получают её как свою (NelvarEnemy.ground).
 
 
 ## The only kind when enemy_kinds is empty.
@@ -14,7 +13,7 @@ extends Node2D
 # false — ждать вызова start(), например пока генерируется мир.
 @export var auto_start: bool = true
 @export var initial_count: int = 25
-@export var max_alive: int = 100
+@export var max_alive: int = 25
 @export var spawn_interval: float = 2.5
 @export var min_distance_from_player: float = 450.0
 @export var spawn_area := Rect2(80, 80, 3296, 1784)
@@ -25,7 +24,7 @@ extends Node2D
 @export var world_spawn_attempts: int = 30
 # Свободное место вокруг точки появления (радиус тела врага + запас).
 @export var spawn_clearance: float = 28.0
-# Лабиринт (у карты есть path_distance(point)): путь пешком от игрока не длиннее
+# Лабиринт (ground.path_distance(point) не -1): путь пешком от игрока не длиннее
 # прямой во столько раз и не длиннее max_path_distance — иначе прыгун окажется
 # за стеной в соседнем ходе и не дойдёт.
 @export var max_path_ratio: float = 1.6
@@ -34,12 +33,15 @@ extends Node2D
 @export_category("Visual")
 @export var appear_duration: float = 0.3
 
+## Where and what appears. The map seeds it from its visit (NelvarLocation), random otherwise.
+var rng := RandomNumberGenerator.new()
 var _spawn_time_left := 0.0
-var _world: NelvarWorldData
-var _forest: NelvarForestData
-var _props: NelvarPropData
-## Любая карта со spawn_position и has_clearance(point, radius).
-var _ground: Object
+## Земля карты; null — тестовая сцена без карты.
+var _ground: NelvarGround
+
+
+func _init() -> void:
+	rng.randomize()
 
 
 func _ready() -> void:
@@ -48,23 +50,15 @@ func _ready() -> void:
 		start()
 
 
-func start(world: NelvarWorldData = null, forest: NelvarForestData = null,
-		props: NelvarPropData = null) -> void:
+func start(ground: NelvarGround = null) -> void:
 	if enemy_scene == null and enemy_kinds.is_empty():
 		push_warning("Не назначена сцена врага для спавнера.")
 		return
-	_world = world
-	_forest = forest
-	_props = props
+	_ground = ground
 	for _i in initial_count:
 		_try_spawn()
 	_spawn_time_left = spawn_interval
 	set_process(true)
-
-
-func start_on(ground: Object) -> void:
-	_ground = ground
-	start()
 
 
 func _process(delta: float) -> void:
@@ -84,17 +78,16 @@ func _try_spawn() -> void:
 	var point: Variant = _pick_spawn_point()
 	if point == null:
 		return
-	var enemy := scene.instantiate() as Node2D
+	var node := scene.instantiate()
+	var enemy := node as NelvarEnemy
 	if enemy == null:
-		push_warning("Сцена врага должна начинаться с Node2D.")
+		push_warning("Сцена врага должна начинаться с NelvarEnemy.")
+		node.free()
 		return
 	enemy.position = to_local(point)
-	# Карта с опасной землёй (кузня) подсказывает врагу, куда не прыгать.
-	if _ground != null and _ground.has_method("is_safe_landing") and "ground" in enemy:
-		enemy.set("ground", _ground)
+	enemy.ground = _ground
 	add_child(enemy)
-	if enemy.has_method("play_spawn_animation"):
-		enemy.call("play_spawn_animation", appear_duration)
+	enemy.play_spawn_animation(appear_duration)
 
 
 func _pick_scene() -> PackedScene:
@@ -113,7 +106,7 @@ func _pick_scene() -> PackedScene:
 			continue
 		open.append(kind)
 		total += kind.weight
-	var roll := randf() * total
+	var roll := rng.randf() * total
 	for kind in open:
 		roll -= kind.weight
 		if roll <= 0.0:
@@ -127,12 +120,12 @@ func _alive_count() -> int:
 
 
 func _pick_spawn_point() -> Variant:
-	if _world != null or _ground != null:
+	if _ground != null:
 		return _pick_world_spawn_point()
 	for _attempt in maxi(spawn_attempts, 1):
 		var point := Vector2(
-			randf_range(spawn_area.position.x, spawn_area.end.x),
-			randf_range(spawn_area.position.y, spawn_area.end.y)
+			rng.randf_range(spawn_area.position.x, spawn_area.end.x),
+			rng.randf_range(spawn_area.position.y, spawn_area.end.y)
 		)
 		if (
 			not is_instance_valid(player)
@@ -143,27 +136,19 @@ func _pick_spawn_point() -> Variant:
 
 
 func _pick_world_spawn_point() -> Variant:
-	var center: Vector2 = _world.spawn_position if _world != null else _ground.get("spawn_position")
+	var center := _ground.spawn_position
 	if is_instance_valid(player):
 		center = player.global_position
 	var max_distance := maxf(max_distance_from_player, min_distance_from_player)
 	for _attempt in maxi(world_spawn_attempts, 1):
-		var point := center + Vector2.from_angle(randf() * TAU) \
-			* randf_range(min_distance_from_player, max_distance)
-		if _world != null and not _world.has_clearance(point, spawn_clearance):
+		var point := center + Vector2.from_angle(rng.randf() * TAU) \
+			* rng.randf_range(min_distance_from_player, max_distance)
+		if not _ground.can_spawn_at(point, spawn_clearance):
 			continue
-		# can_spawn_at, если есть, заменяет has_clearance (вулкан: ещё и плиты магмы).
-		if _ground != null and not _ground.call(
-				"can_spawn_at" if _ground.has_method("can_spawn_at") else "has_clearance",
-				point, spawn_clearance):
-			continue
-		if _ground != null and _ground.has_method("path_distance") and is_instance_valid(player):
-			var walk: float = _ground.call("path_distance", point)
-			if walk > max_path_distance or walk > point.distance_to(player.global_position) * max_path_ratio:
+		if is_instance_valid(player):
+			var walk := _ground.path_distance(point)
+			if walk >= 0.0 and (walk > max_path_distance
+					or walk > point.distance_to(player.global_position) * max_path_ratio):
 				continue
-		if _forest != null and not _forest.has_clearance(point, spawn_clearance):
-			continue
-		if _props != null and not _props.has_clearance(point, spawn_clearance):
-			continue
 		return point
 	return null

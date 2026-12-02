@@ -15,16 +15,11 @@ enum Layer { STATS, ABILITY, RULE }
 
 const SPONTANEOUS := -1
 const VERSION_NAMES := ["Воздух", "Земля", "Огонь", "Лёд"]
-## Accents of the elements from the main menu (ui/main_menu/elements/*.tres).
-const VERSION_COLORS := [
-	Color(0.64, 0.9, 1.0),
-	Color(0.79, 0.88, 0.5),
-	Color(1.0, 0.62, 0.3),
-	Color(0.93, 0.95, 0.97),
-]
+## The versions' realities: their accents colour them (version_color()).
+const VERSION_REALITIES := ["res://core/realities/air.tres", "res://core/realities/earth.tres",
+	"res://core/realities/fire.tres", "res://core/realities/ice.tres"]
 const SPONTANEOUS_NAME := "Спонтанная"
 const SPONTANEOUS_COLOR := Color(0.78, 0.66, 1.0)
-const LAYER_NAMES := ["Тело", "Способность", "Правило"]
 const STAGE_NAMES := ["I", "II", "III", "IV"]
 ## How much each version values every stat when it picks a mutation for all
 ## four of them (LORE §4.3). Air — the player's version (the wind elemental) —
@@ -159,17 +154,27 @@ static func version_name(owner: int) -> String:
 
 
 static func version_color(owner: int) -> Color:
-	return SPONTANEOUS_COLOR if owner == SPONTANEOUS else VERSION_COLORS[owner]
+	if owner == SPONTANEOUS:
+		return SPONTANEOUS_COLOR
+	if _accents.is_empty():
+		for path: String in VERSION_REALITIES:
+			_accents.append((load(path) as NelvarMenuElement).accent)
+	return _accents[owner]
 
 
 static func stage_name(stage: int) -> String:
 	return STAGE_NAMES[clampi(stage - 1, 0, STAGE_NAMES.size() - 1)]
 
 
+## "{0.5}" in a description: an amount per stage. Compiled once for all mutations.
+static var _amount_pattern := RegEx.create_from_string("\\{([0-9.]+)\\}")
+## The versions' accents, read from their realities on first use (version_color()).
+static var _accents := PackedColorArray()
+
+
 func _format_line(line: String, stage: int) -> String:
 	var result := line
-	var regex := RegEx.create_from_string("\\{([0-9.]+)\\}")
-	for found in regex.search_all(line):
+	for found in _amount_pattern.search_all(line):
 		var amount := float(found.get_string(1)) * stage
 		result = result.replace(found.get_string(), ("%.1f" % amount).trim_suffix(".0"))
 	return result

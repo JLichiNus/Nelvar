@@ -1,3 +1,4 @@
+class_name NelvarPauseMenu
 extends CanvasLayer
 ## Pause: resume, inventory, settings, back to the main menu, quit.
 ##
@@ -45,7 +46,7 @@ const SETTINGS_MARGIN := Vector2(96, 64)
 const HINT_GAP := 12.0
 const HINT_SHARE := 0.6
 
-## The reality this scene belongs to (ui/main_menu/elements/).
+## The reality this scene belongs to (core/realities/).
 @export var reality: NelvarMenuElement
 
 var _settings_morph: NelvarPanelMorph
@@ -61,6 +62,7 @@ var _pressed_style: StyleBox
 var _idle_style: StyleBox
 var _hover_sound: AudioStreamPlayer
 var _click_sound: AudioStreamPlayer
+var _button_sounds: NelvarButtonSounds
 
 @onready var dialog: PanelContainer = %Dialog
 @onready var resume_button: Button = %Resume
@@ -88,9 +90,8 @@ func _ready() -> void:
 	# Every button here sounds, also the settings' and the inventory's,
 	# including ones added later. Hooked up before the buttons' own handlers,
 	# so the click is already playing when a button leaves the scene.
-	for button in find_children("*", "BaseButton", true, false):
-		_add_button_sounds(button)
-	get_tree().node_added.connect(_on_node_added)
+	_button_sounds = NelvarButtonSounds.new(_hover_sound, _click_sound)
+	_button_sounds.watch(self)
 
 	resume_button.pressed.connect(_resume)
 	settings_button.pressed.connect(_open_settings)
@@ -121,7 +122,9 @@ func _ready() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not event.is_action_pressed("ui_cancel"):
+	# Esc in the open console closes the console, not the run; under the curtain of a
+	# scene change (GameFlow) nothing is resumed or opened.
+	if not event.is_action_pressed("ui_cancel") or DevConsole.is_open() or GameFlow.busy:
 		return
 	get_viewport().set_input_as_handled()
 	if not _open:
@@ -180,7 +183,8 @@ func _animate(full_time: float) -> void:
 	if _tween != null:
 		_tween.kill()
 	var goal := 1.0 if _open else 0.0
-	_tween = create_tween()
+	# Opened in the Void's slow motion or under /timescale, it still opens at its pace.
+	_tween = create_tween().set_ignore_time_scale(true)
 	_tween.tween_method(_set_progress, _progress, goal, full_time * absf(goal - _progress))
 	if not _open:
 		_tween.tween_callback(hide)
@@ -310,7 +314,7 @@ func _take_back_question() -> void:
 
 
 func _return_to_menu() -> void:
-	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+	GameFlow.to_menu()
 
 
 # --- Sounds ------------------------------------------------------------------
@@ -323,24 +327,6 @@ func _make_player(stream: AudioStream) -> AudioStreamPlayer:
 	player.max_polyphony = 4
 	add_child(player)
 	return player
-
-
-func _on_node_added(node: Node) -> void:
-	if node is BaseButton and is_ancestor_of(node):
-		_add_button_sounds(node)
-
-
-func _add_button_sounds(button: BaseButton) -> void:
-	if button.has_meta(&"button_sounds"):
-		return
-	button.set_meta(&"button_sounds", true)
-	button.mouse_entered.connect(_on_button_hovered.bind(button))
-	button.pressed.connect(_click_sound.play)
-
-
-func _on_button_hovered(button: BaseButton) -> void:
-	if not button.disabled and button.mouse_filter != Control.MOUSE_FILTER_IGNORE:
-		_hover_sound.play()
 
 
 # --- Settings ----------------------------------------------------------------

@@ -1,0 +1,66 @@
+shader_type canvas_item;
+render_mode unshaded;
+
+// The light of a fire map, added over the world (NelvarCloudSea as an overlay with
+// additive blending, parallax 1): the lava lights the ground, the trees, the stones and
+// whoever walks by it, the magma glows (the light map's G), eruptions flash. All of it
+// breathes slowly. The light falls in a few dithered steps, one per art pixel, like the
+// rest of the art.
+
+uniform vec2 base_pixel;
+uniform vec2 sea_size;
+uniform float breath_time = 0.0;
+uniform float hole_amount = 0.0;
+uniform vec2 seed_offset;
+
+uniform float texel_size = 4.0;
+uniform float time = 0.0;
+uniform vec2 noise_offset;
+// NelvarFireField's light map: R the lava's light, G the magma's.
+uniform sampler2D glow_tex : filter_linear, repeat_disable;
+uniform vec2 glow_origin;
+uniform vec2 glow_size = vec2(0.0);
+uniform float glow_scale = 8.0;
+// Eruptions and craters: world art pixel, radius in art pixels, heat.
+uniform vec4 flares[16];
+uniform int flare_count = 0;
+// How strong the light is at its brightest.
+uniform float strength = 0.62;
+
+const vec3 LAVA_LIGHT = vec3(0.62, 0.24, 0.07);
+const vec3 MAGMA_LIGHT = vec3(0.55, 0.2, 0.06);
+const vec3 FLARE_LIGHT = vec3(0.75, 0.42, 0.14);
+#include "res://locations/shared/pixel_noise.gdshaderinc"
+
+// Steps the light falls in.
+const float STEPS = 6.0;
+
+void fragment() {
+	vec2 pixel = base_pixel + floor(UV * sea_size);
+	vec2 np = pixel + noise_offset;
+	vec2 light = vec2(0.0);
+	if (glow_size.x > 0.0) {
+		vec2 uv = (pixel + 0.5 - glow_origin) / (glow_size * glow_scale);
+		if (uv.x > 0.0 && uv.y > 0.0 && uv.x < 1.0 && uv.y < 1.0) {
+			light = texture(glow_tex, uv).rg;
+		}
+	}
+	float breath = 0.82 + 0.18 * sin(time * 0.9 + value_noise(np * 0.01) * 7.0);
+	float lava = light.r * breath;
+	float magma = light.g * (0.7 + 0.3 * sin(time * 1.3 + value_noise(np * 0.02) * 9.0));
+	float flare = 0.0;
+	for (int i = 0; i < 16; i++) {
+		if (i >= flare_count) {
+			break;
+		}
+		float d = length(pixel - flares[i].xy) / max(flares[i].z, 1.0);
+		if (d < 1.0) {
+			flare = max(flare, flares[i].w * (1.0 - d) * (1.0 - d));
+		}
+	}
+	float dither = (BAYER[int(mod(pixel.y, 4.0)) * 4 + int(mod(pixel.x, 4.0))] + 0.5) / 16.0;
+	vec3 color = LAVA_LIGHT * floor(lava * STEPS + dither) / STEPS
+		+ MAGMA_LIGHT * floor(magma * STEPS + dither) / STEPS * 0.7
+		+ FLARE_LIGHT * floor(min(flare, 1.6) * STEPS + dither) / STEPS;
+	COLOR = vec4(color * strength, 1.0);
+}

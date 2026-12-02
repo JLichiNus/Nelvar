@@ -1,5 +1,5 @@
 class_name NelvarRunner
-extends CharacterBody2D
+extends NelvarEnemy
 ## Бегунок: a tiny fluffy bird on long legs that lives to run. It chases the
 ## player, coming round from the side rather than straight on, and — when the
 ## way is clear and the player close enough — dashes:
@@ -15,7 +15,7 @@ extends CharacterBody2D
 ## Slower than a walking player, so it can be kited, but it catches up when
 ## the player stops to fight.
 
-const TRAIL_SCRIPT := preload("res://attacks/wind_projectile/wind_projectile_trail.gd")
+const TRAIL_SCRIPT := preload("res://fx/wind_projectile_trail.gd")
 const DUST_SCRIPT := preload("res://enemies/runner/runner_dust.gd")
 ## Art canvas in texels; ORIGIN is where the node origin sits on it (the lower
 ## body, so the collider covers the body and its y-sort is near the feet).
@@ -25,19 +25,14 @@ const GROUND_ROW := 20
 ## Angles tried, in turn, to get round a trunk when chasing (radians).
 const STEER_ANGLES: Array[float] = [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.3, -2.3]
 
-enum State { CHASE, WINDUP, DASH, SKID, RECOVER, STUNNED, DEAD }
+enum State { CHASE, WINDUP, DASH, SKID, RECOVER, STUNNED }
 enum Pose { STAND, RUN_0, RUN_1, RUN_2, RUN_3, CROUCH, DASH, DIZZY }
 enum Eye { OPEN, BLINK, FOCUS, DIZZY }
 
-@export_category("Health")
-@export var max_health: float = 35.0
-## Read by the player's hurtbox; the Runner changes it as it goes.
-@export var contact_damage: float = 8.0
+@export_category("Contact")
+## contact_damage while it walks and while it dashes.
 @export var walk_contact_damage: float = 8.0
 @export var dash_contact_damage: float = 14.0
-@export var hit_flash_color := Color(2.0, 2.0, 2.0)
-@export var hit_flash_duration: float = 0.1
-@export var death_duration: float = 0.35
 
 @export_category("Chase")
 @export var chase_speed: float = 250.0
@@ -69,10 +64,8 @@ enum Eye { OPEN, BLINK, FOCUS, DIZZY }
 @export var knock_stun: float = 0.9
 @export var bonk_bounce: float = 220.0
 
-@export_category("Knockback")
-@export var knockback_friction: float = 1800.0
-
 @export_category("Visual")
+## The art (NelvarRunnerArt) is painted in these.
 @export_range(1, 8, 1) var pixel_size: int = 3
 @export var outline_color := Color("3b2a4f")
 @export var shade_color := Color("a99ccc")
@@ -97,55 +90,39 @@ enum Eye { OPEN, BLINK, FOCUS, DIZZY }
 @export var dash_stream: AudioStream
 @export var skid_stream: AudioStream
 @export var bonk_stream: AudioStream
-@export var hurt_stream: AudioStream
-@export var death_stream: AudioStream
 @export var step_volume_db: float = -13.0
-@export var hurt_gap: float = 0.07
 
-static var _texture_cache := {}
+## Every Runner in the tree (_enter_tree/_exit_tree): the pack _separation() keeps
+## apart, without asking the tree for the enemies group by every Runner each frame.
+static var _pack: Array[NelvarRunner] = []
 
-var health: float
 var _state := State.CHASE
 var _state_time := 0.0
 var _dash_cooldown_left := 0.0
 var _dash_dir := Vector2.RIGHT
 var _move_velocity := Vector2.ZERO
-var _knockback_velocity := Vector2.ZERO
-var _hold_left := 0.0
 var _facing := 1.0
 var _side := 1.0
 var _side_time := 0.0
 var _step_distance := 0.0
 var _run_frame := 0
 var _scratch_time := 0.0
-var _pulse := Vector2.ZERO
-var _pulse_velocity := Vector2.ZERO
-var _appear := 1.0
 var _hop := 0.0
-var _blink_left := 0.0
-var _next_blink := 0.0
 var _anim_time := 0.0
 var _pose := -1
 var _eye := -1
-var _last_hurt_sound := -INF
-var _flash_tween: Tween
-var _trail: WindProjectileTrail
+var _trail: NelvarWindProjectileTrail
 var _dust: NelvarRunnerDust
-var _player: Node2D
 
-@onready var shadow: Node2D = $Shadow
 @onready var shadow_sprite: Sprite2D = $Shadow/Sprite
-@onready var visual: Node2D = $Visual
 @onready var legs: Sprite2D = $Visual/Legs
 @onready var body: Sprite2D = $Visual/Body
 @onready var stars: Node2D = $Stars
-@onready var collision_shape: CollisionShape2D = $CollisionShape2D
 @onready var chirp_sound: AudioStreamPlayer2D = $ChirpSound
-@onready var hurt_sound: AudioStreamPlayer2D = $HurtSound
 
 
 func _ready() -> void:
-	health = max_health
+	super()
 	contact_damage = walk_contact_damage
 	_side = 1.0 if randf() < 0.5 else -1.0
 	_side_time = randf_range(side_switch_time.x, side_switch_time.y)
@@ -158,28 +135,31 @@ func _ready() -> void:
 		sprite.position = Vector2(0.0, -_feet_height())
 	visual.position = Vector2(0.0, _feet_height())
 	shadow.position = Vector2(0.0, _feet_height())
-	shadow_sprite.texture = _cached_texture("shadow", 0, _paint_shadow)
+	shadow_sprite.texture = NelvarRunnerArt.shadow(self)
 	shadow_sprite.scale = Vector2.ONE * pixel_size
 	chirp_sound.stream = chirp_stream
-	hurt_sound.stream = hurt_stream
 	stars.draw.connect(_draw_stars)
 	_dust = DUST_SCRIPT.new()
 	add_child(_dust)
-	_player = get_tree().get_first_node_in_group(&"player") as Node2D
+	_seek_player()
 	_set_look(Pose.STAND, Eye.OPEN)
+
+
+func _enter_tree() -> void:
+	_pack.append(self)
 
 
 # Freed by someone else mid-dash (a restart, the spawner): the wind trail lives
 # with the parent and must be let go.
 func _exit_tree() -> void:
+	_pack.erase(self)
 	_release_trail()
 
 
 func _physics_process(delta: float) -> void:
-	if _state == State.DEAD:
+	if is_dead():
 		return
-	if not is_instance_valid(_player):
-		_player = get_tree().get_first_node_in_group(&"player") as Node2D
+	_seek_player()
 
 	if _hold_left > 0.0:
 		_update_hold(delta)
@@ -203,13 +183,12 @@ func _physics_process(delta: float) -> void:
 	velocity = _move_velocity + _knockback_velocity
 	move_and_slide()
 	_check_collisions()
-	_knockback_velocity = _knockback_velocity.move_toward(
-		Vector2.ZERO, knockback_friction * delta)
+	_settle_knockback(delta)
 	_count_steps(delta)
 
 
 func _process(delta: float) -> void:
-	if _state == State.DEAD:
+	if is_dead():
 		return
 	_anim_time += delta
 	_update_look(delta)
@@ -219,54 +198,29 @@ func _process(delta: float) -> void:
 		stars.queue_redraw()
 
 
-# --- public: what attacks and the spawner call --------------------------------
+# --- what attacks do to it (NelvarEnemy) ---------------------------------------
 
-func take_damage(amount: float) -> void:
-	if _state == State.DEAD:
-		return
-	health -= amount
-	_flash()
+func _on_hurt() -> void:
 	_kick(Vector2(-0.12, 0.14))
 	_hop = 2.0
-	var now := Time.get_ticks_msec() / 1000.0
-	if now - _last_hurt_sound >= hurt_gap and hurt_sound.stream != null:
-		_last_hurt_sound = now
-		hurt_sound.play()
-	if health <= 0.0:
-		_die()
 
 
-func apply_knockback(force: Vector2) -> void:
-	if _state == State.DEAD or _hold_left > 0.0:
-		return
-	_knockback_velocity += force
+func _on_knockback() -> void:
 	# Caught crouching or mid-dash, it is knocked off its feet.
 	if _state == State.WINDUP or _state == State.DASH:
 		_stun(knock_stun, false)
 
 
 # R compression: held still; a windup or a dash it was in is lost.
-func apply_hold(duration: float) -> void:
-	if _state == State.DEAD or duration <= 0.0:
-		return
+func _on_hold() -> void:
 	if _state in [State.WINDUP, State.DASH, State.SKID]:
 		_cancel_dash()
 		_enter(State.RECOVER, 0.3)
 	_move_velocity = Vector2.ZERO
-	_knockback_velocity = Vector2.ZERO
-	_hold_left = maxf(_hold_left, duration)
-
-
-func play_spawn_animation(duration: float) -> void:
-	if _state == State.DEAD or duration <= 0.0:
-		return
-	_appear = 0.0
-	create_tween().tween_property(self, "_appear", 1.0, duration) \
-		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func is_stunned() -> bool:
-	return _state == State.STUNNED
+	return _state == State.STUNNED and not is_dead()
 
 
 # --- states -------------------------------------------------------------------
@@ -313,13 +267,15 @@ func _chase_target() -> Vector2:
 # Runners keep a little apart, so a pack reads as several birds, not a heap.
 func _separation() -> Vector2:
 	var push := Vector2.ZERO
-	for node in get_tree().get_nodes_in_group(&"enemies"):
-		var other := node as NelvarRunner
-		if other == null or other == self:
+	var at := global_position
+	var reach := separation_radius * separation_radius
+	for other in _pack:
+		if other == self or other.is_dead():
 			continue
-		var away := global_position - other.global_position
-		var distance := away.length()
-		if distance > 0.01 and distance < separation_radius:
+		var away := at - other.global_position
+		var distance_squared := away.length_squared()
+		if distance_squared > 0.0001 and distance_squared < reach:
+			var distance := sqrt(distance_squared)
 			push += away / distance * (1.0 - distance / separation_radius)
 	return push
 
@@ -425,16 +381,13 @@ func _end_pause() -> void:
 
 
 func _update_hold(delta: float) -> void:
-	_hold_left -= delta
 	_move_velocity = Vector2.ZERO
-	_knockback_velocity = Vector2.ZERO
-	if _hold_left <= 0.0:
-		_hold_left = 0.0
+	if _count_hold(delta):
 		_kick(Vector2(-0.1, 0.12))
 
 
-# A dash into a trunk or a rock: it bounces off and sits dazed. At the brink of
-# an island or a bridge (NelvarWorldData.EDGE_LAYER) it only brakes.
+# A dash into a trunk or a rock: it bounces off and sits dazed. At a brink
+# (NelvarGround.EDGE_LAYER: an island's shore, a bridge's side) it only brakes.
 func _check_collisions() -> void:
 	if _state != State.DASH:
 		return
@@ -442,7 +395,7 @@ func _check_collisions() -> void:
 		var collision := get_slide_collision(i)
 		var normal := collision.get_normal()
 		var edge := collision.get_collider() as CollisionObject2D
-		if edge != null and edge.collision_layer & NelvarWorldData.EDGE_LAYER != 0:
+		if edge != null and edge.collision_layer & NelvarGround.EDGE_LAYER != 0:
 			_start_skid()
 			return
 		if normal.dot(_dash_dir) < -0.55:
@@ -467,7 +420,7 @@ func _stun(time: float, bonk: bool) -> void:
 
 
 func _cancel_dash() -> void:
-	_stop_chirp()
+	_fade_out(chirp_sound, 0.08)
 	_release_trail()
 	contact_damage = walk_contact_damage
 
@@ -476,14 +429,6 @@ func _release_trail() -> void:
 	if is_instance_valid(_trail):
 		_trail.release(global_position + Vector2(0.0, -6.0), _dash_dir, 0)
 	_trail = null
-
-
-func _stop_chirp() -> void:
-	if not chirp_sound.playing:
-		return
-	var tween := create_tween()
-	tween.tween_property(chirp_sound, "volume_db", -40.0, 0.08)
-	tween.tween_callback(chirp_sound.stop)
 
 
 func _count_steps(delta: float) -> void:
@@ -507,12 +452,6 @@ func _count_steps(delta: float) -> void:
 			dust_color, randf_range(0.2, 0.32), 1)
 
 
-func _player_alive() -> bool:
-	if not is_instance_valid(_player):
-		return false
-	return not (_player.has_method("is_dead") and _player.call("is_dead"))
-
-
 func _ground() -> Vector2:
 	return global_position + Vector2(0.0, _feet_height())
 
@@ -524,8 +463,7 @@ func _feet_height() -> float:
 # --- look -----------------------------------------------------------------------
 
 func _update_look(delta: float) -> void:
-	_pulse_velocity += (-180.0 * _pulse - 12.0 * _pulse_velocity) * delta
-	_pulse += _pulse_velocity * delta
+	_spring(delta, 180.0, 12.0)
 	_hop = move_toward(_hop, 0.0, delta * 14.0)
 
 	var pose := Pose.STAND
@@ -558,15 +496,8 @@ func _update_look(delta: float) -> void:
 		eye = Eye.BLINK
 		shake = 1.0 if int(_anim_time * 25.0) % 2 == 0 else -1.0
 
-	if eye == Eye.OPEN:
-		if _blink_left > 0.0:
-			_blink_left -= delta
-			eye = Eye.BLINK
-		else:
-			_next_blink -= delta
-			if _next_blink <= 0.0:
-				_next_blink = randf_range(2.0, 5.0)
-				_blink_left = 0.1
+	if eye == Eye.OPEN and _blinking(delta, 0.1):
+		eye = Eye.BLINK
 	_set_look(pose, eye)
 
 	body.position = Vector2(0.0, -_feet_height() - bob * pixel_size)
@@ -579,30 +510,17 @@ func _set_look(pose: Pose, eye: Eye) -> void:
 	var pose_changed := pose != _pose
 	if pose_changed:
 		_pose = pose
-		legs.texture = _cached_texture("legs", pose, _paint_legs.bind(pose))
+		legs.texture = NelvarRunnerArt.legs(self, pose)
 	if pose_changed or eye != _eye or body.texture == null:
 		_eye = eye
-		var variant := _body_variant(pose)
-		body.texture = _cached_texture("body", variant * 8 + eye, _paint_body.bind(variant, eye))
-
-
-func _kick(amount: Vector2) -> void:
-	_pulse += amount
-
-
-func _flash() -> void:
-	if _flash_tween != null:
-		_flash_tween.kill()
-	visual.modulate = hit_flash_color
-	_flash_tween = create_tween()
-	_flash_tween.tween_property(visual, "modulate", Color.WHITE, hit_flash_duration)
+		body.texture = NelvarRunnerArt.body(self, pose, eye)
 
 
 # The dashed arrow on the ground, under the Runner (it is drawn before its
 # children): it grows out during the windup, its dashes run forward, and it
 # turns light once the aim is locked.
 func _draw() -> void:
-	if _state != State.WINDUP:
+	if is_dead() or _state != State.WINDUP:
 		return
 	var progress := 1.0 - clampf(_state_time / maxf(windup_duration, 0.01), 0.0, 1.0)
 	var locked := _state_time <= aim_lock_time
@@ -630,7 +548,7 @@ func _draw() -> void:
 
 # Three little stars circling over its head while it is dazed.
 func _draw_stars() -> void:
-	if _state != State.STUNNED:
+	if is_dead() or _state != State.STUNNED:
 		return
 	var texel := float(pixel_size)
 	var center := Vector2(0.0, (1.0 - ORIGIN.y) * texel)
@@ -646,19 +564,15 @@ func _draw_stars() -> void:
 			stars.draw_rect(Rect2(cell + offset * texel, Vector2(texel, texel)), color)
 
 
-# A puff of feathers and a little jump, and it is gone.
-func _die() -> void:
+func _break_off() -> void:
 	_cancel_dash()
-	_state = State.DEAD
-	remove_from_group(&"enemies")
-	get_tree().call_group(&"player", &"register_kill")
-	collision_shape.set_deferred("disabled", true)
+
+
+# A puff of feathers and a little jump, and it is gone.
+func _on_death() -> void:
 	_move_velocity = Vector2.ZERO
-	_knockback_velocity = Vector2.ZERO
-	velocity = Vector2.ZERO
 	queue_redraw()
 	stars.queue_redraw()
-	NelvarOneShotSound.play(get_parent(), death_stream, global_position, -1.0, 1.0, 0.0)
 	var colors := [base_color, light_color, shade_color, crest_color]
 	for i in 14:
 		var out := Vector2.from_angle(randf() * TAU)
@@ -677,171 +591,6 @@ func _die() -> void:
 
 func _finish_death() -> void:
 	# The dust and feathers already in the air drift on without it.
-	var parent := get_parent()
-	if is_instance_valid(_dust) and parent != null:
-		remove_child(_dust)
-		parent.add_child(_dust)
+	if _leave_behind(_dust):
 		_dust.release()
 	queue_free()
-
-
-# --- art ----------------------------------------------------------------------
-
-func _body_variant(pose: Pose) -> int:
-	match pose:
-		Pose.CROUCH:
-			return 1
-		Pose.DASH:
-			return 2
-		Pose.DIZZY:
-			return 3
-	return 0
-
-
-func _cached_texture(kind: String, variant: int, painter: Callable) -> ImageTexture:
-	var key := "%s|%d|%d|%s" % [kind, variant, pixel_size, [
-		outline_color, shade_color, base_color, light_color, wing_color, eye_white,
-		eye_color, crest_color, crest_dark, leg_color, leg_back_color, shadow_color]]
-	if not _texture_cache.has(key):
-		_texture_cache[key] = ImageTexture.create_from_image(painter.call())
-	return _texture_cache[key]
-
-
-# Facing right (the sprite is flipped to face left). Tail feathers and crest
-# behind, then the egg-shaped body lit from the upper left with a pale belly,
-# a wing, the eye and a little beak. Variants: 0 upright, 1 crouched (lower,
-# crest up, ready), 2 dashing (stretched, crest and tail flat back), 3 dazed
-# (sat down, crest drooping).
-func _paint_body(variant: int, eye: Eye) -> Image:
-	var image := Image.create(CANVAS.x, CANVAS.y, false, Image.FORMAT_RGBA8)
-	var center := [Vector2(11.5, 10.0), Vector2(11.5, 12.0), Vector2(12.5, 11.0), Vector2(11.5, 12.0)][variant] as Vector2
-	var radii := [Vector2(6.8, 5.6), Vector2(7.2, 5.0), Vector2(7.6, 4.8), Vector2(7.0, 5.2)][variant] as Vector2
-	# Crest feathers: base offsets from the top of the body -> tip offsets.
-	var crest_tips := [
-		[Vector2(-3, -4), Vector2(-1, -5), Vector2(1, -4)],
-		[Vector2(-1, -5), Vector2(1, -6), Vector2(3, -5)],
-		[Vector2(-6, -1), Vector2(-6, -2), Vector2(-5, -3)],
-		[Vector2(2, -2), Vector2(3, -1), Vector2(4, 0)],
-	][variant] as Array
-	var top := center + Vector2(0.5, -radii.y + 0.6)
-	for i in 3:
-		var base := top + Vector2(i - 1, 0)
-		_line(image, base, base + crest_tips[i], crest_color, crest_dark)
-	# Tail: two feathers at the back.
-	var back := center + Vector2(-radii.x + 0.8, -0.5)
-	var tail := [Vector2(-3, -2), Vector2(-3, 0)] if variant != 2 else [Vector2(-4, -1), Vector2(-4, 0)]
-	for tip in tail:
-		_line(image, back, back + tip, shade_color, outline_color)
-
-	var light := Vector3(-0.45, -0.65, 0.61).normalized()
-	for y in CANVAS.y:
-		for x in CANVAS.x:
-			var p := Vector2(x + 0.5, y + 0.5)
-			if not _in_ellipse(p, center, radii):
-				continue
-			var color := outline_color
-			if _in_ellipse(p + Vector2.RIGHT, center, radii) and _in_ellipse(p + Vector2.LEFT, center, radii) \
-					and _in_ellipse(p + Vector2.DOWN, center, radii) and _in_ellipse(p + Vector2.UP, center, radii):
-				var d := (p - center) / radii
-				var normal := Vector3(d.x, d.y, sqrt(maxf(0.0, 1.0 - d.length_squared())))
-				var brightness := normal.dot(light)
-				color = shade_color if brightness < 0.25 else (base_color if brightness < 0.8 else light_color)
-				# Pale belly, low at the front.
-				if d.y > 0.25 and d.x > -0.2 and brightness >= 0.0:
-					color = light_color
-				# The wing: a darker feathered patch on the flank.
-				var w := (p - (center + Vector2(-1.5, 0.8))) / Vector2(3.6, 2.3)
-				if w.length_squared() <= 1.0:
-					color = wing_color if w.length_squared() > 0.45 or w.x < -0.3 else shade_color
-			image.set_pixel(x, y, color)
-
-	# Beak at the front, a little below the eye.
-	var eye_at := Vector2i((center + Vector2(radii.x * 0.45, -radii.y * 0.3)).floor())
-	var beak := Vector2i(roundi(center.x + radii.x - 0.5), eye_at.y + 1)
-	if variant == 3:
-		beak.y += 1
-	image.set_pixelv(beak, crest_color)
-	image.set_pixelv(beak + Vector2i.RIGHT, crest_color)
-	image.set_pixelv(beak + Vector2i(2, 0), crest_dark)
-	image.set_pixelv(beak + Vector2i.DOWN, crest_dark)
-	image.set_pixelv(beak + Vector2i(1, 1), crest_dark)
-
-	match eye:
-		Eye.OPEN:
-			image.set_pixelv(eye_at + Vector2i(-1, -1), eye_white)
-			image.set_pixelv(eye_at + Vector2i(-1, 0), eye_white)
-			image.set_pixelv(eye_at + Vector2i(0, -1), eye_color)
-			image.set_pixelv(eye_at, eye_color)
-		Eye.BLINK:
-			image.set_pixelv(eye_at + Vector2i(-1, 0), eye_color)
-			image.set_pixelv(eye_at, eye_color)
-		Eye.FOCUS:
-			# Narrowed, with a brow pressed down over it.
-			image.set_pixelv(eye_at + Vector2i(-1, -1), eye_color)
-			image.set_pixelv(eye_at + Vector2i(-2, -2), eye_color)
-			image.set_pixelv(eye_at + Vector2i(-1, 0), eye_white)
-			image.set_pixelv(eye_at, eye_color)
-		Eye.DIZZY:
-			for offset in [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1), Vector2i(-1, 0),
-					Vector2i(1, 0), Vector2i(-1, 1), Vector2i(0, 1), Vector2i(1, 1)]:
-				image.set_pixelv(eye_at + offset, eye_color)
-			image.set_pixelv(eye_at, eye_white)
-	return image
-
-
-# Two thin legs from the hips to the feet, the far one darker; each foot has
-# a toe pointing forward (backward when the legs trail behind in a dash).
-func _paint_legs(pose: Pose) -> Image:
-	var image := Image.create(CANVAS.x, CANVAS.y, false, Image.FORMAT_RGBA8)
-	var g := float(GROUND_ROW)
-	# Joints from the hip to the foot (a knee between when it is bent), for
-	# the far leg, then the near one.
-	var legs_of := {
-		Pose.STAND: [[Vector2(10, 15), Vector2(9, g)], [Vector2(12, 15), Vector2(13, g)]],
-		Pose.RUN_0: [[Vector2(10, 15), Vector2(7, g)], [Vector2(12, 15), Vector2(15, g)]],
-		Pose.RUN_1: [[Vector2(10, 15), Vector2(10, g)], [Vector2(12, 15), Vector2(14, 17), Vector2(12, g - 2)]],
-		Pose.RUN_2: [[Vector2(10, 15), Vector2(14, g)], [Vector2(12, 15), Vector2(8, g)]],
-		Pose.RUN_3: [[Vector2(10, 15), Vector2(12, 17), Vector2(10, g - 2)], [Vector2(12, 15), Vector2(11, g)]],
-		Pose.CROUCH: [[Vector2(10, 16), Vector2(12, 18), Vector2(10, g)], [Vector2(12, 16), Vector2(14, 18), Vector2(13, g)]],
-		Pose.DASH: [[Vector2(10, 15), Vector2(4, 16)], [Vector2(11, 15), Vector2(5, 18)]],
-		Pose.DIZZY: [[Vector2(10, 16), Vector2(7, g)], [Vector2(13, 16), Vector2(16, g)]],
-	}
-	var pair: Array = legs_of[pose]
-	for i in 2:
-		var leg: Array = pair[i]
-		var color := leg_back_color if i == 0 else leg_color
-		for j in leg.size() - 1:
-			_line(image, leg[j], leg[j + 1], color, color)
-		var foot: Vector2 = leg[leg.size() - 1]
-		var toe := -1 if pose == Pose.DASH else 1
-		_put(image, Vector2i(foot) + Vector2i(toe, 0), color)
-	return image
-
-
-func _line(image: Image, from: Vector2, to: Vector2, color: Color, tip_color: Color) -> void:
-	var steps := maxi(int(maxf(absf(to.x - from.x), absf(to.y - from.y))), 1)
-	for i in steps + 1:
-		var at := Vector2i(from.lerp(to, float(i) / steps).round())
-		_put(image, at, tip_color if i == steps else color)
-
-
-func _put(image: Image, at: Vector2i, color: Color) -> void:
-	if at.x >= 0 and at.y >= 0 and at.x < image.get_width() and at.y < image.get_height():
-		image.set_pixelv(at, color)
-
-
-func _in_ellipse(p: Vector2, center: Vector2, radii: Vector2) -> bool:
-	return ((p - center) / radii).length_squared() <= 1.0
-
-
-func _paint_shadow() -> Image:
-	var radii := Vector2(6.5, 2.2)
-	var half := Vector2i(radii.ceil())
-	var size := half * 2 + Vector2i.ONE
-	var image := Image.create(size.x, size.y, false, Image.FORMAT_RGBA8)
-	for y in size.y:
-		for x in size.x:
-			var d := (Vector2(x, y) - Vector2(half)) / (radii + Vector2(0.5, 0.5))
-			if d.length_squared() <= 1.0:
-				image.set_pixel(x, y, shadow_color)
-	return image

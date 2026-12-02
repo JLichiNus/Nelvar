@@ -1,8 +1,5 @@
-extends SceneTree
+extends "res://tests/support/nelvar_test.gd"
 ## Run: godot --headless --path . --script tests/test_world.gd
-
-var _failures: Array[String] = []
-var _checks := 0
 
 
 func _initialize() -> void:
@@ -10,10 +7,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	var count := 100
-	for argument in OS.get_cmdline_user_args():
-		if argument.begins_with("--seeds="):
-			count = maxi(1, argument.trim_prefix("--seeds=").to_int())
+	var count := maxi(1, arg_int("seeds", 100))
 	var config := NelvarWorldConfig.new()
 	var generator := NelvarWorldGenerator.new()
 	var started := Time.get_ticks_msec()
@@ -36,14 +30,7 @@ func _run() -> void:
 	print("Generation: %d seeds in %.2f s" % [
 		count, float(Time.get_ticks_msec() - started) / 1000.0])
 	await _check_gameplay()
-	if _failures.is_empty():
-		print("PASS: %d checks, including movement, coasts, bridge landings and camera." % _checks)
-		quit(0)
-	else:
-		for failure in _failures:
-			push_error(failure)
-		print("FAIL: %d failures / %d checks" % [_failures.size(), _checks])
-		quit(1)
+	_finish("%d checks, including movement, coasts, bridge landings and camera." % _checks)
 
 
 func _check_world(data: NelvarWorldData, config: NelvarWorldConfig) -> void:
@@ -102,7 +89,7 @@ func _check_world(data: NelvarWorldData, config: NelvarWorldConfig) -> void:
 
 
 func _check_gameplay() -> void:
-	var packed: PackedScene = load("res://scenes/main.tscn")
+	var packed: PackedScene = load("res://locations/air/islands/islands.tscn")
 	var game := packed.instantiate()
 	root.add_child(game)
 	await physics_frame
@@ -116,10 +103,10 @@ func _check_gameplay() -> void:
 	_check(player.camera.enabled, "Player camera is disabled")
 	_check(player.camera.get_parent() == player, "Camera does not follow the player")
 	var initial := player.position
-	_press_direction(Vector2.RIGHT)
+	_press(Vector2.RIGHT)
 	for frame in 16:
 		await physics_frame
-	_release_controls()
+	_release()
 	_check(player.position.x > initial.x + 40.0, "Walking input does not move the player")
 	_check(data.has_clearance(player.position, NelvarPlayer.BODY_RADIUS - 0.2),
 		"Walking left the surface")
@@ -144,10 +131,10 @@ func _check_gameplay() -> void:
 		await physics_frame
 		var falls: int = game.falls
 		var health := player.health
-		_press_direction(normal)
+		_press(normal)
 		for frame in 30:
 			await physics_frame
-		_release_controls()
+		_release()
 		_check(game.falls == falls + 1, "Walking off a coast did not fall")
 		_check(await _wait_recovered(player), "The fall from a coast never ended")
 		_check(data.is_firm(player.position, NelvarPlayer.BODY_RADIUS),
@@ -169,12 +156,12 @@ func _check_gameplay() -> void:
 		var direction := bridge.start.direction_to(bridge.finish)
 		player.position = bridge.start - direction * 20.0
 		player.velocity = Vector2.ZERO
-		_press_direction(direction)
+		_press(direction)
 		var frames := ceili((bridge.start.distance_to(bridge.finish) + 55.0)
 			/ player.speed * Engine.physics_ticks_per_second)
 		for frame in frames:
 			await physics_frame
-		_release_controls()
+		_release()
 		_check((player.position - bridge.finish).dot(direction) >= 0.0,
 			"Character was blocked at a bridge landing")
 		_check(data.has_clearance(player.position, NelvarPlayer.BODY_RADIUS - 0.3),
@@ -187,10 +174,10 @@ func _check_gameplay() -> void:
 	player.velocity = Vector2.ZERO
 	await physics_frame
 	var falls_before: int = game.falls
-	_press_direction(side)
+	_press(side)
 	for frame in 30:
 		await physics_frame
-	_release_controls()
+	_release()
 	_check(game.falls == falls_before + 1, "Stepping off a bridge did not fall")
 	_check(await _wait_recovered(player), "The fall from a bridge never ended")
 	_check(player.position.distance_to(middle) < bridge.width * 0.5,
@@ -205,8 +192,11 @@ func _check_gameplay() -> void:
 		for frame in 20:
 			await physics_frame
 		_check(player.is_airborne() and game.falls == falls_flying, "The flight fell into the sky")
-	game.world_view.toggle_chunks()
-	_check(game.world_view.details.show_chunks, "Chunk debug view does not toggle")
+	var key := InputEventKey.new()
+	key.keycode = KEY_F3
+	key.pressed = true
+	game._unhandled_input(key)
+	_check(game.world_view.details.show_chunks, "F3 does not show the chunks")
 	game.queue_free()
 	await process_frame
 
@@ -220,23 +210,6 @@ func _wait_recovered(player: NelvarPlayer) -> bool:
 	return not player.is_falling()
 
 
-func _press_direction(direction: Vector2) -> void:
-	_release_controls()
-	if direction.x > 0.0:
-		Input.action_press("move_right", direction.x)
-	elif direction.x < 0.0:
-		Input.action_press("move_left", -direction.x)
-	if direction.y > 0.0:
-		Input.action_press("move_down", direction.y)
-	elif direction.y < 0.0:
-		Input.action_press("move_up", -direction.y)
-
-
-func _release_controls() -> void:
-	for action: String in ["move_left", "move_right", "move_up", "move_down"]:
-		Input.action_release(action)
-
-
 func _fingerprint(data: NelvarWorldData) -> int:
 	var parts: Array = []
 	for island in data.islands:
@@ -246,9 +219,3 @@ func _fingerprint(data: NelvarWorldData) -> int:
 	for chunk in data.leaves:
 		parts.append(chunk.rect)
 	return hash(parts)
-
-
-func _check(condition: bool, message: String) -> void:
-	_checks += 1
-	if not condition and _failures.size() < 40:
-		_failures.append(message)

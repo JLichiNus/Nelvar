@@ -1,5 +1,5 @@
-extends SceneTree
-## The ice cave, Лёд 2: the layout (halls and their ways out, loops, the start, geysers,
+extends "res://tests/support/nelvar_test.gd"
+## The ice cave: the layout (halls and their ways out, loops, the start, geysers,
 ## snow and pines under the sun, things and creatures where they belong, melting ice and
 ## open water never on the only way), walking everywhere from the start and the passages
 ## wide enough, the wall over every south face, the walls' one boundary (collision,
@@ -17,19 +17,13 @@ const Pool = NelvarCaveData.Pool
 const BODY := NelvarPlayer.BODY_RADIUS
 const PIXEL := NelvarIceData.PIXEL
 
-var _failures: Array[String] = []
-var _checks := 0
-
 
 func _initialize() -> void:
 	call_deferred("_run")
 
 
 func _run() -> void:
-	var count := 6
-	for argument in OS.get_cmdline_user_args():
-		if argument.begins_with("--seeds="):
-			count = maxi(1, argument.trim_prefix("--seeds=").to_int())
+	var count := maxi(1, arg_int("seeds", 6))
 	var config := NelvarCaveConfig.new()
 	var generator := NelvarCaveGenerator.new()
 	var started := Time.get_ticks_msec()
@@ -56,16 +50,8 @@ func _run() -> void:
 			_check_art(data)
 	print("Cave: %d seeds in %.1f s · %.1f halls · %.1f loops each" % [count,
 		float(Time.get_ticks_msec() - started) / 1000.0, float(halls) / count, float(loops) / count])
-	_check_settings()
 	await _check_scene()
-	if _failures.is_empty():
-		print("PASS: %d checks; the cave's layout, walls, floor, art, hazards and the scene behave" % _checks)
-		quit(0)
-	else:
-		for failure in _failures:
-			push_error(failure)
-		print("FAIL: %d failures / %d checks" % [_failures.size(), _checks])
-		quit(1)
+	_finish("%d checks; the cave's layout, walls, floor, art, hazards and the scene behave" % _checks)
 
 
 # --- Layout ----------------------------------------------------------------------------
@@ -273,18 +259,18 @@ func _check_field(data: NelvarCaveData) -> void:
 			continue
 		tested += 1
 		var lake := data.lake_depth(point)
-		if absf(lake) > 6.0 and (at.call(field.field, point, 0) > 128) != (lake > 0.0):
+		if absf(lake) > 6.0 and (at.call(field.data, point, 0) > 128) != (lake > 0.0):
 			wrong["lake"] = wrong.get("lake", 0) + 1
 		var chasm := data.chasm_sample(point).x
 		if absf(chasm) > 6.0 and (at.call(field.zone, point, 0) > 128) != (chasm > 0.0):
 			wrong["chasm"] = wrong.get("chasm", 0) + 1
 		var crack := data.crevasse_sample(point).x
-		if absf(crack) > 6.0 and (at.call(field.field, point, 2) > 128) != (crack > 0.0):
+		if absf(crack) > 6.0 and (at.call(field.data, point, 2) > 128) != (crack > 0.0):
 			wrong["crevasse"] = wrong.get("crevasse", 0) + 1
 		var snow := data.snow_depth(point)
-		if absf(snow) > 3.0 and (at.call(field.field, point, 1) >> 3 > 0) != (snow > 0.0):
+		if absf(snow) > 3.0 and (at.call(field.data, point, 1) >> 3 > 0) != (snow > 0.0):
 			wrong["snow"] = wrong.get("snow", 0) + 1
-		if (at.call(field.field, point, 1) & 4 != 0) != data.icy_at(point):
+		if (at.call(field.data, point, 1) & 4 != 0) != data.icy_at(point):
 			var near := data.passage_near(point)
 			if near.x < 0 or absf(data.passages[int(near.x)].half_width_at(near.z) + NelvarCaveData.ICY_SPARE - near.y) > 6.0:
 				wrong["icy"] = wrong.get("icy", 0) + 1
@@ -358,56 +344,11 @@ func _check_art(data: NelvarCaveData) -> void:
 	_check(broken.is_empty(), "Art: %s" % ", ".join(broken))
 
 
-# --- The start setting -------------------------------------------------------------------
-
-## The start options exclude each other; «Играть» opens the cave when its option is on.
-func _check_settings() -> void:
-	var settings: Node = root.get_node("GameSettings")
-	var path: String = settings.PATH
-	var saved := FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else PackedByteArray()
-	var flags := ["start_in_void", "start_on_earth", "start_on_earth2", "start_in_fire", "start_on_ice", "start_in_fire2",
-		"start_on_ice2"]
-	var was := []
-	for flag in flags:
-		was.append(settings.get(flag))
-	var clashes := 0
-	for i in flags.size():
-		settings.call("set_" + flags[i], true)
-		for j in flags.size():
-			if bool(settings.get(flags[j])) != (i == j):
-				clashes += 1
-	settings.set_start_on_ice2(false)
-	for flag in flags:
-		if settings.get(flag):
-			clashes += 1
-	_check(clashes == 0, "The start options do not exclude each other (%d clashes)" % clashes)
-	for i in flags.size():
-		settings.set(flags[i], was[i])
-	if saved.is_empty():
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
-	else:
-		var file := FileAccess.open(path, FileAccess.WRITE)
-		file.store_buffer(saved)
-		file.close()
-	var menu := FileAccess.get_file_as_string("res://ui/main_menu/main_menu.gd")
-	_check(menu.contains("res://scenes/ice2.tscn") and menu.contains("GameSettings.start_on_ice2"),
-		"«Играть» does not open the cave")
-	var panel: Node = load("res://ui/main_menu/settings_panel.tscn").instantiate()
-	var check: Node = panel.get_node_or_null("Rows/Body/PageColumn/Scroll/Pages/DevPage/StartOnIce2")
-	var rows: Node = panel.get_node("Rows/Body/PageColumn/Scroll/Pages/DevPage")
-	_check(check is CheckButton and (check as CheckButton).text == "Запускать игру на Льду"
-		and check.get_index() == rows.get_node("StartInFire2").get_index() + 1,
-		"The developer menu has no Лёд 2 start right under Огонь 2")
-	panel.free()
-	var hint := FileAccess.get_file_as_string("res://ui/main_menu/settings_panel.tscn")
-	_check(hint.contains("«Играть» откроет ледяную пещеру (Лёд 2)"), "The developer menu does not say «Играть» opens the cave")
-
-
 # --- The scene -----------------------------------------------------------------------------
 
 func _check_scene() -> void:
-	var game = load("res://scenes/ice2.tscn").instantiate()
-	game.set_meta("seed_override", 20261126)
+	var game = load("res://locations/ice/cave/cave.tscn").instantiate()
+	game.visit = NelvarVisit.standalone(game.definition, 20261126)
 	root.add_child(game)
 	game.finish_painting()
 	# The player's attacks join the current scene.
@@ -429,7 +370,7 @@ func _check_scene() -> void:
 	await physics_frame
 	_check(game.thing_nodes.size() == data.things.size() and game.depths.frozen_nodes.size() == data.frozen.size(),
 		"Some things or frozen creatures are missing")
-	_check(game.ground.transparent and NelvarPlayer.sight_mask == NelvarCaveData.WALL_SIGHT_LAYER,
+	_check(game.ground.transparent and player.sight_mask == NelvarCaveData.WALL_SIGHT_LAYER,
 		"The floor is not see-through or the walls do not block sight")
 	await _check_walls_hold(game, data, player)
 	await _check_melting(game, data, player)
@@ -444,10 +385,9 @@ func _check_scene() -> void:
 	key.keycode = KEY_F3
 	key.pressed = true
 	game._unhandled_input(key)
-	_check(game.get("_outlines").visible, "F3 does not show the outlines")
+	_check(game.outlines.visible, "F3 does not show the outlines")
 	game.queue_free()
 	await process_frame
-	_check(NelvarPlayer.sight_mask == 0, "Leaving the cave left the sight check on")
 
 
 ## Walking into a wall, then flying into it: the player stays on the floor.
@@ -470,7 +410,7 @@ func _check_walls_hold(game: Node, data: NelvarCaveData, player: NelvarPlayer) -
 		deepest = maxf(deepest, data.wall_depth(player.global_position))
 		return false)
 	_check(deepest < -BODY + 6.0, "The player got %.0f into a wall" % (deepest + BODY))
-	await create_timer(3.5).timeout
+	await _fast_wait(3.5)
 
 
 ## Floor 80 units from a wall straight ahead: [start, direction].
@@ -502,14 +442,14 @@ func _check_melting(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> v
 	await _push(player, direction, 1.0, true, 150, func() -> bool:
 		return (player.global_position - end).dot(direction) > 0.0 or player.is_falling())
 	_check(game.breaks == breaks and not player.is_falling(), "Melting ice gave under a running player")
-	await create_timer(1.6).timeout
+	await _fast_wait(1.6)
 	await _place(player, start)
 	breaks = game.breaks
 	var plunges: int = game.plunges
 	await _push(player, direction, 1.0, false, 200, func() -> bool:
 		return game.plunges > plunges or (player.global_position - end).dot(direction) > 0.0)
 	_check(game.breaks > breaks and game.plunges > plunges, "A walker got across the melting ice")
-	await create_timer(game.FALL_TIME + 0.6).timeout
+	await _fast_wait(game.FALL_TIME + 0.6)
 	_check(not player.is_falling() and data.lake_depth(player.global_position) < 0.0,
 		"The player did not come back off the melting ice")
 	data.holes.clear()
@@ -520,7 +460,7 @@ func _check_melting(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> v
 		await physics_frame
 		stood += 1.0 / Engine.physics_ticks_per_second
 	_check(game.breaks > breaks and stood < 0.55, "Standing on melting ice took %.2f s to break it" % stood)
-	await create_timer(game.FALL_TIME + 0.6).timeout
+	await _fast_wait(game.FALL_TIME + 0.6)
 	data.holes.clear()
 
 
@@ -570,7 +510,7 @@ func _check_falls(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> voi
 		var before: int = game.falls + game.plunges
 		await _push(player, direction, 1.0, false, 120, func() -> bool: return player.is_falling())
 		_check(player.is_falling(), "Stepping off into a drop (%d) did not drop the player" % kind)
-		await create_timer(game.FALL_TIME + 0.6).timeout
+		await _fast_wait(game.FALL_TIME + 0.6)
 		_check(game.falls + game.plunges == before + 1 and not player.is_falling() and player.health < player.max_health
 			and data.is_safe_spot(player.global_position), "The player did not come back hurt on safe ground (%d)" % kind)
 	# A narrow place of a chasm is crossed at a run.
@@ -582,8 +522,8 @@ func _check_falls(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> voi
 		await _push(player, narrow[1], 1.0, true, 60, func() -> bool:
 			return (player.global_position - (narrow[2] as Vector2)).dot(narrow[1]) > 0.0 or player.is_falling())
 		_check(game.falls == before and not player.is_falling(), "A run did not get over a narrow place of a chasm")
-		await create_timer(game.FALL_TIME + 0.6).timeout
-	var patch: NelvarEarthData.Radial = null
+		await _fast_wait(game.FALL_TIME + 0.6)
+	var patch: NelvarRadial = null
 	for l in data.lakes.size():
 		for candidate in data.lakes[l].thin:
 			if data.thin_depth(candidate.center) > 20.0 and data.has_clearance(candidate.center, BODY + 6.0):
@@ -596,7 +536,7 @@ func _check_falls(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> voi
 			if game.holes_broken > holes:
 				break
 		_check(game.holes_broken > holes, "Thin ice held a standing player")
-		await create_timer(game.FALL_TIME + 0.8).timeout
+		await _fast_wait(game.FALL_TIME + 0.8)
 		data.holes.clear()
 
 
@@ -747,6 +687,7 @@ func _free_direction(data: NelvarCaveData, from: Vector2, length: float, snow: b
 func _check_hoppers(game: Node, data: NelvarCaveData) -> void:
 	for kind in [NelvarIceData.Fall.CHASM, NelvarIceData.Fall.WATER]:
 		var spot := _edge_of(data, kind)
+		_check(not spot.is_empty(), "No edge of a drop (%d) to blow a hopper over" % kind)
 		if spot.is_empty():
 			continue
 		var hopper := await _hopper(game, spot[0])
@@ -777,8 +718,8 @@ func _check_wave(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> void
 	var hidden := await _hopper(game, across[1])
 	var health: float = hidden.get("health")
 	player.aim_direction = (across[0] as Vector2).direction_to(across[1])
-	player.set("_wave_cooldown_left", 0.0)
-	player.call("_try_wave_attack")
+	player.attacks.set("_wave_cooldown_left", 0.0)
+	player.attacks.try_wave()
 	await create_timer(0.8).timeout
 	_check(is_instance_valid(hidden) and is_equal_approx(hidden.get("health"), health), "The wave reached a hopper behind a wall")
 	if is_instance_valid(hidden):
@@ -788,8 +729,8 @@ func _check_wave(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> void
 	var seen := await _hopper(game, data.spawn_position + open * 150.0)
 	health = seen.get("health")
 	player.aim_direction = open
-	player.set("_wave_cooldown_left", 0.0)
-	player.call("_try_wave_attack")
+	player.attacks.set("_wave_cooldown_left", 0.0)
+	player.attacks.try_wave()
 	await create_timer(0.8).timeout
 	_check(not is_instance_valid(seen) or seen.get("health") < health, "The wave missed a hopper in the open")
 	if is_instance_valid(seen):
@@ -870,40 +811,3 @@ func _check_spawner(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> v
 		if walk > (point as Vector2).distance_to(data.spawn_position) * 1.6 + 1.0:
 			far += 1
 	_check(picked > 10 and far == 0, "The spawner picked %d points behind walls (of %d)" % [far, picked])
-
-
-func _place(player: NelvarPlayer, point: Vector2) -> void:
-	for name: String in ["move_left", "move_right", "move_up", "move_down"]:
-		Input.action_release(name)
-	player.global_position = point
-	player.velocity = Vector2.ZERO
-	for i in 4:
-		await physics_frame
-		player.global_position = point
-		player.velocity = Vector2.ZERO
-	await physics_frame
-
-
-func _push(player: NelvarPlayer, direction: Vector2, strength: float, run: bool, frames: int, done: Callable) -> void:
-	var d := direction.normalized() * strength
-	var amounts := {"move_right": d.x, "move_left": -d.x, "move_down": d.y, "move_up": -d.y}
-	for name: String in amounts:
-		var amount: float = amounts[name]
-		if amount > 0.001:
-			Input.action_press(name, amount)
-		else:
-			Input.action_release(name)
-	for frame in frames:
-		if run:
-			player.set("_is_running", true)
-		await physics_frame
-		if done.call():
-			break
-	for name: String in ["move_left", "move_right", "move_up", "move_down"]:
-		Input.action_release(name)
-
-
-func _check(condition: bool, message: String) -> void:
-	_checks += 1
-	if not condition and _failures.size() < 30:
-		_failures.append(message)

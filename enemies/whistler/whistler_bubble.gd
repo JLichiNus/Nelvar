@@ -61,14 +61,17 @@ const WOBBLE_FRAMES := 3
 ## The quiet burst at the end of its way, out over the clouds.
 @export var fade_pop_volume_db: float = -14.0
 
-static var _texture_cache := {}
-
 var direction := Vector2.RIGHT
 var _deflected := false
 var _popped := false
 var _travelled := 0.0
 var _age := 0.0
 var _phase := 0.0
+## The look's part of the texture cache key (_ready): sizes and colours.
+var _style_key := ""
+## Wobble frame and side the sprite's texture is of; -1: none yet.
+var _shown_frame := -1
+var _shown_deflected := false
 
 @onready var visual: Node2D = $Visual
 @onready var sprite: Sprite2D = $Visual/Sprite
@@ -78,6 +81,9 @@ var _phase := 0.0
 
 func _ready() -> void:
 	_phase = randf() * TAU
+	_style_key = "%s|%s|%d|%s" % [radius, visual_radius, pixel_size, [
+		enemy_outline, enemy_rim, enemy_rim_light, enemy_fill,
+		wind_outline, wind_rim, wind_rim_light, wind_fill, highlight_color]]
 	# The shape is shared by every bubble of the scene: a different radius
 	# gets a copy of its own.
 	var circle := collision_shape.shape as CircleShape2D
@@ -190,7 +196,7 @@ func _on_body_entered(body: Node) -> void:
 				body.call("apply_knockback", direction * deflected_knockback)
 			_pop(true)
 		return
-	if collision_object.collision_layer & LAYER_WORLD != 0 and _blocks(body):
+	if collision_object.collision_layer & LAYER_WORLD != 0 and _blocks(collision_object):
 		_pop(true)
 
 
@@ -204,10 +210,10 @@ func _on_area_entered(area: Area2D) -> void:
 		_pop(true)
 
 
-# Trunks and rocks stop bubbles; island shores and bridge rails are low
-# borders the bubble floats over.
-func _blocks(body: Node) -> bool:
-	return not (body.get_parent() is NelvarWorldChunk)
+# Trunks and rocks stop bubbles; brinks (NelvarGround.EDGE_LAYER: island shores,
+# bridge rails) are low borders the bubble floats over.
+func _blocks(body: CollisionObject2D) -> bool:
+	return body.collision_layer & NelvarGround.EDGE_LAYER == 0
 
 
 func _pop(loud: bool) -> void:
@@ -236,8 +242,11 @@ func _update_visual() -> void:
 	var grow := clampf(_age / maxf(grow_duration, 0.01), 0.0, 1.0)
 	grow = 1.0 - (1.0 - grow) * (1.0 - grow)
 	var frame := int(_age * wobble_rate + _phase) % WOBBLE_FRAMES
-	var kind := "wind" if _deflected else "enemy"
-	sprite.texture = _cached_texture(kind, frame, _paint_bubble.bind(_deflected, frame))
+	if frame != _shown_frame or _deflected != _shown_deflected:
+		_shown_frame = frame
+		_shown_deflected = _deflected
+		var kind := "wind" if _deflected else "enemy"
+		sprite.texture = _cached_texture(kind, frame, _paint_bubble.bind(_deflected, frame))
 	visual.scale = Vector2.ONE * lerpf(0.25, 1.0, grow)
 	# The bob snaps to whole texels: the bubble stays on the pixel grid.
 	var bob := roundf(sin(_age * bob_rate * TAU / 2.0 + _phase) * bob_height / pixel_size) * pixel_size
@@ -246,12 +255,7 @@ func _update_visual() -> void:
 
 
 func _cached_texture(kind: String, frame: int, painter: Callable) -> ImageTexture:
-	var key := "%s|%d|%s|%s|%d|%s" % [kind, frame, radius, visual_radius, pixel_size, [
-		enemy_outline, enemy_rim, enemy_rim_light, enemy_fill,
-		wind_outline, wind_rim, wind_rim_light, wind_fill, highlight_color]]
-	if not _texture_cache.has(key):
-		_texture_cache[key] = ImageTexture.create_from_image(painter.call())
-	return _texture_cache[key]
+	return NelvarEnemyArt.texture("bubble|%s|%d|%s" % [kind, frame, _style_key], painter)
 
 
 # A ring with a dark outline (readable on pale grass), a lighter top-left arc,
@@ -291,13 +295,4 @@ func _paint_bubble(deflected: bool, frame: int) -> Image:
 
 
 func _paint_shadow() -> Image:
-	var radii := Vector2(radius * 0.8, radius * 0.32) / pixel_size
-	var half := Vector2i(radii.ceil())
-	var size := half * 2 + Vector2i.ONE
-	var image := Image.create(size.x, size.y, false, Image.FORMAT_RGBA8)
-	for y in size.y:
-		for x in size.x:
-			var d := (Vector2(x, y) - Vector2(half)) / (radii + Vector2(0.5, 0.5))
-			if d.length_squared() <= 1.0:
-				image.set_pixel(x, y, shadow_color)
-	return image
+	return NelvarEnemyArt.shadow(Vector2(radius * 0.8, radius * 0.32) / pixel_size, shadow_color)
