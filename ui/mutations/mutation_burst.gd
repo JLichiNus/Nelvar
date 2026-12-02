@@ -45,7 +45,6 @@ static func spawn(player: NelvarPlayer, color: Color, strong: bool = true) -> Ne
 
 func _ready() -> void:
 	z_index = 30
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 
 func _process(delta: float) -> void:

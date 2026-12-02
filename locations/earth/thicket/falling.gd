@@ -112,13 +112,11 @@ func setup(thicket: NelvarThicketData, the_player: NelvarPlayer, actors: Node2D,
 	_rng.seed = ("%d:falling" % thicket.world_seed).hash()
 	_next = _rng.randf_range(INTERVAL.x, INTERVAL.y)
 	_next_branch = _rng.randf_range(BRANCH_INTERVAL.x, BRANCH_INTERVAL.y)
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	z_index = -1
 	_above = Node2D.new()
 	_above.name = "Above"
 	_above.z_index = 40
 	_above.z_as_relative = false
-	_above.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_above.draw.connect(_draw_above)
 	add_child(_above)
 	var painter := NelvarThicketPainter.new()
@@ -282,7 +280,6 @@ func _lie(drop: Drop) -> void:
 	item.art = _acorn_art if acorn else _branch_art
 	item.life = LIE if acorn else BRANCH_LIE
 	item.position = drop.center
-	item.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	item.collision_layer = NelvarObstacle.LOW_OBSTACLE_LAYER if acorn else NelvarObstacle.WORLD_LAYER
 	item.collision_mask = 0
 	var shape := CollisionShape2D.new()

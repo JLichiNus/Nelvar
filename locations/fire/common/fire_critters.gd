@@ -56,7 +56,6 @@ func setup(fire: NelvarFireData, watched: Node2D, embers: NelvarEmbers) -> void:
 	_embers = embers
 	_rng.seed = ("%d:critters" % fire.world_seed).hash()
 	z_index = 15
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	for thing in fire.things:
 		if thing.kind in [NelvarFireData.Kind.ASH_FLOWER, NelvarFireData.Kind.EMBER_GRASS]:
 			_perches.append(thing.position + Vector2(0, -thing.radius))

@@ -28,7 +28,6 @@ func _ready() -> void:
 	# only after it has moved this frame.
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	process_priority = 100
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	local_coords = false
 	emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
 	particle_flag_align_y = true

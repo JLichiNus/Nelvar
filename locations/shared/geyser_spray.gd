@@ -65,7 +65,6 @@ func _draw_under() -> void:
 
 ## Bakes the puffs of every palette (each dark to light) up to `max_radius` art pixels.
 func _bake_puffs(palettes: Array, max_radius: int) -> void:
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_max_radius = max_radius
 	for palette_index in palettes.size():
 		for r in range(2, max_radius + 1):

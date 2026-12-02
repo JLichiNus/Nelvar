@@ -65,7 +65,6 @@ func _ready() -> void:
 	_sprite = Sprite2D.new()
 	_sprite.name = "Sea"
 	_sprite.centered = false
-	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_sprite.texture = _viewport.get_texture()
 	add_child(_sprite)
 	_update_view()

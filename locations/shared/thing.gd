@@ -60,7 +60,6 @@ func setup(spec, artwork: NelvarSpriteArt = null) -> void:
 	thing = spec
 	name = "%s_%d" % [(_kind_names()[spec.kind] as String).capitalize().replace(" ", ""), spec.id]
 	position = spec.position
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	collision_layer = 0
 	collision_mask = 0
 	if artwork != null:

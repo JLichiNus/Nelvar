@@ -28,6 +28,7 @@ world-единицы), а растр — с крупным пикселем TEXE
 """
 
 import math
+import re
 from pathlib import Path
 
 import numpy as np
@@ -553,16 +554,27 @@ def save_strip(frames, name: str) -> None:
     strip.save(OUT_DIR / f"{name}.png")
 
 
+def _uid_attr(path: Path) -> str:
+    """` uid="uid://..."` из первой строки с uid в файле (пусто, если его нет)."""
+    if not path.exists():
+        return ""
+    match = re.search(r'uid="(uid://[a-z0-9]+)"', path.read_text())
+    return f' uid="{match.group(1)}"' if match else ""
+
+
 def write_sprite_frames(path: Path, anims) -> None:
     """SpriteFrames-ресурс: каждая полоса режется на AtlasTexture W x H.
 
     anims — список (имя_анимации, имя_файла, число_кадров, fps, loop).
+    uid ресурса и текстур сохраняются (из старого .tres и из .png.import),
+    иначе сцены, ссылающиеся на них по uid, пришлось бы пересохранять.
     """
     ext, subs, entries = [], [], []
     for idx, (anim, file, count, fps, loop) in enumerate(anims, start=1):
         tex_id = f"{idx}_{anim}"
+        tex_uid = _uid_attr(OUT_DIR / f"{file}.png.import")
         ext.append(
-            f'[ext_resource type="Texture2D" path="res://player/sprites/{file}.png" id="{tex_id}"]'
+            f'[ext_resource type="Texture2D"{tex_uid} path="res://player/sprites/{file}.png" id="{tex_id}"]'
         )
         frames = []
         for i in range(count):
@@ -578,7 +590,7 @@ def write_sprite_frames(path: Path, anims) -> None:
             f'"name": &"{anim}", "speed": {fps:.1f}}}'
         )
     text = (
-        '[gd_resource type="SpriteFrames" format=3]\n\n'
+        f'[gd_resource type="SpriteFrames" format=3{_uid_attr(path)}]\n\n'
         + "\n".join(ext)
         + "\n\n"
         + "\n\n".join(subs)

@@ -31,7 +31,6 @@ var _label: Label
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 
 func _ready() -> void:

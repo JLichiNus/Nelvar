@@ -13,7 +13,6 @@ script = ExtResource("1_script")
 [node name="WaveA" type="Node2D" parent="Axis"]
 
 [node name="Sprite" type="Sprite2D" parent="Axis/WaveA"]
-texture_filter = 1
 texture = ExtResource("2_sheet")
 hframes = 8
 vframes = 17
@@ -22,7 +21,6 @@ vframes = 17
 rotation = 3.14159
 
 [node name="Sprite" type="Sprite2D" parent="Axis/WaveB"]
-texture_filter = 1
 texture = ExtResource("2_sheet")
 hframes = 8
 vframes = 17

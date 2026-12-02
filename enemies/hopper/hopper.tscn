@@ -10,7 +10,6 @@ radius = 20.0
 collision_layer = 8
 collision_mask = 177
 motion_mode = 1
-texture_filter = 1
 script = ExtResource("1_script")
 
 [node name="Shadow" type="Node2D" parent="."]

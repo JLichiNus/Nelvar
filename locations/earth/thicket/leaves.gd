@@ -40,7 +40,6 @@ func setup(world_seed: int, watched: Node2D) -> void:
 	_rng.seed = ("%d:leaves" % world_seed).hash()
 	z_index = 22
 	z_as_relative = false
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	for size in 3:
 		for palette in PALETTES.size():
 			var frames: Array[ImageTexture] = []

@@ -12,7 +12,6 @@ func setup(data: NelvarWorldData, leaf: NelvarWorldData.Chunk,
 	world = data
 	chunk = leaf
 	terrain_art = art
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	position = leaf.rect.position
 	name = "Chunk_%d_%d_D%d" % [int(position.x), int(position.y), leaf.depth]
 	if not leaf.borders.is_empty():

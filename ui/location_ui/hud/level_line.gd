@@ -23,7 +23,6 @@ var _progress := 0.0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	if player == null:
 		push_warning("Строке уровня не назначен игрок.")
 		return

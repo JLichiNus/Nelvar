@@ -59,7 +59,6 @@ func setup(fire: NelvarFireData, spark_sources: PackedVector2Array) -> void:
 	data = fire
 	sources = spark_sources
 	_rng.seed = ("%d:embers" % fire.world_seed).hash()
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 
 ## A burst of sparks thrown up at `at` (an eruption, something falling into the lava).

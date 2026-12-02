@@ -34,7 +34,6 @@ var _shown: Array[int] = [-1, -1, -1, -1]
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	custom_minimum_size = Vector2(SQUARE * ABILITIES.size() + GAP * (ABILITIES.size() - 1), SQUARE)
 	if player == null:
 		push_warning("Панели способностей не назначен игрок.")

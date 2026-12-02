@@ -68,7 +68,6 @@ func setup(source: Object, wisp_points: PackedVector2Array, plume_points: Packed
 	for i in _timers.size():
 		_timers[i] = _rng.randf()
 	_bank_timers.resize(_banks.size())
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	for palette_index in 2:
 		for r in range(2, MAX_RADIUS + 1):
 			_textures[Vector2i(palette_index, r)] = bake_puff(r, palette if palette_index == 0 else plume_palette, 0.15)

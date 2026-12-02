@@ -13,7 +13,6 @@ script = ExtResource("1")
 reality = ExtResource("3")
 
 [node name="Shade" type="ColorRect" parent="."]
-texture_filter = 1
 anchor_right = 1.0
 anchor_bottom = 1.0
 color = Color(0.02, 0.03, 0.05, 0.68)

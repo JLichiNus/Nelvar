@@ -21,7 +21,6 @@ var _glow_phase := 0.0
 func setup(data: NelvarVoidData.Debris, artwork: NelvarDebrisPainter.Art) -> void:
 	piece = data
 	name = "Debris_%d" % data.id if data.id >= 0 else "Monolith"
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_glow_phase = float(data.appearance_seed % 1000) / 1000.0 * TAU
 	if artwork != null:
 		set_art(artwork)

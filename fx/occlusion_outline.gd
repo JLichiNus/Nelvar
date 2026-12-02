@@ -88,7 +88,6 @@ func _ready() -> void:
 	# Над деревьями и остальными актёрами, но в том же мировом пространстве.
 	z_as_relative = false
 	z_index = RenderingServer.CANVAS_ITEM_Z_MAX
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	fit_margin = outline_width * 2.0 + 2.0
 	clear_margin = fit_margin
 	_shader_material = ShaderMaterial.new()

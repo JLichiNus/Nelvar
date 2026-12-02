@@ -96,13 +96,11 @@ var _glitch := 0.0
 
 
 func _ready() -> void:
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	# Keep the atmosphere behind the sprite so the arms and head read through it.
 	ATMOSPHERE.prepare()
 	_pool = Node2D.new()
 	_pool.name = "Pool"
 	_pool.z_index = -1
-	_pool.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_pool.draw.connect(_draw_pool)
 	add_child(_pool)
 	_aura_light = Node2D.new()
@@ -186,7 +184,6 @@ func _ready() -> void:
 	_ghosts = Node2D.new()
 	_ghosts.name = "Contours"
 	_ghosts.top_level = true
-	_ghosts.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_ghosts.draw.connect(_draw_ghosts)
 	add_child(_ghosts)
 	_update(0.0)
@@ -210,7 +207,6 @@ func flare(amount: float) -> void:
 func afterimage() -> void:
 	var image := Afterimage.new()
 	image.top_level = true
-	image.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	for name: String in PART_ORDER:
 		var sprite: Sprite2D = _sprites[name]
 		image.parts.append([sprite.texture, sprite.global_transform, sprite.offset])

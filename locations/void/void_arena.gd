@@ -60,7 +60,6 @@ func setup(void_data: NelvarVoidData, player_node: NelvarPlayer, monolith: Nelva
 	_barrier.closed = true
 	_barrier.width = 4.0
 	_barrier.default_color = Color(0.62, 0.38, 1.0)
-	_barrier.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_barrier.joint_mode = Line2D.LINE_JOINT_SHARP
 	var add := CanvasItemMaterial.new()
 	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
@@ -130,7 +129,6 @@ func _add_obelisk(base: Vector2, remaining: float, index: int) -> void:
 	body.position = base
 	body.collision_layer = 1
 	body.collision_mask = 2
-	body.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var shape := ConvexPolygonShape2D.new()
 	shape.points = NelvarObstacle.footprint_polygon(OBELISK_FOOTPRINT)
 	var collider := CollisionShape2D.new()

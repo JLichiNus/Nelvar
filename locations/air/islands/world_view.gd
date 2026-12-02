@@ -19,7 +19,6 @@ func build(data: NelvarWorldData, islands: Array[NelvarIslandArt], bridges: Arra
 		remove_child(child)
 		child.queue_free()
 	world = data
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	terrain_art = islands
 	bridge_art = bridges
 	for leaf in data.leaves:

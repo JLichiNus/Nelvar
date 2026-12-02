@@ -49,7 +49,6 @@ class FrozenNode extends Node2D:
 		art = artwork
 		name = "Frozen_%d" % spec.id
 		position = spec.position
-		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		self_modulate = TINT
 
 	func watch(delta: float) -> void:

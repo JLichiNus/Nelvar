@@ -399,7 +399,6 @@ func _setup_skylights() -> void:
 		snow.scale_amount_min = STEP
 		snow.scale_amount_max = STEP
 		snow.color_ramp = fade
-		snow.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		skylights.add_child(snow)
 		_snowfalls.append(snow)
 

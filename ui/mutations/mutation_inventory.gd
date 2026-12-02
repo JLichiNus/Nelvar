@@ -73,11 +73,8 @@ func _init() -> void:
 	rows.add_child(back_button)
 
 	_card = PanelContainer.new()
-	# Out of the panel's layout, but still inheriting its theme. A top-level
-	# item does not inherit the texture filter, so the nearest filter that
-	# keeps the pixel font sharp is set on it directly.
+	# Out of the panel's layout, but still inheriting its theme.
 	_card.top_level = true
-	_card.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_card.visible = false
 	add_child(_card)

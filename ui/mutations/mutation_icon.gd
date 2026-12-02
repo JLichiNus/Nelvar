@@ -26,10 +26,6 @@ var stage := 1
 var owners: Array[int] = []
 
 
-func _init() -> void:
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-
-
 func setup(entry_mutation: NelvarMutation, entry_stage: int, entry_owners: Array) -> void:
 	mutation = entry_mutation
 	stage = entry_stage

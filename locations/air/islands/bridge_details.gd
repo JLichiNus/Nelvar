@@ -6,10 +6,6 @@ var bridge_art: Array[NelvarBridgeArt] = []
 var show_chunks := false
 
 
-func _ready() -> void:
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-
-
 func _draw() -> void:
 	if world == null:
 		return

@@ -20,7 +20,6 @@ var _drawing := false
 ## `arts[i]` is the painted art of `cave.floaters[i]`.
 func setup(cave: NelvarCaveData, arts: Array) -> void:
 	floaters = cave.floaters
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	for art: NelvarIceArt in arts:
 		art.bake()
 		_arts.append(art)

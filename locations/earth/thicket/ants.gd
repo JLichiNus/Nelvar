@@ -60,7 +60,6 @@ func setup(thicket: NelvarThicketData, watched: Node2D) -> void:
 	player = watched
 	_rng.seed = ("%d:ants" % thicket.world_seed).hash()
 	z_index = -1
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	for trail in data.trails:
 		var lengths := PackedFloat32Array([0.0])
 		for i in trail.points.size() - 1:

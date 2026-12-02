@@ -13,7 +13,7 @@
 [ext_resource type="Shader" path="res://ui/main_menu/logo_glow.gdshader" id="11"]
 [ext_resource type="Script" path="res://ui/settings/menu_panel.gd" id="12"]
 [ext_resource type="PackedScene" path="res://ui/settings/settings_panel.tscn" id="13"]
-[ext_resource type="AudioStream" uid="uid://bnj4fb1a81xwh" path="res://assets/audio/music/main_menu.wav" id="14"]
+[ext_resource type="AudioStream" uid="uid://bnj4fb1a81xwh" path="res://assets/audio/music/main_menu.ogg" id="14"]
 [ext_resource type="AudioStream" uid="uid://cirqysvg3ccq2" path="res://assets/audio/sfx/ui_hover.wav" id="15"]
 [ext_resource type="AudioStream" uid="uid://cmkd11qmiw7gx" path="res://assets/audio/sfx/ui_click.wav" id="16"]
 
@@ -35,7 +35,6 @@ gradient = SubResource("Gradient_shade")
 fill_to = Vector2(1, 0)
 
 [node name="MainMenu" type="Control"]
-texture_filter = 1
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -49,7 +48,6 @@ about_element = ExtResource("5")
 quit_element = ExtResource("6")
 
 [node name="Background" type="TextureRect" parent="."]
-texture_filter = 1
 material = SubResource("ShaderMaterial_bg")
 layout_mode = 1
 anchors_preset = 15
@@ -63,7 +61,6 @@ expand_mode = 1
 stretch_mode = 6
 
 [node name="Particles" type="Node2D" parent="."]
-texture_filter = 1
 
 [node name="Shade" type="TextureRect" parent="."]
 layout_mode = 1
@@ -103,7 +100,6 @@ alignment = 1
 
 [node name="Logo" type="TextureRect" parent="Margin/Layout/Menu"]
 unique_name_in_owner = true
-texture_filter = 1
 material = SubResource("ShaderMaterial_logo")
 layout_mode = 2
 size_flags_horizontal = 0
@@ -113,7 +109,6 @@ expand_mode = 1
 
 [node name="LogoGlow" type="TextureRect" parent="Margin/Layout/Menu/Logo"]
 unique_name_in_owner = true
-texture_filter = 1
 material = SubResource("ShaderMaterial_logo_glow")
 layout_mode = 1
 anchors_preset = 15

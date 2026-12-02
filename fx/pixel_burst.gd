@@ -21,7 +21,6 @@ static func spawn(parent: Node, point: Vector2, color: Color, count: int, speed 
 	particles.color = color
 	particles.position = point
 	particles.z_index = 20
-	particles.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	particles.finished.connect(particles.queue_free)
 	parent.add_child(particles)
 	particles.emitting = true

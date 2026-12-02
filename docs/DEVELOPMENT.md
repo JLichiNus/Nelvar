@@ -377,8 +377,7 @@ reproduce the same artwork.
 Bridge decks, board seams, rails, end caps and posts are generated
 procedurally and baked onto the same world pixel grid as the islands. Angled
 bridges are rasterized before display, so the finished pixels remain aligned
-with the terrain. The experimental bridge tile remains in
-`assets/textures/bridge/` for later use and is not loaded by the renderer.
+with the terrain.
 
 Visual settings are in `locations/air/islands/terrain_style.tres`: `pixel_size` is
 measured in world units (4 by default), `cliff_depth` and `root_length` in
@@ -720,6 +719,26 @@ death); a title card announces it and each phase. Its bar (health, a pale chip t
 catches up, one diamond per phase, the phase's line) and the title cards are the shared
 `NelvarBossHud` (`ui/location_ui/boss_hud.tscn`): `track()` follows the boss's
 `health_changed` and `phase_changed`, the map names the phases and sets their colours.
+
+## Tools
+
+`tools/` holds the Python generators of the procedural art and sounds (Godot skips the
+folder: it has a `.gdignore`). Install their dependencies with
+`pip install -r tools/requirements.txt`, run each from the project root and open the editor
+(or run `godot --headless --import`) afterwards so the new files are reimported.
+
+| script | writes |
+|---|---|
+| `gen_ui.py` | the pixel font `assets/fonts/nelvar_pixel.*`, its coloured variants for the menu buttons `nelvar_<element>.*`, frames, toggles, cursors and ability icons in `assets/textures/ui/` |
+| `gen_menu_backgrounds.py` | the menu backgrounds `assets/textures/menu/bg_<element>.png` and their effect masks `bg_<element>_fx.png` (R glints, G glow, B sway) |
+| `gen_menu_logo.py` | the logo `assets/textures/menu/logo.png` and its glowing layer `logo_accent.png` |
+| `gen_player_sprites.py` | the player's strips `player/sprites/*.png` and the two `SpriteFrames` (`player_torso_frames.tres`, `player_vortex_frames.tres`); the uids of the resources and textures are kept |
+| `gen_attack_sprites.py` | the sheets of the three attacks `attacks/*/…_sheet.png`; `--preview FILE` also writes an enlarged preview |
+| `gen_sfx.py` | sound effects, see [Effects](#effects) |
+| `gen_boss_sfx.py` | the boss's sounds, see [Boss sounds](#boss-sounds) |
+
+The generators use fixed seeds, so a rerun of an unchanged script gives the same art; it overwrites
+the files in place.
 
 ## Tests
 

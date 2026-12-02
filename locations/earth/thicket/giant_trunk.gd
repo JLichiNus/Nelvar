@@ -40,7 +40,6 @@ class Piece extends Node2D:
 		art = piece.art
 		along = piece.along
 		position = piece.origin
-		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		if shared != null:
 			material = shared
 
@@ -54,7 +53,6 @@ func setup(spec: NelvarThicketData.Giant, artwork: NelvarSpriteArt = null) -> vo
 	giant = spec
 	name = "Giant_%d" % spec.id
 	position = spec.center
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	collision_layer = NelvarObstacle.WORLD_LAYER
 	collision_mask = 0
 	var collider := CollisionShape2D.new()

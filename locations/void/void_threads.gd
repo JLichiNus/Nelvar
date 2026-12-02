@@ -27,7 +27,6 @@ var _drawing := false
 
 
 func setup(data: NelvarVoidData) -> void:
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	z_index = 2
 	var glow := CanvasItemMaterial.new()
 	glow.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD

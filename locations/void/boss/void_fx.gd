@@ -100,7 +100,6 @@ static func burst(parent: Node, at: Vector2, amount: int, color: Color, speed: f
 static func spark_emitter(color: Color, additive := true) -> CPUParticles2D:
 	var particles := CPUParticles2D.new()
 	particles.texture = spark_texture()
-	particles.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	particles.scale_amount_min = SPARK_SIZE
 	particles.scale_amount_max = SPARK_SIZE * 2.0
 	particles.local_coords = false

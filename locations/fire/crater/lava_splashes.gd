@@ -91,7 +91,6 @@ func setup(crater: NelvarCraterData) -> void:
 	data = crater
 	_rng.seed = ("%d:splashes" % crater.world_seed).hash()
 	_next = _rng.randf_range(INTERVAL.x * 0.5, INTERVAL.y * 0.6)
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 
 ## Advances to `time`: a new splash when it is due, stages of the others.
@@ -214,7 +213,6 @@ func add(splash: Splash) -> void:
 	count += 1
 	var size := ceili(maxf(splash.reach, splash.width * 0.5) / STEP) + 8
 	var decal := SplashDecal.new()
-	decal.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	decal.half = size
 	splash.material = ShaderMaterial.new()
 	splash.material.shader = SHADER

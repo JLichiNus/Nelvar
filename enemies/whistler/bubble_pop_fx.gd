@@ -17,7 +17,6 @@ var _drops: Array[Dictionary] = []
 
 
 func _ready() -> void:
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	for i in droplets:
 		var angle := TAU * (i + randf() * 0.7) / droplets
 		_drops.append({

@@ -15,7 +15,6 @@ var _released := false
 func _ready() -> void:
 	top_level = true
 	global_position = Vector2.ZERO
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	# Without puffs there is nothing to do: emit() wakes it up.
 	set_process(not _puffs.is_empty())
 

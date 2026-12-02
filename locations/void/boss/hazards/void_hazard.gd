@@ -29,12 +29,10 @@ var _draws_dark := false
 func _init() -> void:
 	add_to_group("void_hazards")
 	z_index = 3
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 func _ready() -> void:
 	_glow = Node2D.new()
 	_glow.name = "Glow"
-	_glow.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var add := CanvasItemMaterial.new()
 	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	_glow.material = add

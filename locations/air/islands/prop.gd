@@ -14,7 +14,6 @@ func setup(data: NelvarPropData.PropSpec, artwork: NelvarPropArt) -> void:
 	art = artwork
 	name = "%s_%d" % ["Rock" if data.is_solid() else "Bush", data.id]
 	position = data.position
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	collision_layer = 0
 	collision_mask = 0
 	if not data.is_solid():

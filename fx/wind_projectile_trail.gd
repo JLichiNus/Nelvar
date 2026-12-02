@@ -39,7 +39,6 @@ func _ready() -> void:
 	# Позиции частиц — мировые, узел стоит в начале координат.
 	top_level = true
 	global_position = Vector2.ZERO
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	# Без частиц узлу нечего делать: _add() включит его снова.
 	set_process(not _puffs.is_empty())
 

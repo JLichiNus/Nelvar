@@ -220,7 +220,6 @@ func _build_distant() -> void:
 		top.scale = sprite.scale
 		var holder := Node2D.new()
 		holder.position = _distant_plan[i][1]
-		holder.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		# Deeper means darker and more violet.
 		var depth: float = _distant_plan[i][2]
 		holder.modulate = Color(0.32, 0.27, 0.42).lerp(Color(0.14, 0.11, 0.2), depth)

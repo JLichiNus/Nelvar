@@ -29,7 +29,6 @@ var _stopped := false
 func _ready() -> void:
 	top_level = true
 	global_position = Vector2.ZERO
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 
 ## Вихревая частица: рождается на кольце вокруг цели и уходит к ней

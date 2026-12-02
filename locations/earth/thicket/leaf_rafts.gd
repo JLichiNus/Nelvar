@@ -55,14 +55,12 @@ var sunk := 0
 
 func setup(thicket: NelvarThicketData, arts: Array) -> void:
 	data = thicket
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	for i in data.rafts.size():
 		var leaf := Leaf.new()
 		leaf.name = "Raft_%d" % data.rafts[i].id
 		leaf.raft = data.rafts[i]
 		leaf.art = arts[i]
 		leaf.art.bake()
-		leaf.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		add_child(leaf)
 		leaves.append(leaf)
 	sync(0.0)

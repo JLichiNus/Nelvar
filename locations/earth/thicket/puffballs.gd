@@ -104,7 +104,6 @@ func setup(thicket: NelvarThicketData, arts: Array, the_player: NelvarPlayer, pa
 		ball.name = "Puffball_%d" % spec.id
 		ball.spec = spec
 		ball.position = spec.center
-		ball.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		ball.whole = arts[i][0]
 		ball.skin = arts[i][1]
 		ball.whole.bake()

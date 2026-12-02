@@ -14,7 +14,6 @@ func setup(data: NelvarForestData.TreeSpec, artwork: NelvarTreeArt) -> void:
 	position = data.position
 	collision_layer = 1
 	collision_mask = 2
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var circle := CircleShape2D.new()
 	circle.radius = data.trunk_radius
 	var collider := CollisionShape2D.new()

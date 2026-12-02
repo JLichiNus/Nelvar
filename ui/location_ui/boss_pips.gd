@@ -21,7 +21,6 @@ var _shards: Array[Vector4] = []
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	custom_minimum_size = Vector2(0.0, 7.0 * ART_PIXEL)
 
 

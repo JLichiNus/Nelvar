@@ -1,0 +1,4 @@
+# Asset generators in tools/ (run from the project root, see docs/DEVELOPMENT.md → Tools).
+# Tested with numpy 2.5 and Pillow 12.1.
+numpy
+Pillow

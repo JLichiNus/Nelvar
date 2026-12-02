@@ -126,7 +126,6 @@ func _setup_pollen() -> void:
 		motes.scale_amount_max = STEP
 		motes.color = Color(1.0, 0.94, 0.62, 0.85)
 		motes.color_ramp = fade
-		motes.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		_pollen_layer.add_child(motes)
 		_motes.append(motes)
 

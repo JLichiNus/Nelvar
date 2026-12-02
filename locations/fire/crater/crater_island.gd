@@ -28,7 +28,6 @@ var _state := Vector3(-1.0, -1.0, -1.0)
 func setup(spec: NelvarCraterData.Isle, image: Image) -> void:
 	isle = spec
 	name = "Isle_%d" % spec.id
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	reach = (image.get_width() - 1) / 2
 	mask = ImageTexture.create_from_image(image)
 	_rect = Rect2(Vector2(-reach, -reach) * STEP, Vector2(image.get_size()) * STEP)

@@ -36,9 +36,6 @@ func _ready() -> void:
 	add_child(counter_layer)
 	_counter = Label.new()
 	_counter.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# The pixel font is a bitmap: without this it is drawn with the
-	# project's default (linear) filter and comes out blurry.
-	_counter.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_counter.add_theme_font_size_override("font_size", COUNTER_FONT_SIZE)
 	counter_layer.add_child(_counter)
 	# Grows to the left from the top right corner as the number gets longer.
