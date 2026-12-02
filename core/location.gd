@@ -12,9 +12,9 @@ extends Node2D
 ## map has enemies) and the shared interface at Interface (ui/location_ui/location_ui.tscn:
 ## HUD, mutations, pause, cursor). This class hands the player its run and wires the
 ## interface to the player and the reality before anything is ready, puts the player at
-## the visit's entry (enter_player()), and handles the keys all maps share: the mouse
-## wheel zooms, F3 toggles the map's debug view (its outlines, add_outlines(), and
-## _set_debug()).
+## the visit's entry (enter_player()), runs the Rejection where the catalog asks for it
+## (NelvarRejection) and handles the keys all maps share: the mouse wheel zooms, F3
+## toggles the map's debug view (its outlines, add_outlines(), and _set_debug()).
 ##
 ## A map may make its world ahead: a `static func prepare(scene: PackedScene,
 ## world_seed: int) -> Variant` on its script runs its generator from the scene's stored
@@ -28,6 +28,7 @@ extends Node2D
 ## _physics_process advances it: floes, rafts, geysers).
 
 const ZOOM_STEP := 1.15
+const INTERFACE := "res://ui/location_ui/location_ui.tscn"
 
 ## This map in the catalog (locations/): its reality and title come from there.
 @export var definition: NelvarLocationDef
@@ -62,6 +63,15 @@ var time := 0.0
 var clock := 0.0
 ## The wind the map's plants lean in (NelvarSway), null if nothing sways.
 var sway: NelvarSway
+## The reality's intolerance of the Wanderer (GDD §1.2), null on a map with no Rejection
+## (the Void) or no catalog entry.
+var rejection: NelvarRejection
+## Moving from a preview's view to the screen (GameFlow, awaken()): leaving that tree is no
+## leaving of the map — a map's _exit_tree stops nothing then.
+var relocating := false
+## A preview's: the layers it hid and each node's groups it left, given back by awaken().
+var _hidden_layers: Array[CanvasLayer] = []
+var _groups := {}
 ## The interface's message line (the tests read it) and the info panel's status line.
 var message: Label:
 	get:
@@ -76,13 +86,19 @@ var status_label: Label:
 
 
 func _enter_tree() -> void:
+	# Back in a tree after a move (a preview made the map played): set up already.
+	if is_node_ready():
+		return
 	if visit == null:
 		visit = NelvarVisit.standalone(definition)
 	# Before the spawner is ready: with auto_start it spawns in its _ready.
 	var spawner := get_node_or_null(^"Actors/EnemySpawner") as NelvarEnemySpawner
 	if spawner != null:
 		spawner.rng = visit.rng("spawner")
+		spawner.held = visit.preview
 	var own_player := get_node(^"Actors/Player") as NelvarPlayer
+	if visit.preview:
+		_quiet(own_player)
 	# Before the player is ready: its mutations and health come from the run.
 	own_player.attach(visit.run)
 	var interface := get_node(^"Interface") as NelvarLocationUI
@@ -93,10 +109,94 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	world_seed = visit.seed
+	if definition != null and definition.rejection and not visit.preview:
+		rejection = NelvarRejection.new()
+		rejection.setup(self, visit.run.rejection)
+		add_child(rejection)
+	ui.show_rejection(rejection, visit.run.rejection)
+	NelvarPaintQueue.patient = visit.preview
 	_build()
+	NelvarPaintQueue.patient = false
+	if visit.preview:
+		_forget_groups(self)
 	# F6: the map is the scene being played, with no GameFlow change that made it.
 	if get_tree().current_scene == self and not GameFlow.busy:
 		GameFlow.adopt(self)
+
+
+## A preview (NelvarVisit.preview) only shows its world: the player stands still and
+## unseen at the entry (its camera frames the view), the interface is off and hidden —
+## the layers over the world (3 and up: the HUD, the boss bar) with it.
+func _quiet(own_player: NelvarPlayer) -> void:
+	own_player.process_mode = Node.PROCESS_MODE_DISABLED
+	own_player.visible = false
+	var interface := get_node(^"Interface")
+	interface.process_mode = Node.PROCESS_MODE_DISABLED
+	for layer: CanvasLayer in find_children("*", "CanvasLayer", true, false):
+		if layer.layer >= 3 and layer.visible:
+			layer.visible = false
+			_hidden_layers.append(layer)
+
+
+## A preview's nodes leave their groups: whoever looks for the player or the enemies
+## ("player", "enemies") must find the ones played, never these. awaken() gives them back.
+func _forget_groups(node: Node) -> void:
+	var left: Array[StringName] = []
+	for group in node.get_groups():
+		if not String(group).begins_with("_"):
+			node.remove_from_group(group)
+			left.append(group)
+	if not left.is_empty():
+		_groups[node] = left
+	for child in node.get_children():
+		_forget_groups(child)
+
+
+## The preview becomes the map played (GameFlow, at the Rejection, once it is on screen):
+## the run's own visit `real` (the same map and seed), its groups back, its player on the
+## run and seen, a fresh interface bound to it, the Rejection, the enemies let loose.
+func awaken(real: NelvarVisit) -> void:
+	visit = real
+	for node: Node in _groups:
+		if is_instance_valid(node):
+			for group: StringName in _groups[node]:
+				node.add_to_group(group)
+	_groups.clear()
+	for layer in _hidden_layers:
+		if is_instance_valid(layer):
+			layer.visible = true
+	_hidden_layers.clear()
+	player.process_mode = Node.PROCESS_MODE_INHERIT
+	player.visible = true
+	player.take_run(real.run)
+	player.camera.reset_smoothing()
+	_renew_interface()
+	show_seed()
+	if definition != null and definition.rejection:
+		rejection = NelvarRejection.new()
+		rejection.setup(self, real.run.rejection)
+		add_child(rejection)
+	ui.show_rejection(rejection, real.run.rejection)
+	if enemy_spawner != null:
+		enemy_spawner.release()
+
+
+## The preview's interface was bound to a player with no run: a new one, as the scene had it.
+func _renew_interface() -> void:
+	var old := ui
+	var fresh := (load(INTERFACE) as PackedScene).instantiate() as NelvarLocationUI
+	fresh.name = old.name
+	fresh.message_low = old.message_low
+	fresh.message_fade = old.message_fade
+	fresh.player = player
+	fresh.reality = reality
+	fresh.controls = controls
+	var at := old.get_index()
+	remove_child(old)
+	old.queue_free()
+	add_child(fresh)
+	move_child(fresh, at)
+	ui = fresh
 
 
 ## Builds and starts the map for world_seed. On a generation failure: fail().

@@ -51,6 +51,9 @@ var _shown: Array[Occluder] = []
 
 static func add_occluder(node: Node2D, texture: Texture2D, rect: Rect2) -> void:
 	remove_occluder(node)
+	# A map drawn off screen (the next map made ahead, in a SubViewport) hides nobody here.
+	if node.is_inside_tree() and node.get_viewport() != node.get_tree().root:
+		return
 	var occluder := Occluder.new()
 	occluder.node = node
 	occluder.texture = texture

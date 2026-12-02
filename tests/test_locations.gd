@@ -50,6 +50,13 @@ func _check_location(location: NelvarLocationDef) -> void:
 		return
 	for widget in [^"HUD/DamageVignette", ^"HUD/HealthBar", ^"HUD/AbilityBar", ^"HUD/LevelLine", ^"MutationHud"]:
 		_check(ui.get_node(widget).get(&"player") == player, "%s: %s is not bound to the player" % [name, widget])
+	# The Rejection and its meter on the elemental maps, neither in the Void.
+	var bar: Node = ui.get_node_or_null(^"HUD/IntoleranceBar")
+	if location.rejection:
+		_check(game.rejection != null and bar != null and bar.get(&"rejection") == game.rejection,
+			"%s: no Rejection or no meter bound to it" % name)
+	else:
+		_check(game.rejection == null and bar == null, "%s: a Rejection or a meter where there should be none" % name)
 	var mutations: NelvarMutationHud = ui.get_node(^"MutationHud")
 	_check(mutations.visible and mutations.process_mode != Node.PROCESS_MODE_DISABLED,
 		"%s: the mutations are not shown" % name)

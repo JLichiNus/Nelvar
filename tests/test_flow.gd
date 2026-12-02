@@ -3,6 +3,8 @@ extends "res://tests/support/nelvar_test.gd"
 ## one place scenes change — a curtain, one change at a time, a visit handed to the map, the
 ## run carried on to the next map, the pause and /timescale left behind, a death back to
 ## the main menu, /restart a new run on the same map, a map that cannot be made refused.
+## The Rejection: the realities' order from the run's seed, the meter's rules, the rupture
+## and the tear that carries the run on to a reality not yet seen.
 ## Run: godot --headless --path . --script tests/test_flow.gd
 
 const MAP := &"air_islands"
@@ -19,8 +21,9 @@ func _initialize() -> void:
 func _run() -> void:
 	_flow = root.get_node("GameFlow")
 	_check_seeds()
+	_check_route()
 	await _check_flow()
-	_finish("%d flow checks; seeds, visits, the curtain, one change at a time, pause, death, restart." % _checks)
+	_finish("%d flow checks; seeds, visits, the route, the curtain, one change at a time, pause, the Rejection, death, restart." % _checks)
 
 
 # --- Seeds and visits ------------------------------------------------------------------
@@ -52,6 +55,36 @@ func _check_seeds() -> void:
 	var alone := NelvarVisit.standalone(map, 5)
 	_check(alone.seed == 5 and alone.run.seed == 5 and alone.location == map and alone.entry == NelvarVisit.START,
 		"A standalone visit does not take its explicit seed")
+
+
+# --- The realities' order ----------------------------------------------------------------
+
+func _check_route() -> void:
+	var catalog := NelvarLocations.catalog()
+	var orders := {}
+	for run_seed in [SEED, SEED, SEED + 1, SEED + 2, SEED + 3]:
+		var run := NelvarRunState.create(run_seed)
+		var map := catalog.find(MAP)
+		var realities: Array[StringName] = []
+		for i in 4:
+			NelvarVisit.next(run, map)
+			realities.append(map.reality.id)
+			map = run.next_location(catalog)
+		var unique := {}
+		for id in realities:
+			unique[id] = true
+		_check(unique.size() == 4, "A run went to a reality twice before the Void: %s" % [realities])
+		_check(map != null and map.id == NelvarRunState.VOID, "Four Rejections did not end in the Void")
+		var key := ",".join(realities)
+		if orders.has(run_seed):
+			_check(orders[run_seed] == key, "The same run seed took another route")
+		orders[run_seed] = key
+	var routes := {}
+	for key: String in orders.values():
+		routes[key] = true
+	_check(routes.size() > 1, "Every run seed takes the same route")
+	_check(not catalog.find(NelvarRunState.VOID).rejection and catalog.find(MAP).rejection,
+		"The Rejection is on in the Void or off on an elemental map")
 
 
 # --- GameFlow --------------------------------------------------------------------------
@@ -121,10 +154,13 @@ func _check_flow() -> void:
 	_check(next.player.level == 3, "The player's level did not carry to the next map")
 	_check(not paused and Engine.time_scale == 1.0, "The pause or the slow motion outlived the map")
 
+	await _check_rejection(next, run)
+
 	# /restart: a new run on the same map.
+	var played: NelvarLocationDef = _flow.location.definition
 	_check(_flow.restart(), "restart() refused")
 	var restarted = await _settled()
-	_check(restarted != null and _flow.run != run and restarted.definition == map and restarted.player.level == 1,
+	_check(restarted != null and _flow.run != run and restarted.definition == played and restarted.player.level == 1,
 		"restart() did not start a new run on the same map")
 	if restarted == null:
 		return
@@ -142,6 +178,110 @@ func _check_flow() -> void:
 	_check(not curtain.visible and not paused, "The menu came up under the curtain or paused")
 	_check(not _flow.restart(), "restart() went somewhere from the main menu")
 
+
+
+# The meter on `game` grows by its rules, tears at full and the tear carries the run on.
+func _check_rejection(game, run: NelvarRunState) -> void:
+	var rejection = game.rejection
+	_check(rejection != null and game.ui.get_node_or_null("HUD/IntoleranceBar") != null,
+		"An elemental map has no Rejection or no meter")
+	if rejection == null:
+		return
+	var level: float = run.rejection.level
+	game.player.register_kill()
+	_check(is_equal_approx(run.rejection.level, level + rejection.PER_KILL), "A kill did not make the reality more intolerant")
+	var director = game.player.get_node("Mutations")
+	var mutation = director.catalog()[0]
+	var mutations: NelvarMutationState = director.state
+	level = run.rejection.level
+	director.grant(mutation.id, 1)
+	_check(is_equal_approx(run.rejection.level, level + rejection.PER_MUTATION),
+		"A mutation did not make the reality more intolerant")
+	level = run.rejection.level
+	await create_timer(0.5).timeout
+	_check(run.rejection.level > level, "Time on the map did not make the reality more intolerant")
+	game.player.set_health(30.0)
+	var player_level: int = game.player.level
+
+	# The console's /rejection: the meter, the rupture, the heal, the Rejection itself.
+	var console := NelvarCommandTree.new()
+	NelvarConsoleCommands.new(console, self).register()
+	_check(console.execute("/rejection 40").is_empty() and is_equal_approx(run.rejection.level, 40.0),
+		"/rejection 40 did not set the meter")
+	_check(not _flow.has_preview(), "The next map was made ahead before 90%")
+
+	# From 90% the next map is made ahead, to be seen through the cracks: no enemies, nobody
+	# finds its player, the very map the Rejection will go to.
+	_check(console.execute("/rejection 91").is_empty(), "/rejection 91 refused")
+	var asked := Time.get_ticks_msec()
+	while not _flow.has_preview() and Time.get_ticks_msec() - asked < 15000:
+		await process_frame
+	var preview = _flow._preview
+	_check(preview != null and preview.visit.preview and not preview.player.visible, "No next map was made ahead at 90%")
+	var preview_seed := -1
+	if preview != null:
+		preview_seed = preview.world_seed
+		var target := run.next_location(NelvarLocations.catalog())
+		_check(preview.definition == target and preview_seed == run.seed_for_visit(target.id, run.visits.size()),
+			"The map made ahead is not the run's next visit")
+		_check(get_nodes_in_group(&"player") == [game.player], "The map made ahead has a player others can find")
+		_check(not get_nodes_in_group(&"enemies").any(func(enemy: Node) -> bool: return preview.is_ancestor_of(enemy))
+			and preview.find_children("*", "NelvarEnemy", true, false).is_empty(), "The map made ahead has enemies")
+		_check(preview.rejection == null and run.visits.size() == 2, "The map made ahead counts for the run")
+	_check(console.execute("/rejection 100").is_empty(), "/rejection 100 refused")
+	_check(rejection.phase == rejection.Phase.RUPTURE and is_instance_valid(rejection.rifts),
+		"A full meter did not tear the reality")
+	rejection.add(5.0)
+	_check(run.rejection.level == rejection.FULL, "The meter went past full")
+	await create_timer(0.6).timeout
+	_check(not rejection.rifts.rifts.is_empty() and not _flow.busy, "No rift opened, or the Rejection came at once")
+	_check(_flow.location == game, "The reality threw the Wanderer out before its rupture was over")
+	var rifts: Node = rejection.rifts
+	_check(console.execute("/rejection 20").is_empty() and rejection.phase == rejection.Phase.GROWING
+		and is_equal_approx(run.rejection.level, 20.0), "/rejection 20 did not heal the torn reality")
+	await process_frame
+	_check(not is_instance_valid(rifts), "The rifts stayed open after the reality healed")
+
+	var from: StringName = game.reality.id
+	var tear: CanvasLayer = _flow.get_node("Tear")
+	_check(console.execute("/rejection").is_empty() and _flow.busy and game.player.rejected and tear.visible,
+		"/rejection did not begin the Rejection with its tear")
+	var refused := [false]
+	console.printed.connect(func(_text: String, kind: int) -> void:
+		refused[0] = refused[0] or kind == NelvarCommandTree.Output.ERROR)
+	console.execute("/rejection")
+	_check(refused[0], "A second /rejection was let through")
+	# The commands and the tree hold each other: cleared, they are freed.
+	console.clear()
+	var after = await _settled()
+	_check(after != null and after != game, "The Rejection did not carry the Wanderer on")
+	if after == null:
+		return
+	_check(after.reality.id != from and after.visit.run == run and after.visit.number == 2,
+		"The Rejection did not go on to another reality of the same run")
+	_check(after.world_seed == preview_seed, "The map played is not the one seen through the cracks")
+	_check(after == preview, "The map seen through the cracks was made again instead of played")
+	_check(get_nodes_in_group(&"player") == [after.player] and after.player.visible
+		and after.player.can_process(), "The map made ahead woke with no player to play")
+	_check(after.ui.get_node("HUD/HealthBar").get(&"player") == after.player and after.ui.process_mode != Node.PROCESS_MODE_DISABLED
+		and after.ui.get_node("HUD").visible, "The map made ahead woke with no interface")
+	_check(after.enemy_spawner == null or (not after.enemy_spawner.held
+		and not get_nodes_in_group(&"enemies").is_empty()), "The enemies did not come with the Rejection")
+	_check(run.rejection.passed.size() == 1 and run.rejection.passed[0] == from and run.rejection.level < 1.0,
+		"The left reality's meter did not go into the run's sum, or the next one did not start empty")
+	_check(is_equal_approx(after.player.health, after.player.get_max_health()), "The next map did not start with full health")
+	_check(after.player.level == player_level and mutations == run.mutations
+		and after.player.get_node("Mutations").stage_of(mutation.id) == 1,
+		"The level or the mutations did not carry through the Rejection")
+	_check(after.rejection != null and after.rejection.phase == after.rejection.Phase.GROWING
+		and not after.player.rejected, "The next map's reality is torn already or its Wanderer cannot be hurt")
+	var waited := Time.get_ticks_msec()
+	while tear.visible and Time.get_ticks_msec() - waited < 4000:
+		await process_frame
+	_check(not tear.visible and not paused and Engine.time_scale == 1.0,
+		"The tear, the pause or the slow motion outlived the Rejection")
+	_check(not _flow.has_preview() and _flow.get_node_or_null("Preview") == null,
+		"The next map seen through the cracks outlived the Rejection")
 
 
 ## The map GameFlow is changing to, once it is activated and the curtain is up; null if

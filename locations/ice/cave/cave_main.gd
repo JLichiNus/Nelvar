@@ -169,6 +169,8 @@ func _build() -> void:
 
 
 func _exit_tree() -> void:
+	if relocating:
+		return
 	if _queue != null:
 		_queue.stop()
 

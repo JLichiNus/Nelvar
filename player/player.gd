@@ -73,6 +73,8 @@ const STILL_SPEED := 12.0
 var stats := NelvarStats.new()
 ## Console (/god): nothing can hurt the player.
 var god_mode := false
+## The Rejection carries the player away (GameFlow.reject()): nothing hurts them any more.
+var rejected := false
 ## Console (/cooldowns off): abilities are ready again right after use.
 var no_cooldowns := false
 var aim_direction := Vector2.RIGHT
@@ -143,6 +145,23 @@ var _shown_health := 0
 func attach(state: NelvarRunState) -> void:
 	assert(not is_node_ready(), "A player takes its run before it is ready")
 	run = state
+
+
+## A map made ahead becomes the one played (NelvarLocation.awaken()): its player, ready
+## on a run of its own, takes the run — its mutations, level and health (full when the run
+## asks for it, health < 0) — and can be found again.
+func take_run(state: NelvarRunState) -> void:
+	run = state
+	var director := get_node_or_null(^"Mutations") as NelvarMutationDirector
+	if director != null:
+		director.attach(run.mutations)
+	_max_health_now = get_max_health()
+	if health < 0.0:
+		health = _max_health_now
+	health = minf(health, _max_health_now)
+	_emit_health()
+	level_changed.emit(level, level_kills, kills_to_next_level())
+	add_to_group(&"player")
 
 
 func _ready() -> void:
@@ -406,7 +425,7 @@ func recover_at(point: Vector2) -> void:
 
 ## `from`: world point the hit came from (for the damage vignette); INF if none.
 func take_damage(amount: float, from: Vector2 = Vector2.INF) -> void:
-	if _is_dead or god_mode or is_flight_protected() or _invulnerability_left > 0.0 \
+	if _is_dead or god_mode or rejected or is_flight_protected() or _invulnerability_left > 0.0 \
 			or amount <= 0.0:
 		return
 	amount *= _damage_taken_multiplier()

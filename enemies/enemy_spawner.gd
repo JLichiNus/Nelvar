@@ -12,6 +12,10 @@ extends Node2D
 @export var player: Node2D
 # false — ждать вызова start(), например пока генерируется мир.
 @export var auto_start: bool = true
+## The map is made ahead (NelvarVisit.preview): start() brings no enemies until release().
+var held := false
+var _start_asked := false
+var _held_ground: NelvarGround
 @export var initial_count: int = 25
 @export var max_alive: int = 25
 @export var spawn_interval: float = 2.5
@@ -51,6 +55,10 @@ func _ready() -> void:
 
 
 func start(ground: NelvarGround = null) -> void:
+	if held:
+		_start_asked = true
+		_held_ground = ground
+		return
 	if enemy_scene == null and enemy_kinds.is_empty():
 		push_warning("Не назначена сцена врага для спавнера.")
 		return
@@ -59,6 +67,15 @@ func start(ground: NelvarGround = null) -> void:
 		_try_spawn()
 	_spawn_time_left = spawn_interval
 	set_process(true)
+
+
+## The map made ahead is the one played now: the enemies come, as start() asked.
+func release() -> void:
+	held = false
+	if _start_asked:
+		_start_asked = false
+		start(_held_ground)
+		_held_ground = null
 
 
 func _process(delta: float) -> void:

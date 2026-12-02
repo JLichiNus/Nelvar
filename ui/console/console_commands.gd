@@ -47,6 +47,7 @@ func register() -> void:
 	_tree.add(_spawner())
 	_tree.add(_tp())
 	_tree.add(_timescale())
+	_tree.add(_rejection_command())
 	_tree.add(_stats())
 	_tree.add(_restart())
 
@@ -477,6 +478,39 @@ func _timescale() -> NelvarConsoleNode:
 		N.number("scale", 0.05, 10.0).runs(func(a: Dictionary) -> void:
 			Engine.time_scale = a["scale"]
 			_tree.good("Скорость времени ×%s." % _num(Engine.time_scale))))
+
+
+func _rejection_command() -> NelvarConsoleNode:
+	return N.literal("rejection", "Отторжение: без числа — сейчас, с числом — шкала 0–100").runs(
+		func(_a: Dictionary) -> void:
+			var rejection := _rejection()
+			if rejection == null:
+				return
+			if rejection.reject_now():
+				_tree.good("Реальность отторгает Странника.")
+			else:
+				_tree.error("Отторжение уже идёт.")
+	).then(N.number("percent", 0.0, NelvarRejectionState.FULL).runs(func(a: Dictionary) -> void:
+		var rejection := _rejection()
+		if rejection == null:
+			return
+		if not rejection.force_level(a["percent"]):
+			_tree.error("Отторжение уже идёт.")
+		elif rejection.phase == NelvarRejection.Phase.RUPTURE:
+			_tree.good("Нетерпимость 100%%: реальность рвётся, Отторжение через %s с." % _num(
+				rejection.RUPTURE_TIME - rejection.rupture_time))
+		else:
+			_tree.good("Нетерпимость %s%%." % _num(rejection.state.level))))
+
+
+## The map's Rejection; null (and said) on a map without one.
+func _rejection() -> NelvarRejection:
+	# Untyped: NelvarLocation names GameFlow, which a test cannot compile against.
+	var map = _scene_tree.root.get_node(^"GameFlow").location
+	if map == null or map.rejection == null:
+		_tree.error("Здесь нет Отторжения: оно идёт только на стихийных картах забега.")
+		return null
+	return map.rejection
 
 
 func _stats() -> NelvarConsoleNode:

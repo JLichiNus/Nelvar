@@ -15,8 +15,15 @@ static func apply(texture: Texture2D) -> void:
 
 
 func _enter_tree() -> void:
-	apply(cursor)
+	if _on_screen():
+		apply(cursor)
 
 
 func _exit_tree() -> void:
-	apply(null)
+	if _on_screen():
+		apply(null)
+
+
+## A scene drawn off screen (a map previewed in a SubViewport) leaves the cursor alone.
+func _on_screen() -> bool:
+	return get_viewport() == get_tree().root

@@ -21,6 +21,10 @@ var seed := 0
 var entry: StringName = START
 ## Which visit of the run this is, from 0.
 var number := 0
+## Made ahead to be seen, not played: the next map GameFlow shows through the Rejection's
+## cracks (foresee()). It has no enemies, no interface and no player to steer, and nothing
+## in it counts for the run.
+var preview := false
 
 
 ## The next visit of `run`: map `location`, entry `entry`. Its seed comes from the run's
@@ -44,6 +48,16 @@ func rng(purpose: String) -> RandomNumberGenerator:
 	var result := RandomNumberGenerator.new()
 	result.seed = ("%d/%s" % [seed, purpose]).hash()
 	return result
+
+
+## The visit next() would give `run` on `location` now, for a preview: the same map, seed
+## and number, on a run of its own (copied, so the real one does not remember it).
+static func foresee(run: NelvarRunState, location: NelvarLocationDef) -> NelvarVisit:
+	var copy := NelvarRunState.create(run.seed)
+	copy.visits = run.visits.duplicate(true)
+	var visit := next(copy, location)
+	visit.preview = true
+	return visit
 
 
 ## A visit with no run going: a run of its own whose first visit this is. `with_seed`: an

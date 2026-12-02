@@ -55,7 +55,11 @@ few seconds; the mouse wheel scrolls them back while the console is open.
 - `/spawn <enemy> [count]` (at the cursor), `/kill [enemy|boss]` (without an
   argument every enemy but the boss), `/spawner on|off`;
 - `/tp` (to the cursor) or `/tp <x> <y>`, `/timescale <scale>` (kept until
-  `/restart` or a new `/timescale`), `/stats [all]`, `/restart`, `/clear`.
+  `/restart` or a new `/timescale`), `/stats [all]`, `/restart`, `/clear`;
+- `/rejection` — the Rejection now, with its tear (no rifts first); `/rejection
+  <0–100>` — the meter straight to that level: 100 tears the reality (its 10 s of rifts,
+  then the Rejection), less during the rifts heals it (they close). Only on an
+  elemental map of a run.
 
 Code: `ui/console/` — `dev_console.gd` (the `DevConsole` autoload: the look
 and the keys), `command_tree.gd` (parsing and hints), `console_node.gd` (a
@@ -122,6 +126,64 @@ place and the next map's player goes on where the last one stopped. The player k
 nothing of `GameFlow`: it only emits `died`. **Any death goes back to the main menu**
 after `GameFlow.DEATH_DELAY` (1.5 s, paused with the game); the run is over. A death
 screen will take that place.
+
+### The Rejection
+
+The reality of an elemental map grows intolerant of the Wanderer (GDD §1.2):
+`NelvarRejection` (`core/rejection.gd`), which `NelvarLocation` makes on every map whose
+catalog entry has `rejection` on (off on the Void), holds the rules — so much per
+second, per kill (`NelvarPlayer.enemy_killed`), per mutation
+(`NelvarMutationDirector.mutation_applied`) — and the level lives in the run
+(`NelvarRejectionState`, `core/rejection_state.gd`, with the realities already left in
+`passed`). At 100% the reality tears: for `RUPTURE_TIME` (10 s) `NelvarRifts`
+(`fx/rejection/rifts.gd`) opens rifts on screen round the Wanderer, faster and wider
+towards the end, each a `NelvarRift` (`rift.gd`, `rift.gdshader`: the Void behind it,
+deep, and from halfway on an eye watching the Wanderer), and the screen's edges beat
+violet and violet streaks rise from the ground (`rupture_vignette.gdshader`); a low hum
+swells, the camera trembles harder and kicks at every rift, sparks fly
+(`NelvarSparks`, `fx/rejection/sparks.gd`: art-pixel particles drawn by hand). The rifts
+are only a sign: nothing falls in.
+
+From 90% the next map is made ahead: `GameFlow.foresee(map)` loads it on a thread and
+makes it in a `SubViewport` of its own (the screen's size and scale), as a preview —
+`NelvarVisit.foresee()`: the same map, seed and number the run's next visit will have, on
+a copy of the run. A preview map (`NelvarLocation` with `visit.preview`) has no Rejection,
+its spawner is held (`NelvarEnemySpawner.held`: start() is kept for release()), its
+player is off and unseen (its camera frames the view), its interface and the layers over
+the world are off and hidden, and its nodes leave their groups, so nobody finds its player
+or its enemies. It waits only for its urgent art (`NelvarPaintQueue.patient`); the rest is
+painted while the game runs. Its view has no audio listener and draws only while the tear
+shows it (every third frame). The location cursor and the occlusion outlines ignore a
+scene drawn off screen.
+
+Then `GameFlow.reject(map)` carries the run on to `NelvarRunState.next_location()`: a
+map of a reality this run has not been in, picked by the run's seed and the visit's
+number; the Void once all four are done. No curtain: `NelvarRejectionTear`
+(`fx/rejection/rejection_tear.gd` on `GameFlow`'s layer 3, over the world's layers, under
+the HUD's 4) slows time to 10% (the Wanderer with it), then `NelvarCrackWeb`
+(`crack_web.gd`) crawls winding, branching cracks out from the Wanderer and parts them;
+they are drawn into a mask one texel per art pixel, and `rejection_tear.gdshader` shows
+the preview through them (black if it is not made yet: `/rejection` makes it then), the
+old world pushed away and greyed, sparks off the tips and chips off the edges, the screen
+shaking. Once it fills the screen the maps change and nothing is built: the preview
+itself leaves its view (`relocating`: its `_exit_tree` stops nothing) and becomes the
+scene, and `NelvarLocation.awaken()` wakes it — the run's visit, its groups back, its
+player on the run (`NelvarPlayer.take_run()`), a fresh interface, the Rejection, the
+enemies let loose (`NelvarEnemySpawner.release()`). Without a preview (not made in time)
+the map is built as by `enter()`. The landing: a flash, a shockwave over the new map, a burst of sparks, time
+picking up from 30%. Sounds: `assets/audio/sfx/rejection_*.wav`
+(`tools/gen_rejection_sounds.py`). From the start of the tear the player cannot be hurt
+(`NelvarPlayer.rejected`). The left reality's meter goes into the run's
+sum, the next map starts with full health; everything else of the run carries as with
+`enter()`.
+
+The meter is `NelvarIntoleranceBar` (`ui/location_ui/hud/intolerance_bar.gd` and its
+shader), added by `NelvarLocationUI.show_rejection()` in the top right corner, under the
+frames-per-second counter when that is on; one stripe under it per reality left. The
+received mutations' tiles sit in the top left corner, under the info panel when that is
+shown.
+
+### A map on its own
 
 A map opened on its own (F6, a test) makes `NelvarVisit.standalone()`: a run of its
 own, seeded from an explicit seed (the tests), `--seed` or at random. Opened with F6 it
@@ -736,6 +798,7 @@ folder: it has a `.gdignore`). Install their dependencies with
 | `gen_attack_sprites.py` | the sheets of the three attacks `attacks/*/…_sheet.png`; `--preview FILE` also writes an enlarged preview |
 | `gen_sfx.py` | sound effects, see [Effects](#effects) |
 | `gen_boss_sfx.py` | the boss's sounds, see [Boss sounds](#boss-sounds) |
+| `gen_rejection_sounds.py` | the Rejection's sounds `assets/audio/sfx/rejection_*.wav`: a rift opening, the rupture's hum (a seamless loop), the cracks crawling, parting, the landing |
 
 The generators use fixed seeds, so a rerun of an unchanged script gives the same art; it overwrites
 the files in place.
@@ -851,7 +914,11 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   map that cannot be made and leaves the old scene, hands the map its visit and the
   player the run, carries the run to the next map, leaves the pause and slow motion
   behind, sends a death to the main menu after its delay, and `/restart` starts a new
-  run on the same map.
+  run on the same map. The Rejection: a run's seed picks its realities' order, four
+  different realities and then the Void; the meter grows with time, kills and
+  mutations and stops at full, which tears the reality and opens rifts; the tear carries
+  the run on to a reality not yet seen, with the left meter in the sum, full health,
+  the level and the mutations carried, and leaves no tear, pause or slow motion.
 - **Locations** — the catalog knows every scene and «Играть» opens the right
   map; the developer start is one setting, old flags carry over, one option per
   map in the developer menu; every map builds on `NelvarLocation` and gets the shared

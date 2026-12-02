@@ -10,5 +10,6 @@ reality = ExtResource("2")
 title = "ПУСТОТА"
 scene = "res://locations/void/void.tscn"
 random_start = false
+rejection = false
 dev_label = "Запускать игру в Пустоте"
 dev_hint = "«Играть» откроет Пустоту вместо случайной карты"

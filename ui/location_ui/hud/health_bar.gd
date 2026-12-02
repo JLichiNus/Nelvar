@@ -41,7 +41,10 @@ func _ready() -> void:
 		push_warning("Полоске HP не назначен игрок.")
 		return
 	player.connect("health_changed", _on_health_changed)
-	_on_health_changed(player.get("health"), player.get("max_health"))
+	# The maximum with the mutations (a map entered later in the run has them from the start).
+	var maximum: float = player.call("get_max_health") if player.has_method("get_max_health") \
+		else player.get("max_health")
+	_on_health_changed(player.get("health"), maximum)
 
 
 func _draw() -> void:

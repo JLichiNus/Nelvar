@@ -1,7 +1,8 @@
 class_name NelvarLocationUI
 extends Node
 ## Everything a location shows over the world, the same on every map: health, abilities
-## and level, the damage vignette, the mutations (NelvarMutationHud), the pause menu, the
+## and level, the damage vignette, the reality's intolerance (NelvarIntoleranceBar, on a
+## map with the Rejection), the mutations (NelvarMutationHud), the pause menu, the
 ## reality's cursor, the info panel (seed, status, controls; F12) and the messages.
 ##
 ## NelvarLocation sets `player`, `reality` and `controls` in its _enter_tree, before any of
@@ -13,6 +14,10 @@ const LINE_GAP := 0.4
 const LOW_MESSAGE_TOP := -132.0
 const LOW_MESSAGE_BOTTOM := -84.0
 const LOW_MESSAGE_SIZE := 33
+
+## Where the mutations' tiles start from the top, and their space under the info panel.
+const MUTATIONS_TOP := 27.0
+const MUTATIONS_GAP := 12.0
 
 ## Seconds the message line takes to fade in and out.
 @export var message_fade := 0.6
@@ -46,6 +51,10 @@ func _enter_tree() -> void:
 func _ready() -> void:
 	info_panel.visible = GameSettings.show_info_panel
 	GameSettings.info_panel_changed.connect(info_panel.set_visible)
+	# The mutations' tiles keep out from under the info panel.
+	info_panel.visibility_changed.connect(_place_mutations)
+	info_panel.resized.connect(_place_mutations)
+	_place_mutations.call_deferred()
 	controls_label.text = controls
 	message.modulate.a = 0.0
 	if message_low:
@@ -81,6 +90,27 @@ func say(lines: Array[String], hold: float, delay := 0.0) -> void:
 		_message_tween.tween_property(message, "modulate:a", 1.0, message_fade)
 		_message_tween.tween_interval(hold)
 		_message_tween.tween_property(message, "modulate:a", 0.0, message_fade)
+
+
+func _place_mutations() -> void:
+	var hud := get_node(^"MutationHud") as NelvarMutationHud
+	if not is_instance_valid(hud) or not hud.is_node_ready():
+		return
+	var top := MUTATIONS_TOP
+	if info_panel.visible:
+		top = info_panel.get_global_rect().end.y + MUTATIONS_GAP
+	hud.set_strip_top(top)
+
+
+## The reality's intolerance in the top right corner; nothing if `rejection` is null (the
+## Void). `state`: the run's part of it, which the meter also reads its stripes from.
+func show_rejection(rejection: NelvarRejection, state: NelvarRejectionState) -> void:
+	if rejection == null:
+		return
+	var bar := NelvarIntoleranceBar.new()
+	bar.name = "IntoleranceBar"
+	bar.bind(rejection, state)
+	$HUD.add_child(bar)
 
 
 ## The map could not be built: the error stays on the panel even if it is turned off.

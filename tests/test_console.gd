@@ -66,6 +66,10 @@ func _check_errors() -> void:
 	_check(not _tree.execute("/mutation give nope").is_empty(), "An unknown mutation was given")
 	_check(not _tree.execute("/timescale 500").is_empty(), "A value out of range ran")
 	_check(not _tree.execute("/god on off").is_empty(), "An extra word ran")
+	_check(not _tree.execute("/rejection 150").is_empty(), "The meter was set past 100")
+	_errors.clear()
+	_tree.execute("/rejection")
+	_check(not _errors.is_empty(), "/rejection ran where there is no Rejection (the arena)")
 
 
 func _check_mutations(player: NelvarPlayer) -> void:

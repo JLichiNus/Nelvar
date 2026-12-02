@@ -179,6 +179,8 @@ func _process(_delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	if relocating:
+		return
 	if _monolith_task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_monolith_task)
 		_monolith_task = -1

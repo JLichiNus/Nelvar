@@ -1,7 +1,8 @@
 extends Node
 ## Autoload: the only place the game changes scenes. «Играть» starts a run (start_run),
-## a map leads to another (enter), the console starts the run over (restart), the pause
-## menu and a death go back to the main menu (to_menu).
+## a map leads to another (enter), the reality throws the Wanderer on (reject), the
+## console starts the run over (restart), the pause menu and a death go back to the main
+## menu (to_menu).
 ##
 ## A change draws a curtain over the screen (it works during the pause too), makes the
 ## next scene, hands a map its visit (NelvarVisit) before it enters the tree, swaps the
@@ -13,6 +14,11 @@ extends Node
 ## The game stands still under the curtain: the tree is paused while it covers and every
 ## change starts the new scene unpaused at normal speed (the console's /timescale, the
 ## pause menu and a slow-motion moment do not outlive their scene).
+##
+## The Rejection (reject()) draws no curtain: cracks crawl out from the Wanderer and part
+## (NelvarRejectionTear), and through them the next map shows — the real one, made ahead
+## (foresee()) without enemies in a SubViewport of its own; the change is made while it
+## covers the screen, and the map made then for the run is the same map, seen the same way.
 ##
 ## A map opened on its own (F6) adopts itself (adopt()): it gets its music and its death
 ## goes back to the menu, as in a run.
@@ -28,6 +34,8 @@ const MENU_SCENE := "res://ui/main_menu/main_menu.tscn"
 const DEATH_DELAY := 1.5
 ## Over the curtain: the developer console (120) and the display overlay (126+).
 const CURTAIN_LAYER := 110
+## The tear of the Rejection: over the world (its layers go up to 2), under the HUD (4).
+const TEAR_LAYER := 3
 const COVER_TIME := 0.25
 const REVEAL_TIME := 0.35
 
@@ -45,6 +53,15 @@ var _busy := false
 var _watched: NelvarPlayer
 var _death_watch := Callable()
 var _curtain: ColorRect
+var _tear: NelvarRejectionTear
+## The next map made ahead to be seen through the Rejection's cracks (foresee()), its view,
+## and which visit it shows ([map id, visit number]); bumped _preview_turn drops a load.
+var _preview: NelvarLocation
+var _preview_view: SubViewport
+var _preview_key: Array = []
+## The map the preview was made from: asked again by it, nothing is done.
+var _preview_from: NelvarLocation
+var _preview_turn := 0
 var _tween: Tween
 ## Whether the game was paused before the curtain came down (a failed change goes back).
 var _paused_before := false
@@ -63,6 +80,10 @@ func _ready() -> void:
 	_curtain.modulate.a = 0.0
 	_curtain.visible = false
 	layer.add_child(_curtain)
+	_tear = NelvarRejectionTear.new()
+	_tear.name = "Tear"
+	_tear.layer = TEAR_LAYER
+	add_child(_tear)
 
 
 ## «Играть»: a new run (seeded from `--seed` or at random) on `start` or, if null, on the
@@ -88,6 +109,106 @@ func enter(id: StringName, entry: StringName = NelvarVisit.START) -> bool:
 	return _go_to(run, target, entry)
 
 
+## The run's next map, made ahead (NelvarRejection asks at 90%): a preview
+## (NelvarVisit.foresee()) with no enemies, built in a SubViewport that draws only while
+## the Rejection's cracks show it. Its scene and world load on a thread; the map itself is
+## made on the main thread when they are in. Nothing if it is made or being made already.
+func foresee(map: NelvarLocation) -> void:
+	if map == null or map != location or run == null or _preview_from == map:
+		return
+	var target := run.next_location(NelvarLocations.catalog())
+	if target == null or not ResourceLoader.exists(target.scene):
+		return
+	var visit := NelvarVisit.foresee(run, target)
+	var key := [target.id, visit.number]
+	if _preview_key == key:
+		return
+	_drop_preview()
+	_preview_key = key
+	_preview_from = map
+	var turn := _preview_turn
+	var ahead := Thread.new()
+	ahead.start(_load_ahead.bind(target.scene, visit.seed))
+	while ahead.is_alive():
+		await get_tree().process_frame
+	var loaded: Array = ahead.wait_to_finish()
+	if turn != _preview_turn:
+		return
+	var made := (loaded[0] as PackedScene).instantiate() if loaded[0] != null else null
+	var preview := made as NelvarLocation
+	if preview == null:
+		if made != null:
+			made.free()
+		return
+	preview.visit = visit
+	preview.prepared = loaded[1]
+	_preview_view = _make_preview_view()
+	add_child(_preview_view)
+	_preview_view.add_child(preview)
+	_preview = preview
+	_tear.show_preview(_preview_view)
+
+
+## The next map made ahead is there to be seen.
+func has_preview() -> bool:
+	return is_instance_valid(_preview)
+
+
+## The view a preview is drawn in: the screen's size and scale and the root's pixel rules,
+## so it frames its world just as the screen will. It draws only when the tear asks.
+func _make_preview_view() -> SubViewport:
+	var root := get_tree().root
+	var view := SubViewport.new()
+	view.name = "Preview"
+	view.disable_3d = true
+	view.size = root.size
+	view.size_2d_override = Vector2i(root.get_visible_rect().size)
+	view.size_2d_override_stretch = true
+	view.canvas_item_default_texture_filter = root.canvas_item_default_texture_filter
+	view.snap_2d_transforms_to_pixel = root.snap_2d_transforms_to_pixel
+	view.snap_2d_vertices_to_pixel = root.snap_2d_vertices_to_pixel
+	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	# No listener: a previewed map is not heard.
+	view.audio_listener_enable_2d = false
+	return view
+
+
+func _drop_preview() -> void:
+	_preview_turn += 1
+	_preview_key = []
+	_preview_from = null
+	_tear.show_preview(null)
+	if is_instance_valid(_preview_view):
+		_preview_view.queue_free()
+	_preview_view = null
+	_preview = null
+
+
+## The Rejection (NelvarRejection): the reality of `map`, the map being played, throws the
+## Wanderer on to the run's next map (NelvarRunState.next_location()). Its meter goes into
+## the run's sum and the next map starts with full health (GDD §1.3); the player can no
+## longer be hurt. False, nothing done, if another change is going, `map` is not the one
+## played or there is nowhere to go.
+func reject(map: NelvarLocation) -> bool:
+	if _busy or run == null or map == null or map != location:
+		return false
+	var target := run.next_location(NelvarLocations.catalog())
+	if target == null or not ResourceLoader.exists(target.scene):
+		push_error("GameFlow.reject(): no map to go on to")
+		return false
+	_busy = true
+	map.player.rejected = true
+	# Not made ahead (the console's /rejection): it is made now and shows when it can; the
+	# cracks are black till then.
+	foresee(map)
+	var from := map.reality.id if map.reality != null else &""
+	_change_to_map(run, target, NelvarVisit.START, func() -> void:
+		run.rejection.pass_reality(from)
+		# Full health on the next map: its player starts as the first one did.
+		run.player.health = -1.0)
+	return true
+
+
 ## /restart: a new run on the map being played; a scene that is no map (the combat arena,
 ## watch()) is made again.
 func restart() -> bool:
@@ -97,6 +218,7 @@ func restart() -> bool:
 	if _busy or scene == null or scene.scene_file_path.is_empty() or scene.scene_file_path == MENU_SCENE:
 		return false
 	_busy = true
+	_drop_preview()
 	_change_to_scene(scene.scene_file_path)
 	return true
 
@@ -106,6 +228,7 @@ func to_menu() -> bool:
 	if _busy:
 		return false
 	_busy = true
+	_drop_preview()
 	_change_to_menu()
 	return true
 
@@ -131,6 +254,7 @@ func _go_to(next_run: NelvarRunState, target: NelvarLocationDef, entry: StringNa
 		push_error("GameFlow: no scene for the map %s" % (target.id if target != null else &"?"))
 		return false
 	_busy = true
+	_drop_preview()
 	_change_to_map(next_run, target, entry)
 	return true
 
@@ -138,39 +262,89 @@ func _go_to(next_run: NelvarRunState, target: NelvarLocationDef, entry: StringNa
 ## While the curtain comes down, a thread loads the map's scene and makes its world ahead
 ## (NelvarLocation.prepare_scene(): the visit, and so its seed, is known first); the map
 ## itself is made under the curtain. Neither stalls the screen before it is covered.
-func _change_to_map(next_run: NelvarRunState, target: NelvarLocationDef, entry: StringName) -> void:
+##
+## `rejected` (reject()): the tear covers the screen instead of the curtain and runs once
+## the old scene is gone, before the new one enters the tree.
+func _change_to_map(next_run: NelvarRunState, target: NelvarLocationDef, entry: StringName,
+		rejected := Callable()) -> void:
 	var visit := NelvarVisit.next(next_run, target, entry)
-	var ahead := Thread.new()
-	ahead.start(_load_ahead.bind(target.scene, visit.seed))
-	await _cover()
-	# Frame by frame, not blocked: a load on a thread may need the main thread's help.
-	while ahead.is_alive():
-		await get_tree().process_frame
-	var loaded: Array = ahead.wait_to_finish()
-	var packed: PackedScene = loaded[0]
-	var made := packed.instantiate() if packed != null else null
-	var map := made as NelvarLocation
-	if map == null:
-		if made != null:
-			made.free()
-		# The visit was not made: it must not shift the seeds of the run's next visits.
-		next_run.visits.pop_back()
-		push_error("GameFlow: the map %s cannot be made from %s" % [target.id, target.scene])
-		await _fail()
-		return
-	map.visit = visit
-	map.prepared = loaded[1]
+	var tear := rejected.is_valid()
+	# The Rejection with the next map made ahead already: it becomes the map, nothing loads.
+	var ahead: Thread = null
+	if not (tear and _foreseen(visit)):
+		ahead = Thread.new()
+		ahead.start(_load_ahead.bind(target.scene, visit.seed))
+	if tear:
+		await _tear.cover(location.player, target.reality)
+		_hold()
+	else:
+		await _cover()
+	var loaded: Array = [null, null]
+	if ahead != null:
+		# Frame by frame, not blocked: a load on a thread may need the main thread's help.
+		while ahead.is_alive():
+			await get_tree().process_frame
+		loaded = ahead.wait_to_finish()
+	var map: NelvarLocation
+	if tear and _foreseen(visit):
+		map = _take_preview()
+	else:
+		var packed: PackedScene = loaded[0]
+		var made := packed.instantiate() if packed != null else null
+		map = made as NelvarLocation
+		if map == null:
+			if made != null:
+				made.free()
+			# The visit was not made: it must not shift the seeds of the run's next visits.
+			next_run.visits.pop_back()
+			push_error("GameFlow: the map %s cannot be made from %s" % [target.id, target.scene])
+			await _fail()
+			return
+		map.visit = visit
+		map.prepared = loaded[1]
 	if not _swap(map):
 		# The visit was not made: it must not shift the seeds of the run's next visits.
 		next_run.visits.pop_back()
 		await _fail()
 		return
+	# The new scene enters the tree at the end of the frame: the run changes before it.
+	if tear:
+		rejected.call()
 	run = next_run
-	if not map.is_node_ready():
+	if map.visit != visit:
+		# The map made ahead: on screen now — all of it, its children too, the frame after it
+		# entered — it takes the run's visit and wakes.
+		if not map.is_inside_tree():
+			await map.tree_entered
+		await get_tree().process_frame
+		map.relocating = false
+		map.awaken(visit)
+	elif not map.is_node_ready():
 		await map.ready
 	_activate(map)
-	await _reveal()
+	if tear:
+		await _tear.reveal(map.player)
+		_drop_preview()
+	else:
+		await _reveal()
 	_busy = false
+
+
+## The next map made ahead is `visit`'s and built.
+func _foreseen(visit: NelvarVisit) -> bool:
+	return is_instance_valid(_preview) and _preview.is_node_ready() \
+		and _preview_key == [visit.location.id if visit.location != null else &"", visit.number]
+
+
+## The map made ahead leaves its view to become the scene (relocating: nothing in it stops).
+func _take_preview() -> NelvarLocation:
+	var map := _preview
+	_preview = null
+	# Its view keeps the last picture it drew: the tear shows that till the map is on screen.
+	_preview_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	map.relocating = true
+	_preview_view.remove_child(map)
+	return map
 
 
 ## On a thread: the map's scene and its world made ahead, [scene, prepared] (null where
@@ -216,8 +390,14 @@ func _change_to_file(path: String, swapped := Callable()) -> bool:
 	return true
 
 
-## The change could not be made: everything stays as it was.
+## The change could not be made: everything stays as it was (a torn reality heals).
 func _fail() -> void:
+	if _tear.visible:
+		_drop_preview()
+		Engine.time_scale = 1.0
+		if is_instance_valid(location) and is_instance_valid(location.player):
+			location.player.rejected = false
+		await _tear.abort()
 	await _reveal()
 	get_tree().paused = _paused_before
 	_busy = false
@@ -282,12 +462,17 @@ func _on_player_died(scene: Node) -> void:
 
 ## The curtain comes down and the game stops under it.
 func _cover() -> void:
+	_hold()
+	_curtain.visible = true
+	await _fade(1.0, COVER_TIME)
+
+
+## The game stops under whatever covers it.
+func _hold() -> void:
 	_paused_before = get_tree().paused
 	get_tree().paused = true
 	# Keys must not press a focused button under the curtain (the curtain stops the mouse).
 	get_viewport().gui_release_focus()
-	_curtain.visible = true
-	await _fade(1.0, COVER_TIME)
 
 
 func _reveal() -> void:

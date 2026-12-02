@@ -46,7 +46,7 @@ func _input(event: InputEvent) -> void:
 		if index >= 0 and index < _buttons.size():
 			get_viewport().set_input_as_handled()
 			_choose(index)
-	elif mutate and not get_tree().paused and _director.has_pending():
+	elif mutate and not get_tree().paused and not _changing_scene() and _director.has_pending():
 		get_viewport().set_input_as_handled()
 		_open()
 
@@ -162,3 +162,10 @@ func _card_style(background: Color, border: Color) -> StyleBoxFlat:
 
 func _exit_tree() -> void:
 	_close()
+
+
+## GameFlow is changing scenes (the Rejection's tear): no choice opens. Looked up, not
+## named: the tests compile this before the autoloads exist.
+func _changing_scene() -> bool:
+	var flow := get_tree().root.get_node_or_null(^"GameFlow")
+	return flow != null and flow.get(&"busy")

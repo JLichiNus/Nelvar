@@ -11,8 +11,12 @@ extends RefCounted
 ## Not seeded: the enemies' own behaviour (their AI and effects use the global randf()),
 ## so a fight replays only as far as the player and the enemies do the same.
 
+## The map every run ends in, once each reality has thrown the Wanderer out.
+const VOID := &"void"
+
 var player := NelvarPlayerProgress.new()
 var mutations := NelvarMutationState.new()
+var rejection := NelvarRejectionState.new()
 ## The run's seed.
 var seed := 0
 ## Every visit so far, in order: {id, seed, entry} (NelvarVisit.next()).
@@ -51,3 +55,25 @@ func start_rng() -> RandomNumberGenerator:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = ("%d/start" % seed).hash()
 	return rng
+
+
+## Where the Rejection carries the Wanderer from the map being played (the visits made so
+## far): a map of a reality this run has not been in yet, picked among the maps «Играть»
+## may start on with a generator of the run's seed and the visit's number — the realities'
+## order is random and the same for the same seed (GDD §1.1). Every reality visited: the
+## Void (VOID). Null if neither is in the catalog.
+func next_location(catalog: NelvarLocationCatalog) -> NelvarLocationDef:
+	var seen := {}
+	for visit in visits:
+		var map := catalog.find(visit.id)
+		if map != null and map.reality != null:
+			seen[map.reality.id] = true
+	var left: Array[NelvarLocationDef] = []
+	for map in catalog.random_starts():
+		if map.reality != null and not seen.has(map.reality.id):
+			left.append(map)
+	if left.is_empty():
+		return catalog.find(VOID)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = ("%d/route/%d" % [seed, visits.size()]).hash()
+	return left[rng.randi_range(0, left.size() - 1)]

@@ -4,7 +4,7 @@
 [ext_resource type="Script" path="res://ui/location_ui/boss_pips.gd" id="boss_pips"]
 
 [node name="BossHud" type="CanvasLayer"]
-layer = 3
+layer = 4
 script = ExtResource("boss_hud")
 
 [node name="BossBar" type="VBoxContainer" parent="."]

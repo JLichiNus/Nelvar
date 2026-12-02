@@ -13,7 +13,7 @@
 script = ExtResource("location_ui")
 
 [node name="HUD" type="CanvasLayer" parent="."]
-layer = 3
+layer = 4
 
 [node name="DamageVignette" type="ColorRect" parent="HUD"]
 layout_mode = 3

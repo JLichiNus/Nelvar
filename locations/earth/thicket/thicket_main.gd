@@ -156,6 +156,8 @@ func is_painting() -> bool:
 
 ## Leaving while still painting: the painters drop what is left, then the scene can go.
 func _exit_tree() -> void:
+	if relocating:
+		return
 	if art != null:
 		art.stop()
 

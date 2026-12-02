@@ -1,5 +1,6 @@
-extends HBoxContainer
-## Received mutations along the top of the screen, in the order they came.
+extends HFlowContainer
+## Received mutations in the top left corner, a row from left to right in the order they
+## came, wrapping onto the next row when it is full.
 ## Hovering a tile shows its short summary at once, right under it; the full
 ## description is in the pause menu's inventory.
 ##
@@ -20,8 +21,9 @@ var _hovered: NelvarMutationIcon
 
 func bind(director: NelvarMutationDirector) -> void:
 	_director = director
-	add_theme_constant_override("separation", GAP)
-	alignment = BoxContainer.ALIGNMENT_CENTER
+	add_theme_constant_override("h_separation", GAP)
+	add_theme_constant_override("v_separation", GAP)
+	alignment = FlowContainer.ALIGNMENT_BEGIN
 	_hint = PanelContainer.new()
 	# Out of the row's layout, but still inheriting its theme.
 	_hint.top_level = true

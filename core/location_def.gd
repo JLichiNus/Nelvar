@@ -12,8 +12,12 @@ extends Resource
 ## The info panel's title, before the seed: "ЛЁД 2 · ПЕЩЕРА".
 @export var title := ""
 @export_file("*.tscn") var scene := ""
-## «Играть» picks among the maps with this on when no developer start is set.
+## «Играть» picks among the maps with this on when no developer start is set; the
+## Rejection carries the Wanderer on among them too (NelvarRunState.next_location()).
 @export var random_start := false
+## The map's reality grows intolerant of the Wanderer and throws them on (NelvarRejection,
+## GDD §1.2). Off on the Void, where the run ends.
+@export var rejection := true
 
 @export_group("Developer menu")
 ## The start option's line: "Запускать игру в Огне".

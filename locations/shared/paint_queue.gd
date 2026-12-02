@@ -16,6 +16,9 @@ const WAIT_LIMIT_MS := 60000
 
 ## Painters: one a physical core, more slow each other down.
 static var threads := clampi(OS.get_processor_count() >> 1, 2, 12)
+## Set while a map made ahead builds (NelvarLocation, a preview): nothing is waited for
+## but the jobs marked urgent, the rest is painted while the game runs.
+static var patient := false
 
 var _paint: Callable
 var _lay: Callable
@@ -55,6 +58,8 @@ func add(job: Variant, distance: float, urgent: bool = false) -> void:
 
 ## Starts painting the urgent jobs and those within `reach` of the start.
 func start(reach: float) -> void:
+	if patient:
+		reach = -0.5
 	_pending.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	var now: Array = []
 	for entry: Array in _pending:

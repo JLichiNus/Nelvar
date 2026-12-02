@@ -23,7 +23,7 @@ var _ripe_toast: PanelContainer
 @onready var _adaptation: AdaptationWidget = $Adaptation
 @onready var _choice: MutationChoice = $Choice
 @onready var _toasts: VBoxContainer = $Toasts
-@onready var _strip: HBoxContainer = $Strip
+@onready var _strip: HFlowContainer = $Strip
 
 
 func _ready() -> void:
@@ -130,6 +130,13 @@ static func action_key_name(action: StringName) -> String:
 			var code := key.physical_keycode if key.keycode == KEY_NONE else key.keycode
 			return OS.get_keycode_string(code)
 	return String(action)
+
+
+## The tiles' row starts `top` screen pixels from the top (under the info panel, F12).
+func set_strip_top(top: float) -> void:
+	var height := _strip.offset_bottom - _strip.offset_top
+	_strip.offset_top = top
+	_strip.offset_bottom = top + height
 
 
 func _remove_toast(toast: PanelContainer) -> void:
