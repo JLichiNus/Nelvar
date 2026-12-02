@@ -65,6 +65,7 @@ enum Eye { OPEN, BLINK, FOCUS, DIZZY }
 @export var bonk_bounce: float = 220.0
 
 @export_category("Visual")
+## The art (NelvarRunnerArt) is painted in these.
 @export_range(1, 8, 1) var pixel_size: int = 3
 @export var outline_color := Color("3b2a4f")
 @export var shade_color := Color("a99ccc")
@@ -134,7 +135,7 @@ func _ready() -> void:
 		sprite.position = Vector2(0.0, -_feet_height())
 	visual.position = Vector2(0.0, _feet_height())
 	shadow.position = Vector2(0.0, _feet_height())
-	shadow_sprite.texture = _cached_texture("shadow", 0, _paint_shadow)
+	shadow_sprite.texture = NelvarRunnerArt.shadow(self)
 	shadow_sprite.scale = Vector2.ONE * pixel_size
 	chirp_sound.stream = chirp_stream
 	stars.draw.connect(_draw_stars)
@@ -509,11 +510,10 @@ func _set_look(pose: Pose, eye: Eye) -> void:
 	var pose_changed := pose != _pose
 	if pose_changed:
 		_pose = pose
-		legs.texture = _cached_texture("legs", pose, _paint_legs.bind(pose))
+		legs.texture = NelvarRunnerArt.legs(self, pose)
 	if pose_changed or eye != _eye or body.texture == null:
 		_eye = eye
-		var variant := _body_variant(pose)
-		body.texture = _cached_texture("body", variant * 8 + eye, _paint_body.bind(variant, eye))
+		body.texture = NelvarRunnerArt.body(self, pose, eye)
 
 
 # The dashed arrow on the ground, under the Runner (it is drawn before its
@@ -594,154 +594,3 @@ func _finish_death() -> void:
 	if _leave_behind(_dust):
 		_dust.release()
 	queue_free()
-
-
-# --- art ----------------------------------------------------------------------
-
-func _body_variant(pose: Pose) -> int:
-	match pose:
-		Pose.CROUCH:
-			return 1
-		Pose.DASH:
-			return 2
-		Pose.DIZZY:
-			return 3
-	return 0
-
-
-func _cached_texture(kind: String, variant: int, painter: Callable) -> ImageTexture:
-	var key := "runner|%s|%d|%d|%s" % [kind, variant, pixel_size, [
-		outline_color, shade_color, base_color, light_color, wing_color, eye_white,
-		eye_color, crest_color, crest_dark, leg_color, leg_back_color, shadow_color]]
-	return NelvarEnemyArt.texture(key, painter)
-
-
-# Facing right (the sprite is flipped to face left). Tail feathers and crest
-# behind, then the egg-shaped body lit from the upper left with a pale belly,
-# a wing, the eye and a little beak. Variants: 0 upright, 1 crouched (lower,
-# crest up, ready), 2 dashing (stretched, crest and tail flat back), 3 dazed
-# (sat down, crest drooping).
-func _paint_body(variant: int, eye: Eye) -> Image:
-	var image := Image.create(CANVAS.x, CANVAS.y, false, Image.FORMAT_RGBA8)
-	var center := [Vector2(11.5, 10.0), Vector2(11.5, 12.0), Vector2(12.5, 11.0), Vector2(11.5, 12.0)][variant] as Vector2
-	var radii := [Vector2(6.8, 5.6), Vector2(7.2, 5.0), Vector2(7.6, 4.8), Vector2(7.0, 5.2)][variant] as Vector2
-	# Crest feathers: base offsets from the top of the body -> tip offsets.
-	var crest_tips := [
-		[Vector2(-3, -4), Vector2(-1, -5), Vector2(1, -4)],
-		[Vector2(-1, -5), Vector2(1, -6), Vector2(3, -5)],
-		[Vector2(-6, -1), Vector2(-6, -2), Vector2(-5, -3)],
-		[Vector2(2, -2), Vector2(3, -1), Vector2(4, 0)],
-	][variant] as Array
-	var top := center + Vector2(0.5, -radii.y + 0.6)
-	for i in 3:
-		var base := top + Vector2(i - 1, 0)
-		_line(image, base, base + crest_tips[i], crest_color, crest_dark)
-	# Tail: two feathers at the back.
-	var back := center + Vector2(-radii.x + 0.8, -0.5)
-	var tail := [Vector2(-3, -2), Vector2(-3, 0)] if variant != 2 else [Vector2(-4, -1), Vector2(-4, 0)]
-	for tip in tail:
-		_line(image, back, back + tip, shade_color, outline_color)
-
-	var light := Vector3(-0.45, -0.65, 0.61).normalized()
-	for y in CANVAS.y:
-		for x in CANVAS.x:
-			var p := Vector2(x + 0.5, y + 0.5)
-			if not _in_ellipse(p, center, radii):
-				continue
-			var color := outline_color
-			if _in_ellipse(p + Vector2.RIGHT, center, radii) and _in_ellipse(p + Vector2.LEFT, center, radii) \
-					and _in_ellipse(p + Vector2.DOWN, center, radii) and _in_ellipse(p + Vector2.UP, center, radii):
-				var d := (p - center) / radii
-				var normal := Vector3(d.x, d.y, sqrt(maxf(0.0, 1.0 - d.length_squared())))
-				var brightness := normal.dot(light)
-				color = shade_color if brightness < 0.25 else (base_color if brightness < 0.8 else light_color)
-				# Pale belly, low at the front.
-				if d.y > 0.25 and d.x > -0.2 and brightness >= 0.0:
-					color = light_color
-				# The wing: a darker feathered patch on the flank.
-				var w := (p - (center + Vector2(-1.5, 0.8))) / Vector2(3.6, 2.3)
-				if w.length_squared() <= 1.0:
-					color = wing_color if w.length_squared() > 0.45 or w.x < -0.3 else shade_color
-			image.set_pixel(x, y, color)
-
-	# Beak at the front, a little below the eye.
-	var eye_at := Vector2i((center + Vector2(radii.x * 0.45, -radii.y * 0.3)).floor())
-	var beak := Vector2i(roundi(center.x + radii.x - 0.5), eye_at.y + 1)
-	if variant == 3:
-		beak.y += 1
-	image.set_pixelv(beak, crest_color)
-	image.set_pixelv(beak + Vector2i.RIGHT, crest_color)
-	image.set_pixelv(beak + Vector2i(2, 0), crest_dark)
-	image.set_pixelv(beak + Vector2i.DOWN, crest_dark)
-	image.set_pixelv(beak + Vector2i(1, 1), crest_dark)
-
-	match eye:
-		Eye.OPEN:
-			image.set_pixelv(eye_at + Vector2i(-1, -1), eye_white)
-			image.set_pixelv(eye_at + Vector2i(-1, 0), eye_white)
-			image.set_pixelv(eye_at + Vector2i(0, -1), eye_color)
-			image.set_pixelv(eye_at, eye_color)
-		Eye.BLINK:
-			image.set_pixelv(eye_at + Vector2i(-1, 0), eye_color)
-			image.set_pixelv(eye_at, eye_color)
-		Eye.FOCUS:
-			# Narrowed, with a brow pressed down over it.
-			image.set_pixelv(eye_at + Vector2i(-1, -1), eye_color)
-			image.set_pixelv(eye_at + Vector2i(-2, -2), eye_color)
-			image.set_pixelv(eye_at + Vector2i(-1, 0), eye_white)
-			image.set_pixelv(eye_at, eye_color)
-		Eye.DIZZY:
-			for offset in [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1), Vector2i(-1, 0),
-					Vector2i(1, 0), Vector2i(-1, 1), Vector2i(0, 1), Vector2i(1, 1)]:
-				image.set_pixelv(eye_at + offset, eye_color)
-			image.set_pixelv(eye_at, eye_white)
-	return image
-
-
-# Two thin legs from the hips to the feet, the far one darker; each foot has
-# a toe pointing forward (backward when the legs trail behind in a dash).
-func _paint_legs(pose: Pose) -> Image:
-	var image := Image.create(CANVAS.x, CANVAS.y, false, Image.FORMAT_RGBA8)
-	var g := float(GROUND_ROW)
-	# Joints from the hip to the foot (a knee between when it is bent), for
-	# the far leg, then the near one.
-	var legs_of := {
-		Pose.STAND: [[Vector2(10, 15), Vector2(9, g)], [Vector2(12, 15), Vector2(13, g)]],
-		Pose.RUN_0: [[Vector2(10, 15), Vector2(7, g)], [Vector2(12, 15), Vector2(15, g)]],
-		Pose.RUN_1: [[Vector2(10, 15), Vector2(10, g)], [Vector2(12, 15), Vector2(14, 17), Vector2(12, g - 2)]],
-		Pose.RUN_2: [[Vector2(10, 15), Vector2(14, g)], [Vector2(12, 15), Vector2(8, g)]],
-		Pose.RUN_3: [[Vector2(10, 15), Vector2(12, 17), Vector2(10, g - 2)], [Vector2(12, 15), Vector2(11, g)]],
-		Pose.CROUCH: [[Vector2(10, 16), Vector2(12, 18), Vector2(10, g)], [Vector2(12, 16), Vector2(14, 18), Vector2(13, g)]],
-		Pose.DASH: [[Vector2(10, 15), Vector2(4, 16)], [Vector2(11, 15), Vector2(5, 18)]],
-		Pose.DIZZY: [[Vector2(10, 16), Vector2(7, g)], [Vector2(13, 16), Vector2(16, g)]],
-	}
-	var pair: Array = legs_of[pose]
-	for i in 2:
-		var leg: Array = pair[i]
-		var color := leg_back_color if i == 0 else leg_color
-		for j in leg.size() - 1:
-			_line(image, leg[j], leg[j + 1], color, color)
-		var foot: Vector2 = leg[leg.size() - 1]
-		var toe := -1 if pose == Pose.DASH else 1
-		_put(image, Vector2i(foot) + Vector2i(toe, 0), color)
-	return image
-
-
-func _line(image: Image, from: Vector2, to: Vector2, color: Color, tip_color: Color) -> void:
-	var steps := maxi(int(maxf(absf(to.x - from.x), absf(to.y - from.y))), 1)
-	for i in steps + 1:
-		var at := Vector2i(from.lerp(to, float(i) / steps).round())
-		_put(image, at, tip_color if i == steps else color)
-
-
-func _put(image: Image, at: Vector2i, color: Color) -> void:
-	if at.x >= 0 and at.y >= 0 and at.x < image.get_width() and at.y < image.get_height():
-		image.set_pixelv(at, color)
-
-
-func _in_ellipse(p: Vector2, center: Vector2, radii: Vector2) -> bool:
-	return ((p - center) / radii).length_squared() <= 1.0
-
-
-func _paint_shadow() -> Image:
-	return NelvarEnemyArt.shadow(Vector2(6.5, 2.2), shadow_color)

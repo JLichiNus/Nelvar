@@ -1,3 +1,4 @@
+class_name NelvarWindWave
 extends Area2D
 
 # Спрайтшит генерирует tools/gen_attack_sprites.py: колонки — кадры расширения,
@@ -46,6 +47,22 @@ var _last_progress := 0.0
 func _ready() -> void:
 	body_entered.connect(_on_body_entered)
 	area_entered.connect(_on_area_entered)
+
+
+## The player's numbers for this wave (NelvarPlayerAttacks), before launch(): ranges and
+## the duration scale the scene's own; `attack_rate` speeds the wave up.
+func setup(wave_damage: float, range_scale: float, size_scale: float, attack_rate: float) -> void:
+	damage = wave_damage
+	travel_distance *= range_scale
+	size_multiplier = size_scale
+	if attack_rate != 1.0:
+		duration /= maxf(attack_rate, 0.05)
+
+
+## Hits only what can be seen from `from` (walls on `mask` block it); mask 0: everything.
+func set_sight(from: Vector2, mask: int) -> void:
+	sight_from = from
+	sight_mask = mask
 
 
 ## Monitoring and monitorable stay as wind_wave.tscn has them: the wave finds what it

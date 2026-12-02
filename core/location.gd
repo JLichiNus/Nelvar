@@ -159,10 +159,6 @@ func show_seed() -> void:
 	ui.seed_label.text = "%s · СИД %d" % [title, world_seed]
 
 
-func set_status(text: String) -> void:
-	ui.status_label.text = text
-
-
 ## A line over the game (a hint after a fall, a warning) after `delay` seconds: `hold`
 ## seconds, message_hold if not given.
 func say(text: String, hold := -1.0, delay := 0.0) -> void:

@@ -10,7 +10,6 @@ const RING_TIME := 0.06
 var radius := 9.0
 var height := 19.0
 var rim := Color.WHITE
-var outline := Color.BLACK
 var droplets := 7
 
 var _age := 0.0

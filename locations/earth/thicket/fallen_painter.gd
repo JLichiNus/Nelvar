@@ -54,7 +54,7 @@ class PlatePlan extends NelvarGiantArt.Plan:
 ## fungi and ferns on it; the broken end is open from above (its splintered rim, the rotten
 ## wood inside); breaches in the south side show the dark inside. Cut along its length. In
 ## one go here; plan_fallen(), paint_fallen_rows() for each band and finish_fallen() paint the
-## same on several threads.
+## same on several threads. Only tests paint in one go.
 func paint_fallen(fallen: NelvarThicketData.Fallen) -> Array[Piece]:
 	var plan := plan_fallen(fallen)
 	var bands := []
@@ -296,6 +296,7 @@ func _fallen_growth(sheet: Sheet, fallen: NelvarThicketData.Fallen, rng: RandomN
 ## on edge, stones caught in it, rootlets hanging off. In one go here; plan_plate(),
 ## paint_plate_columns() for each of PlatePlan.columns() (on any threads) and finish_plate()
 ## paint the same: a ground pixel paints only up its own column, so the columns never meet.
+## Only tests paint in one go.
 func paint_plate(fallen: NelvarThicketData.Fallen) -> Piece:
 	var plan := plan_plate(fallen)
 	var bands := []

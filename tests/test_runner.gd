@@ -51,11 +51,11 @@ func _check_art() -> void:
 	_fresh_world()
 	var runner := _add_runner(Vector2.ZERO)
 	for pose in NelvarRunner.Pose.values():
-		_check(not runner._paint_legs(pose).is_invisible(), "Legs of pose %d are empty" % pose)
+		_check(not NelvarRunnerArt.paint_legs(runner, pose).is_invisible(), "Legs of pose %d are empty" % pose)
 	var seen := {}
 	for variant in 4:
 		for eye in NelvarRunner.Eye.values():
-			var image := runner._paint_body(variant, eye)
+			var image := NelvarRunnerArt.paint_body(runner, variant, eye)
 			_check(not image.is_invisible(), "Body %d/%d is empty" % [variant, eye])
 			seen[image.get_data()] = true
 	_check(seen.size() == 16, "Body variants repeat: %d unique" % seen.size())

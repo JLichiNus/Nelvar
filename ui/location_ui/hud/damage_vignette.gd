@@ -28,7 +28,7 @@ func _ready() -> void:
 
 
 func _on_damaged(_amount: float, from: Vector2) -> void:
-	var strength := GameSettings.damage_vignette_strength()
+	var strength := GameSettings.damage_vignette
 	if strength <= 0.0:
 		return
 	var direction := Vector2.ZERO

@@ -72,10 +72,6 @@ func setup(void_data: NelvarVoidData, player_node: NelvarPlayer, monolith: Nelva
 	world_layer.add_child(_barrier)
 
 
-func boss_spawn_position() -> Vector2:
-	return data.arena_center
-
-
 func _physics_process(_delta: float) -> void:
 	if started or player == null or player.is_falling():
 		return

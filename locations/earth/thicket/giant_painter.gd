@@ -30,6 +30,7 @@ static func trunk_top(giant: NelvarThicketData.Giant) -> float:
 
 # --- Trunks: in one go, or planned, painted in bands on any threads, then finished --------
 
+## In one go: only tests use it.
 func paint_trunk(giant: NelvarThicketData.Giant) -> NelvarSpriteArt:
 	return _trunks.paint_trunk(giant)
 
@@ -48,6 +49,7 @@ func finish_trunk(plan: TrunkPlan, bands: Array) -> NelvarSpriteArt:
 
 # --- The fallen giant and its root plate --------------------------------------------------
 
+## In one go: only tests use it.
 func paint_fallen(fallen: NelvarThicketData.Fallen) -> Array[Piece]:
 	return _fallen.paint_fallen(fallen)
 
@@ -64,6 +66,7 @@ func finish_fallen(plan: FallenPlan, bands: Array) -> Array[Piece]:
 	return _fallen.finish_fallen(plan, bands)
 
 
+## In one go: only tests use it.
 func paint_plate(fallen: NelvarThicketData.Fallen) -> Piece:
 	return _fallen.paint_plate(fallen)
 

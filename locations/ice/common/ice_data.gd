@@ -207,9 +207,6 @@ class Thing:
 	func is_tree() -> bool:
 		return kind == Kind.PINE or kind == Kind.DEAD_TREE
 
-	func is_plant() -> bool:
-		return kind == Kind.DRY_GRASS or kind == Kind.SHRUB
-
 
 var world_seed := 0
 ## The walkable ground: its outline stops everyone.

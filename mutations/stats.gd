@@ -112,6 +112,7 @@ func set_source(source: StringName, modifiers: Array) -> void:
 	changed.emit()
 
 
+## Only tests use it.
 func sources() -> Array:
 	return _sources.keys()
 

@@ -216,26 +216,16 @@ var sdf_size := Vector2i.ZERO
 var path_origin := Vector2.INF
 
 const _HALL_CELL := 256.0
-const _LINE_CELL := 128.0
+const LINE_CELL := 128.0
 const _LINE_REACH := 200.0
 var _hall_grid := {}
 ## Cell -> [passage index, segment index] near it.
 var _passage_grid := {}
 const _NO_ENTRIES := []
-## Cell -> Vector2i(chasm index, segment index) near it.
-var _chasm_grid := {}
-var _walkable := PackedByteArray()
-var _path_size := Vector2i.ZERO
-var _path_cell := Vector2i(-1073741824, 0)
-var _path := PackedFloat32Array()
-
-
-func main_halls() -> int:
-	var total := 0
-	for hall in halls:
-		if hall.is_main():
-			total += 1
-	return total
+## Cell of LINE_CELL -> Vector2i(chasm index, segment index) near it.
+var chasm_grid := {}
+## The spawner's path grid, made on the first path_distance().
+var _paths: NelvarCavePaths
 
 
 func zone_count(zone: Zone) -> int:
@@ -314,15 +304,6 @@ func passage_near(point: Vector2) -> Vector3:
 		if distance < best.y:
 			best = Vector3(entry.x, distance, passage.lengths[entry.y] + a.distance_to(closest))
 	return best
-
-
-## How far inside a passage's corridor the point is (its half width there minus the
-## distance from the centre line): positive inside, -1000 far away.
-func passage_depth(point: Vector2) -> float:
-	var near := passage_near(point)
-	if near.x < 0:
-		return -1000.0
-	return passages[int(near.x)].half_width_at(near.z) - near.y
 
 
 ## On the smooth ice of an icy passage: inside its corridor (and a little more), out of
@@ -459,7 +440,7 @@ func melt_depth(point: Vector2) -> float:
 func chasm_sample(point: Vector2) -> Vector2:
 	var raw := -1000.0
 	var nearest := {}
-	for entry: Vector2i in _chasm_grid.get(_line_cell(point), []):
+	for entry: Vector2i in chasm_grid.get(_line_cell(point), []):
 		var chasm := chasms[entry.x]
 		var a := chasm.points[entry.y]
 		var b := chasm.points[entry.y + 1]
@@ -571,137 +552,14 @@ func depth_anchors() -> PackedVector2Array:
 
 # --- Paths for the spawner -------------------------------------------------------------
 
-## Length of the way on foot from the player (path_origin) to the point, over a grid of
-## PATH_CELL; INF where it cannot be walked to (or is further than about 2600). The grid
-## is searched again when the player moves to another cell.
+## Length of the way on foot from the player (path_origin) to the point (NelvarCavePaths);
+## INF where it cannot be walked to (or is further than about 2600).
 func path_distance(point: Vector2) -> float:
 	if not path_origin.is_finite():
 		return 0.0
-	_update_paths()
-	var cell := _path_cell_of(point)
-	var best := INF
-	for dy in range(-1, 2):
-		for dx in range(-1, 2):
-			var c := cell + Vector2i(dx, dy)
-			if c.x < 0 or c.y < 0 or c.x >= _path_size.x or c.y >= _path_size.y:
-				continue
-			var value := _path[c.y * _path_size.x + c.x]
-			if value < INF:
-				var center := bounds.position + (Vector2(c) + Vector2(0.5, 0.5)) * PATH_CELL
-				best = minf(best, value + center.distance_to(point))
-	return best
-
-
-func _path_cell_of(point: Vector2) -> Vector2i:
-	return Vector2i(((point - bounds.position) / PATH_CELL).floor())
-
-
-## The walkable cells of the path grid (once), row by row on several cores: off the walls
-## by 6, out of the chasms and the open water.
-func _build_walkable() -> void:
-	_path_size = Vector2i((bounds.size / PATH_CELL).ceil())
-	# Written here, so the buffer is its own before the row tasks write into it.
-	_walkable.resize(_path_size.x * _path_size.y)
-	_walkable.fill(0)
-	# Where water_depth() looks at all: the open lakes, each within its reach + 300.
-	var waters := PackedVector3Array()
-	for i in lakes.size():
-		if pools[i] == Pool.OPEN:
-			var shape := lakes[i].shape
-			waters.append(Vector3(shape.center.x, shape.center.y, pow(shape.reach() + 300.0, 2.0)))
-	var group := WorkerThreadPool.add_group_task(_walkable_row.bind(waters), _path_size.y, NelvarPaintQueue.threads,
-		true, "Cave paths")
-	WorkerThreadPool.wait_for_group_task_completion(group)
-
-
-## One row of the path grid. wall_depth() is written out; chasm_depth() and water_depth()
-## are only called where they can find something (a chasm listed in the cell, an open
-## lake in reach): elsewhere they give -1000.
-func _walkable_row(y: int, waters: PackedVector3Array) -> void:
-	var walkable := _walkable
-	var width := _path_size.x
-	var origin := bounds.position
-	var field := sdf
-	var field_origin := sdf_origin
-	var field_w := sdf_size.x
-	var field_h := sdf_size.y
-	var chasm_grid := _chasm_grid
-	for x in width:
-		var center := origin + (Vector2(x, y) + Vector2(0.5, 0.5)) * PATH_CELL
-		var f := (center - field_origin) / CELL
-		var fx := floori(f.x)
-		var fy := floori(f.y)
-		if fx < 0 or fy < 0 or fx >= field_w - 1 or fy >= field_h - 1:
-			continue
-		var tx := f.x - fx
-		var i := fy * field_w + fx
-		var top := lerpf(field[i], field[i + 1], tx)
-		var bottom := lerpf(field[i + field_w], field[i + field_w + 1], tx)
-		if lerpf(top, bottom, f.y - fy) >= -6.0:
-			continue
-		if chasm_grid.has(Vector2i((center / _LINE_CELL).floor())) and chasm_depth(center) >= 0.0:
-			continue
-		var near_water := false
-		for water in waters:
-			if center.distance_squared_to(Vector2(water.x, water.y)) <= water.z:
-				near_water = true
-				break
-		if near_water and water_depth(center) >= 0.0:
-			continue
-		walkable[y * width + x] = 1
-
-
-## Dijkstra over the path grid from the player's cell (steps of 10 and 14 tenths of a
-## cell in buckets), as far as about 2600.
-func _update_paths() -> void:
-	if _walkable.is_empty():
-		_build_walkable()
-	var start := _path_cell_of(path_origin)
-	if start == _path_cell:
-		return
-	_path_cell = start
-	_path.resize(_path_size.x * _path_size.y)
-	_path.fill(INF)
-	if start.x < 0 or start.y < 0 or start.x >= _path_size.x or start.y >= _path_size.y:
-		return
-	var limit := int(2600.0 / PATH_CELL * 10.0)
-	var buckets: Array = []
-	buckets.resize(limit + 15)
-	for i in buckets.size():
-		buckets[i] = []
-	var costs := PackedInt32Array()
-	costs.resize(_path_size.x * _path_size.y)
-	costs.fill(1 << 30)
-	var first := start.y * _path_size.x + start.x
-	costs[first] = 0
-	buckets[0].append(first)
-	var steps: Array[Vector3i] = [Vector3i(1, 0, 10), Vector3i(-1, 0, 10), Vector3i(0, 1, 10), Vector3i(0, -1, 10),
-		Vector3i(1, 1, 14), Vector3i(-1, 1, 14), Vector3i(1, -1, 14), Vector3i(-1, -1, 14)]
-	for cost in limit:
-		var bucket: Array = buckets[cost]
-		var k := 0
-		while k < bucket.size():
-			var index: int = bucket[k]
-			k += 1
-			if costs[index] != cost:
-				continue
-			_path[index] = cost * PATH_CELL / 10.0
-			var x := index % _path_size.x
-			var y := index / _path_size.x
-			for step in steps:
-				var nx := x + step.x
-				var ny := y + step.y
-				if nx < 0 or ny < 0 or nx >= _path_size.x or ny >= _path_size.y:
-					continue
-				var next := ny * _path_size.x + nx
-				if _walkable[next] == 0:
-					continue
-				if step.z == 14 and (_walkable[y * _path_size.x + nx] == 0 or _walkable[ny * _path_size.x + x] == 0):
-					continue
-				var value := cost + step.z
-				if value < costs[next] and value < limit:
-					costs[next] = value
-					buckets[value].append(next)
+	if _paths == null:
+		_paths = NelvarCavePaths.new(self)
+	return _paths.distance(path_origin, point)
 
 
 # --- Indexes ---------------------------------------------------------------------------
@@ -711,7 +569,7 @@ func _hall_cell(point: Vector2) -> Vector2i:
 
 
 func _line_cell(point: Vector2) -> Vector2i:
-	return Vector2i((point / _LINE_CELL).floor())
+	return Vector2i((point / LINE_CELL).floor())
 
 
 func index_halls() -> void:
@@ -753,7 +611,7 @@ func index_passages() -> void:
 
 
 func index_chasms() -> void:
-	_index_lines(chasms, _chasm_grid)
+	_index_lines(chasms, chasm_grid)
 
 
 ## Called once the things are final: numbers and indexes everything. The halls and the

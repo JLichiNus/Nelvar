@@ -6,7 +6,6 @@ extends RefCounted
 ## stop enemies but not the player, who can walk off them and fall into the clouds
 ## (islands_main.gd).
 const EDGE_LAYER := NelvarGround.EDGE_LAYER
-const EDGE_LAYER_NUMBER := 8
 
 class Island:
 	var id: int

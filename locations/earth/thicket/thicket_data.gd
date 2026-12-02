@@ -34,14 +34,10 @@ const SMALL_RAFT := 140.0
 const DAMP_POND := 220.0
 const DAMP_TRUNK := 170.0
 const DAMP_SPOT := 160.0
-## Light map channels encode signed distances this many units per level step.
-const SDF_SCALE := 64.0
 
 enum Wood { OAK, PINE, BIRCH, DEAD }
 ## What an enemy goes down into (fall_at): the water.
 enum Fall { NONE, WATER }
-
-const TREE_NAMES: Array[String] = ["дуб", "сосна", "берёза", "сухостой"]
 
 
 ## A trunk wider than the screen: its collision is the circle of its base.
@@ -166,11 +162,6 @@ class Fallen:
 		var l := local(point)
 		return l.x > -margin and l.x < length() + margin and absf(l.y) < radius + margin
 
-	## True in the tunnel (inside the hollow, off its walls by `margin`).
-	func in_tunnel(point: Vector2, margin: float = 0.0) -> bool:
-		var l := local(point)
-		return l.x > margin and l.x < length() + margin and absf(l.y) < tunnel - margin
-
 	## True in a breach's gap through the south wall.
 	func in_breach(along: float) -> bool:
 		for breach in breaches:
@@ -264,14 +255,6 @@ func inner_giants() -> Array[Giant]:
 		if not giant.ring:
 			result.append(giant)
 	return result
-
-
-func count_trees(species: int, ring: bool = false) -> int:
-	var total := 0
-	for giant in giants:
-		if giant.species == species and giant.ring == ring:
-			total += 1
-	return total
 
 
 # --- The floor ----------------------------------------------------------------------------

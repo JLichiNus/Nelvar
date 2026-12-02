@@ -112,7 +112,7 @@ func _acorn(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarS
 			for x in range(-int(r * 0.45), int(r * 0.45) + 1):
 				var q := Vector2(x / (r * 0.5), (y + r * 0.35) / (r * 0.22))
 				if q.length() < 1.0:
-					canvas.put_at(Vector2(x, y - r * 0.35), ramp_at(canvas, CUP, 0.1 + q.y * 0.15, x, y))
+					canvas.put_at(Vector2(x, y - r * 0.35), canvas.ramp(CUP, 0.1 + q.y * 0.15, x, y))
 		canvas.outline_silhouette(OUTLINE, 0.45)
 		return NelvarSpriteArt.from_canvas(canvas)
 	canvas.shadow(Vector2(-1.0, 0.5), Vector2(r * 1.05, r * 0.32 + 0.5))
@@ -134,14 +134,12 @@ func _acorn(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarS
 	canvas.outline_silhouette(OUTLINE, 0.42)
 	if thing.variant == 1:
 		# Split open: a crack with the pale kernel showing.
-		var x := canvas.pixel(Vector2(-facing * r * 0.25, 0.0)).x
 		for k in int(r * 1.0):
 			var p := canvas.pixel(Vector2(-facing * r * 0.25 + sin(k * 0.9) * 1.2, -r * 1.12 + k))
 			if canvas.is_body(p.x, p.y):
 				canvas.image.set_pixelv(p, OUTLINE)
 				if canvas.is_body(p.x + 1, p.y):
 					canvas.image.set_pixel(p.x + 1, p.y, KERNEL[1 + (k % 2)])
-		x += 0
 	elif thing.variant == 2:
 		# Sprouted: a root curls out of the tip, a first leaf on it.
 		var at := Vector2(-facing * r * 1.0, -r * 0.6)
@@ -155,10 +153,6 @@ func _acorn(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarS
 			canvas.put_at(leaf + Vector2(-facing * k * 0.7, -k * 0.6), BLADE[3], 0.8)
 			canvas.put_at(leaf + Vector2(-facing * k * 0.7, -k * 0.6 + 1), BLADE[2], 0.6)
 	return NelvarSpriteArt.from_canvas(canvas)
-
-
-func ramp_at(canvas: NelvarSpriteCanvas, colors: Array[Color], level: float, x: int, y: int) -> Color:
-	return canvas.ramp(colors, level, x, y)
 
 
 ## The scales of an acorn cup: dark pixel edges in rows over what is painted with CUP. On

@@ -16,14 +16,8 @@ const DIRECTIONS := 16
 ## The art canvas, in texels; the sack's centre is the node origin.
 const CANVAS := Vector2i(31, 37)
 const SACK_CENTER := Vector2(15.5, 22.5)
-const SACK_RADII := Vector2(7.6, 6.6)
-const NOZZLE_BASE := Vector2(15.5, 21.5)
-## The tube grows out of the sack this far from NOZZLE_BASE and ends (the
-## mouth) at NOZZLE_LENGTH, so it never crosses the face.
-const NOZZLE_START := 4.0
+## The tube's mouth this far from its base (NelvarWhistlerArt), in texels.
 const NOZZLE_LENGTH := 10.0
-const NOZZLE_HALF_WIDTH := 2.2
-const MOUTH_RADIUS := 2.9
 ## Feet (and shadow) below the origin, world units.
 const FEET := 16.0
 ## Height of the mouth above the ground: bubbles float at it.
@@ -53,6 +47,7 @@ enum Eyes { LEFT, CENTER, RIGHT, CLOSED }
 @export var bubble_damage: float = 10.0
 
 @export_category("Visual")
+## The art (NelvarWhistlerArt) is painted in these.
 @export_range(1, 8, 1) var pixel_size: int = 3
 @export var outline_color := Color("4a2c1e")
 @export var shade_color := Color("a8693a")
@@ -115,7 +110,7 @@ func _ready() -> void:
 		sprite.position = Vector2(0.0, -FEET)
 	visual.position = Vector2(0.0, FEET)
 	shadow.position = Vector2(0.0, FEET)
-	shadow_sprite.texture = _cached_texture("shadow", 0, _paint_shadow)
+	shadow_sprite.texture = NelvarWhistlerArt.shadow(self)
 	shadow_sprite.scale = texel_scale
 	inhale_sound.stream = inhale_stream
 	_air = TRAIL_SCRIPT.new()
@@ -382,7 +377,7 @@ func _set_eyes(eyes: Eyes) -> void:
 	if eyes == _eyes and body.texture != null:
 		return
 	_eyes = eyes
-	body.texture = _cached_texture("body", eyes, _paint_body.bind(eyes))
+	body.texture = NelvarWhistlerArt.body(self, eyes)
 
 
 func _set_nozzle(angle: float) -> void:
@@ -390,7 +385,7 @@ func _set_nozzle(angle: float) -> void:
 	if index == _nozzle_index:
 		return
 	_nozzle_index = index
-	nozzle.texture = _cached_texture("nozzle", index, _paint_nozzle.bind(index))
+	nozzle.texture = NelvarWhistlerArt.nozzle(self, index)
 	# Pointing away from the viewer the tube is behind the sack.
 	var in_front := Vector2.from_angle(index * TAU / DIRECTIONS).y > -0.2
 	if in_front != _nozzle_in_front:
@@ -430,139 +425,3 @@ func _finish_death() -> void:
 	if _leave_behind(_air):
 		_air.release(_mouth_position(), Vector2.UP, 6)
 	queue_free()
-
-
-# --- art ----------------------------------------------------------------------
-
-func _cached_texture(kind: String, variant: int, painter: Callable) -> ImageTexture:
-	var key := "whistler|%s|%d|%d|%s" % [kind, variant, pixel_size, [
-		outline_color, shade_color, base_color, light_color, highlight_color,
-		eye_color, reed_color, reed_outline, cattail_color, leaf_color,
-		leaf_light, mouth_rim, mouth_rim_light, mouth_hole, shadow_color]]
-	return NelvarEnemyArt.texture(key, painter)
-
-
-# Behind: reed stalks with cattail tips and two leaves at the base. Then the
-# sack — outline, three tones lit from the upper left, two faint ribs like reed
-# segments, a highlight — and two eyes looking the way the tube points.
-func _paint_body(eyes: Eyes) -> Image:
-	var image := Image.create(CANVAS.x, CANVAS.y, false, Image.FORMAT_RGBA8)
-	# Leaves: flat ellipses on both sides of the base.
-	for leaf in [[Vector2(9.5, 28.2), -0.35], [Vector2(21.5, 28.2), 0.35]]:
-		_paint_leaf(image, leaf[0], leaf[1])
-	# Stalks: (x at the sack, top y, lean per texel up).
-	for stalk in [[12.5, 9.0, -0.2], [16.0, 6.5, 0.05], [19.0, 10.0, 0.24]]:
-		_paint_stalk(image, stalk[0], stalk[1], stalk[2])
-
-	var light := Vector3(-0.45, -0.65, 0.61).normalized()
-	for y in CANVAS.y:
-		for x in CANVAS.x:
-			var p := Vector2(x + 0.5, y + 0.5)
-			if not _in_sack(p):
-				continue
-			var color := outline_color
-			if _in_sack(p + Vector2.RIGHT) and _in_sack(p + Vector2.LEFT) \
-					and _in_sack(p + Vector2.DOWN) and _in_sack(p + Vector2.UP):
-				var d := (p - SACK_CENTER) / SACK_RADII
-				var normal := Vector3(d.x, d.y, sqrt(maxf(0.0, 1.0 - d.length_squared())))
-				var brightness := normal.dot(light)
-				var tone := 0 if brightness < 0.3 else (1 if brightness < 0.82 else 2)
-				# Ribs: a tone darker along two vertical lines.
-				if absf(absf(p.x - SACK_CENTER.x) - 4.5) < 0.5 and absf(d.y) < 0.75:
-					tone = maxi(tone - 1, 0)
-				color = [shade_color, base_color, light_color][tone]
-			image.set_pixel(x, y, color)
-
-	var spot := Vector2i((SACK_CENTER - SACK_RADII * Vector2(0.45, 0.55)).floor())
-	for offset in [Vector2i.ZERO, Vector2i.RIGHT, Vector2i.DOWN]:
-		image.set_pixelv(spot + offset, highlight_color)
-
-	var look := {Eyes.LEFT: -1, Eyes.CENTER: 0, Eyes.RIGHT: 1, Eyes.CLOSED: 0}[eyes] as int
-	var eye_y := int(SACK_CENTER.y) - 4
-	for eye_x in [int(SACK_CENTER.x) - 3 + look, int(SACK_CENTER.x) + 3 + look]:
-		if eyes == Eyes.CLOSED:
-			image.set_pixel(eye_x - 1, eye_y + 1, eye_color)
-			image.set_pixel(eye_x, eye_y + 1, eye_color)
-		else:
-			image.set_pixel(eye_x, eye_y, eye_color)
-			image.set_pixel(eye_x, eye_y + 1, eye_color)
-	return image
-
-
-func _paint_leaf(image: Image, center: Vector2, tilt: float) -> void:
-	var radii := Vector2(5.2, 1.9)
-	for y in CANVAS.y:
-		for x in CANVAS.x:
-			var p := Vector2(x + 0.5, y + 0.5) - center
-			p = p.rotated(-tilt)
-			var d := p / radii
-			if d.length_squared() > 1.0:
-				continue
-			var inner := (p / (radii - Vector2(0.9, 0.9))).length_squared() <= 1.0
-			var color := reed_outline
-			if inner:
-				color = leaf_light if p.y < -0.3 else leaf_color
-			image.set_pixel(x, y, color)
-
-
-func _paint_stalk(image: Image, base_x: float, top_y: float, lean: float) -> void:
-	var bottom := int(SACK_CENTER.y)
-	for y in range(int(top_y), bottom):
-		var x := roundi(base_x + lean * (bottom - y))
-		var is_tip := y < top_y + 3
-		for dx in [-1, 0, 1]:
-			var px: int = x + dx
-			if px < 0 or px >= CANVAS.x:
-				continue
-			var color := reed_outline
-			if dx == 0:
-				color = cattail_color if is_tip else reed_color
-			image.set_pixel(px, y, color)
-		if is_tip:
-			image.set_pixel(x + 1, y, cattail_color if y > top_y else reed_outline)
-	var top_x := roundi(base_x + lean * (bottom - top_y))
-	image.set_pixel(top_x, int(top_y) - 1, reed_outline)
-
-
-func _in_sack(p: Vector2) -> bool:
-	return ((p - SACK_CENTER) / SACK_RADII).length_squared() <= 1.0
-
-
-# The tube from the sack toward `index` of 16 directions: outline, a lit side
-# and a shaded one; at its end the mouth — a pink rim around a dark hole, seen
-# only when it is turned toward the viewer or sideways.
-func _paint_nozzle(index: int) -> Image:
-	var image := Image.create(CANVAS.x, CANVAS.y, false, Image.FORMAT_RGBA8)
-	var dir := Vector2.from_angle(index * TAU / DIRECTIONS)
-	var start := NOZZLE_BASE + dir * NOZZLE_START
-	var tip := NOZZLE_BASE + dir * NOZZLE_LENGTH
-	var tube := NOZZLE_LENGTH - NOZZLE_START
-	var light_dir := Vector2(-0.6, -0.8)
-	for y in CANVAS.y:
-		for x in CANVAS.x:
-			var p := Vector2(x + 0.5, y + 0.5)
-			var s := clampf((p - start).dot(dir) / tube, 0.0, 1.0)
-			var closest := start + dir * tube * s
-			var off := p - closest
-			var dist := off.length()
-			var color := Color.TRANSPARENT
-			if dist <= NOZZLE_HALF_WIDTH + 0.6:
-				color = outline_color
-				if dist <= NOZZLE_HALF_WIDTH - 0.4:
-					var side := off.normalized().dot(light_dir) if dist > 0.01 else 0.0
-					color = light_color if side > 0.45 else (shade_color if side < -0.45 else base_color)
-			var to_tip := (p - tip).length()
-			if to_tip <= MOUTH_RADIUS + 0.5:
-				color = outline_color
-				if to_tip <= MOUTH_RADIUS - 0.5:
-					var lit := (p - tip).dot(light_dir) > 0.4
-					color = mouth_rim_light if lit else mouth_rim
-					if to_tip <= 1.3 and dir.y > -0.35:
-						color = mouth_hole
-			if color.a > 0.0:
-				image.set_pixel(x, y, color)
-	return image
-
-
-func _paint_shadow() -> Image:
-	return NelvarEnemyArt.shadow(Vector2(SACK_RADII.x * 1.15, SACK_RADII.x * 0.42), shadow_color)

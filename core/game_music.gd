@@ -158,6 +158,7 @@ func quit_game() -> void:
 	get_tree().quit()
 
 
+## Only tests use it (the headless run must stay silent).
 func is_playing_track() -> bool:
 	return _player.playing
 

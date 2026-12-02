@@ -35,7 +35,7 @@ var light: PackedByteArray
 var _bands: Array[Band] = []
 
 
-## On one thread.
+## On one thread. Only tests use it: the map builds the bands on several threads.
 static func build(thicket: NelvarThicketData) -> NelvarThicketField:
 	var field := start(thicket, 1)
 	field.build_band(thicket, 0)
@@ -297,11 +297,6 @@ func _mark(band: Band, near: PackedByteArray, center: Vector2, reach: float, bit
 	for y in range(maxi(from.y, band.light_first), mini(to.y, band.light_last) + 1):
 		for x in range(from.x, to.x + 1):
 			near[(y - band.light_first) * light_size.x + x] |= bit
-
-
-## The light map's texel holding the world point (for the tests).
-func light_texel(point: Vector2) -> Vector2i:
-	return Vector2i((point / (STEP * LIGHT_SCALE)).floor()) - light_origin
 
 
 func light_at(texel: Vector2i) -> Color:

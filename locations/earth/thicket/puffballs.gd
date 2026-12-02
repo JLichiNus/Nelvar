@@ -227,14 +227,6 @@ func _hurt(cloud: Cloud) -> void:
 			enemy.take_damage(ENEMY_DAMAGE)
 
 
-## The cloud over the point, if any (for the tests and the hints).
-func cloud_at(point: Vector2) -> Cloud:
-	for cloud in clouds:
-		if cloud.covers(point):
-			return cloud
-	return null
-
-
 func set_debug(shown: bool) -> void:
 	for ball in balls:
 		ball.show_collision = shown

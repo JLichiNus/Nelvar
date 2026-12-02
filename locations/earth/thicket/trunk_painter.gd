@@ -49,6 +49,7 @@ static func trunk_top(giant: NelvarThicketData.Giant) -> float:
 ## a hollow; plain bark above the seen height up to trunk_top(). `eye` is the hollow's
 ## middle. In one go here; plan_trunk(), paint_trunk_rows() for each band of
 ## TrunkPlan.bands() (on any threads) and finish_trunk() paint the same.
+## Only tests paint in one go.
 func paint_trunk(giant: NelvarThicketData.Giant) -> NelvarSpriteArt:
 	var plan := plan_trunk(giant)
 	var bands := []

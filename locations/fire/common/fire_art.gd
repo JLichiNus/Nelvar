@@ -1,10 +1,8 @@
 class_name NelvarFireArt
 extends NelvarSpriteArt
 ## One baked sprite of a fire map. Glowing pixels are keyed by alpha
-## (fire_molten.gdshader animates them): FLOW streams downwards like lava down a slope,
-## HOT churns and flickers, EMBER breathes slowly. Painted on a worker thread.
+## (fire_molten.gdshader animates them): HOT churns and flickers, EMBER breathes slowly. Painted on a worker thread.
 
-const FLOW_KEY := 250
 const HOT_KEY := 251
 const EMBER_KEY := 252
 

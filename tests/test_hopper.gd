@@ -278,10 +278,10 @@ func _check_wave() -> void:
 	_fresh_world()
 	var hopper := _add_hopper(Vector2.ZERO, NEVER)
 	await _wait_frames(2)
-	var wave := WAVE_SCENE.instantiate()
+	var wave := WAVE_SCENE.instantiate() as NelvarWindWave
 	_world.add_child(wave)
-	wave.call("launch", Vector2(-60, 0), Vector2.RIGHT)
-	var damage: float = wave.get("damage")
+	wave.launch(Vector2(-60, 0), Vector2.RIGHT)
+	var damage := wave.damage
 	await _wait_frames(40)
 	_check(is_equal_approx(hopper.health, hopper.max_health - damage),
 		"The wave took %s, not %s" % [hopper.max_health - hopper.health, damage])

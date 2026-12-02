@@ -139,13 +139,6 @@ func support_at(point: Vector2, time: float, margin: float = EDGE_TOLERANCE) -> 
 	return null
 
 
-func route_pieces() -> Array[Debris]:
-	var result: Array[Debris] = []
-	for id in route:
-		result.append(debris[id])
-	return result
-
-
 func count_gaps(gap: Gap) -> int:
 	var count := 0
 	for id in route:

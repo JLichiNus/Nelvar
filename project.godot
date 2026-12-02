@@ -17,7 +17,6 @@ config/icon="res://icon.svg"
 
 [autoload]
 
-FullscreenToggle="*res://core/fullscreen_toggle.gd"
 GameSettings="*res://core/game_settings.gd"
 DisplayOverlay="*res://ui/display_overlay.gd"
 GameMusic="*res://core/game_music.gd"

@@ -556,11 +556,6 @@ func _open_water_hint() -> void:
 		_hinted.erase(HINT_OPEN)
 
 
-## Holes freeze over (the tests hurry them on).
-func _update_holes(delta: float) -> void:
-	hazards.update_holes(delta)
-
-
 ## Melting ice gives under the player: the strain grows while they are on it (faster
 ## standing still) and eases off it; at 1 a hole opens under them.
 func _melting(delta: float) -> void:

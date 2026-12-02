@@ -806,6 +806,24 @@ UI: `ui/button_sounds.gd` (`NelvarButtonSounds`) в обоих меню; `main_m
 
   Пусть остаются, но с пометкой.
 
+**Сделано 02.12.** Удалено всё из списка, кроме того, что уже ушло раньше (`arg_int` и `HOPPER`
+сделаны в 3.5, `_open_total` — в 2.1):
+
+- core/ui: `VOLUME_NAMES`, `set_status()`; `damage_vignette_strength()` убран, виньетка читает
+  `GameSettings.damage_vignette`. `is_playing_track()` теперь зовёт `test_ui`, поэтому он не
+  удалён, а помечен «только для тестов»;
+- чаща: `count_trees`, `Giant.in_tunnel`, `SDF_SCALE`, `TREE_NAMES`, `ant_positions`, `cloud_at`,
+  `light_texel`; `ramp_at` (обёртка над `canvas.ramp`) и пустые `var x` / `x += 0` в жёлуде;
+- воздух: `EDGE_LAYER_NUMBER`;
+- лёд и огонь: `cave_main._update_holes`, `main_halls`, `passage_depth`, `Thing.is_plant` в обоих
+  `*_data`; `FLOW_KEY` из `fire_art.gd` и ветка FLOW из `fire_molten.gdshader` (ключ 250 нигде
+  не пишется: `put()` не смешивает альфу);
+- Пустота: `route_pieces()`, `boss_spawn_position()`, `outline` в `bubble_pop_fx.gd`.
+
+Помечены «Only tests use it»: `NelvarStats.sources()`, `NelvarMutationDirector.set_seed()`,
+`NelvarThicketField.build`, `paint_trunk`/`paint_fallen`/`paint_plate` (в `giant_painter` и у
+самих художников).
+
 ### 4.5. 🟢 Прочее по структуре
 
 - Большие файлы, которые не тронул прошлый план:
@@ -827,6 +845,46 @@ UI: `ui/button_sounds.gd` (`NelvarButtonSounds`) в обоих меню; `main_m
   `the_one_body.gd:74`.
 - Нет `tr()`: строки UI разбросаны между `game_settings.gd` (`WINDOW_MODE_NAMES`…) и `.tscn`. Пока
   это не баг, но слоя локализации нет.
+
+**Сделано 02.12.**
+
+- `the_one.gd` (864 → 540 строк): атаки, их выбор и `maze_plan` — в
+  `locations/void/boss/the_one_attacks.gd` (`NelvarTheOneAttacks`, RefCounted: `pick(phase)`,
+  `run(attack, token)`, статический `maze_plan(center, angle, rng, arena_center)`, `DAMAGE`,
+  `MAZE_*`). В боссе остались тело, движение, рывок, фазы и смерть. Атакам он даёт `wait`,
+  `spawn`, `burst`, `blink_to`, `wind_up` и `dash(life, width, token)` (бывшие `_wait`, `_spawn`…).
+  RNG тот же, что у босса, порядок вызовов прежний. Проверено отдельным скриптом: все 12 атак
+  в своих фазах доходят до конца без ошибок, `pick()` видит все 12;
+- `runner.gd` (747 → 596) и `whistler.gd` (568 → 427): рисование — в
+  `enemies/runner/runner_art.gd` (`NelvarRunnerArt`) и `enemies/whistler/whistler_art.gd`
+  (`NelvarWhistlerArt`). Это статические функции, цвета берутся из экспортов врага. Константы,
+  нужные только арту свистуна (`SACK_RADII`, `NOZZLE_BASE/START/HALF_WIDTH`, `MOUTH_RADIUS`),
+  переехали туда же. Все текстуры (ноги, тела, сопла, тени) побайтно совпадают с HEAD;
+- `cave_data.gd`: сетка путей спавнера и Дейкстра — в `locations/ice/cave/cave_paths.gd`
+  (`NelvarCavePaths`, создаётся на первом `path_distance()`). `_chasm_grid` и `_LINE_CELL` стали
+  публичными (`chasm_grid`, `LINE_CELL`). Обратной ссылки на данные пути не держат: из-за этого
+  цикла RefCounted при первой версии были утечки на выходе. Расстояния на двух сидах
+  совпадают с HEAD;
+- `thicket_painter.gd` и `ice_painter.gd` не делились: конкретного разреза план не предлагает, а
+  это набор независимых художников вещей, и каждый не длиннее 100–150 строк;
+- атаки игрока: у них есть `class_name` (`NelvarWindProjectile`, `NelvarWindWave`,
+  `NelvarWindCompression`) и типизированные `setup()` (у волны ещё `set_sight()`). В
+  `player_attacks.gd` больше нет `set()`/`call()`. Атака создаётся в `_player.owner`, то есть в
+  сцене, где стоит игрок (в игре это та же `current_scene`), или рядом с игроком, если владельца
+  нет. Тестам больше не нужно ставить `current_scene` ради атак. `test_hopper` и
+  `test_whistler` тоже зовут волну типизированно;
+- `FullscreenToggle` удалён, F11 обрабатывает `GameSettings._input` рядом с F12 (у неё
+  `PROCESS_MODE_ALWAYS`, так что F11 работает и под паузой, это проверяет `test_ui`);
+- `mutation_director._ready` больше не делает `attach()` своего временного состояния: очередь
+  катится один раз, когда `player._ready` прикрепляет состояние забега;
+- комментарии: `wind_particles.gd` (вместо `main.gd` теперь `islands_main.gd`);
+  `the_one_body.gd` поправлен ещё в 2.3;
+- `tr()` не вводился: это отдельная работа (слой локализации), а не правка структуры.
+
+Проверка (headless): `locations`, `ui`, `settings`, `mutations`, `runner`, `whistler`, `hopper`,
+`console`, `flow`, `void --seeds=6`, `cave --seeds=3`, `crater --seeds=3`, `thicket --seeds=3` —
+все PASS, без `SCRIPT ERROR` и утечек на выходе. Шейдер `fire_molten` headless не компилируется,
+правка в нём — удаление одной ветки `if`.
 
 ---
 
@@ -898,7 +956,8 @@ UI: `ui/button_sounds.gd` (`NelvarButtonSounds`) в обоих меню; `main_m
 7. **Структура** (4.2, 4.3): переезд реальностей и виджетов настроек, общий `NelvarThing`,
    общая база врагов, `.gdshaderinc`.
 8. **Ассеты** (5.1, 5.2): ogg для музыки меню, Nearest по умолчанию.
-9. Мёртвый код (4.4), заодно с соседними правками. Мелочи кадра (2.3) сделаны 01.12.
+9. Мёртвый код (4.4), заодно с соседними правками. Мелочи кадра (2.3) сделаны 01.12, 4.4 и 4.5 —
+   02.12.
 
 ---
 

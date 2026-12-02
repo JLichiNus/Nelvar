@@ -55,10 +55,10 @@ func _check_art() -> void:
 	await _wait_frames(2)
 	_check(whistler.body.texture != null, "Whistler body has no texture")
 	for index in NelvarWhistler.DIRECTIONS:
-		var image := whistler._paint_nozzle(index)
+		var image := NelvarWhistlerArt.paint_nozzle(whistler, index)
 		_check(not image.is_invisible(), "Nozzle %d is empty" % index)
-	var open := whistler._paint_body(NelvarWhistler.Eyes.CENTER)
-	var closed := whistler._paint_body(NelvarWhistler.Eyes.CLOSED)
+	var open := NelvarWhistlerArt.paint_body(whistler, NelvarWhistler.Eyes.CENTER)
+	var closed := NelvarWhistlerArt.paint_body(whistler, NelvarWhistler.Eyes.CLOSED)
 	_check(open.get_data() != closed.get_data(), "Blink does not change the eyes")
 
 
@@ -141,9 +141,9 @@ func _check_wave_deflects() -> void:
 	whistler._enter(NelvarWhistler.State.RECOVER, 30.0)
 	var bubble := _launch_bubble(Vector2(0, 0), Vector2.RIGHT)
 	await _wait_frames(2)
-	var wave := WAVE_SCENE.instantiate()
+	var wave := WAVE_SCENE.instantiate() as NelvarWindWave
 	_world.add_child(wave)
-	wave.call("launch", Vector2(30, 0), Vector2.LEFT)
+	wave.launch(Vector2(30, 0), Vector2.LEFT)
 	await _wait_frames(4)
 	_check(is_instance_valid(bubble) and bubble.is_deflected(), "The wave did not deflect the bubble")
 	if is_instance_valid(bubble):

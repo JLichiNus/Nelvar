@@ -59,7 +59,7 @@ signal mutation_removed(mutation: NelvarMutation)
 ## Developer key that fills the meter (debug builds only).
 @export var debug_fill_key: Key = KEY_F4
 
-## The run's mutations (attach()); a state of its own until the player attaches it.
+## The run's mutations (attach()); an idle one of its own until the player attaches it.
 var state := NelvarMutationState.new()
 var adaptation: float:
 	get:
@@ -92,8 +92,8 @@ func _ready() -> void:
 	_player.enemy_killed.connect(func() -> void: add_adaptation(per_kill))
 	_player.damaged.connect(func(amount: float, _from: Vector2) -> void:
 		add_adaptation(amount * per_health_lost))
-	# Works on its own until the player attaches the run's state.
-	attach(state)
+	# The state is the run's: the player attaches it from its own _ready, which runs
+	# right after this one.
 
 
 ## Takes the run's mutations (the player calls it from its _ready). A fresh state is
@@ -132,7 +132,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## Restarts with a fixed seed (tests).
+## Restarts with a fixed seed. Only tests use it.
 func set_seed(value: int) -> void:
 	state.rng.seed = value
 	state.queue.clear()

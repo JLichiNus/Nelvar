@@ -1,7 +1,7 @@
 extends "res://tests/support/nelvar_test.gd"
 ## The UI around the game: the pause menu (what Esc closes first, the "are you sure?" of
 ## leaving), the console's opening and closing (the pause it found is the pause it leaves),
-## the boss bar following its boss, the autoloads GameMusic, FullscreenToggle and
+## the boss bar following its boss, the autoloads GameMusic, GameSettings (F11) and
 ## DisplayOverlay, and the fx (the occlusion outline, the wind streaks).
 ## Run: godot --headless --path . --script tests/test_ui.gd
 

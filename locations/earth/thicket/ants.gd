@@ -147,15 +147,6 @@ func ant_position(column: Column, i: int) -> Vector2:
 	return p + side * sin(_time * 3.0 + i * 1.7) * 3.0
 
 
-## Positions of a column's walking ants now (world).
-func ant_positions(column: Column) -> PackedVector2Array:
-	var result := PackedVector2Array()
-	for i in column.count:
-		if is_walking(column, i):
-			result.append(ant_position(column, i))
-	return result
-
-
 ## The way ant `i` faces, snapped to one of the four art directions.
 func _facing(column: Column, i: int, spot: Vector2) -> Vector2:
 	var ahead := _point(column.trail, _along(column, i) + column.direction * 8.0)

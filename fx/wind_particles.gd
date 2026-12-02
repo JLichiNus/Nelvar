@@ -6,7 +6,7 @@ extends CPUParticles2D
 
 ## Streaks alive per million square world units of view.
 @export var density: float = 56.0
-## World units per streak pixel; main.gd matches it to the terrain pixel size.
+## World units per streak pixel; a map matches it to its terrain pixel size (islands_main.gd).
 @export var texel_size: float = 4.0:
 	set(value):
 		texel_size = value

@@ -77,7 +77,10 @@ and attacks start from the body center (`AimPivot`).
 the rest: `Body` (`player_body.gd`: animations, hover, lift, fall and death
 pose), `Attacks` (`player_attacks.gd`: the three attacks, their scenes,
 cooldowns and damage percentages) and `Sounds` (`player_sounds.gd`). The
-player calls them from its own `_process`/`_physics_process`.
+player calls them from its own `_process`/`_physics_process`. The attacks
+(`NelvarWindProjectile`, `NelvarWindWave`, `NelvarWindCompression`) take the
+player's numbers through a typed `setup()` and go into the scene the player
+was placed in (its `owner`), so they stay in the world as the player moves.
 
 The player reads its characteristics from `NelvarStats`
 (`mutations/stats.gd`) instead of its own exports, so that mutations can change
@@ -186,7 +189,7 @@ A reality's kit knows nothing of its maps' features beyond its enums (an enum ca
 in a subclass, so a reality's `Kind` lists the kinds of all its maps), and one reality
 never reaches into another's kit: what two realities share goes to `shared/`. Outside
 `locations/`: `core/` (the location frame, the run and the visit, the catalog classes,
-the autoloads `GameFlow`, `GameSettings`, `GameMusic`, `FullscreenToggle`; the realities
+the autoloads `GameFlow`, `GameSettings` (also F11 and F12), `GameMusic`; the realities
 in `core/realities/`; `NelvarViewRect`, the world on screen), `fx/` (the occlusion outline,
 wind streaks, the wind projectile's trail, `NelvarPixelBurst`), `ui/` (`settings/` is the
 settings panel and its widgets, shared by the main and pause menus; `location_ui/hud/`
@@ -220,7 +223,9 @@ death time, knockback) are set in its scene. The base also has what the kinds sh
 the player (`_seek_player`, `_player_alive`), the springy squash (`_kick`, `_spring`),
 blinking, a sound fading out and handing its dust or air to the parent on death
 (`_leave_behind`). The art is painted once per look and kept by `NelvarEnemyArt`
-(also the round shadow; the whistler's bubbles use it too).
+(also the round shadow; the whistler's bubbles use it too); the runner's and the
+whistler's pixel painting is in `NelvarRunnerArt` and `NelvarWhistlerArt`, in the
+colours of their scenes' exports.
 
 What is underfoot is `NelvarGround` (`locations/shared/ground.gd`), the only thing
 enemies and the spawner know of a map: `fall_at` (the map's own kind of drop),
@@ -655,7 +660,7 @@ Playing it (`NelvarCaveMain`; the falls, the thin ice and the holes are the ice 
 - **Snow** takes marks (`NelvarSnowMarks`, asking `is_snow()`); snow
   falls through each hole in the roof while it is near the screen.
 - **Enemies:** the spawner only puts a hopper where the way on foot from the player is
-  short (`path_distance`, a grid of 32 searched again when the player moves on), not in
+  short (`path_distance`: `NelvarCavePaths`, a grid of 32 searched again when the player moves on), not in
   the next passage behind a wall; hoppers never jump into a drop or onto thin or melting
   ice, and die when blown into one; the wind wave and the compression stop at the walls
   (`NelvarPlayer.sight_mask`, 0 on every other map).
@@ -698,7 +703,10 @@ from `NelvarDebrisPainter`, the sky from `locations/void/void_sky.gdshader`.
 Stepping into the arena on the monolith starts the fight (`NelvarVoidArena`):
 the edge is sealed, the Void opens its eyes and the Only One (Единственный,
 `locations/void/boss/`) forms out of the sigil. It is one body that the fight
-bends out of shape, its contours always lagging a moment behind it:
+bends out of shape, its contours always lagging a moment behind it. `NelvarTheOne`
+holds the body, the movement, the dash and the phases; `NelvarTheOneAttacks` picks
+the next attack and plays it through the boss's helpers (`wait`, `spawn`,
+`wind_up`, `dash`…):
 
 - **I · Единственный** — a hunched figure with an empty face and a huge left arm.
 - **II · Искажение** — the limbs come loose from the body.

@@ -1,3 +1,4 @@
+class_name NelvarWindProjectile
 extends Area2D
 
 # Спрайтшит генерирует tools/gen_attack_sprites.py: колонки — кадры завитка
@@ -36,6 +37,13 @@ func _ready() -> void:
 	area_entered.connect(_on_area_entered)
 	lifetime_timer.timeout.connect(_finish.bind(FADE_BURST))
 	lifetime_timer.start(lifetime)
+
+
+## The player's numbers for this shot (NelvarPlayerAttacks), before launch().
+func setup(shot_damage: float, speed_scale: float, pierce_count: int) -> void:
+	damage = shot_damage
+	speed *= speed_scale
+	pierce = pierce_count
 
 
 func launch(origin: Vector2, launch_direction: Vector2) -> void:

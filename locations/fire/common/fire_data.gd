@@ -70,9 +70,6 @@ class Thing:
 			return false
 		return ((point - crown_center()) / (crown_axes() + Vector2.ONE * margin)).length_squared() < 1.0
 
-	func is_plant() -> bool:
-		return kind in [Kind.EMBER_GRASS, Kind.ASH_FLOWER, Kind.SHRUB]
-
 
 var world_seed := 0
 ## The walkable basin: the foot of the ridges is its outline.

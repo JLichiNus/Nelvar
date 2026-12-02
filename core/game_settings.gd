@@ -1,8 +1,9 @@
 extends Node
 ## Autoload: player settings that persist between launches (user://settings.cfg).
 ## F12 (input action "toggle_info_panel") shows or hides the in-game info panel
-## from anywhere; the menu's settings panel edits the same value. F11 (see
-## FullscreenToggle) switches between a window and the last full-screen mode.
+## from anywhere; the menu's settings panel edits the same value. F11 (input action
+## "toggle_fullscreen") switches between a window and the last full-screen mode, also
+## while paused.
 
 signal info_panel_changed(shown: bool)
 ## The developer start changed (dev_start; empty: none).
@@ -90,7 +91,6 @@ var dev_start := StringName()
 ## Volume per audio bus, 0..1 (default_bus_layout.tres): everything, music,
 ## sound effects.
 const VOLUME_BUSES: Array[StringName] = [&"Master", &"Music", &"SFX"]
-const VOLUME_NAMES: Array[String] = ["Общая громкость", "Музыка", "Звуки"]
 var volumes := {&"Master": 1.0, &"Music": 1.0, &"SFX": 1.0}
 ## Music fades out while the game window is not focused and back in when it is.
 var mute_music_in_background := false
@@ -245,6 +245,9 @@ func _set_music_gain(gain: float) -> void:
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("toggle_info_panel"):
 		set_show_info_panel(not show_info_panel)
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("toggle_fullscreen"):
+		toggle_full_screen()
 		get_viewport().set_input_as_handled()
 
 
@@ -411,10 +414,6 @@ static func _load_dev_start(config: ConfigFile) -> StringName:
 				id = LEGACY_STARTS[key]
 				break
 	return id
-
-
-func damage_vignette_strength() -> float:
-	return damage_vignette
 
 
 func set_damage_vignette(strength: float) -> void:

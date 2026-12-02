@@ -79,14 +79,13 @@ func try_primary() -> void:
 	var spread_degrees := stats.value(&"primary_spread")
 	var spread := deg_to_rad(randf_range(-spread_degrees, spread_degrees))
 	for i in count:
-		var projectile := _instantiate_attack(projectile_scene, "ЛКМ-снаряд")
+		var projectile := _instantiate_attack(projectile_scene, "ЛКМ-снаряд") as NelvarWindProjectile
 		if projectile == null:
 			return
 		var fan := deg_to_rad(FAN_STEP_DEGREES * (i - (count - 1) / 2.0))
-		projectile.set("damage", damage(primary_damage_percent, &"primary_damage"))
-		projectile.set("speed", float(projectile.get("speed")) * stats.value(&"projectile_speed") * _player.attack_rate)
-		projectile.set("pierce", roundi(stats.value(&"projectile_pierce")))
-		projectile.call("launch", _player.projectile_spawn.global_position, _player.aim_direction.rotated(spread + fan))
+		projectile.setup(damage(primary_damage_percent, &"primary_damage"),
+			stats.value(&"projectile_speed") * _player.attack_rate, roundi(stats.value(&"projectile_pierce")))
+		projectile.launch(_player.projectile_spawn.global_position, _player.aim_direction.rotated(spread + fan))
 	_primary_cooldown_left = stats.value(&"primary_cooldown")
 	_player.on_attack(&"attack_primary")
 	_player.sounds.feed_shot_wind()
@@ -95,25 +94,20 @@ func try_primary() -> void:
 func try_wave() -> void:
 	if _wave_cooldown_left > 0.0:
 		return
-	var wave := _instantiate_attack(wave_scene, "ПКМ-волна")
+	var wave := _instantiate_attack(wave_scene, "ПКМ-волна") as NelvarWindWave
 	if wave == null:
 		return
 	var stats := _player.stats
 	_wave_cooldown_left = stats.value(&"wave_cooldown")
 	_player.on_attack(&"attack_wave")
 	_player.sounds.wave_sound.play()
-	wave.set("damage", damage(wave_damage_percent, &"wave_damage"))
-	wave.set("travel_distance", float(wave.get("travel_distance")) * stats.value(&"wave_range"))
-	wave.set("size_multiplier", stats.value(&"wave_size"))
-	var attack_rate := _player.attack_rate
-	if attack_rate != 1.0:
-		wave.set("duration", float(wave.get("duration")) / maxf(attack_rate, 0.05))
+	wave.setup(damage(wave_damage_percent, &"wave_damage"), stats.value(&"wave_range"),
+		stats.value(&"wave_size"), _player.attack_rate)
 	var aim_direction := _player.aim_direction
 	var wave_origin := _player.get_aim_origin() + aim_direction * wave_spawn_distance
 	if _player.sight_mask != 0:
-		wave.set("sight_from", _player.global_position)
-		wave.set("sight_mask", _player.sight_mask)
-	wave.call("launch", wave_origin, aim_direction)
+		wave.set_sight(_player.global_position, _player.sight_mask)
+	wave.launch(wave_origin, aim_direction)
 
 
 func try_compression() -> void:
@@ -123,14 +117,14 @@ func try_compression() -> void:
 	var target := _find_compression_target()
 	if target == null:
 		return
-	var compression := _instantiate_attack(compression_scene, "R-сжатие")
+	var compression := _instantiate_attack(compression_scene, "R-сжатие") as NelvarWindCompression
 	if compression == null:
 		return
 	_compression_cooldown_left = _player.stats.value(&"compression_cooldown")
 	_player.on_attack(&"attack_compression")
-	compression.set("impact_damage", damage(compression_impact_percent, &"compression_damage"))
-	compression.set("tick_damage", damage(compression_tick_percent, &"compression_damage"))
-	compression.call("start_compression", target, _player.get_aim_origin())
+	compression.setup(damage(compression_impact_percent, &"compression_damage"),
+		damage(compression_tick_percent, &"compression_damage"))
+	compression.start_compression(target, _player.get_aim_origin())
 
 
 # Ближайший к курсору враг в пределах compression_target_radius от курсора
@@ -155,15 +149,17 @@ func _find_compression_target() -> Node2D:
 	return best
 
 
+## The attack goes into the scene the player was placed in (a map, the arena), so it
+## stays in the world while the player moves; a player added by code (no owner) puts it
+## next to itself.
 func _instantiate_attack(scene: PackedScene, attack_name: String) -> Node:
 	if scene == null:
 		push_warning("Не назначена сцена атаки: %s." % attack_name)
 		return null
-	var attack := scene.instantiate()
-	var world := get_tree().current_scene
+	var world := _player.owner if _player.owner != null else _player.get_parent()
 	if world == null:
-		push_warning("Невозможно создать %s: текущая сцена отсутствует." % attack_name)
-		attack.free()
+		push_warning("Невозможно создать %s: игрок не в сцене." % attack_name)
 		return null
+	var attack := scene.instantiate()
 	world.add_child(attack)
 	return attack

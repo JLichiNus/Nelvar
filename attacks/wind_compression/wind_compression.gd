@@ -1,3 +1,4 @@
+class_name NelvarWindCompression
 extends Node2D
 
 # R-сжатие: наводимая способность. Две дуги-волны сходятся на выбранной цели
@@ -75,6 +76,12 @@ var _air_carry := 0.0
 
 func _ready() -> void:
 	visible = false
+
+
+## The player's damage for this compression (NelvarPlayerAttacks), before start_compression().
+func setup(impact: float, tick: float) -> void:
+	impact_damage = impact
+	tick_damage = tick
 
 
 func start_compression(target: Node2D, caster_position: Vector2) -> void:
