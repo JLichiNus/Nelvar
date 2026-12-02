@@ -31,7 +31,7 @@ yourself, who pick mutations for their own element, not yours.
   a seed.
 - **The Void and the Only One.** A final route across drifting debris of all
   four realities, and a four-phase boss whose attacks are about geometry rather
-  than damage.
+  than damage. Defeat it, and the Void needs a new form.
 
 ## Status
 

@@ -3,7 +3,8 @@ extends Node2D
 ## The arena on the monolith: broken obelisks ring the sigil, and stepping inside
 ## starts the fight with the Only One (NelvarTheOne). The monolith's edge is sealed
 ## so there is no way back, the sigil and the sky wake up, and the boss forms out
-## of the sigil. Defeating it lifts the seal.
+## of the sigil. Defeating it does not lift the seal: the Void keeps the Wanderer (the
+## ending, NelvarVoidEnding, wakes the sigil again and lights the seal for the next one).
 
 signal fight_started
 signal fight_won
@@ -22,6 +23,10 @@ var monolith_node: NelvarVoidDebris
 var started := false
 var boss: NelvarTheOne
 var boss_defeated := false
+## Where the Only One came apart.
+var fallen_at := Vector2.ZERO
+## The seal lit again at the end (reseal()).
+var resealed := false
 var _world_layer: Node2D
 var _barrier_tween: Tween
 
@@ -100,25 +105,44 @@ func start_fight() -> void:
 
 
 func _pulse_barrier() -> void:
-	if boss_defeated:
+	if boss_defeated and not resealed:
 		return
 	_barrier_tween = create_tween().set_loops()
 	_barrier_tween.tween_property(_barrier, "modulate:a", 0.45, 1.6).set_trans(Tween.TRANS_SINE)
 	_barrier_tween.tween_property(_barrier, "modulate:a", 1.0, 1.6).set_trans(Tween.TRANS_SINE)
 
 
-## The seal lifts and the sigil quiets down.
+## The sigil quiets down and the seal dims, but it holds: there is no way back.
 func _on_boss_defeated() -> void:
 	boss_defeated = true
+	fallen_at = boss.global_position
 	boss = null
-	_seal.collision_layer = 0
 	if _barrier_tween != null:
 		_barrier_tween.kill()
-	create_tween().tween_property(_barrier, "modulate:a", 0.0, SEAL_TIME * 2.0)
+	create_tween().tween_property(_barrier, "modulate:a", 0.18, SEAL_TIME * 2.0)
 	create_tween().tween_property(monolith_node, "glow_boost", 0.0, SEAL_TIME * 3.0)
 	for glow in _rune_glows:
 		create_tween().tween_property(glow, "modulate:a", 0.35, SEAL_TIME * 3.0)
 	fight_won.emit()
+
+
+## The ending: the sigil and the runes wake again over `time` seconds.
+func wake_sigil(time: float) -> void:
+	create_tween().tween_property(monolith_node, "glow_boost", 0.6, time).set_trans(Tween.TRANS_SINE)
+	for glow in _rune_glows:
+		create_tween().tween_property(glow, "modulate:a", 1.0, time)
+
+
+## The ending: the seal lights up again, as at the start of a fight, for the next Wanderer.
+func reseal() -> void:
+	resealed = true
+	if _barrier_tween != null:
+		_barrier_tween.kill()
+	var tween := create_tween()
+	tween.tween_property(_barrier, "modulate:a", 1.0, SEAL_TIME) \
+		.set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tween.tween_callback(_pulse_barrier)
+	create_tween().tween_property(monolith_node, "glow_boost", 0.45, SEAL_TIME * 2.0)
 
 
 # --- Obelisks ----------------------------------------------------------------

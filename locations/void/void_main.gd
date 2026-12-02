@@ -22,10 +22,8 @@ const OPENING_LINES: Array[String] = [
 const ARENA_LINES: Array[String] = [
 	"Здесь тебя ждали.",
 ]
-const VICTORY_LINES: Array[String] = [
-	"Единственный распался.",
-	"Пустота снова молчит.",
-]
+## The words under the Only One's name when it forms (and when the Wanderer takes its place).
+const FORMED_SUBTITLE := "Пустота обрела форму"
 const DISTANT_DEBRIS := 46
 ## Said after a fall at a crossing that needs more than a step.
 const HINT_LEAP := "Слишком далеко для шага. Разбегись: Ctrl на ходу."
@@ -35,6 +33,8 @@ const HINT_RIDE := "Дождись, пока обломок доплывёт д�
 const HINT_FLICKER := "Осколок то есть, то нет. Ступай, пока он виден."
 
 var data: NelvarVoidData
+## The end of the run, once the Only One is defeated (NelvarVoidEnding); null before.
+var ending: NelvarVoidEnding
 var debris_nodes: Array[NelvarVoidDebris] = []
 var monolith_node: NelvarVoidDebris
 
@@ -301,39 +301,47 @@ func _on_fight_started() -> void:
 	boss.phase_changed.connect(_on_boss_phase)
 	boss_hud.track(boss, NelvarTheOne.DISPLAY_NAME, NelvarTheOne.PHASE_COUNT)
 	boss_hud.set_phase_line(boss.phase_title())
-	boss_hud.show_title(NelvarTheOne.DISPLAY_NAME.to_upper(), "Пустота обрела форму", 1.4)
+	boss_hud.show_title(NelvarTheOne.DISPLAY_NAME.to_upper(), FORMED_SUBTITLE, 1.4)
 	var tween := create_tween().set_parallel()
-	tween.tween_method(_set_dread, 0.0, 1.0, 6.0).set_trans(Tween.TRANS_SINE)
+	tween.tween_method(set_dread, 0.0, 1.0, 6.0).set_trans(Tween.TRANS_SINE)
 	tween.tween_property(shade, "modulate:a", 1.0, 3.0)
-	_shake(0.7, 6.0)
+	shake(0.7, 6.0)
 
 
 func _on_boss_phase(phase: int) -> void:
 	boss_hud.set_phase_line(arena.boss.phase_title())
 	boss_hud.show_title(NelvarTheOne.PHASE_TITLES[phase].to_upper(), NelvarTheOne.PHASE_NUMERALS[phase], 0.9)
-	_shake(0.9, 9.0)
+	shake(0.9, 9.0)
 	# The Void flinches with it.
 	var tween := create_tween()
-	tween.tween_method(_set_dread, 1.0, 1.6, 0.4)
-	tween.tween_method(_set_dread, 1.6, 1.0, 1.2)
+	tween.tween_method(set_dread, 1.0, 1.6, 0.4)
+	tween.tween_method(set_dread, 1.6, 1.0, 1.2)
 
 
+## The Only One is defeated: the end of the run plays (NelvarVoidEnding), then the run is
+## handed back to GameFlow if this map is the one played.
 func _on_fight_won() -> void:
-	say_lines(VICTORY_LINES, message_hold, 2.6)
-	boss_hud.show_title("ЕДИНСТВЕННЫЙ РАСПАЛСЯ", "", 1.4)
-	boss_hud.fade_out(2.0)
-	var tween := create_tween().set_parallel()
-	tween.tween_method(_set_dread, 1.0, 0.0, 5.0)
-	tween.tween_property(shade, "modulate:a", 0.75, 4.0)
-	_shake(1.0, 7.0)
+	if player.is_dead():
+		return
+	ending = NelvarVoidEnding.new()
+	ending.name = "Ending"
+	add_child(ending)
+	ending.finished.connect(_on_ending_finished)
+	ending.play(self)
 
 
-func _set_dread(value: float) -> void:
+func _on_ending_finished() -> void:
+	if GameFlow.location == self:
+		GameFlow.to_menu()
+
+
+## How awake the Void's sky is: 0 calm, 1 the fight, more for a moment (a flinch).
+func set_dread(value: float) -> void:
 	_sky_material.set_shader_parameter("dread", value)
 
 
 ## A short quake of the camera; whole pixels only.
-func _shake(duration: float, strength: float) -> void:
+func shake(duration: float, strength: float) -> void:
 	var tween := create_tween()
 	var steps := int(duration / 0.05)
 	for i in steps:

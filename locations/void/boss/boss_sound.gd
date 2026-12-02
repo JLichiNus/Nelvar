@@ -29,6 +29,9 @@ const VOLUME := {
 	&"blink": -12.0, &"collapse_tick": -15.0, &"collapse_strike": -9.0, &"collapse_reverse": -9.0,
 	&"shard_charge": -11.0, &"shard_launch": -9.0, &"shard_turn": -11.0, &"shard_hit": -9.0,
 	&"squeeze_start": -9.0, &"squeeze_rise": -10.0, &"squeeze_beacon": -14.0, &"squeeze_final": -7.0,
+	# The end of the run (NelvarVoidEnding).
+	&"ending_call": -8.0, &"ending_fill": -7.0, &"version_part": -12.0, &"version_strain": -13.0,
+	&"version_tear": -9.0, &"version_return": -11.0,
 }
 ## Shortest time between two plays of a sound, in seconds.
 const GAP := {

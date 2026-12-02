@@ -2,8 +2,10 @@
 """Synthesises the Only One's sounds (the Void's final boss).
 
 Every sound has three candidate variants. They are built by the modules
-boss_sfx_a.py (dashes, gravity wells, the boss itself) and boss_sfx_b.py
-(rifts, collapse, shards, squeeze); shared tools are in boss_sfx_common.py.
+boss_sfx_a.py (dashes, gravity wells, the boss itself), boss_sfx_b.py
+(rifts, collapse, shards, squeeze) and boss_sfx_ending.py (the end of the run:
+the sigil calling, the versions leaving the body, the Void filling it); shared
+tools are in boss_sfx_common.py.
 
   python3 tools/gen_boss_sfx.py --preview DIR [name ...]
       writes every variant as DIR/<name>_v<k>.wav plus DIR/manifest.json
@@ -32,7 +34,7 @@ OUT = Path(__file__).resolve().parent.parent / "assets" / "audio" / "sfx" / "bos
 
 def sounds() -> dict:
     found = {}
-    for module in ("boss_sfx_a", "boss_sfx_b"):
+    for module in ("boss_sfx_a", "boss_sfx_b", "boss_sfx_ending"):
         try:
             found.update(getattr(__import__(module), "SOUNDS", {}))
         except ModuleNotFoundError as error:

@@ -370,9 +370,54 @@ func _check_boss() -> void:
 	await _wait_frames(150)
 	_check(game.arena.boss_defeated, "The boss did not die")
 	_check(get_nodes_in_group("void_hazards").is_empty(), "Hazards outlived the boss")
-	_check(game.arena.get_node("Seal").collision_layer == 0, "The seal stayed after the fight")
+	await _check_ending(game)
 	game.queue_free()
 	await process_frame
+
+
+## The end of the run after the Only One: the seal holds, the Void takes the Wanderer to the
+## sigil (no keys, no harm), three versions leave and the body takes the Only One's form,
+## then the ending reports it is over.
+func _check_ending(game) -> void:
+	var player: NelvarPlayer = game.player
+	var center: Vector2 = game.data.arena_center
+	_check(game.arena.get_node("Seal").collision_layer != 0, "The seal lifted after the fight")
+	# Untyped: the ending uses autoloads, which tests cannot name at compile time.
+	var ending = game.ending
+	_check(ending != null, "The defeat of the Only One started no ending")
+	if ending == null:
+		return
+	var done := [false]
+	ending.finished.connect(func() -> void: done[0] = true)
+	var stages: Array[StringName] = []
+	var most_lights := 0
+	var health := player.health
+	for frame in 60 * 70:
+		await physics_frame
+		if stages.is_empty() or stages[-1] != ending.stage:
+			stages.append(ending.stage)
+		most_lights = maxi(most_lights, _version_lights(ending))
+		if ending.stage == &"versions" and not player.held:
+			_check(false, "The Wanderer is free while its versions leave it")
+		if player.held:
+			player.take_damage(50.0, center)
+		if done[0]:
+			break
+	_check(done[0], "The ending never finished (stopped at %s)" % ending.stage)
+	_check(stages == [&"quiet", &"call", &"versions", &"form", &"after", &"done"],
+		"The ending went %s" % [stages])
+	_check(player.held and player.global_position.distance_to(center) < 1.0,
+		"The Wanderer did not end on the sigil, held")
+	_check(player.health == health, "The held Wanderer could be hurt")
+	_check(most_lights == 4, "%d versions came out of the body instead of four" % most_lights)
+	_check(_version_lights(ending) == 0, "A version outlived the ending")
+	_check(ending.form != null and is_equal_approx(ending.form.get_shader_parameter("void_amount"), 1.0),
+		"The Void did not fill the body")
+	_check(game.arena.resealed, "The seal did not light up again for the next Wanderer")
+
+
+func _version_lights(ending: Node) -> int:
+	return ending.get_children().filter(func(child: Node) -> bool: return child is NelvarVersionLight).size()
 
 
 ## Untyped: the scene script uses autoloads, which tests cannot name at compile time.

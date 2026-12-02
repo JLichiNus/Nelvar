@@ -75,6 +75,9 @@ var stats := NelvarStats.new()
 var god_mode := false
 ## The Rejection carries the player away (GameFlow.reject()): nothing hurts them any more.
 var rejected := false
+## A scene has the Wanderer (the ending, NelvarVoidEnding): no key moves or arms it, nothing
+## hurts it, and whoever holds it moves it; its body still breathes and turns.
+var held := false
 ## Console (/cooldowns off): abilities are ready again right after use.
 var no_cooldowns := false
 var aim_direction := Vector2.RIGHT
@@ -187,6 +190,8 @@ func _process(delta: float) -> void:
 	if _is_dead or _is_falling:
 		return
 	body_visual.hover(delta)
+	if held:
+		return
 	_update_aim()
 	attacks.cool_down(delta)
 	body_visual.torso_sprite.speed_scale = attack_rate
@@ -223,12 +228,20 @@ func get_aim_origin() -> Vector2:
 
 
 func adjust_zoom(multiplier: float) -> void:
+	# A scene that holds the Wanderer frames it itself.
+	if held:
+		return
 	var value := clampf(camera.zoom.x * multiplier, zoom_min, zoom_max)
 	camera.zoom = Vector2.ONE * value
 
 
 func _physics_process(delta: float) -> void:
 	if _is_dead or _is_falling:
+		return
+	if held:
+		velocity = Vector2.ZERO
+		_is_running = false
+		_update_animation(Vector2.ZERO)
 		return
 	_invulnerability_left = maxf(_invulnerability_left - delta, 0.0)
 	body_visual.hold_facing(delta)
@@ -425,7 +438,7 @@ func recover_at(point: Vector2) -> void:
 
 ## `from`: world point the hit came from (for the damage vignette); INF if none.
 func take_damage(amount: float, from: Vector2 = Vector2.INF) -> void:
-	if _is_dead or god_mode or rejected or is_flight_protected() or _invulnerability_left > 0.0 \
+	if _is_dead or god_mode or rejected or held or is_flight_protected() or _invulnerability_left > 0.0 \
 			or amount <= 0.0:
 		return
 	amount *= _damage_taken_multiplier()

@@ -391,7 +391,9 @@ then humming, the collapse's quickening ticks, strike and reversal, the shard
 rings' charge, launch and turn, a shard hitting, and the squeeze's groan,
 rising spiral, the beacon of the way out at the gap and the final blast. Around
 the boss: its intro, a low presence that sinks with every phase, hits, phase
-shifts and death.
+shifts and death. The ending (`boss_sfx_ending.py`) adds the sigil calling again, a version
+leaving the body, being pulled taut, torn away, Air coming back, and the Void filling the
+body; the versions' sounds are pitched per version in the game.
 
 Hits, cracks and many rifts at once have a shortest gap and a voice limit, so a
 burst of them is heard as one event. Loops (`boss_presence`, `trail_crackle`,
@@ -782,6 +784,25 @@ catches up, one diamond per phase, the phase's line) and the title cards are the
 `NelvarBossHud` (`ui/location_ui/boss_hud.tscn`): `track()` follows the boss's
 `health_changed` and `phase_changed`, the map names the phases and sets their colours.
 
+### The ending
+
+Defeating the Only One does not lift the seal: the map starts `NelvarVoidEnding`
+(`locations/void/ending/`), the end of the run (GDD §5.3, LORE §7.1: the Wanderer takes
+the Only One's place). Its stages — `quiet`, `call`, `versions`, `form`, `after` — run on
+the map's own time (tweens of the ending node, so the pause stops them and leaving the map
+ends them), and then it emits `finished`; the map hands the run back to GameFlow if it is
+the one played (the main menu for now).
+
+- `NelvarPlayer.held`: no key moves, arms or zooms the Wanderer and nothing hurts it; the
+  ending moves it itself. `NelvarLocationUI.hide_hud()` fades everything but the message
+  line and stops the mutations.
+- The arena: `wake_sigil()` lights the sigil and the runes again, `reseal()` the seal.
+- The four versions are `NelvarVersionLight`s (a pixel halo of the reality's colour, a
+  light, sparks and a thread to the chest that sags, goes taut and snaps).
+- The body is moved into a `CanvasGroup` drawn with `wanderer_form.gdshader` (after the
+  Only One's form shader: `drain` bleeds the colours out, `void_amount` fills it with the
+  Void), and `NelvarWandererEcho` draws its sprites' outlines lagging behind it.
+
 ## Tools
 
 `tools/` holds the Python generators of the procedural art and sounds (Godot skips the
@@ -899,7 +920,10 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
 - **Void** — walking cannot clear a leap but running can, flight covers every
   flight gap; a bot plays whole Voids from the spawn to the arena with the real
   player; the arena seals; every boss hazard hurts a player inside it and spares
-  one outside; the Only One goes through its phases at their thresholds. Known failure (since
+  one outside; the Only One goes through its phases at their thresholds; its defeat
+  keeps the seal and plays the whole ending (every stage in order, the Wanderer held
+  and unhurt on the sigil, four versions out and none left, the body filled, the seal lit
+  again). Known failure (since
   before 2026-11-29): with `--seeds=50 --walks=6` the bot falls once on seed 20365853.
 - **Mutations** — every mutation gains and costs at every stage; the meter
   ripens them; the player's own wait and get seized; other versions pick by

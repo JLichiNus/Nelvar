@@ -113,6 +113,20 @@ func show_rejection(rejection: NelvarRejection, state: NelvarRejectionState) -> 
 	$HUD.add_child(bar)
 
 
+## A scene takes the game over (the end of the run): over `duration` seconds everything on
+## the HUD but the message line fades, and the mutations step aside (hidden, stopped: no
+## choice comes up any more).
+func hide_hud(duration: float) -> void:
+	for path: NodePath in [^"HUD/DamageVignette", ^"HUD/Margin", ^"HUD/HealthBar", ^"HUD/AbilityBar",
+			^"HUD/LevelLine", ^"HUD/IntoleranceBar"]:
+		var item := get_node_or_null(path) as CanvasItem
+		if item != null:
+			create_tween().tween_property(item, "modulate:a", 0.0, duration)
+	var mutations := get_node(^"MutationHud") as CanvasLayer
+	mutations.visible = false
+	mutations.process_mode = Node.PROCESS_MODE_DISABLED
+
+
 ## The map could not be built: the error stays on the panel even if it is turned off.
 func show_error(text: String) -> void:
 	seed_label.text = text

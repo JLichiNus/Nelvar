@@ -132,8 +132,9 @@ func start(playlist: StringName) -> void:
 		_play_next()
 
 
-## The run is over (back to the menu): fade the music out and stay silent.
-func stop() -> void:
+## The run is over (back to the menu) or a scene wants silence (the end of the run): fade
+## the music out over `fade` seconds and stay silent.
+func stop(fade := STOP_FADE) -> void:
 	if not _running:
 		return
 	_running = false
@@ -144,7 +145,7 @@ func stop() -> void:
 	if not _player.playing:
 		return
 	_stop_tween = create_tween().set_ignore_time_scale(true)
-	_stop_tween.tween_property(_player, "volume_db", -80.0, STOP_FADE) \
+	_stop_tween.tween_property(_player, "volume_db", -80.0, fade) \
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	_stop_tween.tween_callback(_player.stop)
 
