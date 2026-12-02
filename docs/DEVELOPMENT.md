@@ -742,15 +742,16 @@ the files in place.
 
 ## Tests
 
-Run every check without opening a window, one after another, with a summary at the end
-(exit code 0 if all passed):
+Run every check without opening a window, up to 10 at once (each in its own Godot), with a
+summary at the end (exit code 0 if all passed):
 
 ```sh
 godot --headless --path . --script tests/run_all.gd
 godot --headless --path . --script tests/run_all.gd -- --only=void,cave --logs=/tmp/nelvar
 ```
 
-`--only` takes the tests' names without `test_`; `--logs` saves each test's full output.
+`--only` takes the tests' names without `test_`; `--logs` saves each test's full output;
+`--parallel=N` sets how many run at once (`--parallel=1`: one after another).
 In VS Code the same tests are in the Testing panel: install the local extension once with
 `python3 .vscode/nelvar-tests/pack.py` (it reads `TESTS` from `run_all.gd`), then reload the window.
 Each test has a time limit in `TESTS` (`--timeout=S` sets one for all): past it, or as soon

@@ -1,11 +1,12 @@
 extends SceneTree
-## Every test of docs/DEVELOPMENT.md §Tests, one after another, each in its own Godot
+## Every test of docs/DEVELOPMENT.md §Tests, several at once, each in its own Godot
 ## process (they all quit with their own exit code), and a summary at the end.
 ##
 ## Run: godot --headless --path . --script tests/run_all.gd
 ##      ... -- --only=void,cave     only these (names without "test_")
 ##      ... -- --logs=/some/dir     every test's full output saved there
 ##      ... -- --timeout=600        seconds a test may run before it is killed
+##      ... -- --parallel=1         tests running at once (PARALLEL by default)
 ## Exit code 0 if every test passed.
 
 ## [test, its arguments, seconds it may run]: the defaults of §Tests. A test that runs
@@ -30,9 +31,11 @@ const TESTS := [
 	["ui", [], 120],
 ]
 
+## Tests running at once without --parallel.
+const PARALLEL := 10
 ## Lines of a failed test's output shown in the summary.
 const TAIL_LINES := 25
-## Milliseconds between looks at a running test.
+## Milliseconds between looks at the running tests when none of them printed anything.
 const POLL_MS := 50
 ## A test whose script did not compile: Godot will not quit by itself, so it is killed at once.
 const SCRIPT_FAILED := "Failed to load script \"res://tests/"
@@ -46,6 +49,7 @@ func _run() -> void:
 	var only := PackedStringArray()
 	var logs := ""
 	var timeout := 0
+	var parallel := PARALLEL
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--only="):
 			only = argument.trim_prefix("--only=").split(",", false)
@@ -53,80 +57,107 @@ func _run() -> void:
 			logs = argument.trim_prefix("--logs=")
 		elif argument.begins_with("--timeout="):
 			timeout = argument.trim_prefix("--timeout=").to_int()
+		elif argument.begins_with("--parallel="):
+			parallel = maxi(1, argument.trim_prefix("--parallel=").to_int())
 	if not logs.is_empty():
 		DirAccess.make_dir_recursive_absolute(logs)
 	var project := ProjectSettings.globalize_path("res://")
+	var queue: Array[Array] = []
+	for entry: Array in TESTS:
+		if only.is_empty() or only.has(entry[0]):
+			queue.append(entry)
 	var rows: Array[String] = []
 	var failed: Array[String] = []
+	var running: Array[Dictionary] = []
 	var started := Time.get_ticks_msec()
-	for entry: Array in TESTS:
-		var test: String = entry[0]
-		if not only.is_empty() and not only.has(test):
-			continue
-		var arguments := PackedStringArray(["--headless", "--path", project,
-			"--script", "res://tests/test_%s.gd" % test, "--"])
-		arguments.append_array(entry[1])
-		var limit: int = timeout if timeout > 0 else entry[2]
-		var begun := Time.get_ticks_msec()
-		var result := _execute(arguments, limit)
-		var seconds := float(Time.get_ticks_msec() - begun) / 1000.0
-		var code: int = result[0]
-		var text: String = result[1]
-		if not logs.is_empty():
-			var file := FileAccess.open(logs.path_join("test_%s.log" % test), FileAccess.WRITE)
-			if file != null:
-				file.store_string(text)
-		var verdict: String = result[2] if not result[2].is_empty() else _verdict(text)
-		var ok := code == 0 and verdict.begins_with("PASS")
-		var row := "%-4s %-10s %6.1f s  %s" % ["ok" if ok else "FAIL", test, seconds, verdict]
-		print(row)
-		rows.append(row)
-		if not ok:
-			failed.append(test)
-			var lines := text.strip_edges().split("\n")
-			var tail := lines.slice(maxi(0, lines.size() - TAIL_LINES))
-			print("     exit %d; the end of its output:\n       %s" % [code, "\n       ".join(tail)])
+	while not queue.is_empty() or not running.is_empty():
+		while running.size() < parallel and not queue.is_empty():
+			var entry: Array = queue.pop_front()
+			var arguments := PackedStringArray(["--headless", "--path", project,
+				"--script", "res://tests/test_%s.gd" % entry[0], "--"])
+			arguments.append_array(entry[1])
+			running.append(_start(entry[0], arguments, timeout if timeout > 0 else entry[2]))
+		var read_any := false
+		for job: Dictionary in running.duplicate():
+			read_any = _poll(job) or read_any
+			if not job.done:
+				continue
+			running.erase(job)
+			var ok := _report(job, logs, rows)
+			if not ok:
+				failed.append(job.test)
+		if not read_any:
+			OS.delay_msec(POLL_MS)
 	print("\n%d tests in %.0f s · %s" % [rows.size(), float(Time.get_ticks_msec() - started) / 1000.0,
 		"all passed" if failed.is_empty() else "failed: " + ", ".join(failed)])
 	quit(0 if failed.is_empty() and not rows.is_empty() else 1)
 
 
-## Runs Godot with `arguments` for at most `limit` seconds: [exit code, stdout and stderr
-## as they came, "" or why it was killed].
-static func _execute(arguments: PackedStringArray, limit: int) -> Array:
+## Starts Godot with `arguments`, allowed `limit` seconds: the running test, for _poll().
+static func _start(test: String, arguments: PackedStringArray, limit: int) -> Dictionary:
+	var job := {test = test, pid = -1, streams = [], text = "", killed = "", code = -1,
+		done = false, begun = Time.get_ticks_msec(), limit = limit}
 	var pipes := OS.execute_with_pipe(OS.get_executable_path(), arguments, false)
 	if pipes.is_empty():
-		return [-1, "", "FAIL: could not start Godot"]
-	var pid: int = pipes.pid
-	var streams: Array[FileAccess] = [pipes.stdio, pipes.stderr]
-	var text := ""
-	var killed := ""
-	var deadline := Time.get_ticks_msec() + limit * 1000
-	while killed.is_empty():
-		var running := OS.is_process_running(pid)
-		var read := _drain(streams)
-		text += read
-		if not running:
-			text += _drain(streams)
-			break
-		if text.contains(SCRIPT_FAILED):
-			killed = "FAIL: the script did not compile (killed)"
-		elif Time.get_ticks_msec() > deadline:
-			killed = "FAIL: still running after %d s (killed)" % limit
-		elif read.is_empty():
-			OS.delay_msec(POLL_MS)
-	if not killed.is_empty():
-		OS.kill(pid)
-		text += _drain(streams)
-	for stream in streams:
+		job.killed = "FAIL: could not start Godot"
+		job.done = true
+		return job
+	job.pid = pipes.pid
+	job.streams = [pipes.stdio, pipes.stderr]
+	return job
+
+
+## Reads what the test printed and sees whether it ended (or must be killed: past its
+## limit, or its script did not compile). True if it printed anything.
+static func _poll(job: Dictionary) -> bool:
+	if job.done:
+		return false
+	var running := OS.is_process_running(job.pid)
+	var read := _drain(job.streams)
+	job.text += read
+	if not running:
+		job.text += _drain(job.streams)
+		job.code = OS.get_process_exit_code(job.pid)
+	elif job.text.contains(SCRIPT_FAILED):
+		job.killed = "FAIL: the script did not compile (killed)"
+	elif Time.get_ticks_msec() > job.begun + job.limit * 1000:
+		job.killed = "FAIL: still running after %d s (killed)" % job.limit
+	else:
+		return not read.is_empty()
+	if not job.killed.is_empty():
+		OS.kill(job.pid)
+		job.text += _drain(job.streams)
+	for stream: FileAccess in job.streams:
 		stream.close()
-	return [OS.get_process_exit_code(pid) if killed.is_empty() else -1, text, killed]
+	job.done = true
+	return true
+
+
+## Prints the finished test's row (and the end of its output if it failed), saves its log:
+## true if it passed.
+static func _report(job: Dictionary, logs: String, rows: Array[String]) -> bool:
+	var text: String = job.text
+	if not logs.is_empty():
+		var file := FileAccess.open(logs.path_join("test_%s.log" % job.test), FileAccess.WRITE)
+		if file != null:
+			file.store_string(text)
+	var verdict: String = job.killed if not job.killed.is_empty() else _verdict(text)
+	var ok: bool = job.code == 0 and verdict.begins_with("PASS")
+	var seconds := float(Time.get_ticks_msec() - job.begun) / 1000.0
+	var row := "%-4s %-10s %6.1f s  %s" % ["ok" if ok else "FAIL", job.test, seconds, verdict]
+	print(row)
+	rows.append(row)
+	if not ok:
+		var lines := text.strip_edges().split("\n")
+		var tail := lines.slice(maxi(0, lines.size() - TAIL_LINES))
+		print("     exit %d; the end of its output:\n       %s" % [job.code, "\n       ".join(tail)])
+	return ok
 
 
 ## What the streams have ready now (they do not block).
-static func _drain(streams: Array[FileAccess]) -> String:
+static func _drain(streams: Array) -> String:
 	var text := ""
-	for stream in streams:
+	for stream: FileAccess in streams:
 		var chunk := stream.get_buffer(65536)
 		while not chunk.is_empty():
 			text += chunk.get_string_from_utf8()
