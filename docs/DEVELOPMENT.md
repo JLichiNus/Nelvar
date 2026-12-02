@@ -754,6 +754,8 @@ godot --headless --path . --script tests/run_all.gd -- --only=void,cave --logs=/
 `--parallel=N` sets how many run at once (`--parallel=1`: one after another).
 In VS Code the same tests are in the Testing panel: install the local extension once with
 `python3 .vscode/nelvar-tests/pack.py` (it reads `TESTS` from `run_all.gd`), then reload the window.
+A long test is split into parts that run at once: `void` (its seeds, hazards and the boss) and
+`void/walks1..3` (the bot's walks, `--fights=0 --first-walk=N --walks=2`); `--only=void` takes them all.
 Each test has a time limit in `TESTS` (`--timeout=S` sets one for all): past it, or as soon
 as the test's script fails to compile (Godot would hang), the test is killed and fails.
 A test (`tests/support/nelvar_test.gd`) runs on the default settings and never reads or

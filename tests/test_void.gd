@@ -1,5 +1,7 @@
 extends "res://tests/support/nelvar_test.gd"
 ## Run: godot --headless --path . --script tests/test_void.gd -- --seeds=50 --walks=6
+##      ... --first-walk=2    the bot's walks start from this one (run_all splits them up)
+##      ... --fights=0        no leap fall, hazards or the Only One
 
 var last_cross_fell := false
 
@@ -9,8 +11,10 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	var count := maxi(1, arg_int("seeds", 50))
+	var count := maxi(0, arg_int("seeds", 50))
 	var walks := maxi(0, arg_int("walks", 6))
+	var first_walk := maxi(0, arg_int("first-walk", 0))
+	var fights := arg_int("fights", 1) != 0
 	_check_reach_constants()
 	var generator := NelvarVoidGenerator.new()
 	var started := Time.get_ticks_msec()
@@ -35,11 +39,21 @@ func _run() -> void:
 				"Seed %d: generation is not deterministic" % world_seed)
 		stats += Vector4i(data.route.size(), data.debris.size(),
 			data.count_gaps(NelvarVoidData.Gap.FLIGHT), data.count_motion(NelvarVoidData.Motion.FERRY))
-	print("Void: %d seeds in %.2f s · route %.1f · pieces %.1f · flights %.2f · ferries %.2f" % [
-		count, float(Time.get_ticks_msec() - started) / 1000.0, float(stats.x) / count,
-		float(stats.y) / count, float(stats.z) / count, float(stats.w) / count])
-	await _check_gameplay(walks)
-	_finish("%d checks; a bot walked %d Voids to the arena; hazards and the Only One behave" % [_checks, walks])
+	if count > 0:
+		print("Void: %d seeds in %.2f s · route %.1f · pieces %.1f · flights %.2f · ferries %.2f" % [
+			count, float(Time.get_ticks_msec() - started) / 1000.0, float(stats.x) / count,
+			float(stats.y) / count, float(stats.z) / count, float(stats.w) / count])
+	else:
+		_skip("generated seeds")
+	if not fights:
+		_skip("leap fall, hazards, the Only One")
+	await _check_gameplay(first_walk, walks, fights)
+	var summary := "%d checks" % _checks
+	if walks > 0:
+		summary += "; a bot walked %d Voids to the arena" % walks
+	if fights:
+		summary += "; hazards and the Only One behave"
+	_finish(summary)
 
 
 ## Walking must not clear a LEAP, running must; flight covers every FLIGHT gap.
@@ -116,16 +130,17 @@ func _check_void(data: NelvarVoidData) -> void:
 ## Drives the real player through the Void scene. Walking straight over a leap is
 ## a fall that hurts and brings the player back; then a bot plays whole Voids from
 ## the spawn to the arena the way a player would (see _walk_route), and the arena
-## seals the monolith.
-func _check_gameplay(walk_seeds: int) -> void:
+## seals the monolith. Walks `first_walk` .. `first_walk + walks - 1`; `fights`: also the
+## leap fall, the hazards and the boss.
+func _check_gameplay(first_walk: int, walks: int, fights: bool) -> void:
 	var generator := NelvarVoidGenerator.new()
 	var leap_seed := -1
-	for candidate in 400:
+	for candidate in (400 if fights else 0):
 		var data := generator.generate(candidate)
 		if data != null and _crossing(data, NelvarVoidData.Gap.LEAP) >= 0:
 			leap_seed = candidate
 			break
-	_check(leap_seed >= 0, "No seed with a leap between still pieces")
+	_check(leap_seed >= 0 or not fights, "No seed with a leap between still pieces")
 	# Game time runs four times faster; every physics step is still 1/60 s.
 	var ticks := Engine.physics_ticks_per_second
 	Engine.physics_ticks_per_second = 240
@@ -146,7 +161,7 @@ func _check_gameplay(walk_seeds: int) -> void:
 			"The player did not come back onto debris after a fall")
 		game.queue_free()
 		await process_frame
-	for i in walk_seeds:
+	for i in range(first_walk, first_walk + walks):
 		var world_seed := 20261124 + i * 104729
 		var game = await _spawn(world_seed)
 		var failure: String = await _walk_route(game)
@@ -155,8 +170,9 @@ func _check_gameplay(walk_seeds: int) -> void:
 			await _check_seal(game)
 		game.queue_free()
 		await process_frame
-	await _check_hazards()
-	await _check_boss()
+	if fights:
+		await _check_hazards()
+		await _check_boss()
 	Engine.time_scale = 1.0
 	Engine.physics_ticks_per_second = ticks
 	await process_frame

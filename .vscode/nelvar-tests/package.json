@@ -2,7 +2,7 @@
 	"name": "nelvar-tests",
 	"displayName": "Nelvar Godot tests",
 	"description": "The tests of tests/run_all.gd in the Testing panel.",
-	"version": "0.3.0",
+	"version": "0.4.0",
 	"publisher": "nelvar",
 	"license": "UNLICENSED",
 	"engines": { "vscode": "^1.80.0" },

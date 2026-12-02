@@ -29,11 +29,11 @@ function activate(context) {
 		const text = fs.readFileSync(path.join(root, RUN_ALL), "utf8");
 		const block = text.slice(text.indexOf("const TESTS"));
 		const items = [];
-		for (const m of block.matchAll(/^\s*\["(\w+)",\s*\[(.*?)\],\s*(\d+)\],?\s*$/gm)) {
+		for (const m of block.matchAll(/^\s*\["([\w/]+)",\s*\[(.*?)\],\s*(\d+)\],?\s*$/gm)) {
 			const [, name, rawArgs, limit] = m;
 			const args = [...rawArgs.matchAll(/"([^"]*)"/g)].map((a) => a[1]);
 			specs.set(name, { args, limit: Number(limit) });
-			const uri = vscode.Uri.file(path.join(root, "tests", `test_${name}.gd`));
+			const uri = vscode.Uri.file(path.join(root, "tests", `test_${script(name)}.gd`));
 			const item = controller.createTestItem(name, name, uri);
 			item.description = args.join(" ");
 			item.range = new vscode.Range(0, 0, 0, 0);
@@ -84,6 +84,11 @@ function* gather(collection) {
 	for (const [, item] of collection) yield item;
 }
 
+// The test's script: "void" for "void/walks1" (a part of a long test run on its own).
+function script(name) {
+	return name.split("/")[0];
+}
+
 function godotPath() {
 	const own = vscode.workspace.getConfiguration("nelvarTests").get("godotPath");
 	const tools = vscode.workspace.getConfiguration("godotTools").get("editorPath.godot4");
@@ -93,7 +98,7 @@ function godotPath() {
 // Runs one test: { code, text, ms, killed: "" or why, cancelled }.
 function execute(godot, root, name, spec, token, output) {
 	return new Promise((resolve) => {
-		const args = ["--headless", "--path", root, "--script", `res://tests/test_${name}.gd`, "--", ...spec.args];
+		const args = ["--headless", "--path", root, "--script", `res://tests/test_${script(name)}.gd`, "--", ...spec.args];
 		output(`$ ${godot} ${args.join(" ")}\n\n`);
 		const begun = Date.now();
 		let text = "";

@@ -11,12 +11,17 @@ extends SceneTree
 
 ## [test, its arguments, seconds it may run]: the defaults of §Tests. A test that runs
 ## longer is killed and fails (a parse error in a --script run hangs Godot forever).
+## "void/walks1" is a part of test_void.gd run as a test of its own, so that a long test
+## runs in several processes at once; --only=void takes all its parts.
 const TESTS := [
 	["world", ["--seeds=100"], 300],
 	["terrain", [], 120],
 	["forest", [], 120],
 	["props", [], 120],
-	["void", ["--seeds=50", "--walks=6"], 600],
+	["void", ["--seeds=50", "--walks=0"], 300],
+	["void/walks1", ["--seeds=0", "--fights=0", "--first-walk=0", "--walks=2"], 300],
+	["void/walks2", ["--seeds=0", "--fights=0", "--first-walk=2", "--walks=2"], 300],
+	["void/walks3", ["--seeds=0", "--fights=0", "--first-walk=4", "--walks=2"], 300],
 	["crater", ["--seeds=30"], 300],
 	["cave", ["--seeds=6"], 300],
 	["thicket", ["--seeds=6"], 300],
@@ -64,7 +69,7 @@ func _run() -> void:
 	var project := ProjectSettings.globalize_path("res://")
 	var queue: Array[Array] = []
 	for entry: Array in TESTS:
-		if only.is_empty() or only.has(entry[0]):
+		if only.is_empty() or only.has(entry[0]) or only.has(_script(entry[0])):
 			queue.append(entry)
 	var rows: Array[String] = []
 	var failed: Array[String] = []
@@ -74,7 +79,7 @@ func _run() -> void:
 		while running.size() < parallel and not queue.is_empty():
 			var entry: Array = queue.pop_front()
 			var arguments := PackedStringArray(["--headless", "--path", project,
-				"--script", "res://tests/test_%s.gd" % entry[0], "--"])
+				"--script", "res://tests/test_%s.gd" % _script(entry[0]), "--"])
 			arguments.append_array(entry[1])
 			running.append(_start(entry[0], arguments, timeout if timeout > 0 else entry[2]))
 		var read_any := false
@@ -138,13 +143,14 @@ static func _poll(job: Dictionary) -> bool:
 static func _report(job: Dictionary, logs: String, rows: Array[String]) -> bool:
 	var text: String = job.text
 	if not logs.is_empty():
-		var file := FileAccess.open(logs.path_join("test_%s.log" % job.test), FileAccess.WRITE)
+		var file := FileAccess.open(logs.path_join("test_%s.log" % job.test.replace("/", "_")),
+			FileAccess.WRITE)
 		if file != null:
 			file.store_string(text)
 	var verdict: String = job.killed if not job.killed.is_empty() else _verdict(text)
 	var ok: bool = job.code == 0 and verdict.begins_with("PASS")
 	var seconds := float(Time.get_ticks_msec() - job.begun) / 1000.0
-	var row := "%-4s %-10s %6.1f s  %s" % ["ok" if ok else "FAIL", job.test, seconds, verdict]
+	var row := "%-4s %-12s %6.1f s  %s" % ["ok" if ok else "FAIL", job.test, seconds, verdict]
 	print(row)
 	rows.append(row)
 	if not ok:
@@ -152,6 +158,11 @@ static func _report(job: Dictionary, logs: String, rows: Array[String]) -> bool:
 		var tail := lines.slice(maxi(0, lines.size() - TAIL_LINES))
 		print("     exit %d; the end of its output:\n       %s" % [job.code, "\n       ".join(tail)])
 	return ok
+
+
+## The test's script: "void" for "void/walks1".
+static func _script(test: String) -> String:
+	return test.get_slice("/", 0)
 
 
 ## What the streams have ready now (they do not block).
