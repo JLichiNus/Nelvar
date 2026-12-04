@@ -3,6 +3,13 @@ extends NelvarEnemy
 ## Прыгун: шар, который прыгает куда попало. Перед прыжком спрашивает землю
 ## (ground.is_safe_landing) о месте приземления и середине прыжка; сцепление
 ## (ground.grip_at) гасит отброс и даёт проскальзывать при приземлении.
+##
+## Прыгун стихии (сцены в earth/, air/, fire/, ice/) несёт landing — что он оставляет при
+## приземлении (NelvarHopperLanding). Не каждый прыжок: раз в cooldown_min..max секунд,
+## только при игроке ближе player_range и пока таких действий меньше max_active. Такой
+## прыжок выбирается в начале замаха, замах длиннее (effect_windup), и всё это время на
+## месте приземления видна отметка; если прыжок прервался, отметка гаснет без действия.
+## Базовый красный прыгун (без landing) появляется только из консоли и в тестах.
 
 
 enum State { IDLE, JUMPING }
@@ -23,6 +30,13 @@ enum State { IDLE, JUMPING }
 @export var landing_scale := Vector2(1.25, 0.75)
 @export var landing_recovery: float = 0.15
 
+@export_category("Landing")
+## What it leaves where it lands now and then; null — nothing (the base hopper).
+@export var landing: NelvarHopperLanding
+## The windup before a landing jump: longer, so the mark is seen in time.
+@export var effect_windup: float = 0.3
+@export var effect_windup_scale := Vector2(1.35, 0.68)
+
 @export_category("Visual")
 ## Радиус тела в мировых пикселях; рисуется пиксель-артом по сетке pixel_size.
 @export var body_radius: float = 22.0
@@ -33,6 +47,8 @@ enum State { IDLE, JUMPING }
 @export var light_color := Color("ee8382")
 @export var highlight_color := Color("ffe0d6")
 @export var eye_color := Color("3a1222")
+## Glowing cracks over the body (the fire hopper); transparent — none.
+@export var crack_color := Color(0, 0, 0, 0)
 @export var shadow_color := Color(0.0, 0.0, 0.0, 0.35)
 
 # Текстуры одинаковы у всех прыгунов с одинаковыми параметрами — печём один раз.
@@ -43,6 +59,14 @@ var _is_winding_up := false
 var _jump_time := 0.0
 var _jump_velocity := Vector2.ZERO
 var _visual_tween: Tween
+## Seconds until the next landing jump may come (landing only).
+var _landing_cooldown := 0.0
+## The windup or jump going on is a landing jump; its velocity was chosen at the windup.
+var _landing_jump := false
+## This idle has been asked once whether its jump is a landing jump.
+var _landing_asked := false
+var _planned_velocity := Vector2.ZERO
+var _mark: Node2D
 
 @onready var shadow_sprite: Sprite2D = $Shadow/Sprite
 @onready var body: Sprite2D = $Visual/Body
@@ -55,12 +79,15 @@ func _ready() -> void:
 	body.scale = texel_scale
 	shadow_sprite.texture = _cached_texture("shadow", _paint_shadow)
 	shadow_sprite.scale = texel_scale
+	if landing != null:
+		_landing_cooldown = randf_range(0.0, landing.cooldown_max)
 	_enter_idle()
 
 
 func _physics_process(delta: float) -> void:
 	if is_dead():
 		return
+	_landing_cooldown -= delta
 
 	if _hold_left > 0.0:
 		_update_hold(delta)
@@ -75,6 +102,7 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	_bounce_off_walls()
 	_settle_knockback(delta, _grip())
+	_follow_mark()
 
 
 ## Сцепление с землёй под врагом: 1 — обычная земля; в прыжке трения нет.
@@ -91,6 +119,7 @@ func is_airborne() -> bool:
 
 # Удержание (R-сжатие): враг замирает сплющенным, не прыгает и не отлетает.
 func _on_hold() -> void:
+	_cancel_landing()
 	if _state == State.JUMPING:
 		_land()
 	# Замах прерывается: после удержания он проиграется заново.
@@ -128,11 +157,16 @@ func _update_hold(delta: float) -> void:
 func _enter_idle() -> void:
 	_state = State.IDLE
 	_is_winding_up = false
+	_landing_asked = false
 	_idle_time_left = randf_range(idle_time_min, idle_time_max)
 
 
 func _update_idle(delta: float) -> void:
 	_idle_time_left -= delta
+	if not _is_winding_up and not _landing_asked and _idle_time_left <= effect_windup:
+		_landing_asked = true
+		if _landing_due() and _plan_jump():
+			_begin_landing_windup()
 	if not _is_winding_up and _idle_time_left <= windup_duration:
 		_is_winding_up = true
 		_restart_visual_tween().tween_property(
@@ -145,27 +179,35 @@ func _update_idle(delta: float) -> void:
 		_start_jump()
 
 
-func _start_jump() -> void:
+## Chooses where to jump (_planned_velocity); false when no way is safe.
+func _plan_jump() -> bool:
 	var direction := Vector2.from_angle(randf() * TAU)
 	var distance := randf_range(jump_distance_min, jump_distance_max)
 	if ground != null:
 		# Несколько попыток в разные стороны; если опасно везде — пропускаем прыжок.
 		var found := false
 		for attempt in 8:
-			var landing := global_position + direction * distance
+			var landing_point := global_position + direction * distance
 			var middle := global_position + direction * distance * 0.5
-			if ground.is_safe_landing(landing) and ground.is_safe_landing(middle):
+			if ground.is_safe_landing(landing_point) and ground.is_safe_landing(middle):
 				found = true
 				break
 			direction = direction.rotated(TAU / 8.0 * 3.0)
 		if not found:
-			_restart_visual_tween().tween_property(visual, "scale", Vector2.ONE, landing_recovery)
-			_enter_idle()
-			return
+			return false
+	_planned_velocity = direction * distance / maxf(jump_duration, 0.01)
+	return true
+
+
+func _start_jump() -> void:
+	if not _landing_jump and not _plan_jump():
+		_restart_visual_tween().tween_property(visual, "scale", Vector2.ONE, landing_recovery)
+		_enter_idle()
+		return
 	_state = State.JUMPING
 	_is_winding_up = false
 	_jump_time = 0.0
-	_jump_velocity = direction * distance / maxf(jump_duration, 0.01)
+	_jump_velocity = _planned_velocity
 
 	var tween := _restart_visual_tween()
 	tween.tween_property(visual, "scale", Vector2(0.85, 1.15), 0.08)
@@ -183,6 +225,16 @@ func _update_jump(delta: float) -> void:
 
 
 func _land() -> void:
+	if _landing_jump:
+		_landing_jump = false
+		_landing_cooldown = randf_range(landing.cooldown_min, landing.cooldown_max)
+		if landing.can_land(self):
+			landing.land(self, ground_point())
+			if is_instance_valid(_mark) and landing.follows():
+				_mark.queue_free()
+			_mark = null
+		else:
+			_drop_mark()
 	# На льду приземление проскальзывает: часть скорости прыжка остаётся.
 	if ground != null:
 		var grip := ground.grip_at(global_position)
@@ -210,6 +262,15 @@ func _bounce_off_walls() -> void:
 			_knockback_velocity = _knockback_velocity.bounce(normal)
 
 
+func _break_off() -> void:
+	_cancel_landing()
+
+
+func _exit_tree() -> void:
+	# Freed without dying (the map or the test world goes): the mark goes too.
+	_cancel_landing()
+
+
 func _on_death() -> void:
 	_jump_velocity = Vector2.ZERO
 	var tween := _restart_visual_tween().set_parallel(true)
@@ -221,6 +282,85 @@ func _on_death() -> void:
 	)
 	tween.tween_property(self, "modulate:a", 0.0, death_duration)
 	tween.chain().tween_callback(queue_free)
+
+
+# --- Landing jumps ------------------------------------------------------------
+
+## The point on the ground under the hopper (its shadow): where what it leaves lies.
+func ground_point() -> Vector2:
+	return global_position + shadow.position
+
+
+## A landing jump is due: it has a landing, its cooldown is over, the player is near and
+## there is room for one more.
+func _landing_due() -> bool:
+	if landing == null or _landing_cooldown > 0.0:
+		return false
+	_seek_player()
+	if not _player_alive():
+		return false
+	if _player.global_position.distance_squared_to(global_position) > landing.player_range * landing.player_range:
+		return false
+	return landing.can_place(self)
+
+
+## The windup of a landing jump: longer and deeper, the mark put down at once.
+func _begin_landing_windup() -> void:
+	_landing_jump = true
+	_is_winding_up = true
+	_idle_time_left = effect_windup
+	_restart_visual_tween().tween_property(visual, "scale", effect_windup_scale, effect_windup) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_mark = landing.mark(self, _landing_forecast(), _time_to_land())
+
+
+## Seconds until a landing jump comes down (the windup left and the flight).
+func _time_to_land() -> float:
+	if _state == State.JUMPING:
+		return maxf(jump_duration - _jump_time, 0.0)
+	return maxf(_idle_time_left, 0.0) + jump_duration
+
+
+## Where it will come down on the ground: its jump and what is left of a push.
+func _landing_forecast() -> Vector2:
+	var time := _time_to_land()
+	var jump := _jump_velocity * time if _state == State.JUMPING else _planned_velocity * jump_duration
+	return ground_point() + jump + _push_reach(time)
+
+
+## How far the push it has now still carries it in `time` (dying down at knockback_friction).
+func _push_reach(time: float) -> Vector2:
+	var speed := _knockback_velocity.length()
+	if speed < 0.01:
+		return Vector2.ZERO
+	var friction := maxf(knockback_friction * _grip(), 1.0)
+	var t := minf(time, speed / friction)
+	return _knockback_velocity / speed * (speed * t - 0.5 * friction * t * t)
+
+
+## The mark keeps to where it will land, after a push or a bounce off a wall.
+func _follow_mark() -> void:
+	if not _landing_jump or not is_instance_valid(_mark) or not landing.follows():
+		return
+	if _mark.has_method("place"):
+		_mark.call("place", _landing_forecast())
+	else:
+		_mark.global_position = _landing_forecast()
+
+
+## The landing jump broke off: the mark fades, nothing comes, the cooldown starts over.
+func _cancel_landing() -> void:
+	if not _landing_jump:
+		return
+	_landing_jump = false
+	_landing_cooldown = randf_range(landing.cooldown_min, landing.cooldown_max)
+	_drop_mark()
+
+
+func _drop_mark() -> void:
+	if landing != null:
+		landing.cancel(self, _mark)
+	_mark = null
 
 
 func _restart_visual_tween() -> Tween:
@@ -236,7 +376,7 @@ func _cached_texture(kind: String, painter: Callable) -> ImageTexture:
 		body_radius,
 		pixel_size,
 		[outline_color, shade_color, base_color, light_color,
-			highlight_color, eye_color, shadow_color],
+			highlight_color, eye_color, shadow_color, crack_color],
 	]
 	return NelvarEnemyArt.texture(key, painter)
 
@@ -277,12 +417,36 @@ func _paint_body() -> Image:
 	for offset in [Vector2i.ZERO, Vector2i.RIGHT, Vector2i.DOWN]:
 		image.set_pixelv(spot + offset, highlight_color)
 
+	if crack_color.a > 0.0:
+		_paint_cracks(image, center, radii)
+
 	var eye_gap := maxi(1, floori(r / 3.0))
 	var eye_y := roundi(center.y)
 	for eye_x in [r - eye_gap, r + eye_gap]:
 		image.set_pixel(eye_x, eye_y - 1, eye_color)
 		image.set_pixel(eye_x, eye_y, eye_color)
 	return image
+
+
+# Three broken seams over the crust, off the eyes and the outline; a darker pixel at
+# each end, where the glow dies into the crust.
+func _paint_cracks(image: Image, center: Vector2, radii: Vector2) -> void:
+	# Near the rim, away from the eyes in the middle, so they never read as a face or a letter.
+	var seams := [
+		[Vector2(-0.55, -0.62), Vector2(-0.4, -0.55), Vector2(-0.25, -0.68), Vector2(-0.1, -0.62)],
+		[Vector2(-0.85, 0.2), Vector2(-0.72, 0.35), Vector2(-0.62, 0.52)],
+		[Vector2(0.62, -0.05), Vector2(0.72, 0.12), Vector2(0.64, 0.28), Vector2(0.74, 0.45)],
+	]
+	var ember := crack_color.darkened(0.45)
+	for seam: Array in seams:
+		for i in seam.size():
+			var at := Vector2i((center + (seam[i] as Vector2) * radii).round())
+			if at.x < 1 or at.y < 1 or at.x >= image.get_width() - 1 or at.y >= image.get_height() - 1:
+				continue
+			var under := image.get_pixelv(at)
+			if under.a == 0.0 or under == outline_color:
+				continue
+			image.set_pixelv(at, ember if i == 0 or i == seam.size() - 1 else crack_color)
 
 
 func _paint_shadow() -> Image:

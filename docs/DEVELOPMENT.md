@@ -52,8 +52,10 @@ few seconds; the mouse wheel scrolls them back while the console is open.
 - `/hp add|remove|set <amount>`, `/hp full`, `/hp max <amount>` (base
   maximum); `remove` and `set` pass armor and invulnerability;
 - `/god [on|off]`, `/cooldowns reset|off|on`, `/level set|add <n>`;
-- `/spawn <enemy> [count]` (at the cursor), `/kill [enemy|boss]` (without an
-  argument every enemy but the boss), `/spawner on|off`;
+- `/spawn <enemy> [count]` (at the cursor, on the map's ground), `/kill [enemy|boss]`
+  (without an argument every enemy but the boss), `/spawner on|off`. `hopper` is the
+  red hopper without an element, which no map brings; `hopper_earth`, `hopper_air`,
+  `hopper_fire` (lava only in the crater) and `hopper_ice` are the maps' own;
 - `/tp` (to the cursor) or `/tp <x> <y>`, `/timescale <scale>` (kept until
   `/restart` or a new `/timescale`), `/stats [all]`, `/restart`, `/clear`;
 - `/rejection` — the Rejection now, with its tear (no rifts first); `/rejection
@@ -265,7 +267,21 @@ an `NelvarEnemyKind` (scene, weight, own cap) among those below their cap, on
 walkable ground around the player, away from trunks and rocks. Weights, caps
 and behaviour are in `GDD.md` §4.
 
-- **Прыгун** (`enemies/hopper/`) — a ball that hops about at random.
+- **Прыгун** (`enemies/hopper/`) — a ball that hops about at random. Every map has
+  its own element's hopper, a scene inherited from `hopper.tscn` with its colours and
+  a `landing` (`NelvarHopperLanding`): what it leaves where it lands, now and then —
+  resin that slows (`earth/`, the thicket), a little gust (`air/`, the islands: it
+  hurts the player, bends LMB shots, the wave blows it onto enemies), a blot of lava
+  (`fire/`, the crater: `NelvarLavaSplashes.add_blot` through
+  `NelvarGround.landing_host`), a ring of ice spikes (`ice/`, the cave; a landing
+  on thin ice cracks it, `NelvarIceHazards`). A landing jump comes once in
+  `cooldown_min..max` s (4–7), only with the player within `player_range` (900) and
+  fewer than `max_active` of the kind alive; it is chosen at the start of a longer
+  windup (`effect_windup`), and from then a mark (`NelvarHopperMark`, or the blot's
+  own cracks) shows where and how wide, follows a push and goes if the jump breaks
+  off. The red `hopper.tscn` without a landing is left to the console and the tests;
+  the test arena brings the four elemental ones. Slows go through
+  `NelvarPlayer.slow_down()`: the strongest of a frame wins.
 - **Свистун** (`enemies/whistler/`) — a hollow sack of dry reed rooted in the
   ground, with a tube for a mouth that turns after the player. While drawing
   breath it swells, quivers, air streams into the tube and it whistles higher.
@@ -624,7 +640,11 @@ the lake); the fresh lava burns (4 HP every 0.5 s) and slows to 0.6 for 3 s, set
 safe crust for 8 s and fades. Hoppers appear on the rim and on the floes that never sink
 (`NelvarCraterData.can_spawn_at`) and may land on such floes too; they burn
 in the lava (floes hold them), die off the edge and on a sinking floe, and never land in a
-geyser or fresh lava.
+geyser or fresh lava. A fire hopper's landing jump cracks the rock under its mark for its
+windup and jump, then a round **blot** of the same lava (r 34) comes out where it lands
+(`NelvarLavaSplashes.add_blot`): 6 HP and no shove, a third of their health at most for
+other enemies, nothing for its own hopper; it burns and slows like a splash, its crust
+cools for 4 s and fades in 4. At most 6 blots, within the 16 splashes.
 
 The floor (`locations/fire/crater/crater_ground.gdshader`) computes the lake, the capes and
 the summit's edge exactly as `NelvarCraterData` does (the edge from a table of
@@ -724,8 +744,9 @@ Playing it (`NelvarCaveMain`; the falls, the thin ice and the holes are the ice 
   falls through each hole in the roof while it is near the screen.
 - **Enemies:** the spawner only puts a hopper where the way on foot from the player is
   short (`path_distance`: `NelvarCavePaths`, a grid of 32 searched again when the player moves on), not in
-  the next passage behind a wall; hoppers never jump into a drop or onto thin or melting
-  ice, and die when blown into one; the wind wave and the compression stop at the walls
+  the next passage behind a wall; hoppers never jump into a drop or onto melting ice,
+  and die when blown into one. A hopper landing on thin ice leaves a crack that holds
+  (the player's next step on it breaks it), on such a crack it breaks through; the wind wave and the compression stop at the walls
   (`NelvarPlayer.sight_mask`, 0 on every other map).
 
 The floor (`locations/ice/cave/cave_ground.gdshader`) draws the walls' south faces (layers of
@@ -900,8 +921,9 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   that throw the player back hurt while a moment over the lava is not, a sinking
   floe takes the player down and says why, a geyser hurts and throws (and a
   throw into the lava burns), a splash hurts and shoves, its fresh lava burns
-  and slows and its crust does not, and hoppers die in the lava, off the edge
-  and on a sinking floe.
+  and slows and its crust does not, a hopper's blot hurts without a shove and
+  spares its hopper, slows and keeps hoppers off till it sets, and hoppers die
+  in the lava, off the edge and on a sinking floe.
 - **Cave** — the layout (halls of every kind, two ways out of every hall and one
   out of every grotto, at least three loops, the start on the snow of a sunny
   hall, geysers in the cold halls, snow only round the sun and the pines and
@@ -914,7 +936,8 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   scene: the walls hold even in flight, melting ice gives under a walker and not
   under a runner and at once under a stander, open water and a chasm drop the
   player and bring them back hurt, a run crosses a narrow place of a chasm, thin
-  ice breaks, an icy passage slides, snow takes marks and stone does not,
+  ice breaks, a hopper's landing on it leaves a crack the next step breaks, an
+  icy passage slides, snow takes marks and stone does not,
   hoppers blown into a drop die, the wave stops at a wall, an eruption throws a
   hopper and leaves the player be, and the spawner keeps to short ways on foot.
 - **Void** — walking cannot clear a leap but running can, flight covers every
@@ -955,7 +978,12 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   death.
 - **Hopper** — the jump cycle (windup, arc over a shrinking shadow, airtime,
   distance, airborne the whole way), safe landings and middles, the slide on ice,
-  walls and brinks, contact damage, the wave, compression, spawn, death.
+  walls and brinks, contact damage, the wave, compression, spawn, death; the
+  elemental landings: no oftener than the cooldown and plain jumps unmarked, the
+  mark from the windup that follows a push and goes under compression, resin that
+  slows till it dries, a gust that bends shots, is blown onto enemies and hurts
+  without pushing, spikes that hurt once and not in the air, and every map bringing
+  its own element's hopper.
 - **Settings** — every setting survives saving and loading (on a file of the test's
   own, `GameSettings.path`; the player's cfg is checked unchanged), a missing file
   gives the defaults, old keys carry over, bad values are clamped or ignored, a file

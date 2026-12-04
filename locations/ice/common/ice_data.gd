@@ -339,9 +339,9 @@ func is_open_ground(point: Vector2, margin: float = 0.0) -> bool:
 
 
 ## Where a hopper may come down (NelvarHopper asks before it jumps): not in a crevasse
-## or a hole, and not on thin ice.
+## or a hole. Thin ice will do: the landing cracks it (NelvarIceHazards).
 func is_safe_landing(point: Vector2) -> bool:
-	return is_open_ground(point, 22.0) and thin_depth(point) < -16.0 and hole_depth(point) < -30.0
+	return is_open_ground(point, 22.0) and hole_depth(point) < -30.0
 
 
 ## Snow lies here (marks show only on it): off the ice and out of the crevasses.

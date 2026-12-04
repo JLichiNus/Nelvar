@@ -1,8 +1,11 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=17 format=3]
 
 [ext_resource type="Script" path="res://tests/arena.gd" id="arena_script"]
 [ext_resource type="PackedScene" path="res://player/player.tscn" id="1_player"]
-[ext_resource type="PackedScene" path="res://enemies/hopper/hopper.tscn" id="2_hopper"]
+[ext_resource type="PackedScene" path="res://enemies/hopper/earth/hopper_earth.tscn" id="2_hopper"]
+[ext_resource type="PackedScene" path="res://enemies/hopper/air/hopper_air.tscn" id="hopper_air"]
+[ext_resource type="PackedScene" path="res://enemies/hopper/fire/hopper_fire.tscn" id="hopper_fire"]
+[ext_resource type="PackedScene" path="res://enemies/hopper/ice/hopper_ice.tscn" id="hopper_ice"]
 [ext_resource type="Script" path="res://enemies/enemy_spawner.gd" id="3_spawner"]
 [ext_resource type="Script" path="res://ui/location_ui/hud/health_bar.gd" id="4_health_bar"]
 [ext_resource type="Script" path="res://ui/location_ui/hud/ability_bar.gd" id="ability_bar"]
@@ -16,7 +19,22 @@
 [sub_resource type="Resource" id="Resource_kind_hopper"]
 script = ExtResource("enemy_kind")
 scene = ExtResource("2_hopper")
-weight = 3.0
+weight = 0.75
+
+[sub_resource type="Resource" id="Resource_kind_hopper_air"]
+script = ExtResource("enemy_kind")
+scene = ExtResource("hopper_air")
+weight = 0.75
+
+[sub_resource type="Resource" id="Resource_kind_hopper_fire"]
+script = ExtResource("enemy_kind")
+scene = ExtResource("hopper_fire")
+weight = 0.75
+
+[sub_resource type="Resource" id="Resource_kind_hopper_ice"]
+script = ExtResource("enemy_kind")
+scene = ExtResource("hopper_ice")
+weight = 0.75
 
 [sub_resource type="Resource" id="Resource_kind_runner"]
 script = ExtResource("enemy_kind")
@@ -126,7 +144,7 @@ shape = SubResource("RectangleShape2D_vertical_boundary")
 [node name="EnemySpawner" type="Node2D" parent="." node_paths=PackedStringArray("player")]
 script = ExtResource("3_spawner")
 enemy_scene = ExtResource("2_hopper")
-enemy_kinds = Array[ExtResource("enemy_kind")]([SubResource("Resource_kind_hopper"), SubResource("Resource_kind_whistler"), SubResource("Resource_kind_runner")])
+enemy_kinds = Array[ExtResource("enemy_kind")]([SubResource("Resource_kind_hopper"), SubResource("Resource_kind_hopper_air"), SubResource("Resource_kind_hopper_fire"), SubResource("Resource_kind_hopper_ice"), SubResource("Resource_kind_whistler"), SubResource("Resource_kind_runner")])
 player = NodePath("../Player")
 
 [node name="Player" parent="." instance=ExtResource("1_player")]

@@ -525,10 +525,10 @@ func is_open_ground(point: Vector2, margin: float = 0.0) -> bool:
 	return water_depth(point) < -margin and hole_depth(point) < -margin
 
 
-## Where a hopper may come down: clear of the walls (with room to spare), the falls,
-## thin ice and melting ice.
+## Where a hopper may come down: clear of the walls (with room to spare), the falls and
+## melting ice. Thin ice will do: the landing cracks it (NelvarIceHazards).
 func is_safe_landing(point: Vector2) -> bool:
-	return is_open_ground(point, 22.0) and wall_depth(point) < -26.0 and thin_depth(point) < -16.0 \
+	return is_open_ground(point, 22.0) and wall_depth(point) < -26.0 \
 		and hole_depth(point) < -30.0 and melt_depth(point) < -16.0
 
 

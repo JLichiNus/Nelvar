@@ -7,7 +7,12 @@ extends RefCounted
 
 const N := preload("res://ui/console/console_node.gd")
 const ENEMIES := {
-	"hopper": {"scene": "res://enemies/hopper/hopper.tscn", "title": "Прыгун"},
+	# The red hopper without a landing appears only from here (and in tests).
+	"hopper": {"scene": "res://enemies/hopper/hopper.tscn", "title": "Прыгун (красный, без стихии)"},
+	"hopper_earth": {"scene": "res://enemies/hopper/earth/hopper_earth.tscn", "title": "Прыгун Земли: смола"},
+	"hopper_air": {"scene": "res://enemies/hopper/air/hopper_air.tscn", "title": "Прыгун Воздуха: вихрь"},
+	"hopper_fire": {"scene": "res://enemies/hopper/fire/hopper_fire.tscn", "title": "Прыгун Огня: лава (только в кратере)"},
+	"hopper_ice": {"scene": "res://enemies/hopper/ice/hopper_ice.tscn", "title": "Прыгун Льда: шипы"},
 	"whistler": {"scene": "res://enemies/whistler/whistler.tscn", "title": "Свистун"},
 	"runner": {"scene": "res://enemies/runner/runner.tscn", "title": "Бегунок"},
 }
@@ -378,6 +383,10 @@ func _spawn_enemies(a: Dictionary) -> void:
 		if i > 0:
 			offset = Vector2.from_angle(randf() * TAU) * randf_range(SPAWN_SCATTER * 0.3, SPAWN_SCATTER)
 		enemy.position = parent.to_local(center + offset)
+		# The map's ground, as the spawner gives it: hoppers keep off its drops, a fire
+		# hopper's lava comes from the crater.
+		if spawner != null and enemy is NelvarEnemy:
+			(enemy as NelvarEnemy).ground = spawner.get_ground()
 		parent.add_child(enemy)
 		if enemy.has_method("play_spawn_animation"):
 			enemy.call("play_spawn_animation", APPEAR_DURATION)

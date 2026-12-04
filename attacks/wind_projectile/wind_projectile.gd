@@ -55,6 +55,15 @@ func launch(origin: Vector2, launch_direction: Vector2) -> void:
 	_setup_trail()
 
 
+## Turns the shot by `angle` radians on its way (an air hopper's gust bends it).
+func turn(angle: float) -> void:
+	direction = direction.rotated(angle)
+	rotation = direction.angle()
+	if _visual != null:
+		_sheet_row = NelvarWindSheet.aim(_visual, direction)
+		_update_visual()
+
+
 func _physics_process(delta: float) -> void:
 	global_position += direction * speed * delta
 	_anim_time += delta
@@ -111,6 +120,10 @@ func _on_area_entered(area: Area2D) -> void:
 func _hit(target: Node) -> void:
 	# queue_free отложенный: в том же физическом кадре могут прийти ещё сигналы.
 	if _finished:
+		return
+	# A gust lets the shot through and bends it (NelvarHopperGust).
+	if target.has_method("bend_shot"):
+		target.call("bend_shot", self)
 		return
 	var collision_object := target as CollisionObject2D
 	var is_enemy := (

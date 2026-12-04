@@ -69,6 +69,11 @@ func start(ground: NelvarGround = null) -> void:
 	set_process(true)
 
 
+## The map's ground its enemies get (null in the test arena).
+func get_ground() -> NelvarGround:
+	return _ground
+
+
 ## The map made ahead is the one played now: the enemies come, as start() asked.
 func release() -> void:
 	held = false

@@ -5,10 +5,18 @@ extends "res://tests/support/enemy_test.gd"
 ## after a landing on ice, bounces off walls and brinks, hurts a player it touches,
 ## takes the wave's hit and push, lands at once and freezes under compression, grows in
 ## when spawned, and dies (counted, its collider off, frozen mid-jump, freed).
+## The elemental hoppers: a landing jump comes no oftener than the cooldown, its mark is
+## down from the windup, follows a push and goes under compression; resin slows till it
+## dries, a gust bends shots, is blown onto enemies and hurts without pushing, a ring of
+## spikes hurts once and not in the air; the maps bring only their own element's hopper.
 ## Run: godot --headless --path . --script tests/test_hopper.gd
 
 const HOPPER_SCENE := preload("res://enemies/hopper/hopper.tscn")
+const EARTH_SCENE := preload("res://enemies/hopper/earth/hopper_earth.tscn")
+const ICE_SCENE := preload("res://enemies/hopper/ice/hopper_ice.tscn")
+const GUST_SCENE := preload("res://enemies/hopper/air/hopper_gust.tscn")
 const WAVE_SCENE := preload("res://attacks/wind_wave/wind_wave.tscn")
+const SHOT_SCENE := preload("res://attacks/wind_projectile/wind_projectile.tscn")
 ## Idle time of the hoppers that should jump soon: a few jumps in a few seconds.
 const IDLE := 0.3
 ## Idle time of the hoppers that should not jump during a check.
@@ -57,13 +65,26 @@ func _run() -> void:
 	await _check_hold()
 	await _check_spawn()
 	await _check_death()
+	await _check_landing_cooldown()
+	await _check_mark()
+	await _check_resin()
+	await _check_gust()
+	await _check_spikes()
+	_check_maps()
 	if is_instance_valid(_world):
 		_world.free()
-	_finish("%d hopper checks; art, jumps, unsafe ground, ice, walls, contact, wave, hold, spawn, death." % _checks)
+	_finish("%d hopper checks; art, jumps, unsafe ground, ice, walls, contact, wave, hold, spawn, death; landings: cooldown, mark, resin, gust, spikes, maps." % _checks)
 
 
-func _add_hopper(at: Vector2, idle: float = IDLE, ground: NelvarGround = null) -> NelvarHopper:
-	var hopper := HOPPER_SCENE.instantiate() as NelvarHopper
+func _add_hopper(at: Vector2, idle: float = IDLE, ground: NelvarGround = null,
+		scene: PackedScene = HOPPER_SCENE, cooldown: float = -1.0) -> NelvarHopper:
+	var hopper := scene.instantiate() as NelvarHopper
+	if hopper.landing != null:
+		# The scene's landing is shared by every hopper of it: this one gets its own.
+		hopper.landing = hopper.landing.duplicate()
+		if cooldown >= 0.0:
+			hopper.landing.cooldown_min = cooldown
+			hopper.landing.cooldown_max = cooldown
 	hopper.idle_time_min = idle
 	hopper.idle_time_max = idle
 	hopper.ground = ground
@@ -344,3 +365,186 @@ func _check_death() -> void:
 	await _wait_frames(2)
 	faller.fall()
 	_check(faller.is_dead(), "A fall did not kill the hopper")
+
+
+# --- Elemental hoppers ------------------------------------------------------------
+
+func _effects(group: StringName) -> Array[Node]:
+	return get_nodes_in_group(group)
+
+
+## Landing jumps come no oftener than the cooldown (start to start: the cooldown plus the
+## windup and the jump); plain jumps between them put no mark down.
+func _check_landing_cooldown() -> void:
+	_fresh_world()
+	_add_player(Vector2(250, 0))
+	var hopper := _add_hopper(Vector2.ZERO, IDLE, null, EARTH_SCENE, 1.0)
+	var starts: Array[int] = []
+	var marked_at_windup := 0
+	var plain_frames := 0
+	var plain_marked := 0
+	var was := false
+	for frame in 360:
+		await physics_frame
+		var now := hopper._landing_jump
+		if now and not was:
+			starts.append(frame)
+			if not _jumping(hopper) and is_instance_valid(hopper._mark):
+				marked_at_windup += 1
+		if _jumping(hopper) and not now:
+			plain_frames += 1
+			if is_instance_valid(hopper._mark):
+				plain_marked += 1
+		was = now
+	var gap := 1000
+	for i in range(1, starts.size()):
+		gap = mini(gap, starts[i] - starts[i - 1])
+	var least := roundi((1.0 + hopper.effect_windup + hopper.jump_duration) * 60.0) - 2
+	_check(starts.size() >= 2 and gap >= least,
+		"%d landing jumps in 6 s, closest %d frames apart (cooldown 1 s: at least %d)" % [starts.size(), gap, least])
+	_check(marked_at_windup == starts.size() and starts.size() > 0, "A landing jump had no mark from its windup")
+	_check(plain_frames > 0 and plain_marked == 0, "Plain jumps: %d frames, %d with a mark" % [plain_frames, plain_marked])
+	_check(_effects(&"hopper_resin").size() >= 1, "Landing jumps left no resin")
+
+
+## The mark moves when the hopper is pushed mid-jump and the resin lands under its last
+## place; compression in the windup takes the mark away and nothing comes.
+func _check_mark() -> void:
+	_fresh_world()
+	_add_player(Vector2(250, 0))
+	var hopper := _add_hopper(Vector2.ZERO, IDLE, null, EARTH_SCENE, 0.0)
+	for _i in 120:
+		if hopper._landing_jump and _jumping(hopper):
+			break
+		await physics_frame
+	var mark := hopper._mark
+	_check(is_instance_valid(mark), "No mark over a landing jump")
+	if not is_instance_valid(mark):
+		return
+	var before := mark.global_position
+	hopper.apply_knockback(Vector2.RIGHT * 600.0)
+	await physics_frame
+	_check(mark.global_position.x - before.x > 40.0, "The mark stayed after a push (%.1f px)" % (mark.global_position.x - before.x))
+	var last := mark.global_position
+	while hopper._landing_jump:
+		last = mark.global_position if is_instance_valid(mark) else last
+		await physics_frame
+	var puddles := _effects(&"hopper_resin")
+	_check(puddles.size() == 1 and (puddles[0] as Node2D).global_position.distance_to(last) < 12.0,
+		"The resin is not where the mark was (%d puddles)" % puddles.size())
+
+	_fresh_world()
+	_add_player(Vector2(250, 0))
+	hopper = _add_hopper(Vector2.ZERO, IDLE, null, EARTH_SCENE, 0.0)
+	for _i in 120:
+		if hopper._landing_jump:
+			break
+		await physics_frame
+	mark = hopper._mark
+	hopper.apply_hold(0.5)
+	_check(is_instance_valid(mark) and not hopper._landing_jump, "Compression kept the landing jump")
+	await _wait_frames(40)
+	_check(not is_instance_valid(mark) and _effects(&"hopper_resin").is_empty(),
+		"A held hopper's mark stayed, or its resin came")
+
+
+## A player on foot in fresh resin is slowed to its share; dried resin slows no more.
+func _check_resin() -> void:
+	_fresh_world()
+	var player := _add_player(Vector2.ZERO)
+	var hopper := _add_hopper(Vector2(400, 400), NEVER, null, EARTH_SCENE)
+	await _wait_frames(2)
+	var landing := hopper.landing as NelvarResinLanding
+	landing.land(hopper, Vector2(10, 0))
+	await _wait_frames(3)
+	_check(is_equal_approx(player.move_scale, landing.slow), "Resin slowed the player to %s" % player.move_scale)
+	var puddle := _effects(&"hopper_resin")[0] as NelvarResinPuddle
+	puddle._age = landing.life + 0.01
+	await _wait_frames(3)
+	_check(is_equal_approx(player.move_scale, 1.0), "Drying resin still slows (%s)" % player.move_scale)
+	await _wait_frames(roundi(landing.dry_time * 60.0) + 5)
+	_check(not is_instance_valid(puddle), "Dried resin was not freed")
+
+
+func _add_gust(at: Vector2) -> NelvarHopperGust:
+	var gust := GUST_SCENE.instantiate() as NelvarHopperGust
+	gust.speed = 0.0
+	gust.life = 30.0
+	gust.position = at
+	_world.add_child(gust)
+	return gust
+
+
+## A shot flies through a gust and turns 25..40°; the wave blows the gust along; a gust
+## blown fast hurts an enemy and throws it on; a gust hurts the player and does not push.
+func _check_gust() -> void:
+	_fresh_world()
+	var gust := _add_gust(Vector2.ZERO)
+	await _wait_frames(2)
+	var shot := SHOT_SCENE.instantiate() as NelvarWindProjectile
+	_world.add_child(shot)
+	shot.launch(Vector2(-120, 0), Vector2.RIGHT)
+	await _wait_frames(20)
+	var turned := rad_to_deg(absf(shot.direction.angle())) if is_instance_valid(shot) else 0.0
+	_check(is_instance_valid(shot) and turned > gust.bend_min_degrees - 0.5 and turned < gust.bend_max_degrees + 0.5,
+		"A shot through a gust: alive %s, turned %.1f°" % [is_instance_valid(shot), turned])
+
+	var wave := WAVE_SCENE.instantiate() as NelvarWindWave
+	_world.add_child(wave)
+	wave.launch(Vector2(-60, 0), Vector2.RIGHT)
+	await _wait_frames(30)
+	_check(gust.global_position.x > 100.0, "The wave blew the gust only to %s" % gust.global_position)
+
+	_fresh_world()
+	gust = _add_gust(Vector2.ZERO)
+	var hopper := _add_hopper(Vector2(150, 0), NEVER)
+	await _wait_frames(2)
+	gust.apply_knockback(Vector2.RIGHT * 550.0)
+	await _wait_frames(30)
+	_check(is_equal_approx(hopper.health, hopper.max_health - gust.enemy_damage) and hopper.global_position.x > 170.0,
+		"A blown gust: the hopper lost %s and is at %s" % [hopper.max_health - hopper.health, hopper.global_position])
+
+	_fresh_world()
+	var player := _add_player(Vector2.ZERO)
+	await _wait_frames(2)
+	var health := player.health
+	gust = _add_gust(Vector2.ZERO)
+	await _wait_frames(6)
+	_check(is_equal_approx(health - player.health, gust.player_damage), "A gust took %s from the player" % (health - player.health))
+	_check(player.global_position.length() < 1.0, "A gust pushed the player to %s" % player.global_position)
+
+
+## A ring of spikes hurts a player on foot inside it once, not one outside, not one in the air.
+func _check_spikes() -> void:
+	var cases := [[Vector2(20, 0), false, true], [Vector2(90, 0), false, false], [Vector2.ZERO, true, false]]
+	for case: Array in cases:
+		_fresh_world()
+		var player := _add_player(Vector2.ZERO)
+		var hopper := _add_hopper(Vector2(400, 400), NEVER, null, ICE_SCENE)
+		await _wait_frames(2)
+		if case[1]:
+			player.launch(Vector2.ZERO, 30.0, 1.0)
+		var health := player.health
+		var landing := hopper.landing as NelvarSpikesLanding
+		landing.land(hopper, case[0])
+		await _wait_frames(70)
+		var lost := health - player.health
+		var want: float = landing.damage if case[2] else 0.0
+		_check(is_equal_approx(lost, want), "Spikes at %s (player in the air: %s) took %s, not %s" % [case[0], case[1], lost, want])
+		_check(_effects(&"hopper_spikes").is_empty(), "The spikes did not sink away")
+
+
+## Every map brings its own element's hopper; the red one is left to the console.
+func _check_maps() -> void:
+	var maps := {
+		"res://locations/earth/thicket/thicket.tscn": "earth",
+		"res://locations/air/islands/islands.tscn": "air",
+		"res://locations/fire/crater/crater.tscn": "fire",
+		"res://locations/ice/cave/cave.tscn": "ice",
+		"res://tests/test_arena.tscn": "earth",
+	}
+	for path: String in maps:
+		var text := FileAccess.get_file_as_string(path)
+		var own := "res://enemies/hopper/%s/hopper_%s.tscn" % [maps[path], maps[path]]
+		_check(text.contains(own) and not text.contains("res://enemies/hopper/hopper.tscn"),
+			"%s does not bring the %s hopper only" % [path.get_file(), maps[path]])

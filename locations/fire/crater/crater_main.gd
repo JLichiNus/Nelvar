@@ -45,6 +45,10 @@ const LAUNCH_BOOST := 1.25
 ## Splashes: the blow, the fresh lava's burn and how it slows.
 const SPLASH_DAMAGE := 10.0
 const SPLASH_PUSH := 520.0
+## A fire hopper's blot: a lighter blow without a push; enemies lose at most a third of
+## their health to it (else hoppers burn each other down).
+const BLOT_DAMAGE := 6.0
+const BLOT_ENEMY_SHARE := 1.0 / 3.0
 const FRESH_DAMAGE := 4.0
 const FRESH_INTERVAL := 0.5
 const FRESH_SLOW := 0.6
@@ -114,6 +118,8 @@ func _build() -> void:
 		return
 	add_outlines(_draw_outlines)
 	splashes.setup(data)
+	# Fire hoppers' landings crack the rock and the lava comes out (NelvarLavaSplashes.add_blot).
+	data.landing_host = splashes
 	# Hot gusts over the top; plants lean with them.
 	sway = NelvarSway.new(Vector4(0.65, 0.004, 0.0015, 1.4), Vector4(0.35, 0.012, -0.005, 2.3))
 	_paint_world()
@@ -181,6 +187,9 @@ func _draw_outlines(on: NelvarDebugOutlines) -> void:
 			Color.YELLOW if geyser.stage_at(clock) == 2 else Color.KHAKI, 2.0)
 	for splash in splashes.splashes:
 		var origin := splash.world_origin(clock)
+		if splash.round:
+			on.draw_arc(origin, splash.radius, 0.0, TAU, 24, Color.RED, 2.0)
+			continue
 		var outline := PackedVector2Array()
 		for i in 17:
 			var angle := -PI * 0.5 + PI * i / 16.0
@@ -394,11 +403,11 @@ func _process(delta: float) -> void:
 			flares.append(Vector4(geyser.position.x / STEP, geyser.position.y / STEP, 12.0, progress * 0.6))
 	for splash in splashes.splashes:
 		var stage := splash.stage_at(clock)
-		var at := splash.world_origin(clock) + splash.direction * splash.reach * 0.4
+		var at := splash.center_at(clock)
 		if stage == NelvarLavaSplashes.Stage.WARN:
-			flares.append(Vector4(at.x / STEP, at.y / STEP, splash.width / STEP * 0.5, splash.age(clock) / NelvarLavaSplashes.WARN_TIME * 0.7))
+			flares.append(Vector4(at.x / STEP, at.y / STEP, splash.extent() / STEP, splash.age(clock) / splash.warn_time * 0.7))
 		elif stage == NelvarLavaSplashes.Stage.FRESH:
-			flares.append(Vector4(at.x / STEP, at.y / STEP, splash.width / STEP * 0.6, 1.0))
+			flares.append(Vector4(at.x / STEP, at.y / STEP, splash.extent() / STEP * 1.2, 1.0))
 	while states.size() < MAX_GEYSERS:
 		states.append(Vector4.ZERO)
 	var material := ground.backdrop_material()
@@ -569,10 +578,12 @@ func _geysers() -> void:
 func _on_splash(splash: NelvarLavaSplashes.Splash) -> void:
 	_update_status()
 	var origin := splash.world_origin(clock)
+	if splash.round:
+		_on_blot(splash)
+		return
 	for i in 10:
-		embers.burst(origin + splash.direction * splash.reach * randf() + splash.direction.orthogonal()
-			* randf_range(-0.4, 0.4) * splash.width, 2, 1.1)
-	embers.flame(origin + splash.direction * splash.reach * 0.4, 8, splash.width * 0.3)
+		embers.burst(splash.random_point(clock, 0.8), 2, 1.1)
+	embers.flame(splash.center_at(clock), 8, splash.width * 0.3)
 	if not player.is_airborne() and not player.is_falling() and splash.covers(player.global_position, clock):
 		player.take_damage(SPLASH_DAMAGE, origin)
 		player.velocity += splash.direction * SPLASH_PUSH
@@ -582,16 +593,27 @@ func _on_splash(splash: NelvarLavaSplashes.Splash) -> void:
 			enemy.apply_knockback(splash.direction * SPLASH_PUSH * 0.6)
 
 
+## A hopper's blot breaks open: a lighter blow, no push; the hopper that made it is spared.
+func _on_blot(splash: NelvarLavaSplashes.Splash) -> void:
+	var center := splash.world_origin(clock)
+	for i in 5:
+		embers.burst(splash.random_point(clock, 0.8), 2, 0.9)
+	embers.flame(center, 4, splash.radius * 0.5)
+	if not player.is_airborne() and not player.is_falling() and splash.covers(player.global_position, clock):
+		player.take_damage(BLOT_DAMAGE, center)
+	for enemy in NelvarEnemy.on_ground(get_tree()):
+		if enemy != splash.hopper and splash.covers(enemy.global_position, clock, 10.0):
+			enemy.take_damage(minf(BLOT_DAMAGE, enemy.max_health * BLOT_ENEMY_SHARE))
+
+
 ## Where lava is about to come over, sparks rise from the rock and the lava bubbles up.
 func _splash_warnings() -> void:
 	for splash in splashes.splashes:
 		var stage := splash.stage_at(clock)
 		if stage == NelvarLavaSplashes.Stage.WARN and randf() < 0.35:
-			var across := splash.direction.orthogonal() * randf_range(-0.45, 0.45) * splash.width
-			embers.burst(splash.world_origin(clock) + splash.direction * randf() * splash.reach + across, 1, 0.6)
+			embers.burst(splash.random_point(clock, 0.9), 1, 0.6)
 		elif stage == NelvarLavaSplashes.Stage.FRESH and randf() < 0.2:
-			var across := splash.direction.orthogonal() * randf_range(-0.35, 0.35) * splash.width
-			embers.flame(splash.world_origin(clock) + splash.direction * randf() * splash.reach * 0.8 + across, 1, 4.0)
+			embers.flame(splash.random_point(clock, 0.75), 1, 4.0)
 
 
 ## Fresh lava burns now and then and slows whoever wades through it.
@@ -599,7 +621,8 @@ func _fresh_lava(delta: float) -> void:
 	var fresh: NelvarLavaSplashes.Splash = null
 	if not player.is_airborne() and not player.is_falling() and not guard.falling:
 		fresh = splashes.fresh_at(player.global_position, clock)
-	player.move_scale = FRESH_SLOW if fresh != null else 1.0
+	if fresh != null:
+		player.slow_down(FRESH_SLOW)
 	if fresh == null:
 		_fresh_timer = 0.0
 		return

@@ -375,6 +375,7 @@ func _check_scene() -> void:
 	await _check_walls_hold(game, data, player)
 	await _check_melting(game, data, player)
 	await _check_falls(game, data, player)
+	await _check_thin_landing(game, data, player)
 	await _check_sliding(game, data, player)
 	await _check_marks(game, data, player)
 	await _check_hoppers(game, data)
@@ -538,6 +539,40 @@ func _check_falls(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> voi
 		_check(game.holes_broken > holes, "Thin ice held a standing player")
 		await _fast_wait(game.FALL_TIME + 0.8)
 		data.holes.clear()
+
+
+## A hopper landing on thin ice leaves a crack that holds; the player's step breaks it.
+func _check_thin_landing(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> void:
+	var patch: NelvarRadial = null
+	for l in data.lakes.size():
+		for candidate in data.lakes[l].thin:
+			if data.thin_depth(candidate.center) > 20.0 and data.has_clearance(candidate.center, BODY + 6.0):
+				patch = candidate
+	if patch == null:
+		_skip("a hopper on thin ice (no thin ice)")
+		return
+	_check(data.is_safe_landing(patch.center), "A hopper may not land on thin ice")
+	await _place(player, data.spawn_position)
+	var hopper := await _hopper(game, patch.center) as NelvarHopper
+	# A jump on the spot: it comes down where it stands.
+	hopper._state = NelvarHopper.State.JUMPING
+	hopper._jump_time = 0.0
+	await _fast_wait(hopper.jump_duration + 0.1)
+	# Untyped: naming NelvarIceHazards here would pull in the autoloads at compile time.
+	var crack: Variant = null
+	for candidate: Variant in game.hazards.cracks:
+		if candidate.center.distance_to(patch.center) < 30.0:
+			crack = candidate
+	_check(crack != null and crack.held, "A hopper's landing on thin ice left no crack")
+	if crack == null:
+		return
+	var holes: int = game.holes_broken
+	await _place(player, crack.center)
+	_check(game.holes_broken > holes, "A step on a hopper's crack did not break it")
+	await _fast_wait(game.FALL_TIME + 0.8)
+	data.holes.clear()
+	if is_instance_valid(hopper):
+		hopper.queue_free()
 
 
 ## Ground just before a drop of `kind` (open water, a chasm away from its arches):

@@ -323,6 +323,7 @@ func _check_scene() -> void:
 	await _check_sinking(game, data, player)
 	await _check_geyser(game, data, player)
 	await _check_splash(game, data, player)
+	await _check_blot(game, data, player)
 	await _check_hoppers(game, data)
 	# Things in the air; F3 shows the outlines.
 	_check(game.embers.get("_motes").size() > 0, "No ash or sparks in the air")
@@ -547,6 +548,45 @@ func _check_splash(game: Node, data: NelvarCraterData, player: NelvarPlayer) -> 
 		await physics_frame
 	_check(is_equal_approx(player.health, health), "The cooled crust still burns")
 	_check(is_equal_approx(player.move_scale, 1.0), "The cooled crust still slows")
+
+
+## A fire hopper's blot: a light blow without a push that spares its own hopper; the fresh
+## lava slows and keeps hoppers off; the crust is safe.
+func _check_blot(game: Node, data: NelvarCraterData, player: NelvarPlayer) -> void:
+	var splashes: NelvarLavaSplashes = game.splashes
+	var point := _rim(data, _plain_angle(data), 0.5)
+	var hopper := game.enemy_spawner.enemy_scene.instantiate() as NelvarHopper
+	hopper.idle_time_min = 30.0
+	hopper.idle_time_max = 30.0
+	hopper.ground = data
+	# In the blot, out of reach of the player's hurtbox.
+	hopper.position = point + Vector2(-20, -16)
+	game.enemy_spawner.add_child(hopper)
+	await physics_frame
+	_check(hopper.landing is NelvarLavaLanding and hopper.landing.can_place(hopper),
+		"The crater's hopper makes no lava")
+	var node := splashes.add_blot(point, 34.0, 0.6, hopper)
+	var blot: NelvarLavaSplashes.Splash = null
+	for splash in splashes.splashes:
+		if splash.node == node:
+			blot = splash
+	_check(blot != null and blot.round, "No blot was added")
+	if blot == null:
+		hopper.queue_free()
+		return
+	var at := point + Vector2(20, 8)
+	_reset(player, at)
+	var health := player.health
+	await create_timer(0.6 + 0.15).timeout
+	_check(is_equal_approx(health - player.health, _rule("BLOT_DAMAGE")) and player.global_position.distance_to(at) < 2.0,
+		"A blot took %s and moved the player %.1f" % [health - player.health, player.global_position.distance_to(at)])
+	_check(is_equal_approx(hopper.health, hopper.max_health), "A blot burnt its own hopper")
+	_check(is_equal_approx(player.move_scale, _rule("FRESH_SLOW")), "A fresh blot did not slow")
+	_check(not data.is_safe_landing(point), "A hopper may land in a fresh blot")
+	blot.start = game.clock - blot.warn_time - NelvarLavaSplashes.FRESH_TIME - 1.0
+	await _wait_frames(3)
+	_check(is_equal_approx(player.move_scale, 1.0) and data.is_safe_landing(point), "A blot's crust slows or keeps hoppers off")
+	hopper.queue_free()
 
 
 ## Hoppers blown into the lava burn, off the edge they die, on a sinking floe they burn.

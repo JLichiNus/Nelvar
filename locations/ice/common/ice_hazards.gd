@@ -7,7 +7,9 @@ extends RefCounted
 ## safely, hurt; the first fall of each kind says what to do. Thin ice holds a running
 ## player, not a standing one: standing a moment in one spot cracks it, the crack breaks
 ## into a hole of open water unless the player gets away, and the hole freezes over
-## again. Hoppers blown into a fall die; a hopper landing on snow leaves a dent.
+## again. Hoppers blown into a fall die; a hopper landing on snow leaves a dent, on thin
+## ice a crack that holds (the player's next step on it breaks it), and on a crack that
+## held it breaks through and drowns.
 ##
 ## The map's data (NelvarIceData or a map built on it) says what lies where:
 ## fall_kind(point, margin), is_safe_spot(point), ice_at(point), grip_at(point).
@@ -208,8 +210,10 @@ func enemies() -> void:
 		seen[id] = airborne
 		if airborne:
 			continue
-		if _airborne_enemies.get(id, false) and marks != null:
-			marks.stamp_dent(enemy.global_position)
+		if _airborne_enemies.get(id, false):
+			if marks != null:
+				marks.stamp_dent(enemy.global_position)
+			_landed(enemy.global_position)
 		var kind := data.fall_at(enemy.global_position)
 		if kind == Fall.WATER:
 			splash(enemy.global_position, 14)
@@ -218,6 +222,27 @@ func enemies() -> void:
 			puff(enemy.global_position, Color(0.86, 0.92, 1.0), 12)
 			enemy.fall()
 	_airborne_enemies = seen
+
+
+## A landing on thin ice cracks it (a crack that already holds, as if the player had got
+## away); on a crack that held, the ice breaks under it.
+func _landed(point: Vector2) -> void:
+	if data.ice_at(point) != NelvarIceData.Surface.THIN:
+		return
+	for crack in cracks:
+		if crack.held and point.distance_to(crack.center) < CRACK_REACH * 0.8:
+			_break(crack)
+			return
+	for crack in cracks:
+		if crack.center.distance_to(point) < CRACK_REACH:
+			return
+	if cracks.size() >= MAX_CRACKS:
+		cracks.remove_at(0)
+	var crack := Crack.new()
+	crack.center = point
+	crack.held = true
+	cracks.append(crack)
+	cracks_made += 1
 
 
 ## Snow thrown up (a hopper falling into a crevasse).

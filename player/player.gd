@@ -89,10 +89,13 @@ var traction := 1.0
 ## the compression only reach enemies the player can see. 0 (every other map): no check.
 ## The location sets it on its own player.
 var sight_mask := 0
-## Shared modifiers (the volcano's fresh lava; mutations later): a multiplier of the
-## movement speed, and of the rate of attacks (cooldowns, animations, projectiles).
+## Shared modifiers: a multiplier of the movement speed, and of the rate of attacks
+## (cooldowns, animations, projectiles). move_scale is the result of slow_down() calls:
+## the strongest slow of the last physics frame, 1 with none.
 var move_scale := 1.0
 var attack_rate := 1.0
+## The strongest slow asked since this player's last physics step (slow_down()).
+var _slow_asked := 1.0
 var _speed_boost_state := SpeedBoostState.READY
 # Ctrl переключает бег/ходьбу; любая атака или остановка сбрасывает бег.
 var _is_running := false
@@ -236,6 +239,9 @@ func adjust_zoom(multiplier: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	# Slows asked before this step (by nodes stepped earlier) or after the last one count.
+	move_scale = _slow_asked
+	_slow_asked = 1.0
 	if _is_dead or _is_falling:
 		return
 	if held:
@@ -329,6 +335,13 @@ func register_kill() -> void:
 		level_kills -= kills_to_next_level()
 		level += 1
 	level_changed.emit(level, level_kills, kills_to_next_level())
+
+
+## Slows the player to `scale` of their speed. A source (fresh lava, resin) calls it every
+## physics frame while it holds; several at once give the strongest, none gives 1.
+func slow_down(scale: float) -> void:
+	_slow_asked = minf(_slow_asked, scale)
+	move_scale = minf(move_scale, scale)
 
 
 func is_airborne() -> bool:

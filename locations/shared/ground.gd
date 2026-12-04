@@ -25,6 +25,9 @@ const _SOLID_CELL := 192.0
 
 ## Where the player appears; the spawner rings round it while there is no player.
 var spawn_position := Vector2.ZERO
+## The map's own maker of hopper landings, or null: the crater's lava splashes
+## (NelvarLavaSplashes: can_add_blot(), add_blot(), cancel_blot()) make a fire hopper's lava.
+var landing_host: Object
 ## Cell -> the solid things whose footprint reaches into it (index_things).
 var _solid_grid := {}
 

@@ -1,0 +1,20 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://enemies/hopper/hopper.tscn" id="1_base"]
+[ext_resource type="Script" path="res://enemies/hopper/air/gust_landing.gd" id="2_landing"]
+
+[sub_resource type="Resource" id="Resource_landing"]
+script = ExtResource("2_landing")
+
+[node name="HopperAir" instance=ExtResource("1_base")]
+outline_color = Color(0.04314, 0.2392, 0.251, 1)
+shade_color = Color(0.05882, 0.5412, 0.5176, 1)
+base_color = Color(0.1059, 0.7686, 0.7255, 1)
+light_color = Color(0.4549, 0.9216, 0.8745, 1)
+highlight_color = Color(0.9569, 1, 0.9922, 1)
+eye_color = Color(0.03137, 0.1608, 0.1686, 1)
+landing = SubResource("Resource_landing")
+
+[node name="OcclusionOutline" parent="."]
+outline_color = Color(0.55, 1, 0.95, 0.95)
+fill_color = Color(0.1, 0.77, 0.72, 0.2)
