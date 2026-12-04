@@ -17,7 +17,7 @@ var held := false
 var _start_asked := false
 var _held_ground: NelvarGround
 @export var initial_count: int = 25
-@export var max_alive: int = 25
+@export var max_alive: int = 15
 @export var spawn_interval: float = 2.5
 @export var min_distance_from_player: float = 450.0
 @export var spawn_area := Rect2(80, 80, 3296, 1784)

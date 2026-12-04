@@ -516,9 +516,11 @@ func recover_at(point: Vector2) -> void:
 
 
 ## `from`: world point the hit came from (for the damage vignette); INF if none.
-func take_damage(amount: float, from: Vector2 = Vector2.INF) -> void:
-	if _is_dead or god_mode or rejected or held or is_flight_protected() or _invulnerability_left > 0.0 \
-			or amount <= 0.0:
+## `piercing`: hurts even within the invulnerability after another hit (a fall: the
+## hit that threw the player off the brink must not spare them the fall).
+func take_damage(amount: float, from: Vector2 = Vector2.INF, piercing := false) -> void:
+	if _is_dead or god_mode or rejected or held or is_flight_protected() \
+			or (_invulnerability_left > 0.0 and not piercing) or amount <= 0.0:
 		return
 	amount *= _damage_taken_multiplier()
 	health = maxf(health - amount, 0.0)

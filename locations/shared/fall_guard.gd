@@ -75,7 +75,9 @@ func fall(tint: Color, damage: float, hint := "") -> bool:
 	if not is_instance_valid(host) or not is_instance_valid(player):
 		return false
 	player.recover_at(spot.call() if spot.is_valid() else safe_position)
-	player.take_damage(damage)
+	# Past the invulnerability of the hit that threw them off (a Butterfly's flap): it does
+	# not run down while they fall.
+	player.take_damage(damage, Vector2.INF, true)
 	if not hint.is_empty() and not _hinted.has(hint):
 		_hinted[hint] = true
 		host.say(hint)
