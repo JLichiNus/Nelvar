@@ -1,0 +1,56 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://enemies/butterfly/butterfly.gd" id="1_script"]
+[ext_resource type="Script" path="res://fx/occlusion_outline.gd" id="2_outline"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/butterfly_flutter.tres" id="3_flutter"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/butterfly_windup.tres" id="4_windup"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/butterfly_flap.tres" id="5_flap"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/butterfly_hurt.tres" id="6_hurt"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/butterfly_death.tres" id="7_death"]
+
+[sub_resource type="CapsuleShape2D" id="CapsuleShape2D_butterfly"]
+radius = 11.0
+height = 36.0
+
+[node name="Butterfly" type="CharacterBody2D" groups=["enemies"]]
+collision_layer = 8
+collision_mask = 129
+motion_mode = 1
+script = ExtResource("1_script")
+max_health = 55.0
+contact_damage = 0.0
+death_duration = 0.45
+flutter_stream = ExtResource("3_flutter")
+windup_stream = ExtResource("4_windup")
+flap_stream = ExtResource("5_flap")
+hurt_stream = ExtResource("6_hurt")
+death_stream = ExtResource("7_death")
+
+[node name="Shadow" type="Node2D" parent="."]
+
+[node name="Sprite" type="Sprite2D" parent="Shadow"]
+
+[node name="Visual" type="Node2D" parent="."]
+
+[node name="Body" type="Sprite2D" parent="Visual"]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, -7)
+shape = SubResource("CapsuleShape2D_butterfly")
+
+[node name="OcclusionOutline" type="CanvasGroup" parent="." node_paths=PackedStringArray("sources")]
+script = ExtResource("2_outline")
+sources = [NodePath("../Visual/Body")]
+outline_color = Color(0.8, 0.74, 1, 0.95)
+fill_color = Color(0.55, 0.45, 0.95, 0.2)
+
+[node name="WindupSound" type="AudioStreamPlayer2D" parent="."]
+max_distance = 1600.0
+panning_strength = 0.5
+bus = &"SFX"
+
+[node name="HurtSound" type="AudioStreamPlayer2D" parent="."]
+volume_db = -5.0
+max_distance = 1600.0
+panning_strength = 0.5
+bus = &"SFX"

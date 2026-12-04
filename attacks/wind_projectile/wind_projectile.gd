@@ -33,6 +33,8 @@ var _finished := false
 
 
 func _ready() -> void:
+	# Enemies that see shots coming (a Butterfly dodges them from afar) look for them here.
+	add_to_group(&"player_shots")
 	body_entered.connect(_on_body_entered)
 	area_entered.connect(_on_area_entered)
 	lifetime_timer.timeout.connect(_finish.bind(FADE_BURST))

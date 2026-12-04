@@ -27,6 +27,9 @@ const ABYSS_TINT := Color(0.45, 0.25, 0.85, 0.0)
 const LOW_HEALTH_SHARE := 0.3
 ## Standing still for mutations: slower than this counts as not moving.
 const STILL_SPEED := 12.0
+## After a shove the player stands firm this long: shoves do not add up (the enemies'
+## rule 5), a new one in this time does nothing.
+const SHOVE_GUARD := 1.0
 
 @export_category("Movement")
 @export var speed: float = 300.0
@@ -131,6 +134,11 @@ var _launch_time := 0.0
 var _launch_duration := 0.0
 var _launch_push := Vector2.ZERO
 var _launch_height := 0.0
+# Толчок (shove()): добавка к скорости, которая гаснет к концу толчка.
+var _shove_push := Vector2.ZERO
+var _shove_time := 0.0
+var _shove_duration := 0.0
+var _shove_guard_left := 0.0
 var _max_health_now := 0.0
 # Health shown by the bar, so regeneration does not spam health_changed.
 var _shown_health := 0
@@ -252,6 +260,7 @@ func _physics_process(delta: float) -> void:
 		_update_animation(Vector2.ZERO)
 		return
 	_invulnerability_left = maxf(_invulnerability_left - delta, 0.0)
+	_shove_guard_left = maxf(_shove_guard_left - delta, 0.0)
 	body_visual.hold_facing(delta)
 	_regenerate(delta)
 
@@ -282,7 +291,10 @@ func _physics_process(delta: float) -> void:
 	var rate := (acceleration if direction != Vector2.ZERO else deceleration) * traction
 	rate *= handling
 	velocity = velocity.move_toward(target_velocity, rate * delta)
-	move_and_slide()
+	if is_shoved():
+		_move_shoved(delta)
+	else:
+		move_and_slide()
 	if _landing_pending and not _is_over_low_obstacle():
 		_land()
 	_update_animation(direction)
@@ -360,6 +372,50 @@ func is_launched() -> bool:
 	return _launch_time < _launch_duration
 
 
+## Shoves the player along `push` (world units per second), the push dying down evenly
+## over `duration` seconds. The player stays on the ground (a brink lets them fall as
+## always) and keeps their control: a step against the shove takes some of it away.
+## After it the player stands firm for SHOVE_GUARD: another shove in that time does
+## nothing. In the air, falling, dead or held, nothing happens. True if it shoved.
+func shove(push: Vector2, duration: float) -> bool:
+	if _is_dead or _is_falling or held or is_airborne() or duration <= 0.0 \
+			or _shove_guard_left > 0.0:
+		return false
+	_shove_push = push
+	_shove_duration = duration
+	_shove_time = 0.0
+	_shove_guard_left = SHOVE_GUARD
+	return true
+
+
+## True while a shove is still carrying the player.
+func is_shoved() -> bool:
+	return _shove_time < _shove_duration
+
+
+# The shove rides on top of the player's own speed for this step and is taken off
+# again: the player's own speed is what they steer, the push only carries them.
+func _move_shoved(delta: float) -> void:
+	_shove_time += delta
+	var push := _shove_push * maxf(1.0 - _shove_time / _shove_duration, 0.0)
+	var own := velocity
+	velocity = own + push
+	move_and_slide()
+	velocity = own
+	for i in get_slide_collision_count():
+		var normal := get_slide_collision(i).get_normal()
+		if velocity.dot(normal) < 0.0:
+			velocity = velocity.slide(normal)
+	if _shove_time >= _shove_duration:
+		_end_shove()
+
+
+func _end_shove() -> void:
+	_shove_push = Vector2.ZERO
+	_shove_time = 0.0
+	_shove_duration = 0.0
+
+
 ## Throws the player up and along `push` (world units per second) for `duration`
 ## seconds, the body rising `height` above the ground and coming down again. In the air
 ## the player is airborne (lava, enemies and low stones do not touch them) and steers
@@ -367,6 +423,7 @@ func is_launched() -> bool:
 func launch(push: Vector2, height: float, duration: float) -> void:
 	if _is_dead or _is_falling or duration <= 0.0:
 		return
+	_end_shove()
 	_launch_push = push
 	_launch_height = height
 	_launch_duration = duration
@@ -436,6 +493,7 @@ func fall_into_abyss(duration: float, tint := ABYSS_TINT) -> void:
 		return
 	_is_falling = true
 	_is_running = false
+	_end_shove()
 	_launch_duration = 0.0
 	_launch_time = 0.0
 	velocity = Vector2.ZERO
@@ -448,6 +506,7 @@ func recover_at(point: Vector2) -> void:
 	if not _is_falling or _is_dead:
 		return
 	_is_falling = false
+	_end_shove()
 	body_visual.stop_tween()
 	global_position = point
 	velocity = Vector2.ZERO

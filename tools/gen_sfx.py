@@ -563,6 +563,74 @@ def ant_death(variant: int) -> np.ndarray:
     return soft_edges(finish(sound, -5.0, 1.2), 0.001, 0.03)
 
 
+# --- the butterfly (the air islands) --------------------------------------------
+
+def butterfly_flutter(variant: int) -> np.ndarray:
+    """A soft papery rustle of wings: a few quick airy beats, quiet."""
+    rng = np.random.default_rng(40000 + variant)
+    t = seconds(0.22)
+    rate = 16 + 2 * variant
+    beats = np.maximum(0, np.sin(2 * np.pi * rate * t)) ** 3
+    air = bandpass(pink_noise(t.size, rng), 1500 + 200 * variant, 0.9)
+    sound = air * beats * np.sin(np.pi * t / t[-1]) ** 0.7
+    return soft_edges(finish(sound, -8.0), 0.004, 0.03)
+
+
+def butterfly_windup(variant: int) -> np.ndarray:
+    """A swelling rustle as the wings open and draw the wind in (0.7 s): the beats
+    quicken and the air rises and brightens toward the flap."""
+    rng = np.random.default_rng(41000 + variant)
+    t = seconds(0.7)
+    rate = glide(t, [(0, 10 + variant), (0.7, 30)])
+    beats = 0.45 + 0.55 * np.maximum(0, np.sin(2 * np.pi * np.cumsum(rate) / RATE)) ** 2
+    rustle = bandpass(pink_noise(t.size, rng), glide(t, [(0, 1400), (0.7, 3200 + 150 * variant)]), 1.1)
+    rustle /= np.max(np.abs(rustle))
+    wind_in = svf(pink_noise(t.size, rng), glide(t, [(0, 400), (0.7, 1600)]), 0.8, "low")
+    wind_in /= np.max(np.abs(wind_in))
+    swell = (t / t[-1]) ** 1.6
+    sound = (0.6 * rustle * beats + 0.7 * wind_in) * (0.15 + 0.85 * swell)
+    return soft_edges(finish(sound, -4.0), 0.02, 0.01)
+
+
+def butterfly_flap(variant: int) -> np.ndarray:
+    """The flap: a soft papery clap and a short gust thrown forward."""
+    rng = np.random.default_rng(42000 + variant)
+    t = seconds(0.4)
+    clap = bandpass(rng.standard_normal(t.size), 1900 + 150 * variant, 1.0) * np.exp(-t / 0.012)
+    gust = bandpass(pink_noise(t.size, rng), glide(t, [(0, 2400), (0.4, 600)]), 0.7)
+    gust /= np.max(np.abs(gust))
+    thump = np.sin(2 * np.pi * (110 + 10 * variant) * t) * np.exp(-t / 0.04)
+    sound = 0.8 * clap + 0.9 * gust * whoosh_envelope(t, 0.03) + 0.35 * thump
+    return soft_edges(finish(sound, -3.5), 0.002, 0.03)
+
+
+def butterfly_hurt(variant: int) -> np.ndarray:
+    """A dry flick of struck wings with a tiny high squeak."""
+    rng = np.random.default_rng(43000 + variant)
+    t = seconds(0.1)
+    flick = bandpass(rng.standard_normal(t.size), 3000 + 250 * variant, 1.3) * np.exp(-t / 0.015)
+    freq = glide(t, [(0, 3600 + 100 * variant), (0.1, 2600)])
+    squeak = np.sin(2 * np.pi * np.cumsum(freq) / RATE) * whoosh_envelope(t, 0.01)
+    sound = flick + 0.25 * squeak
+    return soft_edges(finish(sound, -6.0), 0.002, 0.02)
+
+
+def butterfly_death(variant: int) -> np.ndarray:
+    """The wings crumble: a dry crackle that thins into a falling, fading flutter."""
+    rng = np.random.default_rng(44000 + variant)
+    t = seconds(0.7)
+    crackle = bandpass(rng.standard_normal(t.size), 2600 + 200 * variant, 1.0)
+    grains = (rng.random(t.size) < glide(t, [(0, 0.02), (0.7, 0.002)])).astype(float)
+    grains = lowpass(grains, 3000.0)
+    rate = glide(t, [(0, 22), (0.7, 6)])
+    beats = np.maximum(0, np.sin(2 * np.pi * np.cumsum(rate) / RATE)) ** 3
+    flutter = bandpass(pink_noise(t.size, rng), glide(t, [(0, 1800), (0.7, 800)]), 0.9)
+    flutter /= np.max(np.abs(flutter))
+    sound = crackle * np.exp(-t / 0.05) + 3.0 * grains * np.exp(-t / 0.3) \
+        + 0.5 * flutter * beats * np.exp(-t / 0.3)
+    return soft_edges(finish(sound, -5.0), 0.002, 0.05)
+
+
 # name -> (builder, variants); 0 variants = a single file <name>.wav.
 SOUNDS = {
     "runner_step": (runner_step, 4),
@@ -598,6 +666,12 @@ SOUNDS = {
     "ant_bite": (ant_bite, 3),
     "ant_hurt": (ant_hurt, 3),
     "ant_death": (ant_death, 2),
+
+    "butterfly_flutter": (butterfly_flutter, 3),
+    "butterfly_windup": (butterfly_windup, 2),
+    "butterfly_flap": (butterfly_flap, 2),
+    "butterfly_hurt": (butterfly_hurt, 3),
+    "butterfly_death": (butterfly_death, 2),
 }
 
 

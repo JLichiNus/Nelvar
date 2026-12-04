@@ -65,6 +65,20 @@ func path_distance(_point: Vector2) -> float:
 	return -1.0
 
 
+## The nearest point of a brink the player can fall off (an island's shore, a bridge's
+## side) within `reach` of the point, or Vector2.INF when there is none that near (open
+## ground: the arena, a map whose drops kill no one by a push). A pusher comes from the
+## other side, so its push goes toward it.
+func nearest_drop(_point: Vector2, _reach: float) -> Vector2:
+	return Vector2.INF
+
+
+## Spots within `radius` of the point where a small flier may settle (the islands'
+## bushes): their ground points. None on open ground.
+func resting_spots(_point: Vector2, _radius: float) -> PackedVector2Array:
+	return PackedVector2Array()
+
+
 ## Numbers the things (the map's Thing: id, position, solid, footprint(), spread()) and
 ## indexes the solid ones for hits_solid. A kit's finish() calls it once they are final.
 func index_things(things: Array) -> void:

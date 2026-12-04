@@ -87,6 +87,15 @@ player calls them from its own `_process`/`_physics_process`. The attacks
 (`NelvarWindProjectile`, `NelvarWindWave`, `NelvarWindCompression`) take the
 player's numbers through a typed `setup()` and go into the scene the player
 was placed in (its `owner`), so they stay in the world as the player moves.
+LMB shots are in the `player_shots` group, where an enemy that sees shots coming (the
+Butterfly) finds them.
+
+`NelvarPlayer.shove(push, duration)` is how an enemy pushes the player (rule 5 of
+`ENEMIES.md`): the push rides on top of the player's own speed and dies down evenly over
+`duration`, the player stays on the ground (a map's brink catches them as on foot) and
+keeps control, so a step against it takes some of it away. For `SHOVE_GUARD` (1 s) after
+it, another shove does nothing; it does nothing in the air, falling, dead or held. The
+crater's splashes and the thicket's branches still add to `velocity` directly.
 
 The player reads its characteristics from `NelvarStats`
 (`mutations/stats.gd`) instead of its own exports, so that mutations can change
@@ -305,6 +314,18 @@ and behaviour are in `GDD.md` §4.
   grows along the ground and turns light when it locks. A dash leaves a wind
   trail; a stunned Runner has stars over its head; it dies in a puff of
   feathers.
+- **Бабочка** (`enemies/butterfly/`, the islands only) — the pusher: a violet butterfly
+  that flies low, its collider and origin by its shadow (a capsule up to the body, so
+  shots aimed at the body hit). It comes round to the land side of the player, away from
+  the nearest brink (`NelvarGround.nearest_drop`; the islands answer with
+  `NelvarWorldData.nearest_border`, asked five times a second), opens its wings wide and
+  draws the air in while a lilac fan (`NelvarButterflyGust`, z −1 under the actors)
+  grows on the ground toward the player, turns after them slowly and locks; the flap
+  hurts a little and `shove()`s whoever is in it on the ground, and pushes enemies in it.
+  Then it stalls low. From afar it dodges `player_shots` that would hit it; a wave in the
+  windup sends it tumbling, compression breaks the windup off. Before it notices the
+  player it sits on bushes (`NelvarGround.resting_spots`). It mostly flies over things: its
+  mask is the world's big obstacles and the brinks, not the small rocks.
 
 Every enemy extends `NelvarEnemy` (`enemies/enemy.gd`): health, a hit (flash and
 cry), knockback, the hold of R compression, death and the fall into a drop. A kind
@@ -315,14 +336,15 @@ the player (`_seek_player`, `_player_alive`), the springy squash (`_kick`, `_spr
 blinking, a sound fading out and handing its dust or air to the parent on death
 (`_leave_behind`). The art is painted once per look and kept by `NelvarEnemyArt`
 (also the round shadow; the whistler's bubbles use it too); the runner's and the
-whistler's pixel painting is in `NelvarRunnerArt` and `NelvarWhistlerArt`, in the
-colours of their scenes' exports.
+whistler's pixel painting is in `NelvarRunnerArt` and `NelvarWhistlerArt` (the
+butterfly's in `NelvarButterflyArt`), in the colours of their scenes' exports.
 
 What is underfoot is `NelvarGround` (`locations/shared/ground.gd`), the only thing
 enemies and the spawner know of a map: `fall_at` (the map's own kind of drop),
 `is_safe_landing` and `can_spawn_at` are abstract, so a map's data that leaves one
-out does not load; `is_walkable`, `grip_at` (ice) and `path_distance` (the cave's
-maze) have answers for open ground. The earth, fire and ice kits extend it; the air
+out does not load; `is_walkable`, `grip_at` (ice), `path_distance` (the cave's
+maze), `nearest_drop` (a brink a push can send the player over: none on open ground)
+and `resting_spots` (bushes for a butterfly: none) have answers for open ground. The earth, fire and ice kits extend it; the air
 islands wrap their data in `NelvarIslandsGround`. A map hands its ground to
 `enemy_spawner.start(ground)`; its hazards reach enemies through
 `NelvarEnemy.on_ground()` and drop them with `fall()`. Brinks that stop enemies but
@@ -406,6 +428,11 @@ Enemies:
   long as the rear), snap their mandibles on the bite (`ant_bite_*`), tick when hit
   (`ant_hurt_*`) and die with a crunch and a last scrabble of legs (`ant_death_*`).
   They make no footfalls: a column of them would patter without end.
+- **Butterfly** rustles its wings now and then in flight (`butterfly_flutter_*`, quiet),
+  swells into a quickening rustle with the wind drawn in through its windup
+  (`butterfly_windup_*`, 0.7 s), claps out a gust on the flap (`butterfly_flap_*`), flicks
+  dryly when hit (`butterfly_hurt_*`) and crumbles into a fading flutter
+  (`butterfly_death_*`).
 
 ### Boss sounds
 
@@ -901,6 +928,7 @@ godot --headless --path . --script tests/test_console.gd
 godot --headless --path . --script tests/test_flow.gd
 godot --headless --path . --script tests/test_whistler.gd
 godot --headless --path . --script tests/test_runner.gd
+godot --headless --path . --script tests/test_butterfly.gd
 godot --headless --path . --script tests/test_hopper.gd
 godot --headless --path . --script tests/test_ants.gd
 godot --headless --path . --script tests/test_settings.gd
@@ -995,6 +1023,13 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
 - **Runner** — chase, windup and dash, dash damage, skid and recovery, stuns
   from trunks and waves, compression cancelling the dash, getting round walls,
   death.
+- **Butterfly** — the player's shove (how far it carries, the guard of a second, none
+  in flight); the fan from the start of the windup, locked before the flap, the flap not
+  before 0.7 s; the flap hurting and shoving a player in the fan and not one behind it,
+  in flight or who stepped aside; coming from the land side by a brink and shoving over
+  it; shots dodged from afar, not close up or in the stall; the wave's tumble and
+  compression breaking the windup; sitting on a bush and waking; death. In the real
+  islands (`world`), a shove off the middle of a bridge is a fall.
 - **Hopper** — the jump cycle (windup, arc over a shrinking shadow, airtime,
   distance, airborne the whole way), safe landings and middles, the slide on ice,
   walls and brinks, contact damage, the wave, compression, spawn, death; the

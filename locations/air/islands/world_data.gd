@@ -99,6 +99,25 @@ func is_firm(point: Vector2, radius: float) -> bool:
 	return true
 
 
+## The closest point of a border (a shore, a bridge side) within `reach` of the point, or
+## Vector2.INF. It looks at the borders of every leaf the square round the point touches
+## (a few dozen rectangles), not at all of them: a few times a second is cheap.
+func nearest_border(point: Vector2, reach: float) -> Vector2:
+	var best := Vector2.INF
+	var best_distance := reach * reach
+	var square := Rect2(point - Vector2.ONE * (reach + 1.0), Vector2.ONE * (reach + 1.0) * 2.0)
+	for leaf in leaves:
+		if not leaf.rect.intersects(square):
+			continue
+		for border in leaf.borders:
+			var closest := Geometry2D.get_closest_point_to_segment(point, border.start, border.finish)
+			var distance := point.distance_squared_to(closest)
+			if distance <= best_distance:
+				best_distance = distance
+				best = closest
+	return best
+
+
 func has_clearance(point: Vector2, radius: float) -> bool:
 	if not is_walkable(point):
 		return false

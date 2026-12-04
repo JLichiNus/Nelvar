@@ -15,6 +15,7 @@ const ENEMIES := {
 	"hopper_ice": {"scene": "res://enemies/hopper/ice/hopper_ice.tscn", "title": "Прыгун Льда: шипы"},
 	"whistler": {"scene": "res://enemies/whistler/whistler.tscn", "title": "Свистун"},
 	"runner": {"scene": "res://enemies/runner/runner.tscn", "title": "Бегунок"},
+	"butterfly": {"scene": "res://enemies/butterfly/butterfly.tscn", "title": "Бабочка"},
 	# Several come as one column on one trail.
 	"ants": {"scene": "res://enemies/ants/ant.tscn", "title": "Муравьи"},
 }

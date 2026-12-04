@@ -29,6 +29,21 @@ func is_safe_landing(_point: Vector2) -> bool:
 	return true
 
 
+## The nearest shore or bridge side: everywhere a push can send the player into the sky.
+func nearest_drop(point: Vector2, reach: float) -> Vector2:
+	return world.nearest_border(point, reach)
+
+
+## The bushes.
+func resting_spots(point: Vector2, radius: float) -> PackedVector2Array:
+	var spots := PackedVector2Array()
+	var reach := radius * radius
+	for prop in props.props:
+		if prop.kind == NelvarPropData.Kind.BUSH and prop.position.distance_squared_to(point) <= reach:
+			spots.append(prop.position)
+	return spots
+
+
 ## On an island or a bridge, away from its brinks, the trunks and the rocks.
 func can_spawn_at(point: Vector2, radius: float) -> bool:
 	return world.has_clearance(point, radius) and forest.has_clearance(point, radius) \

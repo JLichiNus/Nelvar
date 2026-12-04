@@ -182,6 +182,18 @@ func _check_gameplay() -> void:
 	_check(await _wait_recovered(player), "The fall from a bridge never ended")
 	_check(player.position.distance_to(middle) < bridge.width * 0.5,
 		"The fall from a bridge did not bring the player back onto it")
+	# A Butterfly's shove off the middle of a bridge (the nearest brink is its side): a fall.
+	var drop: Vector2 = game.enemy_spawner.get_ground().nearest_drop(middle, 220.0)
+	player.position = middle
+	player.velocity = Vector2.ZERO
+	await physics_frame
+	var falls_shoved: int = game.falls
+	player.shove((drop - middle).normalized() * 650.0, 0.35)
+	for frame in 30:
+		await physics_frame
+	_check(absf(middle.distance_to(drop) - bridge.width * 0.5) < 4.0 and game.falls == falls_shoved + 1,
+		"A shove off a bridge did not fall (brink %.0f from the middle, width %.0f, falls %d -> %d)" % [middle.distance_to(drop), bridge.width, falls_shoved, game.falls])
+	await _wait_recovered(player)
 	# The flight carries the player over the sky without a fall.
 	var sky := middle + side * (bridge.width * 0.5 + 60.0)
 	if not data.is_walkable(sky):
