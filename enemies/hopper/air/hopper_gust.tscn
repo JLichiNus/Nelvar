@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://enemies/hopper/air/hopper_gust.gd" id="1_script"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_gust"]
-radius = 20.0
+radius = 40.0
 
 [node name="HopperGust" type="Area2D"]
 collision_layer = 8

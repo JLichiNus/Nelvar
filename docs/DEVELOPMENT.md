@@ -270,10 +270,11 @@ and behaviour are in `GDD.md` §4.
 - **Прыгун** (`enemies/hopper/`) — a ball that hops about at random. Every map has
   its own element's hopper, a scene inherited from `hopper.tscn` with its colours and
   a `landing` (`NelvarHopperLanding`): what it leaves where it lands, now and then —
-  resin that slows (`earth/`, the thicket), a little gust (`air/`, the islands: it
+  resin that slows (`earth/`, the thicket), a gust funnel (`air/`, the islands: it
   hurts the player, bends LMB shots, the wave blows it onto enemies), a blot of lava
   (`fire/`, the crater: `NelvarLavaSplashes.add_blot` through
-  `NelvarGround.landing_host`), a ring of ice spikes (`ice/`, the cave; a landing
+  `NelvarGround.landing_host`), a volley of 8 ice shards flying out along the
+  frost mark's rays (`ice/`, the cave; a landing
   on thin ice cracks it, `NelvarIceHazards`). A landing jump comes once in
   `cooldown_min..max` s (4–7), only with the player within `player_range` (900) and
   fewer than `max_active` of the kind alive; it is chosen at the start of a longer
@@ -982,7 +983,7 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   elemental landings: no oftener than the cooldown and plain jumps unmarked, the
   mark from the windup that follows a push and goes under compression, resin that
   slows till it dries, a gust that bends shots, is blown onto enemies and hurts
-  without pushing, spikes that hurt once and not in the air, and every map bringing
+  without pushing, ice shards that hurt on their rays and not in the air, and every map bringing
   its own element's hopper.
 - **Settings** — every setting survives saving and loading (on a file of the test's
   own, `GameSettings.path`; the player's cfg is checked unchanged), a missing file

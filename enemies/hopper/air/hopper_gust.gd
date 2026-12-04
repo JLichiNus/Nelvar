@@ -16,12 +16,18 @@ extends Area2D
 ##   per push.
 
 const TEXEL := NelvarPixelArt.FIGURE_TEXEL
-const APPEAR_TIME := 0.15
-const FADE_TIME := 0.3
-const DARK := Color("0d6b66")
-const BASE := Color("1bc4b9")
-const LIGHT := Color("8ff0e6")
-const WHITE := Color("f2fffd")
+const APPEAR_TIME := 0.3
+const FADE_TIME := 0.4
+const DARK := Color("2f6f9e")
+const BASE := Color("74bdec")
+const LIGHT := Color("bfe6ff")
+const WHITE := Color("f6fcff")
+## The funnel, in texels: its height, its width at the foot and at the top.
+const HEIGHT := 28.0
+const FOOT := 2.5
+const TOP := 13.0
+## The dust skirt round its foot, in texels.
+const SKIRT := 15.0
 
 @export var life: float = 3.5
 @export var speed: float = 40.0
@@ -131,32 +137,131 @@ func _cell(x: float, y: float, tint: Color) -> void:
 	draw_rect(Rect2(Vector2(floorf(x), floorf(y)) * TEXEL, Vector2.ONE * TEXEL), tint)
 
 
-# A funnel of three turning rings, wider at the top, a few motes flying round it and a
-# faint shadow at its foot; it grows in and thins out as it blows itself out.
+## Half width of the funnel `h` texels up (0..HEIGHT): narrow at the foot, flaring up top.
+func _funnel_radius(h: float) -> float:
+	return FOOT + pow(h / HEIGHT, 1.7) * (TOP - FOOT)
+
+
+## How far the funnel leans aside `h` texels up: the top sways, the foot stays.
+func _sway(h: float) -> float:
+	var t := h / HEIGHT
+	return sin(_age * 1.9 + t * 2.4) * t * t * 3.5
+
+
+# A twisting funnel: three bands of wind winding up it (the back half dim, drawn
+# first), a skirt of dust swirling round its foot, bits of debris spun up along it and
+# a few streaks of wind circling outside. It rises out of the ground as it appears and
+# thins out as it blows itself out.
 func _draw() -> void:
 	var alpha := clampf(_age / APPEAR_TIME, 0.0, 1.0)
+	var rise := alpha
 	if is_fading():
 		alpha *= _fade_left / FADE_TIME
 	if alpha <= 0.0:
 		return
-	var spin := _age * 9.0
-	for x in range(-4, 5):
-		_cell(x, 0.0, Color(0.0, 0.0, 0.0, 0.14 * alpha))
-	var rings := [[0.0, 2.5, DARK], [-3.0, 3.5, BASE], [-6.0, 4.5, BASE], [-9.0, 5.5, LIGHT]]
-	for ring: Array in rings:
-		var height: float = ring[0]
-		var r: float = ring[1]
-		var tint: Color = ring[2]
-		var cells := ceili(r * 4.0)
+	var spin := _age * 8.0
+	var top := HEIGHT * (0.35 + 0.65 * rise)
+	# Shadow.
+	for y in range(-3, 4):
+		var half := ceili(SKIRT * 0.8 * sqrt(1.0 - (y / 3.5) * (y / 3.5)))
+		for x in range(-half, half + 1):
+			_cell(x, y, Color(0.0, 0.0, 0.0, 0.12 * alpha))
+	_draw_skirt(spin, alpha, false)
+	var h := 0.0
+	while h <= top:
+		_draw_band_row(h, spin, alpha, false)
+		h += 1.0
+	h = 0.0
+	while h <= top:
+		_draw_body_row(h, alpha)
+		h += 1.0
+	h = 0.0
+	while h <= top:
+		_draw_band_row(h, spin, alpha, true)
+		h += 1.0
+	_draw_skirt(spin, alpha, true)
+	_draw_debris(spin, alpha, top)
+	_draw_streaks(spin, alpha, top)
+
+
+# The funnel's misty body: a pale haze across the row, so its outline reads.
+func _draw_body_row(h: float, alpha: float) -> void:
+	var r := _funnel_radius(h)
+	var cx := _sway(h)
+	var fade := clampf((HEIGHT - h) / 6.0, 0.35, 1.0)
+	var tint := Color(LIGHT, 0.3 * alpha * fade)
+	for x in range(floori(cx - r), ceili(cx + r)):
+		_cell(x, -h, tint)
+
+
+# One row of the funnel: cells round an ellipse, only those on the three bands that wind
+# up it, so the funnel looks twisted rather than ringed.
+func _draw_band_row(h: float, spin: float, alpha: float, front: bool) -> void:
+	var r := _funnel_radius(h)
+	var cx := _sway(h)
+	var cells := ceili(r * 4.0) + 4
+	var turn := spin * (1.25 - 0.5 * h / HEIGHT)
+	for i in cells:
+		var a := TAU * i / cells + turn
+		if (sin(a) > 0.0) != front:
+			continue
+		var band := fposmod(a / TAU * 3.0 - h * 0.09, 1.0)
+		if band > 0.6:
+			continue
+		var tint: Color
+		if not front:
+			tint = Color(BASE, 0.6)
+		elif band < 0.12:
+			tint = WHITE
+		elif band < 0.32:
+			tint = LIGHT
+		else:
+			tint = BASE
+		# The top rows fade into the air.
+		var fade := clampf((HEIGHT - h) / 6.0, 0.35, 1.0)
+		_cell(cx + cos(a) * r, -h + sin(a) * r * 0.3, Color(tint, tint.a * alpha * fade))
+
+
+# Dust whirled round the foot: broken arcs at a few distances, turning fast; the back
+# half under the funnel, the front half over it.
+func _draw_skirt(spin: float, alpha: float, front: bool) -> void:
+	for ring in 4:
+		var r := lerpf(FOOT + 3.0, SKIRT, ring / 3.0)
+		var cells := ceili(r * 3.0)
+		var turn := spin * (1.6 - ring * 0.25) + ring * 1.3
 		for i in cells:
-			var a := TAU * i / cells + spin * (1.0 + height * -0.05)
-			# The back half dimmer, a gap in each ring that turns with it.
-			var front := sin(a) > 0.0
-			if fposmod(a, TAU) < 1.1:
+			var a := TAU * i / cells + turn
+			if (sin(a) > 0.0) != front:
 				continue
-			var color := tint if front else Color(DARK, 0.8)
-			_cell(cos(a) * r, height + sin(a) * r * 0.35, Color(color, color.a * alpha))
-	for m in 4:
-		var a := spin * 0.7 + TAU * m / 4.0
-		var lift := -2.0 - fposmod(_age * 6.0 + m * 2.5, 9.0)
-		_cell(cos(a) * 6.5, lift + sin(a) * 2.0, Color(WHITE, alpha * 0.9))
+			if fposmod(a * 2.0 + ring, TAU) > 2.6:
+				continue
+			var tint := LIGHT if ring < 2 else BASE
+			var fade := (1.0 - ring * 0.2) * (0.55 if not front else 0.85)
+			_cell(cos(a) * r, sin(a) * r * 0.32 - 0.5, Color(tint, alpha * fade))
+
+
+# Bits of debris that spiral up the funnel, each with a fainter trail behind it.
+func _draw_debris(spin: float, alpha: float, top: float) -> void:
+	for m in 7:
+		var h := fposmod(_age * 11.0 + m * 4.3, top)
+		var r := _funnel_radius(h) + 1.5
+		var a := spin * 1.1 + m * 2.4 + h * 0.15
+		var at := Vector2(_sway(h) + cos(a) * r, -h + sin(a) * r * 0.3)
+		var back := Vector2(_sway(h) + cos(a - 0.35) * r, -h + 0.8 + sin(a - 0.35) * r * 0.3)
+		var fade := clampf((top - h) / 5.0, 0.0, 1.0) * alpha
+		_cell(back.x, back.y, Color(LIGHT, 0.5 * fade))
+		_cell(at.x, at.y, Color(WHITE if m % 2 == 0 else LIGHT, 0.95 * fade))
+
+
+# Streaks of wind circling outside the funnel at a few heights.
+func _draw_streaks(spin: float, alpha: float, top: float) -> void:
+	for k in 3:
+		var h := top * (0.3 + 0.25 * k)
+		var r := _funnel_radius(h) + 4.0
+		var head := spin * 0.9 + k * TAU / 3.0
+		for s in 6:
+			var a := head - s * 0.12
+			if sin(a) < -0.2:
+				continue
+			_cell(_sway(h) + cos(a) * r, -h + sin(a) * r * 0.3,
+				Color(WHITE, alpha * 0.8 * (1.0 - s / 6.0)))

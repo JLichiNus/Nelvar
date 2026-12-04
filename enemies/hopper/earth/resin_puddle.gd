@@ -1,6 +1,6 @@
 class_name NelvarResinPuddle
 extends Node2D
-## A puddle of resin an earth hopper left (NelvarResinLanding): a flat glossy amber stain
+## A puddle of resin an earth hopper left (NelvarResinLanding): a flat glossy orange-yellow stain
 ## on the ground, under everyone; not a cloud, so it is not taken for spores. While fresh
 ## (life) it slows a player on foot in it to `slow`; then it turns dull and matte over
 ## dry_time, slowing no more, and is gone. Pixels on the world grid, painted once per look.
@@ -11,8 +11,8 @@ const VARIANTS := 4
 const APPEAR_TIME := 0.12
 
 ## Rim, body, a lighter pool inside, the gloss streak, its brightest pixel.
-const WET := [Color("341705"), Color("5e2c0b"), Color("7a3d10"), Color("c27a2c"), Color("ffe2a0")]
-const DRY := [Color("2e2112"), Color("4a3721"), Color("534029"), Color("534029"), Color("534029")]
+const WET := [Color("8a3f06"), Color("e0820f"), Color("f5a623"), Color("ffd45c"), Color("fff6cf")]
+const DRY := [Color("5c3a12"), Color("94642a"), Color("a37235"), Color("a37235"), Color("a37235")]
 
 var radius := 36.0
 var slow := 0.55

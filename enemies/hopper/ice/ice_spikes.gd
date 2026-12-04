@@ -1,58 +1,98 @@
 class_name NelvarIceSpikes
 extends Node2D
-## A ring of sharp ice an ice hopper's landing raised (NelvarSpikesLanding): `count` spikes
-## shoot up round the hopper in GROW_TIME, stand for stand_time and sink back into the
-## floor in SINK_TIME. A player on foot inside `radius` while they shoot up is hurt once;
-## in the air nothing touches them, and enemies are left alone. Pixels on the world grid.
+## A volley of ice shards an ice hopper's landing let loose (NelvarSpikesLanding): `count`
+## shards burst out of the landing point along the rays of its frost mark
+## (NelvarHopperMark.Style.FROST) and fly out low over the floor at `speed` for `reach`.
+## A shard that meets a player on foot hurts them and shatters; in the air nothing touches
+## them, and enemies are left alone. Walls and rocks (the world layer, not brinks) shatter
+## it too. The node goes once every shard has shattered. Pixels on the world grid.
 
 const TEXEL := NelvarPixelArt.FIGURE_TEXEL
-const GROW_TIME := 0.1
-const SINK_TIME := 0.3
-## Spike height and half width at the base, in texels.
-const HEIGHT := 7.0
-const HALF_WIDTH := 2.0
+## The shards fly along the mark's rays: TAU * i / count + RAY_TURN.
+const RAY_TURN := 0.2
+## Where a shard starts, out from the landing point (under the hopper's body).
+const START := 12.0
+## How near a shard must come to the player's feet to hit.
+const HIT_REACH := 16.0
+## How high over its shadow a shard flies, world pixels.
+const FLIGHT_HEIGHT := 12.0
+## Shard length in texels.
+const LENGTH := 7.0
+const BURST_TIME := 0.25
+const SHATTER_TIME := 0.22
 const OUTLINE := Color("0a2a44")
 const SHADE := Color("5fa8d8")
 const BODY := Color("aee0f7")
 const SHINE := Color("f2fcff")
-const FROST := Color(0.85, 0.96, 1.0, 0.45)
+const FROST := Color(0.85, 0.96, 1.0, 0.6)
 
-var radius := 48.0
 var damage := 8.0
 var count := 8
-var stand_time := 0.6
+var speed := 260.0
+var reach := 300.0
 
 var _age := 0.0
-var _hit := false
-## Height of each spike (0.7..1), the same through its life.
-var _sizes: PackedFloat32Array = []
+## Per shard: where it is (from the node), how far it has gone, and when it shattered
+## (-1 while it flies).
+var _positions: PackedVector2Array = []
+var _travelled: PackedFloat32Array = []
+var _shattered_at: PackedFloat32Array = []
 
 
 func _ready() -> void:
 	for i in count:
-		_sizes.append(randf_range(0.7, 1.0))
+		_positions.append(direction(i) * START)
+		_travelled.append(0.0)
+		_shattered_at.append(-1.0)
+
+
+## The way shard `i` flies.
+func direction(i: int) -> Vector2:
+	return Vector2.from_angle(TAU * i / count + RAY_TURN)
+
+
+## Shard `i` is still in flight.
+func is_flying(i: int) -> bool:
+	return _shattered_at[i] < 0.0
 
 
 func _physics_process(delta: float) -> void:
 	_age += delta
-	if not _hit and _age <= GROW_TIME + 0.05:
-		var player := NelvarHopperLanding.player_on_ground_near(self, global_position, radius)
+	var done := _age >= BURST_TIME
+	for i in count:
+		if not is_flying(i):
+			done = done and _age - _shattered_at[i] >= SHATTER_TIME
+			continue
+		done = false
+		var from := global_position + _positions[i]
+		var step := direction(i) * speed * delta
+		if _blocked(from, from + step):
+			_shattered_at[i] = _age
+			continue
+		_positions[i] += step
+		_travelled[i] += step.length()
+		var player := NelvarHopperLanding.player_on_ground_near(self, global_position + _positions[i], HIT_REACH)
 		if player != null:
-			_hit = true
-			player.take_damage(damage, global_position)
-	if _age >= GROW_TIME + stand_time + SINK_TIME:
+			player.take_damage(damage, global_position + _positions[i])
+			_shattered_at[i] = _age
+		elif _travelled[i] >= reach:
+			_shattered_at[i] = _age
+	if done:
 		queue_free()
+
+
+# A wall or a rock between the two points (brinks are low: a shard flies over them).
+func _blocked(from: Vector2, to: Vector2) -> bool:
+	var query := PhysicsRayQueryParameters2D.create(from, to, NelvarObstacle.WORLD_LAYER)
+	var hit := get_world_2d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return false
+	var body := hit.collider as CollisionObject2D
+	return body == null or body.collision_layer & NelvarGround.EDGE_LAYER == 0
 
 
 func _process(_delta: float) -> void:
 	queue_redraw()
-
-
-## How far up the spikes are now, 0..1.
-func rise() -> float:
-	if _age < GROW_TIME:
-		return _age / GROW_TIME
-	return clampf(1.0 - (_age - GROW_TIME - stand_time) / SINK_TIME, 0.0, 1.0)
 
 
 func _cell(x: float, y: float, tint: Color) -> void:
@@ -60,32 +100,70 @@ func _cell(x: float, y: float, tint: Color) -> void:
 
 
 func _draw() -> void:
-	var r := radius / TEXEL
-	var up := rise()
-	# Frost on the floor along the ring.
-	for i in count * 3:
-		var at := Vector2.from_angle(TAU * i / (count * 3.0)) * r
-		_cell(at.x, at.y * 0.9, Color(FROST, FROST.a * up))
-	# Back spikes first, so the front ones stand over them.
-	var order: Array[int] = []
+	_draw_burst()
+	var lift := FLIGHT_HEIGHT / TEXEL
 	for i in count:
-		order.append(i)
-	order.sort_custom(func(a: int, b: int) -> bool:
-		return sin(TAU * a / count) < sin(TAU * b / count))
-	for i in order:
-		var base := Vector2.from_angle(TAU * i / count + 0.2) * r
-		base.y *= 0.9
-		_spike(base.round(), roundf(HEIGHT * _sizes[i] * up))
+		var at := _positions[i] / TEXEL
+		if is_flying(i):
+			# Shadow on the floor, the shard over it.
+			for s in range(1, int(LENGTH) - 1):
+				var spot := at + direction(i) * s
+				_cell(spot.x, spot.y, Color(0.0, 0.0, 0.0, 0.18))
+			_shard(at - Vector2(0.0, lift), direction(i))
+		else:
+			_shatter(at - Vector2(0.0, lift), direction(i), (_age - _shattered_at[i]) / SHATTER_TIME)
 
 
-# A shard: a column narrowing to a point, outlined, lit on its left side.
-func _spike(base: Vector2, height: float) -> void:
-	if height < 1.0:
+# A puff of frost thrown out round the landing point as the shards burst out.
+func _draw_burst() -> void:
+	var t := _age / BURST_TIME
+	if t >= 1.0:
 		return
-	for h in int(height):
-		var half := roundf(HALF_WIDTH * (1.0 - h / height))
-		for x in range(-int(half) - 1, int(half) + 2):
-			var edge := absf(x) > half
-			var color := OUTLINE if edge else (SHINE if x == -int(half) and h > 0 else (BODY if x <= 0 else SHADE))
-			_cell(base.x + x, base.y - h, color)
-	_cell(base.x, base.y - height, OUTLINE)
+	var r := (START + t * 22.0) / TEXEL
+	var cells := 20
+	for k in cells:
+		var at := Vector2.from_angle(TAU * k / cells + k * 0.37) * r * (0.8 + 0.2 * (k % 3))
+		_cell(at.x, at.y * 0.8, Color(FROST, FROST.a * (1.0 - t)))
+
+
+# A sharp icicle pointing the way it flies: widest near its tail, tapering to a point,
+# outlined all round, lit on one side and a bright line down the middle.
+func _shard(tail: Vector2, way: Vector2) -> void:
+	var side := way.orthogonal()
+	var center := tail + way * LENGTH * 0.5
+	var span := ceili(LENGTH * 0.5) + 3
+	for outline in [true, false]:
+		for y in range(-span, span + 1):
+			for x in range(-span, span + 1):
+				var cell := Vector2(floorf(center.x) + x, floorf(center.y) + y)
+				var d := cell + Vector2(0.5, 0.5) - tail
+				var u := d.dot(way)
+				var v := d.dot(side)
+				var half := _shard_half_width(u)
+				if outline:
+					if u >= -1.0 and u <= LENGTH + 1.0 and absf(v) <= _shard_half_width(clampf(u, 0.0, LENGTH)) + 1.0:
+						_cell(cell.x, cell.y, OUTLINE)
+				elif u >= 0.0 and u <= LENGTH and absf(v) <= half:
+					var tint := BODY
+					if absf(v) < 0.5:
+						tint = SHINE
+					elif v > 0.0:
+						tint = SHADE
+					_cell(cell.x, cell.y, tint)
+
+
+## Half width of a shard `u` texels from its tail.
+func _shard_half_width(u: float) -> float:
+	return 1.6 * minf(1.0, 0.6 + u / 4.0) * (1.0 - u / LENGTH) + 0.1
+
+
+# A shard breaking up: a few splinters fly on and apart and fade.
+func _shatter(at: Vector2, way: Vector2, t: float) -> void:
+	if t >= 1.0:
+		return
+	var center := at + way * LENGTH * 0.5
+	for k in 5:
+		var out := way.rotated((k - 2) * 0.7) * (1.0 + t * 5.0)
+		var p := center + out + Vector2(0.0, t * t * 4.0)
+		var tint := SHINE if k % 2 == 0 else BODY
+		_cell(p.x, p.y, Color(tint, 1.0 - t))

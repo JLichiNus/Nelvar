@@ -1,7 +1,7 @@
 class_name NelvarHopperMark
 extends Node2D
 ## The mark on the ground where an elemental hopper is about to land (NelvarHopperLanding),
-## as wide as what it leaves: a dashed ring of dark amber (resin), a pale spiral of dust
+## as wide as what it leaves: a dashed ring of orange-yellow (resin), a pale spiral of dust
 ## (a gust), a star of frost (ice spikes). It grows in over `lead` seconds, the time until
 ## the landing, so it also tells when; fade_out() takes it away. Pixels on the world grid.
 

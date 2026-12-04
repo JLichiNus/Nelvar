@@ -2,22 +2,22 @@ class_name NelvarGustLanding
 extends NelvarHopperLanding
 ## The air hopper's landing: a little gust (NelvarHopperGust) that wanders for a few
 ## seconds, hurts a player it touches, bends the LMB shots that pass through it and is
-## blown onto enemies by the RMB wave. Its mark is a pale spiral of dust.
+## blown onto enemies by the RMB wave. Its mark is a pale blue spiral of dust.
 
 const GUST := preload("res://enemies/hopper/air/hopper_gust.tscn")
 
-@export var mark_color := Color(0.62, 1.0, 0.95, 1.0)
+@export var mark_color := Color(0.72, 0.9, 1.0, 1.0)
 
 
 func _init() -> void:
-	radius = 20.0
+	radius = 50.0
 	max_active = 5
 	group = &"hopper_gusts"
 
 
 func mark(hopper: NelvarHopper, point: Vector2, lead: float) -> Node2D:
 	return NelvarHopperMark.spawn(hopper.get_parent(), point, NelvarHopperMark.Style.SPIRAL,
-		radius * 1.3, mark_color, lead)
+		radius * 1.1, mark_color, lead)
 
 
 func land(hopper: NelvarHopper, point: Vector2) -> void:

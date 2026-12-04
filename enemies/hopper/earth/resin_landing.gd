@@ -1,11 +1,11 @@
 class_name NelvarResinLanding
 extends NelvarHopperLanding
 ## The earth hopper's landing: a puddle of resin (NelvarResinPuddle) that slows the player
-## on foot in it and dries up after a few seconds. Its mark is a dashed ring of dark amber.
+## on foot in it and dries up after a few seconds. Its mark is a dashed ring of orange-yellow.
 
 const PUDDLE := preload("res://enemies/hopper/earth/resin_puddle.gd")
 
-@export var mark_color := Color(0.86, 0.5, 0.12, 1.0)
+@export var mark_color := Color(1.0, 0.66, 0.12, 1.0)
 @export var slow: float = 0.55
 @export var life: float = 4.0
 @export var dry_time: float = 1.0

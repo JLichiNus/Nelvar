@@ -7,13 +7,12 @@
 script = ExtResource("2_landing")
 
 [node name="HopperFire" instance=ExtResource("1_base")]
-outline_color = Color(0.05098, 0.02353, 0.01961, 1)
-shade_color = Color(0.1412, 0.07059, 0.06275, 1)
-base_color = Color(0.2275, 0.1137, 0.08627, 1)
-light_color = Color(0.3608, 0.1922, 0.1333, 1)
-highlight_color = Color(1, 0.7255, 0.3608, 1)
-eye_color = Color(1, 0.6275, 0.2, 1)
-crack_color = Color(1, 0.4784, 0.1176, 1)
+outline_color = Color(0.0275, 0.0157, 0.0118, 1)
+shade_color = Color(0.0745, 0.0431, 0.0314, 1)
+base_color = Color(0.1176, 0.0706, 0.0471, 1)
+light_color = Color(0.1922, 0.1176, 0.0784, 1)
+highlight_color = Color(0.3765, 0.2471, 0.1647, 1)
+eye_color = Color(1, 0.549, 0.102, 1)
 landing = SubResource("Resource_landing")
 
 [node name="OcclusionOutline" parent="."]

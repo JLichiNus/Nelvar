@@ -47,8 +47,6 @@ enum State { IDLE, JUMPING }
 @export var light_color := Color("ee8382")
 @export var highlight_color := Color("ffe0d6")
 @export var eye_color := Color("3a1222")
-## Glowing cracks over the body (the fire hopper); transparent — none.
-@export var crack_color := Color(0, 0, 0, 0)
 @export var shadow_color := Color(0.0, 0.0, 0.0, 0.35)
 
 # Текстуры одинаковы у всех прыгунов с одинаковыми параметрами — печём один раз.
@@ -376,7 +374,7 @@ func _cached_texture(kind: String, painter: Callable) -> ImageTexture:
 		body_radius,
 		pixel_size,
 		[outline_color, shade_color, base_color, light_color,
-			highlight_color, eye_color, shadow_color, crack_color],
+			highlight_color, eye_color, shadow_color],
 	]
 	return NelvarEnemyArt.texture(key, painter)
 
@@ -417,36 +415,12 @@ func _paint_body() -> Image:
 	for offset in [Vector2i.ZERO, Vector2i.RIGHT, Vector2i.DOWN]:
 		image.set_pixelv(spot + offset, highlight_color)
 
-	if crack_color.a > 0.0:
-		_paint_cracks(image, center, radii)
-
 	var eye_gap := maxi(1, floori(r / 3.0))
 	var eye_y := roundi(center.y)
 	for eye_x in [r - eye_gap, r + eye_gap]:
 		image.set_pixel(eye_x, eye_y - 1, eye_color)
 		image.set_pixel(eye_x, eye_y, eye_color)
 	return image
-
-
-# Three broken seams over the crust, off the eyes and the outline; a darker pixel at
-# each end, where the glow dies into the crust.
-func _paint_cracks(image: Image, center: Vector2, radii: Vector2) -> void:
-	# Near the rim, away from the eyes in the middle, so they never read as a face or a letter.
-	var seams := [
-		[Vector2(-0.55, -0.62), Vector2(-0.4, -0.55), Vector2(-0.25, -0.68), Vector2(-0.1, -0.62)],
-		[Vector2(-0.85, 0.2), Vector2(-0.72, 0.35), Vector2(-0.62, 0.52)],
-		[Vector2(0.62, -0.05), Vector2(0.72, 0.12), Vector2(0.64, 0.28), Vector2(0.74, 0.45)],
-	]
-	var ember := crack_color.darkened(0.45)
-	for seam: Array in seams:
-		for i in seam.size():
-			var at := Vector2i((center + (seam[i] as Vector2) * radii).round())
-			if at.x < 1 or at.y < 1 or at.x >= image.get_width() - 1 or at.y >= image.get_height() - 1:
-				continue
-			var under := image.get_pixelv(at)
-			if under.a == 0.0 or under == outline_color:
-				continue
-			image.set_pixelv(at, ember if i == 0 or i == seam.size() - 1 else crack_color)
 
 
 func _paint_shadow() -> Image:

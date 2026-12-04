@@ -7,8 +7,8 @@ extends "res://tests/support/enemy_test.gd"
 ## when spawned, and dies (counted, its collider off, frozen mid-jump, freed).
 ## The elemental hoppers: a landing jump comes no oftener than the cooldown, its mark is
 ## down from the windup, follows a push and goes under compression; resin slows till it
-## dries, a gust bends shots, is blown onto enemies and hurts without pushing, a ring of
-## spikes hurts once and not in the air; the maps bring only their own element's hopper.
+## dries, a gust bends shots, is blown onto enemies and hurts without pushing, ice shards
+## fly out along the mark's rays and hurt once, not in the air; the maps bring only their own element's hopper.
 ## Run: godot --headless --path . --script tests/test_hopper.gd
 
 const HOPPER_SCENE := preload("res://enemies/hopper/hopper.tscn")
@@ -514,24 +514,28 @@ func _check_gust() -> void:
 	_check(player.global_position.length() < 1.0, "A gust pushed the player to %s" % player.global_position)
 
 
-## A ring of spikes hurts a player on foot inside it once, not one outside, not one in the air.
+## A shard hurts a player on foot on its ray once, not one between the rays or out of
+## reach, not one in the air; the volley is gone when the shards are.
 func _check_spikes() -> void:
-	var cases := [[Vector2(20, 0), false, true], [Vector2(90, 0), false, false], [Vector2.ZERO, true, false]]
+	var ray := Vector2.from_angle(NelvarIceSpikes.RAY_TURN)
+	var between := ray.rotated(PI / 8.0)
+	var cases := [[ray * 120.0, false, true], [between * 200.0, false, false],
+		[ray * 400.0, false, false], [ray * 120.0, true, false]]
 	for case: Array in cases:
 		_fresh_world()
-		var player := _add_player(Vector2.ZERO)
-		var hopper := _add_hopper(Vector2(400, 400), NEVER, null, ICE_SCENE)
+		var player := _add_player(case[0])
+		var hopper := _add_hopper(Vector2(-400, 400), NEVER, null, ICE_SCENE)
 		await _wait_frames(2)
 		if case[1]:
-			player.launch(Vector2.ZERO, 30.0, 1.0)
+			player.launch(Vector2.ZERO, 30.0, 1.5)
 		var health := player.health
 		var landing := hopper.landing as NelvarSpikesLanding
-		landing.land(hopper, case[0])
-		await _wait_frames(70)
+		landing.land(hopper, Vector2.ZERO)
+		await _wait_frames(roundi(landing.spike_reach / landing.spike_speed * 60.0) + 20)
 		var lost := health - player.health
 		var want: float = landing.damage if case[2] else 0.0
-		_check(is_equal_approx(lost, want), "Spikes at %s (player in the air: %s) took %s, not %s" % [case[0], case[1], lost, want])
-		_check(_effects(&"hopper_spikes").is_empty(), "The spikes did not sink away")
+		_check(is_equal_approx(lost, want), "Shards, player at %s (in the air: %s) took %s, not %s" % [case[0], case[1], lost, want])
+		_check(_effects(&"hopper_spikes").is_empty(), "The shards did not go")
 
 
 ## Every map brings its own element's hopper; the red one is left to the console.
