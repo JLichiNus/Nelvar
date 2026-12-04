@@ -15,6 +15,8 @@ const ENEMIES := {
 	"hopper_ice": {"scene": "res://enemies/hopper/ice/hopper_ice.tscn", "title": "Прыгун Льда: шипы"},
 	"whistler": {"scene": "res://enemies/whistler/whistler.tscn", "title": "Свистун"},
 	"runner": {"scene": "res://enemies/runner/runner.tscn", "title": "Бегунок"},
+	# Several come as one column on one trail.
+	"ants": {"scene": "res://enemies/ants/ant.tscn", "title": "Муравьи"},
 }
 ## Who picks a mutation, as typed in commands.
 const OWNERS := {
@@ -377,6 +379,7 @@ func _spawn_enemies(a: Dictionary) -> void:
 	var spawner := _spawner_node()
 	var parent: Node2D = spawner if spawner != null else player.get_parent() as Node2D
 	var center := player.get_global_mouse_position()
+	var group: Array[NelvarEnemy] = []
 	for i in count:
 		var enemy := scene.instantiate() as Node2D
 		var offset := Vector2.ZERO
@@ -390,6 +393,10 @@ func _spawn_enemies(a: Dictionary) -> void:
 		parent.add_child(enemy)
 		if enemy.has_method("play_spawn_animation"):
 			enemy.call("play_spawn_animation", APPEAR_DURATION)
+		if enemy is NelvarEnemy:
+			group.append(enemy)
+	if group.size() > 1:
+		group[0].gather(group)
 	_tree.good("Призвано: %s × %d." % [kind["title"], count])
 
 

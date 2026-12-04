@@ -288,6 +288,18 @@ and behaviour are in `GDD.md` §4.
   breath it swells, quivers, air streams into the tube and it whistles higher.
   Its pink soap bubbles float above their shadow, which is their collider;
   turned back by the wave, a bubble takes the colours of the wind (`deflect`).
+- **Муравьи** (`enemies/ants/`) — a column of red ants (`NelvarAnt`) on one trail of
+  pheromone (`NelvarAntTrail`, lilac drops on the floor): the leader goes for the player
+  round the trunks and lays it, the rest walk it point by point; when the leader is gone,
+  the first to reach the trail's end leads. Near the player an ant leaves the trail for
+  its own side of them, rears up (the silhouette: front raised, mandibles wide) and bites.
+  A push (`_on_knockback`) smudges every trail round the ant (`smudge_all`) and loses it:
+  it runs about, sniffs wider and wider for the live part of a trail (past its last
+  smudge; the part behind is a dead end) and, finding none, starts its own. A column
+  comes at one spot (`NelvarEnemyKind.group`, `group_spacing`): the spawner puts the
+  group in a line away from the player and tells the first (`NelvarEnemy.gather`); the
+  console's `/spawn ants N` does the same. An ant is a third of a kill
+  (`NelvarEnemy.kill_share`; `NelvarPlayer.register_kill(share)` adds shares up).
 - **Бегунок** (`enemies/runner/`) — a tiny fluffy bird on long legs. Winding
   up, it crouches, scratches the ground and chirps while a dashed orange arrow
   grows along the ground and turns light when it locks. A dash leaves a wind
@@ -390,6 +402,10 @@ Enemies:
   into trunks and tweets dizzily (`runner_bonk_*`), peeps when hit
   (`runner_hurt_*`) and dies with a squawk and a puff of feathers
   (`runner_death_*`).
+- **Ants** rattle with a rising dry chitter as they rear (`ant_rear_*`, 0.45 s, as
+  long as the rear), snap their mandibles on the bite (`ant_bite_*`), tick when hit
+  (`ant_hurt_*`) and die with a crunch and a last scrabble of legs (`ant_death_*`).
+  They make no footfalls: a column of them would patter without end.
 
 ### Boss sounds
 
@@ -549,8 +565,9 @@ Playing it (`NelvarThicketMain`):
   across a trail.
 - **The water:** a step in holds 0.12 s, then the player goes under (10 damage, back on safe
   ground). Hoppers blown into the water die; they never jump into it.
-- **Enemies:** hoppers and whistlers (at most 3); the whistlers' bubbles burst on trunks and
-  float over low obstacles.
+- **Enemies:** hoppers, whistlers (at most 3) and columns of 4–6 ants (at most 12); the
+  whistlers' bubbles burst on trunks and float over low obstacles, the ants go round the
+  trunks on their trail, and ants blown into the water drown like hoppers.
 
 The light: the crowns' shade is multiplied over everything (`canopy_shade.gdshader`: a
 green-brown dusk, full light on the clearings, flecks of sun trembling with the wind far
@@ -885,6 +902,7 @@ godot --headless --path . --script tests/test_flow.gd
 godot --headless --path . --script tests/test_whistler.gd
 godot --headless --path . --script tests/test_runner.gd
 godot --headless --path . --script tests/test_hopper.gd
+godot --headless --path . --script tests/test_ants.gd
 godot --headless --path . --script tests/test_settings.gd
 godot --headless --path . --script tests/test_ui.gd
 ```
@@ -985,6 +1003,11 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   slows till it dries, a gust that bends shots, is blown onto enemies and hurts
   without pushing, ice shards that hurt on their rays and not in the air, and every map bringing
   its own element's hopper.
+- **Ants** — the art and the rear's taller silhouette, a column that walks its leader's trail
+  round a wall in a line, the rear before the bite and the bite, a step away and
+  compression that spare the player, a push that scatters the column and smudges the
+  trail till every ant is on a trail again, three ants for one kill, the spawner bringing
+  one column of 4–6 at one spot.
 - **Settings** — every setting survives saving and loading (on a file of the test's
   own, `GameSettings.path`; the player's cfg is checked unchanged), a missing file
   gives the defaults, old keys carry over, bad values are clamped or ignored, a file

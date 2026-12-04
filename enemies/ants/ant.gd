@@ -1,0 +1,537 @@
+class_name NelvarAnt
+extends NelvarEnemy
+## Муравьи: a column of 4–6 ants, each nearly as big as the player and weak on its own (a
+## shot or two). Together they are the earth's own hunters:
+##
+## - The trail. The column's leader goes for the player, round the trunks and roots, and
+##   lays a trail of pheromone (NelvarAntTrail); the rest walk it point by point, one
+##   behind another. When the leader is gone, the first to reach the trail's end leads.
+## - The bite. Close to the player an ant leaves the trail for them. It stops, rears up —
+##   the front of its body high, mandibles wide (the silhouette changes, and it rattles) —
+##   and bites a moment later: a little damage to whoever is still within reach. A step
+##   away is enough.
+## - The push. A wave scatters the column and smudges the trail where it hits: the pushed
+##   ants run about on the spot, then sniff wider and wider for a trail; one that finds
+##   none starts its own, and those near it fall in. Compression only stops a bite.
+##
+## One ant counts as a third of a kill (kill_share in the scene).
+
+## Art canvas in texels. ORIGIN, the node's origin on it, is on the ground under the
+## thorax (the y-sort and the collider); PIVOT is the body's middle (the death flip).
+const CANVAS := Vector2i(30, 22)
+const ORIGIN := Vector2(15.0, 20.0)
+const PIVOT := Vector2(15.0, 13.0)
+const GROUND_ROW := 19
+## Angles tried, in turn, to get round a trunk when leading (radians).
+const STEER_ANGLES: Array[float] = [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.3, -2.3]
+## Off the trail, the ants of a column close round the player from these sides (radians
+## from where each came from, by its place in the column), not one on top of another.
+const SLOTS: Array[float] = [0.0, 0.9, -0.9, 1.8, -1.8, 2.7]
+
+enum State { MARCH, LOST, REAR, BITE, RECOVER }
+enum Pose { WALK_0, WALK_1, WALK_2, WALK_3, REAR, BITE }
+
+@export_category("March")
+## The leader's pace (a walking player outpaces it); the others catch up a little faster.
+@export var lead_speed: float = 165.0
+@export var follow_speed: float = 200.0
+@export var acceleration: float = 1100.0
+## Kept to the ant ahead on the trail.
+@export var spacing: float = 60.0
+## Ants closer than this push each other apart.
+@export var separation_radius: float = 44.0
+## A trail point this close counts as reached.
+@export var arrive_distance: float = 10.0
+## Stuck this long on the trail, a follower has lost it.
+@export var stuck_time: float = 1.5
+
+@export_category("Bite")
+## Closer than this to the player (with nothing between), it leaves the trail for them.
+@export var swarm_range: float = 110.0
+## It rears up this close and bites whoever is still within bite_hit when it comes down.
+@export var bite_reach: float = 46.0
+@export var bite_hit: float = 58.0
+@export var bite_damage: float = 6.0
+@export var rear_time: float = 0.45
+@export var bite_time: float = 0.14
+@export var recover_time: float = 0.5
+@export var bite_cooldown: float = 0.9
+@export var lunge_speed: float = 150.0
+
+@export_category("Lost")
+## Running about on the spot after a push, before it sniffs.
+@export var lost_time := Vector2(1.2, 2.0)
+@export var lost_speed: float = 120.0
+## It sniffs from the near to the far radius over search_time; then it starts its own trail.
+@export var sniff_range := Vector2(50.0, 170.0)
+@export var search_time: float = 2.5
+## A push rubs out the trail this far round the ant.
+@export var smudge_radius: float = 56.0
+
+@export_category("Visual")
+@export_range(1, 8, 1) var pixel_size: int = 3
+@export var outline_color := Color("1c0b07")
+@export var shade_color := Color("7a2914")
+@export var base_color := Color("b8451d")
+@export var light_color := Color("ea8040")
+@export var gaster_shade := Color("3a1910")
+@export var gaster_base := Color("5e2a18")
+@export var gaster_light := Color("94502e")
+@export var eye_color := Color("0d0504")
+@export var eye_shine := Color("ffe6c4")
+@export var leg_color := Color("4a1c0f")
+@export var leg_far_color := Color("2a110a")
+@export var mandible_color := Color("2b1109")
+@export var shadow_color := Color(0.0, 0.0, 0.0, 0.33)
+## Distance between steps (one frame of the gait).
+@export var step_length: float = 9.0
+
+@export_category("Sound")
+@export var rear_stream: AudioStream
+@export var bite_stream: AudioStream
+
+## Every ant in the tree: the band _separation() keeps apart.
+static var _band: Array[NelvarAnt] = []
+
+## The trail it walks or lays (null while lost) and the number of the point it has reached.
+var trail: NelvarAntTrail
+var trail_index := 0
+
+var _state := State.MARCH
+var _state_time := 0.0
+var _bite_left := 0.0
+var _move_velocity := Vector2.ZERO
+var _bite_dir := Vector2.RIGHT
+var _facing := 1.0
+## Off the trail, going for the player, to its own side of them.
+var _swarming := false
+var _slot_angle := 0.0
+## The side it goes round an obstacle when leading.
+var _side := 1.0
+var _stuck := 0.0
+var _lost_at := Vector2.ZERO
+var _search := 0.0
+var _wander_dir := Vector2.RIGHT
+var _wander_left := 0.0
+var _sniff_left := 0.0
+var _step_distance := 0.0
+var _walk_frame := 0
+var _anim_time := 0.0
+var _pose := -1
+
+@onready var shadow_sprite: Sprite2D = $Shadow/Sprite
+@onready var body: Sprite2D = $Visual/Body
+@onready var rear_sound: AudioStreamPlayer2D = $RearSound
+
+
+func _ready() -> void:
+	super()
+	_side = 1.0 if randf() < 0.5 else -1.0
+	body.scale = Vector2.ONE * pixel_size
+	body.offset = Vector2(CANVAS) * 0.5 - PIVOT
+	visual.position = Vector2(0.0, (PIVOT.y - ORIGIN.y) * pixel_size)
+	shadow_sprite.texture = NelvarAntArt.shadow(self)
+	shadow_sprite.scale = Vector2.ONE * pixel_size
+	shadow.position = Vector2(0.0, -pixel_size)
+	rear_sound.stream = rear_stream
+	_seek_player()
+	_set_pose(Pose.WALK_0)
+	# Not gathered into a column by whoever brought it: a column of its own.
+	_start_trail.call_deferred()
+
+
+func _enter_tree() -> void:
+	_band.append(self)
+
+
+func _exit_tree() -> void:
+	_band.erase(self)
+	_leave_trail()
+
+
+## The ants that came with it (itself first, nearest the player): one column on one trail,
+## laid from the last of them to the first, which leads.
+func gather(group: Array[NelvarEnemy]) -> void:
+	var ants: Array[NelvarAnt] = []
+	for enemy in group:
+		var ant := enemy as NelvarAnt
+		if ant != null and not ant.is_dead():
+			ants.append(ant)
+	if ants.is_empty():
+		return
+	var column := _new_trail()
+	for i in range(ants.size() - 1, -1, -1):
+		var from := ants[i].global_position
+		var to := ants[i - 1].global_position if i > 0 else from
+		var steps := maxi(ceili(from.distance_to(to) / NelvarAntTrail.STEP), 1)
+		column.lay(from)
+		ants[i]._leave_trail()
+		ants[i]._take_trail(column, column.last_index())
+		for k in range(1, steps):
+			column.lay(from.lerp(to, float(k) / steps))
+	column.lay(ants[0].global_position)
+	column.leader = ants[0]
+	ants[0].trail_index = column.last_index()
+
+
+# --- what attacks do to it (NelvarEnemy) ---------------------------------------
+
+func _on_hurt() -> void:
+	_kick(Vector2(-0.12, 0.14))
+
+
+# A push scatters the column and smudges the trail where it was.
+func _on_knockback() -> void:
+	NelvarAntTrail.smudge_all(global_position, smudge_radius)
+	_lose()
+
+
+# R compression: held still; a bite it was in is lost.
+func _on_hold() -> void:
+	if _state == State.REAR or _state == State.BITE:
+		_fade_out(rear_sound, 0.06)
+		_enter(State.RECOVER, recover_time)
+	_move_velocity = Vector2.ZERO
+
+
+func is_rearing() -> bool:
+	return _state == State.REAR and not is_dead()
+
+
+func is_lost() -> bool:
+	return _state == State.LOST and not is_dead()
+
+
+func is_leading() -> bool:
+	return trail != null and trail.leader == self and _state != State.LOST
+
+
+# --- every frame ------------------------------------------------------------------
+
+func _physics_process(delta: float) -> void:
+	if is_dead():
+		return
+	_seek_player()
+	if _hold_left > 0.0:
+		_move_velocity = Vector2.ZERO
+		if _count_hold(delta):
+			_kick(Vector2(-0.1, 0.12))
+	else:
+		_state_time -= delta
+		_bite_left -= delta
+		match _state:
+			State.MARCH:
+				_march(delta)
+			State.LOST:
+				_wander(delta)
+			State.REAR:
+				_move_velocity = _move_velocity.move_toward(Vector2.ZERO, acceleration * 2.0 * delta)
+				if _state_time <= 0.0:
+					_bite()
+			State.BITE:
+				_move_velocity = _bite_dir * lunge_speed
+				if _state_time <= 0.0:
+					_enter(State.RECOVER, recover_time)
+			State.RECOVER:
+				_move_velocity = _move_velocity.move_toward(Vector2.ZERO, acceleration * delta)
+				if _state_time <= 0.0:
+					_back_to_march()
+	velocity = _move_velocity + _knockback_velocity
+	move_and_slide()
+	_settle_knockback(delta)
+	if trail != null and trail.leader == self and _state != State.LOST:
+		trail.lay(global_position)
+		trail_index = trail.last_index()
+	_count_steps(delta)
+
+
+func _process(delta: float) -> void:
+	if is_dead():
+		return
+	_anim_time += delta
+	_spring(delta, 180.0, 12.0)
+	var pose := Pose.WALK_0
+	var shake := 0.0
+	match _state:
+		State.REAR:
+			pose = Pose.REAR
+			# A quiver as it rises.
+			if _state_time > rear_time * 0.4:
+				shake = 1.0 if int(_anim_time * 30.0) % 2 == 0 else -1.0
+		State.BITE:
+			pose = Pose.BITE
+		_:
+			if velocity.length() > 25.0:
+				pose = [Pose.WALK_0, Pose.WALK_1, Pose.WALK_2, Pose.WALK_3][_walk_frame]
+	if _hold_left > 0.0:
+		shake = 1.0 if int(_anim_time * 25.0) % 2 == 0 else -1.0
+	_set_pose(pose)
+	visual.position = Vector2(shake * pixel_size, (PIVOT.y - ORIGIN.y) * pixel_size)
+	visual.scale = Vector2(_facing, 1.0) * (Vector2.ONE + _pulse) * _appear
+	shadow.scale = Vector2.ONE * _appear
+
+
+func _enter(state: State, time: float = 0.0) -> void:
+	_state = state
+	_state_time = time
+
+
+# --- the trail ----------------------------------------------------------------------
+
+func _march(delta: float) -> void:
+	if trail == null:
+		_lose()
+		return
+	if not _player_alive():
+		_move_velocity = _move_velocity.move_toward(Vector2.ZERO, acceleration * delta)
+		return
+	var to_player := _player.global_position - global_position
+	var distance := to_player.length()
+	var near := distance < swarm_range and not test_move(global_transform, to_player * 0.9)
+	if _swarming and not near:
+		# The player got away: back onto the trail near its newest point, or lost.
+		_swarming = false
+		var found := trail.find(global_position, sniff_range.y)
+		if found < 0:
+			_lose()
+			return
+		trail_index = found
+	if near and not _swarming:
+		var place := maxi(trail.members.find(self), 0) % SLOTS.size()
+		_slot_angle = (-to_player).angle() + SLOTS[place]
+	_swarming = near
+	if trail.leader != self and trail.leaderless() and trail_index >= trail.last_index():
+		trail.leader = self
+	var wanted := Vector2.ZERO
+	if near:
+		if distance < bite_reach and _bite_left <= 0.0 and not _player_airborne():
+			_start_rear(to_player)
+			return
+		var slot := _player.global_position + Vector2.from_angle(_slot_angle) * bite_reach * 0.8
+		var to_slot := slot - global_position
+		if to_slot.length() > 8.0:
+			wanted = to_slot.normalized() * (lead_speed if trail.leader == self else follow_speed)
+	elif trail.leader == self:
+		wanted = _steer(to_player / maxf(distance, 0.01)) * lead_speed
+	else:
+		wanted = _follow()
+		if _state != State.MARCH:
+			return
+	wanted = (wanted + _separation() * follow_speed).limit_length(follow_speed)
+	_move_velocity = _move_velocity.move_toward(wanted, acceleration * delta)
+	if absf(_move_velocity.x) > 15.0:
+		_facing = signf(_move_velocity.x)
+	_check_stuck(delta, wanted)
+
+
+## The way along the trail: to the next point, slowing behind the ant ahead.
+func _follow() -> Vector2:
+	var guard := 0
+	while trail.has_point(trail_index + 1) and guard < 8:
+		var next := trail.point(trail_index + 1)
+		var skip := trail.has_point(trail_index + 2) \
+			and global_position.distance_to(trail.point(trail_index + 2)) < global_position.distance_to(next)
+		if global_position.distance_to(next) > arrive_distance and not skip:
+			break
+		trail_index += 1
+		guard += 1
+	if not trail.has_point(trail_index + 1):
+		if trail_index + 1 <= trail.last_index():
+			# A gap: the trail is smudged here.
+			_lose()
+		return Vector2.ZERO
+	var speed := follow_speed
+	var ahead := INF
+	for other in trail.members:
+		if other != self and other.trail_index > trail_index and not other._swarming:
+			ahead = minf(ahead, global_position.distance_to(other.global_position))
+	if ahead < spacing:
+		speed *= clampf((ahead - spacing * 0.6) / (spacing * 0.4), 0.0, 1.0)
+	return global_position.direction_to(trail.point(trail_index + 1)) * speed
+
+
+## A follower held up on the trail has lost it; a leader tries the other side.
+func _check_stuck(delta: float, wanted: Vector2) -> void:
+	if wanted.length() < 40.0 or velocity.length() > wanted.length() * 0.3:
+		_stuck = 0.0
+		return
+	_stuck += delta
+	if trail.leader == self and _stuck > 0.5:
+		_side = -_side
+		_stuck = 0.0
+	elif trail.leader != self and _stuck > stuck_time:
+		_lose()
+
+
+func _steer(direction: Vector2) -> Vector2:
+	for angle in STEER_ANGLES:
+		var candidate := direction.rotated(angle * _side)
+		if test_move(global_transform, candidate * 22.0):
+			continue
+		if ground != null and not ground.is_walkable(global_position + candidate * 36.0):
+			continue
+		return candidate
+	return direction
+
+
+## Ants keep a little apart, so a column reads as ants, not a heap.
+func _separation() -> Vector2:
+	var push := Vector2.ZERO
+	var at := global_position
+	var reach := separation_radius * separation_radius
+	for other in _band:
+		if other == self or other.is_dead():
+			continue
+		var away := at - other.global_position
+		var distance_squared := away.length_squared()
+		if distance_squared > 0.0001 and distance_squared < reach:
+			var distance := sqrt(distance_squared)
+			push += away / distance * (1.0 - distance / separation_radius)
+	return push
+
+
+func _new_trail() -> NelvarAntTrail:
+	var column := NelvarAntTrail.new()
+	var parent := get_parent()
+	if parent != null:
+		parent.add_child(column)
+	return column
+
+
+func _take_trail(column: NelvarAntTrail, index: int) -> void:
+	trail = column
+	trail_index = maxi(index, column.first_index())
+	column.join(self)
+
+
+func _leave_trail() -> void:
+	if trail != null and is_instance_valid(trail):
+		trail.leave(self)
+	trail = null
+
+
+## A trail of its own, which it leads.
+func _start_trail() -> void:
+	if is_dead() or trail != null or not is_inside_tree():
+		return
+	var column := _new_trail()
+	column.lay(global_position)
+	_take_trail(column, column.last_index())
+	column.leader = self
+	_swarming = false
+	_enter(State.MARCH)
+
+
+func _back_to_march() -> void:
+	_enter(State.MARCH)
+	if trail == null:
+		_lose()
+
+
+# --- lost ----------------------------------------------------------------------------
+
+func _lose() -> void:
+	_leave_trail()
+	_fade_out(rear_sound, 0.06)
+	_swarming = false
+	_stuck = 0.0
+	_lost_at = global_position
+	_search = 0.0
+	_sniff_left = 0.0
+	_wander_left = 0.0
+	_enter(State.LOST, randf_range(lost_time.x, lost_time.y))
+
+
+## Running about on the spot; after a while sniffing wider and wider for a trail. None
+## found by search_time: it starts its own.
+func _wander(delta: float) -> void:
+	_wander_left -= delta
+	if _wander_left <= 0.0:
+		_wander_left = randf_range(0.18, 0.35)
+		_wander_dir = Vector2.from_angle(randf() * TAU)
+		var back := _lost_at - global_position
+		if back.length() > 30.0:
+			_wander_dir = (_wander_dir + back.normalized() * 1.2).normalized()
+	_move_velocity = _move_velocity.move_toward(_wander_dir * lost_speed, acceleration * 1.5 * delta)
+	if absf(_move_velocity.x) > 15.0:
+		_facing = signf(_move_velocity.x)
+	if _state_time > 0.0 or not _player_alive():
+		return
+	_search += delta
+	_sniff_left -= delta
+	if _sniff_left > 0.0:
+		return
+	_sniff_left = 0.15
+	var radius := lerpf(sniff_range.x, sniff_range.y, clampf(_search / search_time, 0.0, 1.0))
+	var found := NelvarAntTrail.nearest(global_position, radius)
+	if found != null:
+		_take_trail(found, found.find(global_position, radius) - 1)
+		_enter(State.MARCH)
+	elif _search >= search_time:
+		_start_trail()
+
+
+# --- the bite --------------------------------------------------------------------------
+
+func _start_rear(to_player: Vector2) -> void:
+	_enter(State.REAR, rear_time)
+	_bite_dir = to_player.normalized()
+	if absf(_bite_dir.x) > 0.05:
+		_facing = signf(_bite_dir.x)
+	_kick(Vector2(-0.08, 0.1))
+	if rear_sound.stream != null:
+		rear_sound.volume_db = -3.0
+		rear_sound.play()
+
+
+func _bite() -> void:
+	_enter(State.BITE, bite_time)
+	_bite_left = bite_cooldown
+	_kick(Vector2(0.15, -0.1))
+	NelvarOneShotSound.play(get_parent(), bite_stream, global_position, -3.0, 1.0, 0.0)
+	if _player_alive() and not _player_airborne() \
+			and _player.global_position.distance_to(global_position) <= bite_hit \
+			and _player.has_method("take_damage"):
+		_player.call("take_damage", bite_damage, global_position)
+
+
+func _player_airborne() -> bool:
+	return _player.has_method("is_airborne") and _player.call("is_airborne")
+
+
+# --- look ------------------------------------------------------------------------------
+
+func _count_steps(delta: float) -> void:
+	var speed := velocity.length()
+	if speed < 25.0:
+		return
+	_step_distance += speed * delta
+	if _step_distance >= step_length:
+		_step_distance -= step_length
+		_walk_frame = (_walk_frame + 1) % 4
+
+
+func _set_pose(pose: Pose) -> void:
+	if pose == _pose:
+		return
+	_pose = pose
+	body.texture = NelvarAntArt.body(self, pose)
+
+
+func _break_off() -> void:
+	_fade_out(rear_sound, 0.06)
+	_leave_trail()
+
+
+# It flips onto its back, a few bits of shell fly, and it fades.
+func _on_death() -> void:
+	_move_velocity = Vector2.ZERO
+	_set_pose(Pose.WALK_0)
+	NelvarPixelBurst.spawn(get_parent(), global_position + Vector2(0.0, -12.0), base_color, 8)
+	var tween := create_tween()
+	tween.tween_property(visual, "scale:y", -absf(visual.scale.y), death_duration * 0.35) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(visual, "position:y", visual.position.y - 6.0, death_duration * 0.35)
+	tween.tween_property(visual, "modulate:a", 0.0, death_duration * 0.65)
+	tween.parallel().tween_property(shadow, "modulate:a", 0.0, death_duration * 0.65)
+	tween.tween_callback(queue_free)

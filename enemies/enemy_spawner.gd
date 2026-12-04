@@ -42,6 +42,8 @@ var rng := RandomNumberGenerator.new()
 var _spawn_time_left := 0.0
 ## Земля карты; null — тестовая сцена без карты.
 var _ground: NelvarGround
+## enemy_scene as a kind, when enemy_kinds is empty.
+var _single_kind: NelvarEnemyKind
 
 
 func _init() -> void:
@@ -92,29 +94,57 @@ func _process(delta: float) -> void:
 
 
 func _try_spawn() -> void:
-	if _alive_count() >= max_alive:
+	var room := max_alive - _alive_count()
+	if room <= 0:
 		return
-	var scene := _pick_scene()
-	if scene == null:
+	var kind := _pick_kind(room)
+	if kind == null:
 		return
 	var point: Variant = _pick_spawn_point()
 	if point == null:
 		return
+	var count := mini(rng.randi_range(kind.group.x, maxi(kind.group.x, kind.group.y)), room)
+	if kind.max_alive > 0:
+		count = mini(count, kind.max_alive - _alive_of(kind.scene))
+	# A group stands in a line running away from the player, the first nearest.
+	var away := Vector2.from_angle(rng.randf() * TAU)
+	if is_instance_valid(player) and (point as Vector2) != player.global_position:
+		away = player.global_position.direction_to(point)
+	var group: Array[NelvarEnemy] = []
+	for i in count:
+		var at: Vector2 = point + away * kind.group_spacing * i
+		if i > 0 and _ground != null and not _ground.can_spawn_at(at, spawn_clearance):
+			break
+		var enemy := _spawn_one(kind.scene, at)
+		if enemy == null:
+			break
+		group.append(enemy)
+	if group.size() > 1:
+		group[0].gather(group)
+
+
+func _spawn_one(scene: PackedScene, point: Vector2) -> NelvarEnemy:
 	var node := scene.instantiate()
 	var enemy := node as NelvarEnemy
 	if enemy == null:
 		push_warning("Сцена врага должна начинаться с NelvarEnemy.")
 		node.free()
-		return
+		return null
 	enemy.position = to_local(point)
 	enemy.ground = _ground
 	add_child(enemy)
 	enemy.play_spawn_animation(appear_duration)
+	return enemy
 
 
-func _pick_scene() -> PackedScene:
+## A kind by weight among those with room for their least group: below their own cap by
+## that many and the whole spawner by `room`.
+func _pick_kind(room: int) -> NelvarEnemyKind:
 	if enemy_kinds.is_empty():
-		return enemy_scene
+		if _single_kind == null or _single_kind.scene != enemy_scene:
+			_single_kind = NelvarEnemyKind.new()
+			_single_kind.scene = enemy_scene
+		return _single_kind if enemy_scene != null else null
 	var alive := {}
 	for enemy in get_tree().get_nodes_in_group("enemies"):
 		var path: String = enemy.scene_file_path
@@ -124,7 +154,10 @@ func _pick_scene() -> PackedScene:
 	for kind in enemy_kinds:
 		if kind == null or kind.scene == null or kind.weight <= 0.0:
 			continue
-		if kind.max_alive > 0 and int(alive.get(kind.scene.resource_path, 0)) >= kind.max_alive:
+		var least := maxi(kind.group.x, 1)
+		if least > room:
+			continue
+		if kind.max_alive > 0 and int(alive.get(kind.scene.resource_path, 0)) + least > kind.max_alive:
 			continue
 		open.append(kind)
 		total += kind.weight
@@ -132,8 +165,16 @@ func _pick_scene() -> PackedScene:
 	for kind in open:
 		roll -= kind.weight
 		if roll <= 0.0:
-			return kind.scene
-	return open.back().scene if not open.is_empty() else null
+			return kind
+	return open.back() if not open.is_empty() else null
+
+
+func _alive_of(scene: PackedScene) -> int:
+	var count := 0
+	for enemy in get_tree().get_nodes_in_group("enemies"):
+		if enemy.scene_file_path == scene.resource_path:
+			count += 1
+	return count
 
 
 func _alive_count() -> int:

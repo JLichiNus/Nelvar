@@ -1,0 +1,53 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://enemies/ants/ant.gd" id="1_script"]
+[ext_resource type="Script" path="res://fx/occlusion_outline.gd" id="2_outline"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/ant_rear.tres" id="3_rear"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/ant_bite.tres" id="4_bite"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/ant_hurt.tres" id="5_hurt"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/ant_death.tres" id="6_death"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_ant"]
+radius = 12.0
+
+[node name="Ant" type="CharacterBody2D" groups=["enemies"]]
+collision_layer = 8
+collision_mask = 177
+motion_mode = 1
+script = ExtResource("1_script")
+max_health = 16.0
+contact_damage = 0.0
+death_duration = 0.45
+kill_share = 0.3333333
+rear_stream = ExtResource("3_rear")
+bite_stream = ExtResource("4_bite")
+hurt_stream = ExtResource("5_hurt")
+death_stream = ExtResource("6_death")
+
+[node name="Shadow" type="Node2D" parent="."]
+
+[node name="Sprite" type="Sprite2D" parent="Shadow"]
+
+[node name="Visual" type="Node2D" parent="."]
+
+[node name="Body" type="Sprite2D" parent="Visual"]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_ant")
+
+[node name="OcclusionOutline" type="CanvasGroup" parent="." node_paths=PackedStringArray("sources")]
+script = ExtResource("2_outline")
+sources = [NodePath("../Visual/Body")]
+outline_color = Color(1, 0.62, 0.4, 0.95)
+fill_color = Color(0.9, 0.45, 0.25, 0.2)
+
+[node name="RearSound" type="AudioStreamPlayer2D" parent="."]
+max_distance = 1600.0
+panning_strength = 0.5
+bus = &"SFX"
+
+[node name="HurtSound" type="AudioStreamPlayer2D" parent="."]
+volume_db = -6.0
+max_distance = 1600.0
+panning_strength = 0.5
+bus = &"SFX"

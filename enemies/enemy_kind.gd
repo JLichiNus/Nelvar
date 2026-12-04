@@ -8,3 +8,8 @@ extends Resource
 @export var weight: float = 1.0
 ## 0 — no cap of its own (the spawner's max_alive still applies).
 @export var max_alive: int = 0
+## How many come together at one spot (a column of ants): a count in this range, in a
+## line `group_spacing` apart running away from the player. The first is told who came
+## with it (NelvarEnemy.gather). The kind is picked only while there is room for the least.
+@export var group := Vector2i(1, 1)
+@export var group_spacing: float = 30.0

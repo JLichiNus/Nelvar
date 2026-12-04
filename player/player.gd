@@ -119,6 +119,8 @@ var level_kills: int:
 	set(value):
 		run.player.level_kills = value
 var _invulnerability_left := 0.0
+## Shares of kills not yet making a whole one (register_kill).
+var _kill_shares := 0.0
 var _is_dead := false
 # Полёт кончился, но под смерчем мелкий камень: приземлимся, когда он останется позади.
 var _landing_pending := false
@@ -324,10 +326,15 @@ func kills_to_next_level() -> int:
 	return ceili(first_level_kills * pow(level_kills_growth, level - 1))
 
 
-## Called by an enemy when it dies (through the "player" group).
-func register_kill() -> void:
+## Called by an enemy when it dies (through the "player" group), with the share of a kill
+## it counts for (NelvarEnemy.kill_share): shares add up, and every whole one is a kill.
+func register_kill(share: float = 1.0) -> void:
 	if _is_dead:
 		return
+	_kill_shares += share
+	if _kill_shares < 1.0 - 0.0001:
+		return
+	_kill_shares = maxf(_kill_shares - 1.0, 0.0)
 	heal(stats.value(&"kill_heal"))
 	enemy_killed.emit()
 	level_kills += 1

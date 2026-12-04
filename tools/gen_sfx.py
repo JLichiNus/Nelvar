@@ -516,6 +516,53 @@ def puffball_pop(variant: int) -> np.ndarray:
     return soft_edges(finish(sound, -5.0), 0.002, 0.08)
 
 
+# --- ants (the giant forest) ---------------------------------------------------
+
+def ant_rear(variant: int) -> np.ndarray:
+    """A rising dry chitter: the ant rears up before it bites."""
+    rng = np.random.default_rng(36000 + variant)
+    t = seconds(0.45)
+    rate = glide(t, [(0, 28 + 3 * variant), (0.45, 60)])
+    clicks = np.maximum(0, np.sin(2 * np.pi * np.cumsum(rate) / RATE)) ** 12
+    noise = bandpass(rng.standard_normal(t.size), glide(t, [(0, 2400 + 150 * variant), (0.45, 4200)]), 2.0)
+    sound = noise * (0.25 + clicks) * np.clip(t / 0.05, 0, 1) * (0.5 + 0.5 * t / 0.45)
+    return soft_edges(finish(sound, -5.0), 0.004, 0.02)
+
+
+def ant_bite(variant: int) -> np.ndarray:
+    """Two hard little snaps of mandibles closing."""
+    rng = np.random.default_rng(37000 + variant)
+    t = seconds(0.12)
+    sound = np.zeros_like(t)
+    for start in (0.0, 0.035 + 0.005 * variant):
+        x = t - start
+        snap = bandpass(rng.standard_normal(t.size), 3200 + 300 * variant, 1.6) * np.exp(-np.maximum(x, 0) / 0.006)
+        sound += snap * (x >= 0)
+    sound += 0.15 * np.sin(2 * np.pi * 420 * t) * np.exp(-t / 0.02)
+    return soft_edges(finish(sound, -4.5, 1.5), 0.001, 0.01)
+
+
+def ant_hurt(variant: int) -> np.ndarray:
+    """A brittle tick of shell."""
+    rng = np.random.default_rng(38000 + variant)
+    t = seconds(0.08)
+    sound = bandpass(rng.standard_normal(t.size), 2000 + 250 * variant, 1.2) * np.exp(-t / 0.014)
+    sound += 0.2 * np.sin(2 * np.pi * (700 + 60 * variant) * t) * np.exp(-t / 0.02)
+    return soft_edges(finish(sound, -6.0), 0.001, 0.01)
+
+
+def ant_death(variant: int) -> np.ndarray:
+    """A crunch of shell and a last fading scrabble of legs."""
+    rng = np.random.default_rng(39000 + variant)
+    t = seconds(0.4)
+    crunch = bandpass(rng.standard_normal(t.size), 1500 + 200 * variant, 0.9) * np.exp(-t / 0.03)
+    rate = glide(t, [(0, 40), (0.4, 14)])
+    scrabble = np.maximum(0, np.sin(2 * np.pi * np.cumsum(rate) / RATE)) ** 10
+    legs = bandpass(rng.standard_normal(t.size), 3500, 2.0) * scrabble * np.exp(-t / 0.15) * (t > 0.05)
+    sound = crunch + 0.5 * legs
+    return soft_edges(finish(sound, -5.0, 1.2), 0.001, 0.03)
+
+
 # name -> (builder, variants); 0 variants = a single file <name>.wav.
 SOUNDS = {
     "runner_step": (runner_step, 4),
@@ -546,6 +593,11 @@ SOUNDS = {
     "acorn_thud": (acorn_thud, 2),
     "branch_crack": (branch_crack, 0),
     "puffball_pop": (puffball_pop, 2),
+
+    "ant_rear": (ant_rear, 2),
+    "ant_bite": (ant_bite, 3),
+    "ant_hurt": (ant_hurt, 3),
+    "ant_death": (ant_death, 2),
 }
 
 

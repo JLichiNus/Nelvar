@@ -23,6 +23,9 @@ const LETHAL_DAMAGE := 10000.0
 @export var hit_flash_color := Color(2.0, 2.0, 2.0)
 @export var hit_flash_duration: float = 0.1
 @export var death_duration: float = 0.2
+## How much of a kill it counts for (the level, the adaptation meter, the Rejection): one
+## of a crowd (an ant) is a share, so crowds do not race the meters.
+@export var kill_share: float = 1.0
 
 @export_category("Knockback")
 ## The share of a push that moves it: a rooted enemy is only rocked.
@@ -157,6 +160,12 @@ func is_airborne() -> bool:
 	return false
 
 
+## Came at one spot with `group` (itself first; NelvarEnemyKind.group, or several from the
+## console): a kind that keeps together makes its band of them here.
+func gather(_group: Array[NelvarEnemy]) -> void:
+	pass
+
+
 # --- for the enemies ------------------------------------------------------------
 
 ## The push dies down; `grip` under 1 (ice) lets it slide on longer.
@@ -252,7 +261,7 @@ func _die() -> void:
 	_dead = true
 	_break_off()
 	remove_from_group(&"enemies")
-	get_tree().call_group(&"player", &"register_kill")
+	get_tree().call_group(&"player", &"register_kill", kill_share)
 	# take_damage comes from a physics signal: the collider is turned off deferred.
 	collision_shape.set_deferred("disabled", true)
 	_knockback_velocity = Vector2.ZERO
