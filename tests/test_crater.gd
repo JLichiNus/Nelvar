@@ -6,7 +6,8 @@ extends "res://tests/support/nelvar_test.gd"
 ## and the real scene: a step into the lava is a fall that throws the player back hurt (onto the floe
 ## they last stood on safely, if it never sinks), the summit's edge holds them, a floe holds and carries
 ## them unharmed, a sinking floe takes them down, geysers throw them, splashes burn,
-## hoppers die in the lava, off the edge and on a sinking floe.
+## hoppers die in the lava, off the edge and on a sinking floe; Fire Sharks find lava to
+## swim in, and the spawner puts a swimming kind there.
 ## Run: godot --headless --path . --script tests/test_crater.gd -- --seeds=6
 
 const Kind = NelvarFireData.Kind
@@ -42,6 +43,7 @@ func _run() -> void:
 		if index == 0:
 			_check_field(data)
 			_check_art(data)
+			_check_swimming(data)
 	print("Volcano: %d seeds in %.2f s · %.1f floes each" % [count,
 		float(Time.get_ticks_msec() - started) / 1000.0, float(floes) / count])
 	await _check_scene()
@@ -49,6 +51,36 @@ func _run() -> void:
 
 
 # --- Layout --------------------------------------------------------------------
+
+## The lake has lava a Fire Shark can come up in (not by the vent), and the spawner puts
+## a kind that swims in it.
+func _check_swimming(data: NelvarCraterData) -> void:
+	data.now = 0.0
+	var found := 0
+	var by_vent := 0
+	for i in 400:
+		var at := data.vent + Vector2.from_angle(TAU * i / 40.0) * (100.0 + (i / 40) * 120.0)
+		if data.can_swim_at(at, 24.0):
+			found += 1
+			if at.distance_to(data.vent) < data.vent_radius + 80.0:
+				by_vent += 1
+	_check(found >= 20 and by_vent == 0, "Seed %d: %d spots a shark can come up in (%d by the vent)" % [
+		data.world_seed, found, by_vent])
+	var spawner := NelvarEnemySpawner.new()
+	spawner._ground = data
+	var kind := NelvarEnemyKind.new()
+	kind.swims = true
+	var placed := 0
+	var dry := 0
+	for i in 10:
+		var point: Variant = spawner._pick_world_spawn_point(kind)
+		if point != null:
+			placed += 1
+			if data.swim_depth(point) < spawner.spawn_clearance:
+				dry += 1
+	spawner.free()
+	_check(placed >= 5 and dry == 0, "Seed %d: a swimming kind spawned %d times of 10, %d out of the lava" % [
+		data.world_seed, placed, dry])
 
 func _check_layout(data: NelvarCraterData, config: NelvarCraterConfig) -> void:
 	var context := "Seed %d: " % data.world_seed
@@ -305,6 +337,10 @@ func _check_scene() -> void:
 		return
 	var on_floes := 0
 	for enemy in get_nodes_in_group("enemies"):
+		if enemy is NelvarShark:
+			_check(data.can_swim_at(enemy.global_position, 20.0), "A Fire Shark appeared out of the lava")
+			enemy.queue_free()
+			continue
 		_check(data.can_spawn_at(enemy.global_position, 20.0), "An enemy appeared off the rock and the floes")
 		if data.steady_floe_at(enemy.global_position) != null:
 			on_floes += 1

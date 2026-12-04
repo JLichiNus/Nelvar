@@ -62,6 +62,8 @@ class Splash:
 	var fade_time := FADE_TIME
 	## The hopper whose landing made it: spared by its blow.
 	var hopper: Node
+	## A blot's blow to the player; below 0, the crater's own (NelvarCraterMain.BLOT_DAMAGE).
+	var damage := -1.0
 
 	func age(time: float) -> float:
 		return time - start
@@ -193,8 +195,9 @@ func can_add_blot() -> bool:
 
 ## A hopper's blot of `radius` at `point` (on the rim, or on the steady floe under it):
 ## the rock cracks for `warn` seconds, then the lava comes out. Its decal (cancel_blot()
-## takes it back), or null when there is no room or no ground for it.
-func add_blot(point: Vector2, radius: float, warn: float, hopper: Node) -> Node2D:
+## takes it back), or null when there is no room or no ground for it. A Fire Shark's
+## magma spit makes one too, with its own `damage` (below 0: the crater's blot damage).
+func add_blot(point: Vector2, radius: float, warn: float, hopper: Node, damage: float = -1.0) -> Node2D:
 	if not can_add_blot():
 		return null
 	var splash := Splash.new()
@@ -204,6 +207,7 @@ func add_blot(point: Vector2, radius: float, warn: float, hopper: Node) -> Node2
 	splash.cool_time = BLOT_COOL_TIME
 	splash.fade_time = BLOT_FADE_TIME
 	splash.hopper = hopper
+	splash.damage = damage
 	splash.start = _time
 	splash.origin = point
 	var floe := data.steady_floe_at(point)

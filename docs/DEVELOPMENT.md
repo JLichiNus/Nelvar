@@ -326,6 +326,24 @@ and behaviour are in `GDD.md` §4.
   windup sends it tumbling, compression breaks the windup off. Before it notices the
   player it sits on bushes (`NelvarGround.resting_spots`). It mostly flies over things: its
   mask is the world's big obstacles and the brinks, not the small rocks.
+- **Огненная акула** (`enemies/shark/`, the volcano only) — the first enemy that lives in
+  a drop: it swims in the crater's lava (`NelvarGround.swim_depth`), steering like the
+  butterfly (`STEER_ANGLES`) toward lava deeper than `swim_margin` and never moving into
+  shallower; where the lava does not lead to its target it goes deep (`DEEP`) and comes up
+  nearer. Under the lava it `is_hidden()` (no collision layer, compression skips it, a
+  shot over the fin hisses) and `is_airborne()` (the map's lava, geysers and splashes do
+  not touch it); only lying on the shore after a bite is it on the ground (the floes carry
+  it then), and a `fall()` into lava makes it dive unhurt. From afar it boils
+  (`NelvarSharkBoil`), surfaces and spits a `NelvarMagmaSpit` that arcs to where the
+  player stood; on the volcano the spit's mark is a blot of `NelvarLavaSplashes.add_blot`
+  with its own damage, elsewhere it draws its own and hits by itself; the wave
+  `deflect()`s it, LMB shots pass under it (`bend_shot`). A player by the lava is
+  ambushed: a strip (`NelvarSharkLungeMark`, z −1) grows from the lava's edge, turns and
+  locks, the shark lunges and bites at its end, lies on the shore and slides back. Its
+  fin's wake, ripple rings and shadow are `NelvarSharkWake` (its `$Shadow`); the volcano
+  lights its boils (`NelvarShark.flares()`). Before the player it circles its pool and
+  bites Fire Hoppers by the lava. The console's `/spawn shark` brings it up in the lava
+  nearest the cursor (within 300), or refuses where there is none.
 
 Every enemy extends `NelvarEnemy` (`enemies/enemy.gd`): health, a hit (flash and
 cry), knockback, the hold of R compression, death and the fall into a drop. A kind
@@ -337,16 +355,26 @@ blinking, a sound fading out and handing its dust or air to the parent on death
 (`_leave_behind`). The art is painted once per look and kept by `NelvarEnemyArt`
 (also the round shadow; the whistler's bubbles use it too); the runner's and the
 whistler's pixel painting is in `NelvarRunnerArt` and `NelvarWhistlerArt` (the
-butterfly's in `NelvarButterflyArt`), in the colours of their scenes' exports.
+butterfly's in `NelvarButterflyArt`, the shark's in `NelvarSharkArt`), in the colours of
+their scenes' exports.
+
+`NelvarEnemy.is_hidden()` (false by default) marks an enemy out of reach for now (a Fire
+Shark under the lava): `NelvarPlayerAttacks` does not pick it for compression and a
+compression already on its way lets go (`NelvarWindCompression._is_target_alive`); the
+enemy itself keeps off the Enemies layer meanwhile, so shots and waves pass.
 
 What is underfoot is `NelvarGround` (`locations/shared/ground.gd`), the only thing
 enemies and the spawner know of a map: `fall_at` (the map's own kind of drop),
 `is_safe_landing` and `can_spawn_at` are abstract, so a map's data that leaves one
 out does not load; `is_walkable`, `grip_at` (ice), `path_distance` (the cave's
-maze), `nearest_drop` (a brink a push can send the player over: none on open ground)
-and `resting_spots` (bushes for a butterfly: none) have answers for open ground. The earth, fire and ice kits extend it; the air
+maze), `nearest_drop` (a brink a push can send the player over: none on open ground),
+`resting_spots` (bushes for a butterfly: none), `swim_depth` and `can_swim_at` (lava a
+Fire Shark swims and comes up in: none; the crater answers from `lava_depth_at` at its
+clock, away from the vent) have answers for open ground. The earth, fire and ice kits extend it; the air
 islands wrap their data in `NelvarIslandsGround`. A map hands its ground to
-`enemy_spawner.start(ground)`; its hazards reach enemies through
+`enemy_spawner.start(ground)`; a kind with `NelvarEnemyKind.swims` appears where
+`can_swim_at` (never without a map), with no walk to the player measured. Its hazards
+reach enemies through
 `NelvarEnemy.on_ground()` and drop them with `fall()`. Brinks that stop enemies but
 not the player are on `NelvarGround.EDGE_LAYER`.
 
@@ -433,6 +461,12 @@ Enemies:
   (`butterfly_windup_*`, 0.7 s), claps out a gust on the flap (`butterfly_flap_*`), flicks
   dryly when hit (`butterfly_hurt_*`) and crumbles into a fading flutter
   (`butterfly_death_*`).
+- **Fire Shark** hisses quietly as its fin cuts the lava (`shark_swim_*`, heard only
+  close by; the same hiss when a shot passes over it), boils with quickening bubbles
+  over a rising rumble before it strikes (`shark_boil_*`, 0.8 s), gulps and spits
+  (`shark_spit_*`), bursts out with a splash and a snap of the jaws (`shark_lunge_*`),
+  cracks when hit (`shark_hurt_*`) and crumbles into hissing coals (`shark_death_*`).
+  Its clot of magma lands with a heavy splat and a sizzle (`magma_splat_*`).
 
 ### Boss sounds
 
@@ -689,7 +723,11 @@ geyser or fresh lava. A fire hopper's landing jump cracks the rock under its mar
 windup and jump, then a round **blot** of the same lava (r 34) comes out where it lands
 (`NelvarLavaSplashes.add_blot`): 6 HP and no shove, a third of their health at most for
 other enemies, nothing for its own hopper; it burns and slows like a splash, its crust
-cools for 4 s and fades in 4. At most 6 blots, within the 16 splashes.
+cools for 4 s and fades in 4. At most 6 blots, within the 16 splashes. A Fire Shark's
+magma spit makes the same blot (`add_blot(..., damage)`: 10 to the player) where it can
+land on firm ground or a steady floe. The spawner brings fire hoppers (weight 3) and Fire
+Sharks (weight 1, at most 2) through `enemy_kinds`; sharks come up in the lake's lava
+(`NelvarCraterData.can_swim_at`), and their boils light the lava as flares.
 
 The floor (`locations/fire/crater/crater_ground.gdshader`) computes the lake, the capes and
 the summit's edge exactly as `NelvarCraterData` does (the edge from a table of
@@ -929,6 +967,7 @@ godot --headless --path . --script tests/test_flow.gd
 godot --headless --path . --script tests/test_whistler.gd
 godot --headless --path . --script tests/test_runner.gd
 godot --headless --path . --script tests/test_butterfly.gd
+godot --headless --path . --script tests/test_shark.gd
 godot --headless --path . --script tests/test_hopper.gd
 godot --headless --path . --script tests/test_ants.gd
 godot --headless --path . --script tests/test_settings.gd
@@ -1030,6 +1069,16 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   it; shots dodged from afar, not close up or in the stall; the wave's tumble and
   compression breaking the windup; sitting on a bush and waking; death. In the real
   islands (`world`), a shove off the middle of a bridge is a fall.
+- **Shark** — on a bare shore (lava west of x = 0): a shot passes over it under the lava
+  and compression does not pick it until it is out; the spit boils 0.8 s, lands where
+  the player stood and hurts by the spit's damage, misses one who stepped aside after it,
+  and a shot hits the shark while it is out; a wave turns the spit away; the bite boils
+  0.7 s and hurts a player at the edge, not one who stepped aside after the lock; it lies
+  ashore at least a second and is back under the lava after; compression keeps it out past
+  its time; pushed into the lava it dives unhurt; it never swims into shallow lava and goes
+  deep to get across land; death. In the real volcano (`crater`), there is lava to come up
+  in away from the vent, the spawner puts a swimming kind there, and sharks of the scene
+  appear in the lava.
 - **Hopper** — the jump cycle (windup, arc over a shrinking shadow, airtime,
   distance, airborne the whole way), safe landings and middles, the slide on ice,
   walls and brinks, contact damage, the wave, compression, spawn, death; the

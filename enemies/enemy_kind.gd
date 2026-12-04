@@ -13,3 +13,6 @@ extends Resource
 ## with it (NelvarEnemy.gather). The kind is picked only while there is room for the least.
 @export var group := Vector2i(1, 1)
 @export var group_spacing: float = 30.0
+## Lives in the lava (the Fire Shark): it comes where NelvarGround.can_swim_at, never on
+## land, and the walk to the player is not measured. Not without a map.
+@export var swims := false

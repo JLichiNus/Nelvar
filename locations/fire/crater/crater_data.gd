@@ -283,6 +283,17 @@ func lava_depth_at(point: Vector2, time: float) -> float:
 	return depth
 
 
+## The lake's lava as it is now, round the floes (NelvarGround: the Fire Shark swims in it).
+func swim_depth(point: Vector2) -> float:
+	return lava_depth_at(point, now)
+
+
+## A Fire Shark may come up here: deep enough, and not by the vent (its fountains and
+## haze would hide the fin).
+func can_swim_at(point: Vector2, radius: float) -> bool:
+	return point.distance_to(vent) > vent_radius + 80.0 and swim_depth(point) >= radius
+
+
 ## The drop under an enemy (NelvarGround): past the summit's edge, then the lava between
 ## the floes as they are now, DROP_MARGIN in.
 func fall_at(point: Vector2) -> int:

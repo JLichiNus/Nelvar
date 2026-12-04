@@ -408,6 +408,9 @@ func _process(delta: float) -> void:
 			flares.append(Vector4(at.x / STEP, at.y / STEP, splash.extent() / STEP, splash.age(clock) / splash.warn_time * 0.7))
 		elif stage == NelvarLavaSplashes.Stage.FRESH:
 			flares.append(Vector4(at.x / STEP, at.y / STEP, splash.extent() / STEP * 1.2, 1.0))
+	# Lava boiling round a Fire Shark before it strikes.
+	for flare in NelvarShark.flares():
+		flares.append(Vector4(flare.x / STEP, flare.y / STEP, flare.z / STEP, flare.w))
 	while states.size() < MAX_GEYSERS:
 		states.append(Vector4.ZERO)
 	var material := ground.backdrop_material()
@@ -594,13 +597,14 @@ func _on_splash(splash: NelvarLavaSplashes.Splash) -> void:
 
 
 ## A hopper's blot breaks open: a lighter blow, no push; the hopper that made it is spared.
+## A Fire Shark's spit hits harder (its own damage).
 func _on_blot(splash: NelvarLavaSplashes.Splash) -> void:
 	var center := splash.world_origin(clock)
 	for i in 5:
 		embers.burst(splash.random_point(clock, 0.8), 2, 0.9)
 	embers.flame(center, 4, splash.radius * 0.5)
 	if not player.is_airborne() and not player.is_falling() and splash.covers(player.global_position, clock):
-		player.take_damage(BLOT_DAMAGE, center)
+		player.take_damage(splash.damage if splash.damage >= 0.0 else BLOT_DAMAGE, center)
 	for enemy in NelvarEnemy.on_ground(get_tree()):
 		if enemy != splash.hopper and splash.covers(enemy.global_position, clock, 10.0):
 			enemy.take_damage(minf(BLOT_DAMAGE, enemy.max_health * BLOT_ENEMY_SHARE))

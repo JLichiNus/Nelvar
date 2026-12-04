@@ -160,6 +160,12 @@ func is_airborne() -> bool:
 	return false
 
 
+## Out of reach (a Fire Shark under the lava): it is off the Enemies layer, and
+## compression neither picks it nor goes on squeezing it.
+func is_hidden() -> bool:
+	return false
+
+
 ## Came at one spot with `group` (itself first; NelvarEnemyKind.group, or several from the
 ## console): a kind that keeps together makes its band of them here.
 func gather(_group: Array[NelvarEnemy]) -> void:

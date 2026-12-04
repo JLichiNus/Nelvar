@@ -631,6 +631,114 @@ def butterfly_death(variant: int) -> np.ndarray:
     return soft_edges(finish(sound, -5.0), 0.002, 0.05)
 
 
+# --- the fire shark (the volcano) ------------------------------------------------
+
+def bubble_blips(t: np.ndarray, rng: np.random.Generator, rate, low: float, high: float) -> np.ndarray:
+    """Little rising "bloop"s of bubbles bursting in thick lava, `rate` a second
+    (a number or a curve), pitched between `low` and `high`."""
+    out = np.zeros_like(t)
+    rate = np.broadcast_to(np.asarray(rate, dtype=float), t.shape)
+    starts = np.nonzero(rng.random(t.size) < rate / RATE)[0]
+    for start in starts:
+        length = int(rng.uniform(0.025, 0.06) * RATE)
+        end = min(start + length, t.size)
+        x = np.arange(end - start) / RATE
+        f0 = rng.uniform(low, high)
+        freq = f0 * (1.0 + 2.5 * x / (length / RATE))
+        out[start:end] += np.sin(2 * np.pi * np.cumsum(freq) / RATE) * np.sin(np.pi * x / (length / RATE)) \
+            * rng.uniform(0.4, 1.0)
+    return out
+
+
+def shark_swim(variant: int) -> np.ndarray:
+    """A quiet hiss of lava parting round the fin, with a slow wash in it."""
+    rng = np.random.default_rng(45000 + variant)
+    t = seconds(0.45)
+    hiss = bandpass(rng.standard_normal(t.size), 3800 + 300 * variant, 0.8)
+    wash = svf(pink_noise(t.size, rng), 700 + 80 * variant, 0.7, "low")
+    wash /= np.max(np.abs(wash))
+    sound = (0.6 * hiss + 0.7 * wash) * np.sin(np.pi * t / t[-1]) ** 1.2
+    return soft_edges(finish(sound, -10.0), 0.02, 0.05)
+
+
+def shark_boil(variant: int) -> np.ndarray:
+    """The lava starts to boil round the fin (0.8 s): thick bubbles burst faster and
+    higher over a rising rumble."""
+    rng = np.random.default_rng(46000 + variant)
+    t = seconds(0.8)
+    blips = bubble_blips(t, rng, glide(t, [(0, 10), (0.8, 55)]), 140 + 20 * variant, 420)
+    rumble = svf(pink_noise(t.size, rng), glide(t, [(0, 120), (0.8, 380)]), 0.9, "low")
+    rumble /= np.max(np.abs(rumble))
+    sizzle = bandpass(rng.standard_normal(t.size), 4200, 1.0)
+    swell = (t / t[-1]) ** 1.3
+    sound = (0.9 * blips + 0.6 * rumble + 0.12 * sizzle) * (0.2 + 0.8 * swell)
+    return soft_edges(finish(sound, -4.0, 1.2), 0.02, 0.01)
+
+
+def shark_spit(variant: int) -> np.ndarray:
+    """A thick wet spit: a gulp in the throat, then the clot thrown out with a hiss."""
+    rng = np.random.default_rng(47000 + variant)
+    t = seconds(0.35)
+    gulp = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 90 + 10 * variant), (0.08, 220), (0.35, 150)])) / RATE) \
+        * np.exp(-t / 0.05)
+    burst = svf(rng.standard_normal(t.size), glide(t, [(0, 600), (0.06, 2600), (0.35, 900)]), 0.8, "low")
+    burst /= np.max(np.abs(burst))
+    hiss = bandpass(rng.standard_normal(t.size), 3500, 1.0) * np.exp(-t / 0.12)
+    sound = 0.9 * gulp + 0.8 * burst * whoosh_envelope(t, 0.04) + 0.25 * hiss
+    return soft_edges(finish(sound, -3.0, 1.5), 0.002, 0.04)
+
+
+def shark_lunge(variant: int) -> np.ndarray:
+    """It bursts out of the lava: a heavy splash, then the jaws snap shut."""
+    rng = np.random.default_rng(48000 + variant)
+    t = seconds(0.4)
+    splash = svf(rng.standard_normal(t.size), glide(t, [(0, 3000), (0.4, 500)]), 0.7, "low")
+    splash /= np.max(np.abs(splash))
+    thump = np.sin(2 * np.pi * (70 + 8 * variant) * t) * np.exp(-t / 0.06)
+    snap_at = 0.17 + 0.01 * variant
+    x = t - snap_at
+    snap = bandpass(rng.standard_normal(t.size), 2400 + 200 * variant, 1.4) * np.exp(-np.maximum(x, 0) / 0.008) * (x >= 0)
+    sound = 0.8 * splash * np.exp(-t / 0.12) + 0.7 * thump + 1.2 * snap
+    return soft_edges(finish(sound, -2.5, 1.4), 0.002, 0.03)
+
+
+def shark_hurt(variant: int) -> np.ndarray:
+    """A crack of crust and a short hiss of the lava under it."""
+    rng = np.random.default_rng(49000 + variant)
+    t = seconds(0.16)
+    crack = bandpass(rng.standard_normal(t.size), 1300 + 200 * variant, 1.0) * np.exp(-t / 0.012)
+    hiss = bandpass(rng.standard_normal(t.size), 4500, 1.2) * np.exp(-t / 0.06) * 0.4
+    grunt = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 160 + 15 * variant), (0.16, 110)])) / RATE) * np.exp(-t / 0.05)
+    sound = crack + hiss + 0.4 * grunt
+    return soft_edges(finish(sound, -5.0, 1.3), 0.001, 0.02)
+
+
+def shark_death(variant: int) -> np.ndarray:
+    """The body cracks and crumbles into coals that hiss out."""
+    rng = np.random.default_rng(50000 + variant)
+    t = seconds(0.9)
+    crack = bandpass(rng.standard_normal(t.size), 1100 + 150 * variant, 0.9) * np.exp(-t / 0.05)
+    grains = (rng.random(t.size) < glide(t, [(0, 0.012), (0.9, 0.001)])).astype(float)
+    grains = bandpass(grains, 1800, 0.8)
+    grains /= np.max(np.abs(grains)) + 1e-9
+    sizzle = bandpass(rng.standard_normal(t.size), 4000, 0.9) * np.exp(-t / 0.4)
+    groan = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 120), (0.5, 60)])) / RATE) * np.exp(-t / 0.2)
+    sound = crack + 0.8 * grains * np.exp(-t / 0.35) + 0.3 * sizzle + 0.4 * groan
+    return soft_edges(finish(sound, -4.0, 1.2), 0.002, 0.06)
+
+
+def magma_splat(variant: int) -> np.ndarray:
+    """A clot of magma lands: a soft heavy splat and a sizzle."""
+    rng = np.random.default_rng(51000 + variant)
+    t = seconds(0.45)
+    splat = svf(rng.standard_normal(t.size), glide(t, [(0, 1800), (0.45, 300)]), 0.7, "low")
+    splat /= np.max(np.abs(splat))
+    thud = np.sin(2 * np.pi * (85 + 10 * variant) * t) * np.exp(-t / 0.05)
+    sizzle = bandpass(rng.standard_normal(t.size), 3800 + 200 * variant, 1.0) * np.exp(-t / 0.18)
+    sound = 0.8 * splat * np.exp(-t / 0.07) + 0.8 * thud + 0.3 * sizzle
+    return soft_edges(finish(sound, -4.0, 1.3), 0.002, 0.04)
+
+
 # name -> (builder, variants); 0 variants = a single file <name>.wav.
 SOUNDS = {
     "runner_step": (runner_step, 4),
@@ -672,6 +780,14 @@ SOUNDS = {
     "butterfly_flap": (butterfly_flap, 2),
     "butterfly_hurt": (butterfly_hurt, 3),
     "butterfly_death": (butterfly_death, 2),
+
+    "shark_swim": (shark_swim, 3),
+    "shark_boil": (shark_boil, 2),
+    "shark_spit": (shark_spit, 2),
+    "shark_lunge": (shark_lunge, 2),
+    "shark_hurt": (shark_hurt, 3),
+    "shark_death": (shark_death, 2),
+    "magma_splat": (magma_splat, 2),
 }
 
 

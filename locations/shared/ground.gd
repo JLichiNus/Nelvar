@@ -79,6 +79,17 @@ func resting_spots(_point: Vector2, _radius: float) -> PackedVector2Array:
 	return PackedVector2Array()
 
 
+## How deep the point lies in lava a swimmer (the Fire Shark) can swim in, world units:
+## positive in it. -INF: no such lava here (most maps).
+func swim_depth(_point: Vector2) -> float:
+	return -INF
+
+
+## Room for a new swimmer of `radius` (the spawner's question for NelvarEnemyKind.swims).
+func can_swim_at(_point: Vector2, _radius: float) -> bool:
+	return false
+
+
 ## Numbers the things (the map's Thing: id, position, solid, footprint(), spread()) and
 ## indexes the solid ones for hits_solid. A kit's finish() calls it once they are final.
 func index_things(things: Array) -> void:

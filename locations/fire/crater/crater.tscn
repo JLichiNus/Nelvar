@@ -1,4 +1,4 @@
-[gd_scene load_steps=19 format=3]
+[gd_scene load_steps=23 format=3]
 
 [ext_resource type="Script" path="res://locations/fire/crater/crater_main.gd" id="1"]
 [ext_resource type="Resource" path="res://locations/fire/crater/crater_config.tres" id="2"]
@@ -18,6 +18,19 @@
 [ext_resource type="Script" path="res://locations/fire/crater/lava_splashes.gd" id="splashes"]
 [ext_resource type="PackedScene" path="res://ui/location_ui/location_ui.tscn" id="location_ui"]
 [ext_resource type="Resource" path="res://locations/fire/crater/fire_crater.tres" id="definition"]
+[ext_resource type="Script" path="res://enemies/enemy_kind.gd" id="enemy_kind"]
+[ext_resource type="PackedScene" path="res://enemies/shark/shark.tscn" id="shark"]
+
+[sub_resource type="Resource" id="Resource_kind_hopper_fire"]
+script = ExtResource("enemy_kind")
+scene = ExtResource("7")
+weight = 3.0
+
+[sub_resource type="Resource" id="Resource_kind_shark"]
+script = ExtResource("enemy_kind")
+scene = ExtResource("shark")
+max_alive = 2
+swims = true
 
 [node name="Fire2" type="Node2D"]
 script = ExtResource("1")
@@ -59,6 +72,7 @@ y_sort_enabled = true
 y_sort_enabled = true
 script = ExtResource("6")
 enemy_scene = ExtResource("7")
+enemy_kinds = Array[ExtResource("enemy_kind")]([SubResource("Resource_kind_hopper_fire"), SubResource("Resource_kind_shark")])
 player = NodePath("../Player")
 auto_start = false
 

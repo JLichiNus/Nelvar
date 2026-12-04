@@ -100,7 +100,7 @@ func _try_spawn() -> void:
 	var kind := _pick_kind(room)
 	if kind == null:
 		return
-	var point: Variant = _pick_spawn_point()
+	var point: Variant = _pick_spawn_point(kind)
 	if point == null:
 		return
 	var count := mini(rng.randi_range(kind.group.x, maxi(kind.group.x, kind.group.y)), room)
@@ -113,7 +113,7 @@ func _try_spawn() -> void:
 	var group: Array[NelvarEnemy] = []
 	for i in count:
 		var at: Vector2 = point + away * kind.group_spacing * i
-		if i > 0 and _ground != null and not _ground.can_spawn_at(at, spawn_clearance):
+		if i > 0 and _ground != null and not _fits(kind, at):
 			break
 		var enemy := _spawn_one(kind.scene, at)
 		if enemy == null:
@@ -182,9 +182,12 @@ func _alive_count() -> int:
 	return get_tree().get_nodes_in_group("enemies").size()
 
 
-func _pick_spawn_point() -> Variant:
+func _pick_spawn_point(kind: NelvarEnemyKind) -> Variant:
 	if _ground != null:
-		return _pick_world_spawn_point()
+		return _pick_world_spawn_point(kind)
+	# The test scene has no lava to swim in.
+	if kind.swims:
+		return null
 	for _attempt in maxi(spawn_attempts, 1):
 		var point := Vector2(
 			rng.randf_range(spawn_area.position.x, spawn_area.end.x),
@@ -198,7 +201,14 @@ func _pick_spawn_point() -> Variant:
 	return null
 
 
-func _pick_world_spawn_point() -> Variant:
+## Room for one of `kind` at the point: land, or lava for a swimmer.
+func _fits(kind: NelvarEnemyKind, point: Vector2) -> bool:
+	if kind.swims:
+		return _ground.can_swim_at(point, spawn_clearance)
+	return _ground.can_spawn_at(point, spawn_clearance)
+
+
+func _pick_world_spawn_point(kind: NelvarEnemyKind) -> Variant:
 	var center := _ground.spawn_position
 	if is_instance_valid(player):
 		center = player.global_position
@@ -206,9 +216,9 @@ func _pick_world_spawn_point() -> Variant:
 	for _attempt in maxi(world_spawn_attempts, 1):
 		var point := center + Vector2.from_angle(rng.randf() * TAU) \
 			* rng.randf_range(min_distance_from_player, max_distance)
-		if not _ground.can_spawn_at(point, spawn_clearance):
+		if not _fits(kind, point):
 			continue
-		if is_instance_valid(player):
+		if is_instance_valid(player) and not kind.swims:
 			var walk := _ground.path_distance(point)
 			if walk >= 0.0 and (walk > max_path_distance
 					or walk > point.distance_to(player.global_position) * max_path_ratio):

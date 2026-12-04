@@ -16,6 +16,8 @@ const ENEMIES := {
 	"whistler": {"scene": "res://enemies/whistler/whistler.tscn", "title": "Свистун"},
 	"runner": {"scene": "res://enemies/runner/runner.tscn", "title": "Бегунок"},
 	"butterfly": {"scene": "res://enemies/butterfly/butterfly.tscn", "title": "Бабочка"},
+	# Only in lava: it comes up in the nearest lava to the cursor.
+	"shark": {"scene": "res://enemies/shark/shark.tscn", "title": "Огненная акула (только в лаве)"},
 	# Several come as one column on one trail.
 	"ants": {"scene": "res://enemies/ants/ant.tscn", "title": "Муравьи"},
 }
@@ -30,6 +32,8 @@ const OWNERS := {
 const MAX_SPAWN := 50
 ## Several spawned enemies scatter this far around the cursor.
 const SPAWN_SCATTER := 70.0
+## A Fire Shark not over lava comes up in the nearest lava this near the cursor.
+const SHARK_LAVA_REACH := 300.0
 const APPEAR_DURATION := 0.3
 ## Damage that kills any ordinary enemy at once.
 const KILL_DAMAGE := 1.0e9
@@ -380,13 +384,22 @@ func _spawn_enemies(a: Dictionary) -> void:
 	var spawner := _spawner_node()
 	var parent: Node2D = spawner if spawner != null else player.get_parent() as Node2D
 	var center := player.get_global_mouse_position()
+	var ground := spawner.get_ground() if spawner != null else null
 	var group: Array[NelvarEnemy] = []
+	var placed := 0
 	for i in count:
 		var enemy := scene.instantiate() as Node2D
 		var offset := Vector2.ZERO
 		if i > 0:
 			offset = Vector2.from_angle(randf() * TAU) * randf_range(SPAWN_SCATTER * 0.3, SPAWN_SCATTER)
-		enemy.position = parent.to_local(center + offset)
+		var at := center + offset
+		if enemy is NelvarShark:
+			at = NelvarShark.lava_near(ground, at, SHARK_LAVA_REACH)
+			if at == Vector2.INF:
+				enemy.free()
+				continue
+		placed += 1
+		enemy.position = parent.to_local(at)
 		# The map's ground, as the spawner gives it: hoppers keep off its drops, a fire
 		# hopper's lava comes from the crater.
 		if spawner != null and enemy is NelvarEnemy:
@@ -398,7 +411,10 @@ func _spawn_enemies(a: Dictionary) -> void:
 			group.append(enemy)
 	if group.size() > 1:
 		group[0].gather(group)
-	_tree.good("Призвано: %s × %d." % [kind["title"], count])
+	if placed == 0:
+		_tree.error("Акуле нужна лава: подведи курсор к лаве кратера.")
+		return
+	_tree.good("Призвано: %s × %d." % [kind["title"], placed])
 
 
 func _kill() -> NelvarConsoleNode:
