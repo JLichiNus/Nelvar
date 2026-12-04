@@ -194,10 +194,10 @@ func _check_kill_share() -> void:
 	var before := player.level_kills
 	var ants := _add_column(Vector2.ZERO, Vector2.LEFT, 3)
 	await _wait_frames(2)
-	ants[0].take_damage(100.0)
-	ants[1].take_damage(100.0)
+	ants[0].take_damage(NelvarEnemy.LETHAL_DAMAGE)
+	ants[1].take_damage(NelvarEnemy.LETHAL_DAMAGE)
 	_check(player.level_kills == before, "Two ants counted as a kill")
-	ants[2].take_damage(100.0)
+	ants[2].take_damage(NelvarEnemy.LETHAL_DAMAGE)
 	_check(player.level_kills == before + 1, "Three ants did not count as one kill")
 
 

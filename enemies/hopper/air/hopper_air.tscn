@@ -7,6 +7,7 @@
 script = ExtResource("2_landing")
 
 [node name="HopperAir" instance=ExtResource("1_base")]
+max_health = 75.0
 outline_color = Color(0.1137, 0.2902, 0.4314, 1)
 shade_color = Color(0.3098, 0.6078, 0.8196, 1)
 base_color = Color(0.5255, 0.7843, 0.949, 1)
