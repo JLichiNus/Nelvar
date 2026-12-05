@@ -1650,20 +1650,20 @@ ICON_MID = (130, 194, 232)
 ICON_DEEP = (70, 130, 186)
 
 
-def _icon_save(pixels, name, dark=()):
+def _icon_save(pixels, name, dark=(), outline=ICON_OUTLINE):
     """pixels: {(x, y): rgb}; обводка в 8 соседей вокруг рисунка.
     dark: пиксели рисунка, которые закрашиваются обводкой (разделители)."""
     img = Image.new("RGBA", (ICON_SIZE, ICON_SIZE), (0, 0, 0, 0))
     p = img.load()
     for x, y in {(x + dx, y + dy) for x, y in pixels for dx, dy in EIGHT} - set(pixels):
         if 0 <= x < ICON_SIZE and 0 <= y < ICON_SIZE:
-            p[x, y] = ICON_OUTLINE + (255,)
+            p[x, y] = outline + (255,)
     for (x, y), c in pixels.items():
         if 0 <= x < ICON_SIZE and 0 <= y < ICON_SIZE:
             p[x, y] = c + (255,)
     for x, y in dark:
         if (x, y) in pixels:
-            p[x, y] = ICON_OUTLINE + (255,)
+            p[x, y] = outline + (255,)
     save_scaled(img, f"ability_{name}.png", ICON_SCALE)
 
 
@@ -1831,11 +1831,128 @@ def icon_compression():
     return px, ()
 
 
+# Иконки Пожирателя душ: в духе иконок Вихря — крупные силуэты, раскалённая ось,
+# тёплая обводка; огонь, у Исхода — души.
+FIRE = [(130, 32, 26), (206, 72, 30), (248, 136, 44), (255, 204, 96), (255, 244, 204)]
+SOUL = [(46, 6, 18), (104, 12, 28), (176, 22, 36), (232, 58, 46), (255, 128, 96), (255, 226, 206)]
+# Обводка иконок Пожирателя — тёплая, почти чёрная (у Вихря — тёмно-синяя).
+DEVOURER_OUTLINE = (40, 12, 18)
+
+
+def _blade(px, pts, width, paint, steps=160, profile=0.6, peak=0.5):
+    """Штрих вдоль кривой Безье, толще всего на доле пути peak (width), к концам на нет.
+    paint(t, q) -> цвет: t — доля пути, q — 0 на оси штриха, 1 на его краю."""
+    samples = [_bez(pts, i / steps) for i in range(steps + 1)]
+    for y in range(ICON_SIZE):
+        for x in range(ICON_SIZE):
+            best = None
+            for i, (sx, sy) in enumerate(samples):
+                t = i / steps
+                u = t / peak if t < peak else (1.0 - t) / (1.0 - peak)
+                r = width / 2 * max(math.sin(math.pi * u / 2), 0.0) ** profile
+                if r <= 0.0:
+                    continue
+                d = math.hypot(x + 0.5 - sx, y + 0.5 - sy)
+                if d <= r and (best is None or d / r < best[1]):
+                    best = (t, d / r)
+            if best:
+                c = paint(*best)
+                if c is not None:
+                    px[(x, y)] = c
+
+
+def _hot(t, q):
+    """Огонь: ось раскалена добела, края и хвост остывают."""
+    heat = (1.0 - q) * 0.75 + math.sin(math.pi * t) * 0.45
+    return FIRE[4] if heat > 0.95 else FIRE[3] if heat > 0.7 else FIRE[2] if heat > 0.42 else FIRE[1]
+
+
+def icon_swipe():
+    """ЛКМ: три огненных следа когтей одним взмахом, раскалённые посередине."""
+    px = {}
+    mid = [(20.0, 1.0), (18.0, 13.0), (2.0, 22.0)]
+    for shift, scale in ((-6.0, 0.78), (0.0, 1.0), (6.0, 0.78)):
+        cx, cy = 11.0, 11.5
+        pts = [(cx + (x - cx) * scale + shift * 0.7071, cy + (y - cy) * scale + shift * 0.7071) for x, y in mid]
+        _blade(px, pts, 3.6 if shift else 4.2, _hot, profile=0.7)
+    return px, ()
+
+
+def icon_brand():
+    """ПКМ: печать на земле, из неё бьёт столб пламени."""
+    px = {}
+
+    def ring(front):
+        for y in range(ICON_SIZE):
+            for x in range(ICON_SIZE):
+                d = math.hypot((x + 0.5 - 12.0) / 11.0, (y + 0.5 - 18.5) / 4.6)
+                if 0.8 <= d <= 1.06 and ((y + 0.5 >= 18.5) == front):
+                    px[(x, y)] = FIRE[3] if front and d < 0.93 else FIRE[2] if d < 0.93 else FIRE[1]
+
+    ring(False)
+    # Руны на кольце.
+    for a in range(0, 360, 60):
+        t = math.radians(a + 30)
+        x, y = round(12.0 + 8.0 * math.cos(t) - 0.5), round(18.5 + 3.4 * math.sin(t) - 0.5)
+        px[(x, y)] = FIRE[3]
+
+    def tongue(t, q):
+        heat = (1.0 - q) * 0.85 + (1.0 - t) * 0.45
+        return FIRE[4] if heat > 1.05 else FIRE[3] if heat > 0.75 else FIRE[2] if heat > 0.42 else FIRE[1]
+
+    _blade(px, [(8.5, 19.5), (6.0, 13.0), (8.0, 8.0), (6.0, 4.0)], 4.0, tongue, profile=0.35)
+    _blade(px, [(15.5, 19.5), (18.5, 14.0), (16.5, 9.0), (18.5, 5.5)], 4.0, tongue, profile=0.35)
+    _blade(px, [(12.0, 21.0), (14.5, 12.0), (10.0, 6.0), (12.5, -0.5)], 6.5, tongue, profile=0.35)
+    ring(True)
+    return px, ()
+
+
+def icon_dash():
+    """Shift: две огненные стрелки рывка, за ними тянется пепел."""
+    px = {}
+    for x0, colors in ((5.0, (FIRE[1], FIRE[2], FIRE[2])), (12.0, (FIRE[2], FIRE[3], FIRE[4]))):
+        for a, b in (((x0, 3.5), (x0 + 7.5, 12.0)), ((x0 + 7.5, 12.0), (x0, 20.5))):
+            _stroke(px, [a, b], 4.0, 4.0, [(1, colors[1])], steps=40)
+        _thin(px, [(x0 + 0.5, 4.5), (x0 + 6.8, 12.0)], [(1, colors[2])])
+        _thin(px, [(x0 + 6.8, 12.0), (x0 + 0.5, 19.5)], [(1, colors[2])])
+    # Хвост: искры и пепел позади.
+    for y, x1 in ((7, 3), (12, 5), (17, 3)):
+        for x in range(0, x1):
+            px[(x, y)] = FIRE[0] if x < x1 - 2 else FIRE[1]
+    return px, ()
+
+
+def icon_exodus():
+    """R: души разом вылетают из груди копьями во все стороны."""
+    px = {}
+
+    def spear(t, q):
+        if t > 0.6:
+            return SOUL[5] if q < 0.45 else SOUL[4]
+        return SOUL[4] if t > 0.35 and q < 0.5 else SOUL[3] if t > 0.2 else SOUL[2]
+
+    for k in range(8):
+        a = math.radians(-90 + 45 * k)
+        reach, width = (12.0, 4.4) if k % 2 == 0 else (9.4, 3.4)
+        ox, oy = math.cos(a), math.sin(a)
+        _blade(px, [(12.0 + ox * 3.4, 12.0 + oy * 3.4), (12.0 + ox * reach, 12.0 + oy * reach)],
+               width, spear, profile=0.8, peak=0.72)
+    for y in range(9, 16):
+        for x in range(9, 16):
+            d = math.hypot(x + 0.5 - 12.0, y + 0.5 - 12.0)
+            if d < 2.0:
+                px[(x, y)] = SOUL[5]
+    return px, ()
+
+
 def make_ability_icons():
-    for name, draw in (("primary", icon_primary), ("wave", icon_wave),
-                       ("flight", icon_flight), ("compression", icon_compression)):
+    for name, draw, outline in (("primary", icon_primary, ICON_OUTLINE), ("wave", icon_wave, ICON_OUTLINE),
+                                ("flight", icon_flight, ICON_OUTLINE),
+                                ("compression", icon_compression, ICON_OUTLINE),
+                                ("swipe", icon_swipe, DEVOURER_OUTLINE), ("brand", icon_brand, DEVOURER_OUTLINE),
+                                ("dash", icon_dash, DEVOURER_OUTLINE), ("exodus", icon_exodus, DEVOURER_OUTLINE)):
         pixels, dark = draw()
-        _icon_save(pixels, name, dark)
+        _icon_save(pixels, name, dark, outline)
     print("ability icons saved")
 
 

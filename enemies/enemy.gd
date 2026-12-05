@@ -18,8 +18,10 @@ const LETHAL_DAMAGE := 10000.0
 
 @export_category("Health")
 @export var max_health: float = 40.0
-## Read by the player's hurtbox (an enemy may change it as it goes).
-@export var contact_damage: float = 10.0
+## What touching it does to the player right now, read by the player's hurtbox. Only an
+## attack hurts (a Hopper's jump, a Runner's dash): the enemy sets it while it attacks and
+## puts it back to 0 — just bumping into an enemy does nothing (GDD §2.1).
+@export var contact_damage: float = 0.0
 @export var hit_flash_color := Color(2.0, 2.0, 2.0)
 @export var hit_flash_duration: float = 0.1
 @export var death_duration: float = 0.2

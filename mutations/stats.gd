@@ -27,6 +27,7 @@ const INFO := {
 	&"damage": {"label": "Урон", "good": 1, "base": 1.0},
 	&"damage_taken": {"label": "Получаемый урон", "good": -1, "base": 1.0},
 	&"invulnerability": {"label": "Неуязвимость после удара", "good": 1},
+	&"armor": {"label": "Броня", "good": 1, "flat_unit": "%", "weigh": 1.5},
 	&"regen": {"label": "Восстановление", "good": 1, "flat_unit": " ОЗ/с", "weigh": 25.0},
 	&"kill_heal": {"label": "Лечение за убийство", "good": 1, "flat_unit": " ОЗ", "weigh": 8.0},
 	&"adaptation_gain": {"label": "Скорость адаптации", "good": 1, "base": 1.0},

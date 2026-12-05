@@ -62,6 +62,7 @@ func _ready() -> void:
 	for child in pages.get_children():
 		_pages.append(child)
 	if OS.is_debug_build():
+		_add_dev_wanderer()
 		_add_dev_starts()
 	else:
 		# Public builds: no developer category at all.
@@ -124,7 +125,34 @@ func _ready() -> void:
 	_show_vignette_settings()
 
 
-## Ties a developer start option's check to its GameSettings value both ways.
+## The developer's Wanderer: which one «Играть» starts the run as (NelvarWanderers),
+## tied to GameSettings.dev_wanderer both ways.
+func _add_dev_wanderer() -> void:
+	var row := NelvarOptionRow.new()
+	row.name = "Wanderer"
+	row.title = "Странник"
+	var names := PackedStringArray()
+	for id in NelvarWanderers.ALL:
+		names.append(NelvarWanderers.display_name(id))
+	row.options = names
+	row.index = maxi(NelvarWanderers.ALL.find(GameSettings.dev_wanderer), 0)
+	row.set_meta(HINT_META, "За кого начинается забег по «Играть». Пожиратель душ пока только ходит")
+	row.index_changed.connect(_on_dev_wanderer_picked)
+	# A method, not a lambda: the connection goes with the panel.
+	GameSettings.dev_wanderer_changed.connect(_on_dev_wanderer_changed)
+	%DevPage.add_child(row)
+
+
+func _on_dev_wanderer_picked(index: int) -> void:
+	GameSettings.set_dev_wanderer(NelvarWanderers.ALL[index])
+
+
+func _on_dev_wanderer_changed(id: StringName) -> void:
+	var row := %DevPage.get_node_or_null(^"Wanderer") as NelvarOptionRow
+	if row != null:
+		row.index = maxi(NelvarWanderers.ALL.find(id), 0)
+
+
 ## The developer start options, one per map of the catalog: «Играть» opens the one that
 ## is on. They exclude each other; with none on «Играть» picks a random map.
 func _add_dev_starts() -> void:

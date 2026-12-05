@@ -121,7 +121,9 @@ func _check_flow() -> void:
 	_check(failed[0] and not _flow.busy and current_scene == null and _flow.run == null and not paused,
 		"A scene that is no map was not refused, or the refusal left something behind")
 
-	# «Играть».
+	# «Играть», as the developer's Wanderer: the Soul Devourer plays the whole run.
+	var settings: Node = root.get_node("GameSettings")
+	settings.dev_wanderer = NelvarWanderers.SOUL_DEVOURER
 	_check(_flow.start_run(map), "start_run() refused")
 	_check(_flow.busy and not _flow.start_run(map) and not _flow.to_menu() and not _flow.restart(),
 		"A second change was let through during the first")
@@ -134,6 +136,9 @@ func _check_flow() -> void:
 		return
 	var run: NelvarRunState = _flow.run
 	_check(run != null and game.visit.run == run and game.player.run == run, "The map or its player is not on the run")
+	settings.dev_wanderer = NelvarWanderers.AIR
+	_check(run.wanderer == NelvarWanderers.SOUL_DEVOURER and game.player is NelvarSoulDevourer,
+		"«Играть» did not start as the developer's Wanderer")
 	_check(game.visit.number == 0 and game.world_seed == run.seed, "The first map did not take the run's seed")
 	_check(not curtain.visible and not paused, "The curtain stayed or the game stayed paused")
 	_check(game.player.global_position.distance_to(game._entry_point(NelvarVisit.START)) < 4.0,
@@ -152,6 +157,7 @@ func _check_flow() -> void:
 	_check(next.world_seed == run.seed_for_visit(MAP, 1) and run.visits.size() == 2,
 		"The next visit's seed is not the run's")
 	_check(next.player.level == 3, "The player's level did not carry to the next map")
+	_check(next.player is NelvarSoulDevourer, "The next map did not take the run's Wanderer")
 	_check(not paused and Engine.time_scale == 1.0, "The pause or the slow motion outlived the map")
 
 	await _check_rejection(next, run)
@@ -164,6 +170,7 @@ func _check_flow() -> void:
 		"restart() did not start a new run on the same map")
 	if restarted == null:
 		return
+	_check(restarted.player is NelvarSoulDevourer, "restart() did not keep the run's Wanderer")
 
 	# A death: back to the main menu after the delay, the run over.
 	restarted.player.set_health(0.0)

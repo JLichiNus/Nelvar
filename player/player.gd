@@ -1,9 +1,18 @@
 class_name NelvarPlayer
 extends CharacterBody2D
+## The Wanderer the player controls: movement, health, damage, levels, mutations, falls
+## and throws — what every Wanderer shares (GDD §2) — and the Air Wanderer's own kit.
+##
 ## Элементаль ветра «Вихрь»: торс с парящими кулаками, вместо ног — смерч.
 ## Начало координат — точка на земле под смерчем: по ней идут Y-сортировка
 ## с деревьями и коллизия с миром. Прицел и атаки считаются от уровня
 ## кулаков (AimPivot).
+##
+## Another Wanderer is a script extending this one with a scene of its own
+## (NelvarWanderers): it overrides the kit — _ready_abilities(), _use_abilities(),
+## _update_sounds(), _ability_stat_bases(), abilities(), ability_cooldown_left(),
+## is_ability_active(), reset_cooldowns() — and its scene has no Attacks, Sounds or
+## flight timers (those fields stay null).
 
 
 signal health_changed(current: float, maximum: float)
@@ -27,6 +36,8 @@ const ABYSS_TINT := Color(0.45, 0.25, 0.85, 0.0)
 const LOW_HEALTH_SHARE := 0.3
 ## Standing still for mutations: slower than this counts as not moving.
 const STILL_SPEED := 12.0
+## Armor (percent of a hit shrugged off) stops here, however mutations add up.
+const MAX_ARMOR := 80.0
 
 @export_category("Movement")
 @export var speed: float = 300.0
@@ -61,6 +72,9 @@ const STILL_SPEED := 12.0
 		if stats != null:
 			stats.set_base(&"max_health", value)
 @export var invulnerability_duration: float = 1.0
+## Percent of every hit it shrugs off (the Soul Devourer has 20); mutations change it, but
+## it never goes past MAX_ARMOR — no Wanderer becomes untouchable.
+@export var armor: float = 0.0
 
 @export_category("Camera")
 ## Zoom out at most 2x from the starting camera zoom (1.15).
@@ -93,6 +107,8 @@ var sight_mask := 0
 ## movement speed, and of the rate of attacks (cooldowns, animations, projectiles).
 var move_scale := 1.0
 var attack_rate := 1.0
+## A Wanderer's own abilities slow it down (the Soul Devourer winding up Exodus).
+var ability_speed_scale := 1.0
 var _speed_boost_state := SpeedBoostState.READY
 # Ctrl переключает бег/ходьбу; любая атака или остановка сбрасывает бег.
 var _is_running := false
@@ -131,17 +147,19 @@ var _max_health_now := 0.0
 var _shown_health := 0
 
 @onready var aim_pivot: Node2D = $AimPivot
-@onready var projectile_spawn: Marker2D = $AimPivot/ProjectileSpawn
-@onready var boost_duration_timer: Timer = $BoostDuration
-@onready var boost_cooldown_timer: Timer = $BoostCooldown
-## The vortex and the torso: animations, the hover, lift-off, landing, fall and death.
-@onready var body_visual: NelvarPlayerBody = $Body
+@onready var projectile_spawn: Marker2D = get_node_or_null(^"AimPivot/ProjectileSpawn")
+## Air's flight; null on another Wanderer.
+@onready var boost_duration_timer: Timer = get_node_or_null(^"BoostDuration")
+@onready var boost_cooldown_timer: Timer = get_node_or_null(^"BoostCooldown")
+## The body: animations, the hover, lift-off, landing, fall and death.
+@onready var body_visual: NelvarWandererBody = $Body
 @onready var hurtbox: Area2D = $Hurtbox
 @onready var camera: Camera2D = $Camera2D
 @onready var collision_shape: CollisionShape2D = $CollisionShape2D
-## The LMB shot, the RMB wave and the R compression.
-@onready var attacks: NelvarPlayerAttacks = $Attacks
-@onready var sounds: NelvarPlayerSounds = $Sounds
+## Air's LMB shot, RMB wave and R compression; null on another Wanderer.
+@onready var attacks: NelvarPlayerAttacks = get_node_or_null(^"Attacks")
+## Air's sounds; null on another Wanderer.
+@onready var sounds: NelvarPlayerSounds = get_node_or_null(^"Sounds")
 
 
 ## The run this player belongs to (its map, before the player enters the tree).
@@ -181,26 +199,41 @@ func _ready() -> void:
 	# Enemies report kills to this group (register_kill).
 	add_to_group(&"player")
 	(collision_shape.shape as CircleShape2D).radius = BODY_RADIUS
+	_ready_abilities()
+
+
+## Air's kit gets ready: the flight's timers.
+func _ready_abilities() -> void:
 	boost_duration_timer.timeout.connect(_on_boost_duration_timeout)
 	boost_cooldown_timer.timeout.connect(_on_boost_cooldown_timeout)
 
 
 func _process(delta: float) -> void:
-	sounds.update(delta)
+	_update_sounds(delta)
 	if _is_dead or _is_falling:
 		return
 	body_visual.hover(delta)
 	if held:
 		return
 	_update_aim()
-	attacks.cool_down(delta)
-	body_visual.torso_sprite.speed_scale = attack_rate
-	if no_cooldowns:
-		reset_cooldowns()
-
 	# Стоя на месте Ctrl ничего не делает.
 	if Input.is_action_just_pressed("toggle_run") and _is_move_input_held():
 		_is_running = not _is_running
+	_use_abilities(delta)
+
+
+## Air's sounds follow the shots and the flight.
+func _update_sounds(delta: float) -> void:
+	sounds.update(delta)
+
+
+## Air's kit, every frame: the cooldowns run, the keys fire the shot, the wave and the
+## compression and lift the flight.
+func _use_abilities(delta: float) -> void:
+	attacks.cool_down(delta)
+	body_visual.set_attack_rate(attack_rate)
+	if no_cooldowns:
+		reset_cooldowns()
 	if Input.is_action_pressed("attack_primary"):
 		attacks.try_primary()
 	if Input.is_action_just_pressed("attack_wave"):
@@ -268,7 +301,8 @@ func _physics_process(delta: float) -> void:
 		speed_multiplier *= stats.value(&"flight_speed")
 	if is_low_health():
 		speed_multiplier *= 1.0 + stats.value(&"low_health_speed") / 100.0
-	var target_velocity := direction * stats.value(&"move_speed") * speed_multiplier * move_scale
+	var target_velocity := direction * stats.value(&"move_speed") * speed_multiplier * move_scale \
+		* ability_speed_scale
 	# Mutations change acceleration and braking together.
 	var handling := stats.value(&"acceleration") / acceleration
 	var rate := (acceleration if direction != Vector2.ZERO else deceleration) * traction
@@ -291,6 +325,12 @@ func _update_animation(direction: Vector2) -> void:
 func on_attack(animation_name: StringName) -> void:
 	_is_running = false
 	body_visual.play_attack(animation_name)
+
+
+## The abilities this Wanderer has, in the HUD's order (NelvarAbilityBar): ids for
+## ability_cooldown_left(). Air: the shot, the wave, the flight, the compression.
+func abilities() -> Array[StringName]:
+	return [&"primary", &"wave", &"flight", &"compression"]
 
 
 ## Seconds of cooldown left (0 = none). The primary shot has no cooldown, only
@@ -481,7 +521,8 @@ func _damage_taken_multiplier() -> float:
 		situational -= stats.value(&"still_armor")
 	else:
 		situational += stats.value(&"moving_vulnerability")
-	return stats.value(&"damage_taken") * maxf(1.0 + situational / 100.0, 0.1)
+	var shield := 1.0 - clampf(stats.value(&"armor"), 0.0, MAX_ARMOR) / 100.0
+	return stats.value(&"damage_taken") * maxf(1.0 + situational / 100.0, 0.1) * shield
 
 
 func _regenerate(delta: float) -> void:
@@ -504,6 +545,16 @@ func _init_stats() -> void:
 		&"acceleration": acceleration,
 		&"max_health": max_health,
 		&"invulnerability": invulnerability_duration,
+		&"armor": armor,
+	}
+	bases.merge(_ability_stat_bases())
+	for stat in bases:
+		stats.set_base(stat, bases[stat])
+
+
+## Base values of the kit's own stats (mutations change them): Air's attacks and flight.
+func _ability_stat_bases() -> Dictionary:
+	return {
 		&"primary_cooldown": attacks.primary_cooldown,
 		&"primary_spread": attacks.primary_spread_degrees,
 		&"wave_cooldown": attacks.wave_cooldown,
@@ -512,8 +563,6 @@ func _init_stats() -> void:
 		&"flight_cooldown": speed_boost_cooldown,
 		&"flight_speed": speed_boost_multiplier,
 	}
-	for stat in bases:
-		stats.set_base(stat, bases[stat])
 
 
 # A larger maximum adds the difference to health, a smaller one cuts it.

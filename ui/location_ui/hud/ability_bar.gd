@@ -6,13 +6,16 @@ extends Control
 
 const ART_PIXEL := 3.0
 ## Ability id (see NelvarPlayer.ability_cooldown_left) and its icon.
-const ABILITIES: Array[StringName] = [&"primary", &"wave", &"flight", &"compression"]
-const ICONS: Array[Texture2D] = [
-	preload("res://assets/textures/ui/ability_primary.png"),
-	preload("res://assets/textures/ui/ability_wave.png"),
-	preload("res://assets/textures/ui/ability_flight.png"),
-	preload("res://assets/textures/ui/ability_compression.png"),
-]
+const ICONS := {
+	&"primary": preload("res://assets/textures/ui/ability_primary.png"),
+	&"wave": preload("res://assets/textures/ui/ability_wave.png"),
+	&"flight": preload("res://assets/textures/ui/ability_flight.png"),
+	&"compression": preload("res://assets/textures/ui/ability_compression.png"),
+	&"swipe": preload("res://assets/textures/ui/ability_swipe.png"),
+	&"brand": preload("res://assets/textures/ui/ability_brand.png"),
+	&"dash": preload("res://assets/textures/ui/ability_dash.png"),
+	&"exodus": preload("res://assets/textures/ui/ability_exodus.png"),
+}
 ## Icons are 24x24 art pixels, stored already scaled by ICON_SCALE
 ## (see tools/gen_ui.py) and drawn 1:1.
 const ICON_SCALE := 2.0
@@ -29,21 +32,33 @@ const FONT_SIZE := 33
 @export var text_color := Color.WHITE
 
 ## Last drawn state per ability: -1 ready, 0 dark without a number, n seconds.
-var _shown: Array[int] = [-1, -1, -1, -1]
+var _shown: Array[int] = []
+var _abilities: Array[StringName] = []
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	custom_minimum_size = Vector2(SQUARE * ABILITIES.size() + GAP * (ABILITIES.size() - 1), SQUARE)
 	if player == null:
 		push_warning("Панели способностей не назначен игрок.")
+		hide()
 		set_process(false)
+		return
+	_abilities = player.abilities()
+	custom_minimum_size = Vector2(SQUARE * _abilities.size() + GAP * maxi(_abilities.size() - 1, 0), SQUARE)
+	size = custom_minimum_size
+	_shown.resize(_abilities.size())
+	_shown.fill(-1)
+	for ability in _abilities:
+		if not ICONS.has(ability):
+			hide()
+			set_process(false)
+			return
 
 
 func _process(_delta: float) -> void:
 	var changed := false
-	for i in ABILITIES.size():
-		var state := _state(ABILITIES[i])
+	for i in _abilities.size():
+		var state := _state(_abilities[i])
 		if state != _shown[i]:
 			_shown[i] = state
 			changed = true
@@ -60,13 +75,13 @@ func _state(ability: StringName) -> int:
 
 func _draw() -> void:
 	var font := get_theme_font("font", "Label")
-	for i in ABILITIES.size():
+	for i in _abilities.size():
 		var rect := Rect2(Vector2((SQUARE + GAP) * i, 0.0), Vector2(SQUARE, SQUARE))
 		draw_rect(rect, back_color)
 		draw_rect(rect.grow(-ART_PIXEL / 2.0), frame_color, false, ART_PIXEL)
 		var state := _shown[i]
 		var icon_rect := rect.grow(-ART_PIXEL * 2.0)
-		draw_texture_rect(ICONS[i], icon_rect, false, Color.WHITE if state < 0 else dim_color)
+		draw_texture_rect(ICONS[_abilities[i]], icon_rect, false, Color.WHITE if state < 0 else dim_color)
 		if state > 0:
 			var text := str(state)
 			var baseline := rect.get_center().y \

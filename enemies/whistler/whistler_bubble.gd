@@ -11,6 +11,8 @@ extends Area2D
 ## - The RMB wave turns it around (deflect): the bubble takes the colours of
 ##   the player's wind, flies back faster, towards an enemy close to where the
 ##   wave was heading, and hurts enemies instead of the player.
+## - The Soul Devourer's swipe (LMB) turns it around the same way, set on fire
+##   (deflect(direction, &"fire")); its other attacks burst it (take_damage).
 
 const POP_FX := preload("res://enemies/whistler/bubble_pop_fx.gd")
 const LAYER_WORLD := 1
@@ -51,6 +53,10 @@ const WOBBLE_FRAMES := 3
 @export var wind_rim := Color("9fd3ea")
 @export var wind_rim_light := Color("eefaff")
 @export var wind_fill := Color(0.78, 0.92, 1.0, 0.28)
+@export var fire_outline := Color("5a1a12")
+@export var fire_rim := Color("f08a2c")
+@export var fire_rim_light := Color("ffd27a")
+@export var fire_fill := Color(1.0, 0.55, 0.22, 0.3)
 @export var highlight_color := Color.WHITE
 @export var shadow_color := Color(0.0, 0.0, 0.0, 0.22)
 
@@ -63,6 +69,8 @@ const WOBBLE_FRAMES := 3
 
 var direction := Vector2.RIGHT
 var _deflected := false
+## Whose colours a deflected bubble takes: &"wind" (Air's wave) or &"fire" (the Devourer).
+var _style := &"wind"
 var _popped := false
 var _travelled := 0.0
 var _age := 0.0
@@ -83,7 +91,8 @@ func _ready() -> void:
 	_phase = randf() * TAU
 	_style_key = "%s|%s|%d|%s" % [radius, visual_radius, pixel_size, [
 		enemy_outline, enemy_rim, enemy_rim_light, enemy_fill,
-		wind_outline, wind_rim, wind_rim_light, wind_fill, highlight_color]]
+		wind_outline, wind_rim, wind_rim_light, wind_fill, fire_outline, fire_rim,
+		fire_rim_light, fire_fill, highlight_color]]
 	# The shape is shared by every bubble of the scene: a different radius
 	# gets a copy of its own.
 	var circle := collision_shape.shape as CircleShape2D
@@ -147,11 +156,12 @@ func take_damage(_amount: float) -> void:
 		_pop(true)
 
 
-## RMB wave: turned back the way the wave goes.
-func deflect(wave_direction: Vector2) -> void:
+## RMB wave (or the Devourer's swipe, `style` &"fire"): turned back the way it goes.
+func deflect(wave_direction: Vector2, style := &"wind") -> void:
 	if _popped or _deflected:
 		return
 	_deflected = true
+	_style = style
 	direction = _deflect_direction(wave_direction.normalized())
 	speed *= deflected_speed_scale
 	_travelled = 0.0
@@ -227,7 +237,7 @@ func _pop(loud: bool) -> void:
 		var fx := POP_FX.new()
 		fx.radius = visual_radius
 		fx.height = float_height
-		fx.rim = wind_rim_light if _deflected else enemy_rim_light
+		fx.rim = (fire_rim_light if _style == &"fire" else wind_rim_light) if _deflected else enemy_rim_light
 		fx.droplets = 7 if loud else 4
 		parent.add_child(fx)
 		fx.global_position = global_position
@@ -245,7 +255,7 @@ func _update_visual() -> void:
 	if frame != _shown_frame or _deflected != _shown_deflected:
 		_shown_frame = frame
 		_shown_deflected = _deflected
-		var kind := "wind" if _deflected else "enemy"
+		var kind := String(_style) if _deflected else "enemy"
 		sprite.texture = _cached_texture(kind, frame, _paint_bubble.bind(_deflected, frame))
 	visual.scale = Vector2.ONE * lerpf(0.25, 1.0, grow)
 	# The bob snaps to whole texels: the bubble stays on the pixel grid.
@@ -262,10 +272,11 @@ func _cached_texture(kind: String, frame: int, painter: Callable) -> ImageTextur
 # a faint tinted inside and a highlight. Frames 1 and 2 are squashed wide and
 # tall: played in turn they make the bubble quiver.
 func _paint_bubble(deflected: bool, frame: int) -> Image:
-	var outline := wind_outline if deflected else enemy_outline
-	var rim := wind_rim if deflected else enemy_rim
-	var rim_light := wind_rim_light if deflected else enemy_rim_light
-	var fill := wind_fill if deflected else enemy_fill
+	var fire := deflected and _style == &"fire"
+	var outline := fire_outline if fire else wind_outline if deflected else enemy_outline
+	var rim := fire_rim if fire else wind_rim if deflected else enemy_rim
+	var rim_light := fire_rim_light if fire else wind_rim_light if deflected else enemy_rim_light
+	var fill := fire_fill if fire else wind_fill if deflected else enemy_fill
 	var r := visual_radius / pixel_size
 	var squash := [Vector2.ONE, Vector2(1.12, 0.9), Vector2(0.9, 1.12)][frame] as Vector2
 	var radii := Vector2(r, r) * squash + Vector2(0.5, 0.5)

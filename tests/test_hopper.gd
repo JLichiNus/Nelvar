@@ -258,19 +258,25 @@ func _check_walls() -> void:
 		_check(hopper._jump_velocity.x < 0.0, "Did not bounce off the wall on layer %d" % layer)
 
 
-## A hopper under the player hurts by its contact damage, once per invulnerability.
+## A sitting hopper is harmless to touch; in a jump (its attack) it hurts by its
+## jump_damage, once per invulnerability.
 func _check_contact() -> void:
 	_fresh_world()
 	var hopper := _add_hopper(Vector2.ZERO, NEVER)
+	# Jumps in place: it stays under the player.
+	hopper.jump_distance_min = 1.0
+	hopper.jump_distance_max = 1.0
 	# The hurtbox is 16 px over the player's feet.
 	var player := _add_player(Vector2(0, 16))
 	var health := player.health
 	await _wait_frames(10)
-	_check(is_equal_approx(health - player.health, hopper.contact_damage),
-		"Touching a hopper took %s, not %s" % [health - player.health, hopper.contact_damage])
-	await _wait_frames(roundi(player.invulnerability_duration * 60.0) + 10)
-	_check(is_equal_approx(health - player.health, hopper.contact_damage * 2.0),
-		"Standing on a hopper through invulnerability took %s" % (health - player.health))
+	_check(is_equal_approx(player.health, health), "Touching a sitting hopper took %s" % (health - player.health))
+	hopper._start_jump()
+	await _wait_frames(4)
+	_check(is_equal_approx(health - player.health, hopper.jump_damage),
+		"A jumping hopper took %s, not %s" % [health - player.health, hopper.jump_damage])
+	await _wait_frames(40)
+	_check(hopper.contact_damage == 0.0, "A hopper hurts after it landed")
 
 
 ## The RMB wave hits a hopper for its damage and pushes it the way it goes.

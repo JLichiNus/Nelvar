@@ -1,11 +1,9 @@
 class_name NelvarPlayerBody
-extends Node2D
-## The player's visible body (player.tscn, node Body): the vortex and the torso
-## floating above it. Facing, locomotion and attack animations, the hover bob,
-## the flight's lift and landing, the fall into the abyss and the death pose.
-## The player decides what happens and calls it; it has no _process of its own.
+extends NelvarWandererBody
+## The Air Wanderer's visible body (player.tscn, node Body): the vortex and the torso
+## floating above it. Adds to NelvarWandererBody the two layers' locomotion and attack
+## animations, the hover bob and the wind trail.
 
-const DEAD_COLOR := Color(0.45, 0.47, 0.5, 1.0)
 # Анимация атаки с большим приоритетом не прерывается меньшей.
 const ATTACK_PRIORITY := {
 	&"attack_primary": 1,
@@ -22,24 +20,17 @@ const ATTACK_PRIORITY := {
 ## Shown while running or flying (the player's WindTrail).
 @export var wind_trail: CPUParticles2D
 
-# Положение тела на земле; полёт поднимает его на flight_height выше.
-var rest_position := Vector2.ZERO
-# Масштаб спрайта при взгляде вправо; взгляд влево — отрицательный scale.x.
-var _rest_scale := Vector2.ONE
-var _facing_left := false
 # Текущая анимация атаки корпуса; пусто — корпус повторяет локомоцию ног.
 var _attack_animation := &""
 var _attack_facing_left := 0.0
 var _hover_time := 0.0
-var _tween: Tween
 
 @onready var vortex_sprite: AnimatedSprite2D = $Vortex
 @onready var torso_sprite: AnimatedSprite2D = $Torso
 
 
 func _ready() -> void:
-	_rest_scale = scale.abs()
-	rest_position = position
+	super()
 	torso_sprite.animation_finished.connect(_on_torso_animation_finished)
 
 
@@ -65,12 +56,7 @@ func animate(direction: Vector2, aim_direction: Vector2, airborne: bool, running
 	var facing_x := aim_direction.x if facing_aim else direction.x
 	if absf(facing_x) < 0.01:
 		facing_x = aim_direction.x
-	if absf(facing_x) >= 0.01:
-		_facing_left = facing_x < 0.0
-	scale = Vector2(
-		-_rest_scale.x if _facing_left else _rest_scale.x,
-		_rest_scale.y
-	)
+	_face(facing_x)
 
 	var locomotion := &"idle"
 	if airborne:
@@ -123,67 +109,29 @@ func play_attack(animation_name: StringName) -> void:
 	torso_sprite.set_frame_and_progress(0, 0.0)
 
 
+func sprites() -> Array[AnimatedSprite2D]:
+	return [vortex_sprite, torso_sprite]
+
+
+func set_attack_rate(rate: float) -> void:
+	torso_sprite.speed_scale = rate
+
+
 func _on_torso_animation_finished() -> void:
 	if torso_sprite.animation == _attack_animation:
 		_attack_animation = &""
 
 
-## Flight: the body rises `height` above the ground.
-func lift_off(height: float, duration: float) -> void:
-	_restart_tween().tween_property(
-		self,
-		"position:y",
-		rest_position.y - height,
-		duration
-	).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-
-
-func land(duration: float) -> void:
-	_restart_tween().tween_property(
-		self,
-		"position:y",
-		rest_position.y,
-		duration
-	).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-
-
-## Stops the lift, the landing or the fall where it is.
-func stop_tween() -> void:
-	if _tween != null:
-		_tween.kill()
-
-
-# Пустота: тело уходит вниз, сжимается и тает в `tint`.
 func fall(duration: float, tint: Color) -> void:
 	wind_trail.emitting = false
-	var tween := _restart_tween().set_parallel()
-	tween.tween_property(self, "position:y", rest_position.y + 90.0, duration) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tween.tween_property(self, "scale", scale * 0.25, duration) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tween.tween_property(self, "modulate", tint, duration)
-
-
-## Back on the ground after a fall, as it was.
-func recover() -> void:
-	position = rest_position
-	scale = Vector2(-_rest_scale.x if _facing_left else _rest_scale.x, _rest_scale.y)
-	modulate = Color.WHITE
+	super(duration, tint)
 
 
 func die() -> void:
-	modulate = DEAD_COLOR
 	_attack_animation = &""
 	for sprite: AnimatedSprite2D in [vortex_sprite, torso_sprite]:
 		sprite.play(&"idle")
 		sprite.stop()
 	torso_sprite.position.y = 0.0
 	wind_trail.emitting = false
-	stop_tween()
-	position = rest_position
-
-
-func _restart_tween() -> Tween:
-	stop_tween()
-	_tween = create_tween()
-	return _tween
+	super()

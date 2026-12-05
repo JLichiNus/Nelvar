@@ -30,8 +30,8 @@ enum Pose { STAND, RUN_0, RUN_1, RUN_2, RUN_3, CROUCH, DASH, DIZZY }
 enum Eye { OPEN, BLINK, FOCUS, DIZZY }
 
 @export_category("Contact")
-## contact_damage while it walks and while it dashes.
-@export var walk_contact_damage: float = 8.0
+## contact_damage while it walks (0: running into it is harmless) and while it dashes.
+@export var walk_contact_damage: float = 0.0
 @export var dash_contact_damage: float = 14.0
 
 @export_category("Chase")

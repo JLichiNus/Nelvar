@@ -87,11 +87,14 @@ func _ready() -> void:
 
 
 ## «Играть»: a new run (seeded from `--seed` or at random) on `start` or, if null, on the
-## developer start or the map the run's seed picks among the random starts.
+## developer start or the map the run's seed picks among the random starts. The run plays
+## the developer's Wanderer (Air in public builds).
 func start_run(start: NelvarLocationDef = null) -> bool:
 	var next_run := NelvarRunState.create(NelvarRunState.pick_seed())
+	# Public builds ignore the saved developer start and Wanderer.
+	if OS.is_debug_build():
+		next_run.wanderer = GameSettings.dev_wanderer
 	if start == null:
-		# Public builds ignore a saved developer start.
 		var dev_start := GameSettings.dev_start if OS.is_debug_build() else StringName()
 		start = NelvarLocations.catalog().start_location(dev_start, next_run.start_rng())
 	return _go_to(next_run, start, NelvarVisit.START)
@@ -209,11 +212,13 @@ func reject(map: NelvarLocation) -> bool:
 	return true
 
 
-## /restart: a new run on the map being played; a scene that is no map (the combat arena,
-## watch()) is made again.
+## /restart: a new run of the same Wanderer on the map being played; a scene that is no
+## map (the combat arena, watch()) is made again.
 func restart() -> bool:
 	if location != null and location.visit != null and location.visit.location != null:
-		return _go_to(NelvarRunState.create(NelvarRunState.pick_seed()), location.visit.location, NelvarVisit.START)
+		var next_run := NelvarRunState.create(NelvarRunState.pick_seed())
+		next_run.wanderer = location.visit.run.wanderer
+		return _go_to(next_run, location.visit.location, NelvarVisit.START)
 	var scene := get_tree().current_scene
 	if _busy or scene == null or scene.scene_file_path.is_empty() or scene.scene_file_path == MENU_SCENE:
 		return false

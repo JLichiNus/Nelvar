@@ -516,6 +516,174 @@ def puffball_pop(variant: int) -> np.ndarray:
     return soft_edges(finish(sound, -5.0), 0.002, 0.08)
 
 
+# --- the Soul Devourer (GDD §2.3): demon fire and souls ----------------------
+
+def crackle(t: np.ndarray, rng: np.random.Generator, rate: float, decay: float = 0.004) -> np.ndarray:
+    """Fire crackle: sparse tiny pops (about `rate` a second) of bright noise,
+    each a few milliseconds long, with random loudness."""
+    pops = np.zeros(t.size)
+    count = max(int(rate * t[-1]), 1)
+    at = rng.integers(0, t.size, count)
+    pops[at] = rng.uniform(0.2, 1.0, count) * rng.choice([-1.0, 1.0], count)
+    kernel_t = seconds(decay * 5.0)
+    kernel = rng.standard_normal(kernel_t.size) * np.exp(-kernel_t / decay)
+    return highpass(np.convolve(pops, kernel)[:t.size], 1800.0)
+
+
+def roar(t: np.ndarray, rng: np.random.Generator, cutoff, q: float = 0.8) -> np.ndarray:
+    """The body of a fire: dark noise that churns (its brightness wanders)."""
+    body = svf(pink_noise(t.size, rng), cutoff * 1.25 ** wander(t, rng, 6.0), q, "low")
+    return body / np.max(np.abs(body))
+
+
+def ghost(t: np.ndarray, rng: np.random.Generator, frequency: np.ndarray, voices: int = 4,
+          detune: float = 0.012) -> np.ndarray:
+    """Souls' voice: a few slightly detuned hollow tones that waver, with a
+    breath of noise around their pitch — a choir of "oo" more felt than sung."""
+    out = np.zeros(t.size)
+    for k in range(voices):
+        shift = 1.0 + detune * (k - (voices - 1) / 2.0) + rng.uniform(-0.003, 0.003)
+        vibrato = 1.0 + 0.012 * np.sin(2.0 * np.pi * rng.uniform(4.5, 6.5) * t + rng.uniform(0, 6.3))
+        phase = 2.0 * np.pi * np.cumsum(frequency * shift * vibrato) / RATE
+        out += np.sin(phase) + 0.25 * np.sin(2.0 * phase + 0.7) + 0.08 * np.sin(3.0 * phase)
+    out /= np.max(np.abs(out))
+    breath = bandpass(pink_noise(t.size, rng), frequency * 1.5, 3.0)
+    breath /= np.max(np.abs(breath))
+    return out + 0.35 * breath
+
+
+def boom(t: np.ndarray, rng: np.random.Generator, at: float, decay: float, depth: float = 140.0) -> np.ndarray:
+    """A low blow at `at` seconds: dark noise and a falling sub tone, swelling
+    in over ~8 ms (no click) and dying over `decay`."""
+    after = np.maximum(t - at, 0.0)
+    env = np.sin(0.5 * np.pi * np.minimum(after / 0.008, 1.0)) ** 2 * np.exp(-after / decay)
+    env[t < at] = 0.0
+    thump = svf(pink_noise(t.size, rng), glide(t, [(0.0, depth * 3.0), (at + 0.001, depth * 3.0),
+                                                    (t[-1] + 0.01, depth * 0.6)]), 0.8, "low")
+    thump /= np.max(np.abs(thump))
+    sub = np.sin(2.0 * np.pi * np.cumsum(glide(t, [(0.0, 70.0), (at + 0.001, 70.0), (at + decay * 3.0, 38.0),
+                                                    (t[-1] + 1.0, 38.0)])) / RATE)
+    return (thump + 0.8 * sub) * env
+
+
+def devourer_swipe(variant: int) -> np.ndarray:
+    """LMB: a claw of fire cuts the air — a short bright "fshh" that drops as
+    the arc sweeps, a churn of flame under it and a few sparks after.
+    Comes about three times a second when held, so it stays short and soft."""
+    rng = np.random.default_rng(20000 + variant)
+    jitter = lambda spread: 1.0 + rng.uniform(-spread, spread)
+    t = seconds(0.34)
+    cutoff = glide(t, [(0.0, 1200.0), (0.05, 4200.0 * jitter(0.12)), (0.34, 700.0)])
+    cut = svf(pink_noise(t.size, rng), cutoff, 1.4, "band")
+    cut /= np.max(np.abs(cut))
+    flame = roar(t, rng, 900.0 * jitter(0.1))
+    sparks = crackle(t, rng, 45.0)
+    sparks *= np.clip((t - 0.06) / 0.05, 0.0, 1.0)
+    sound = (cut + 0.45 * flame) * whoosh_envelope(t, 0.045 * jitter(0.2)) + 0.35 * sparks * np.exp(-t / 0.12)
+    return finish(soft_edges(highpass(sound, 90.0), 0.002, 0.04), -3.0)
+
+
+def devourer_swipe_hit(variant: int) -> np.ndarray:
+    """LMB on a foe: the claws bite — a dull short thud and the hiss of a sear."""
+    rng = np.random.default_rng(21000 + variant)
+    t = seconds(0.3)
+    thud = boom(t, rng, 0.0, 0.035, 220.0 * (1.0 + rng.uniform(-0.1, 0.1)))
+    sizzle = highpass(pink_noise(t.size, rng), 2500.0)
+    sizzle /= np.max(np.abs(sizzle))
+    sizzle *= np.sin(0.5 * np.pi * np.minimum(t / 0.01, 1.0)) ** 2 * np.exp(-t / 0.09)
+    sound = thud + 0.4 * sizzle + 0.4 * crackle(t, rng, 60.0) * np.exp(-t / 0.08)
+    return finish(soft_edges(sound, 0.001, 0.05), -3.0)
+
+
+def devourer_brand_cast(variant: int) -> np.ndarray:
+    """RMB: the sigil burns itself into the ground — a crackling hiss and a
+    low hum that swell for the 0.4 s before the blast (brand.gd)."""
+    rng = np.random.default_rng(22000 + variant)
+    t = seconds(0.42)
+    swell = (t / t[-1]) ** 1.6
+    hiss = svf(pink_noise(t.size, rng), glide(t, [(0.0, 900.0), (0.42, 3600.0)]), 1.2, "band")
+    hiss /= np.max(np.abs(hiss))
+    hum_f = glide(t, [(0.0, 80.0), (0.42, 120.0)])
+    phase = 2.0 * np.pi * np.cumsum(hum_f) / RATE
+    hum = np.sin(phase) + 0.4 * np.sin(2.0 * phase) + 0.2 * np.sin(3.0 * phase)
+    sound = (0.6 * hiss + 0.5 * hum) * swell + 0.5 * crackle(t, rng, 70.0) * swell
+    return finish(soft_edges(highpass(sound, 50.0), 0.01, 0.02), -3.0)
+
+
+def devourer_brand_blast(variant: int) -> np.ndarray:
+    """RMB, the blast: a deep boom, a column of fire roaring up and dying
+    down, and crackling embers falling after it."""
+    rng = np.random.default_rng(23000 + variant)
+    jitter = lambda spread: 1.0 + rng.uniform(-spread, spread)
+    t = seconds(1.3)
+    hit = boom(t, rng, 0.0, 0.22 * jitter(0.1), 120.0)
+    fire = roar(t, rng, glide(t, [(0.0, 2600.0 * jitter(0.1)), (0.3, 1300.0), (1.3, 400.0)]))
+    fire *= np.sin(0.5 * np.pi * np.minimum(t / 0.02, 1.0)) ** 2 * np.exp(-t / 0.38)
+    embers = crackle(t, rng, 55.0) * np.clip((t - 0.1) / 0.1, 0.0, 1.0) * np.exp(-t / 0.5)
+    sound = 1.1 * hit + 0.6 * fire + 0.45 * embers
+    return finish(soft_edges(highpass(sound, 30.0), 0.001, 0.15), -2.0, drive=1.4)
+
+
+def devourer_dash(variant: int) -> np.ndarray:
+    """Shift: the body bursts into flame and throws itself forward — a "vuff"
+    of ignition, a rush of fire that tears past and crackles out."""
+    rng = np.random.default_rng(24000 + variant)
+    jitter = lambda spread: 1.0 + rng.uniform(-spread, spread)
+    t = seconds(0.55)
+    ignite = boom(t, rng, 0.0, 0.05, 260.0)
+    cutoff = glide(t, [(0.0, 700.0), (0.08, 3800.0 * jitter(0.1)), (0.55, 600.0)])
+    rush = svf(pink_noise(t.size, rng), cutoff, 0.9, "low")
+    rush /= np.max(np.abs(rush))
+    flame = roar(t, rng, 1100.0)
+    sound = 0.7 * ignite + (rush + 0.5 * flame) * whoosh_envelope(t, 0.06 * jitter(0.2)) \
+        + 0.35 * crackle(t, rng, 70.0) * np.exp(-t / 0.2)
+    return finish(soft_edges(highpass(sound, 50.0), 0.001, 0.06), -3.0)
+
+
+# Exodus winds up this long (exodus.gd: windup); the gathering sound fills it.
+EXODUS_WINDUP = 0.8
+
+
+def devourer_exodus_gather(_variant: int) -> np.ndarray:
+    """R, the wind-up: the souls are drawn into the chest — a rising whisper
+    of air and a choir of hollow voices climbing and swelling to the release,
+    cut off right at it (the release sound takes over)."""
+    rng = np.random.default_rng(25000)
+    t = seconds(EXODUS_WINDUP + 0.02)
+    share = np.clip(t / EXODUS_WINDUP, 0.0, 1.0)
+    voices = ghost(t, rng, glide(t, [(0.0, 140.0), (EXODUS_WINDUP, 290.0)]), voices=5, detune=0.018)
+    pull = svf(pink_noise(t.size, rng), glide(t, [(0.0, 500.0), (EXODUS_WINDUP, 3200.0)]), 1.3, "band")
+    pull /= np.max(np.abs(pull))
+    sound = (0.7 * voices + 0.6 * pull) * share ** 1.8
+    return finish(soft_edges(highpass(sound, 60.0), 0.02, 0.025), -3.0)
+
+
+def devourer_exodus_release(variant: int) -> np.ndarray:
+    """R, the release: the souls burst out — a heavy blow, a rush of air
+    flung outwards and the souls' wail, falling and fading as they fly."""
+    rng = np.random.default_rng(26000 + variant)
+    t = seconds(1.6)
+    hit = boom(t, rng, 0.0, 0.3, 100.0)
+    rush = svf(pink_noise(t.size, rng), glide(t, [(0.0, 5000.0), (0.25, 2200.0), (1.6, 500.0)]), 0.8, "low")
+    rush /= np.max(np.abs(rush))
+    rush *= np.sin(0.5 * np.pi * np.minimum(t / 0.01, 1.0)) ** 2 * np.exp(-t / 0.35)
+    wail = ghost(t, rng, glide(t, [(0.0, 520.0 * (1.0 + rng.uniform(-0.05, 0.05))), (0.15, 600.0),
+                                   (1.6, 230.0)]), voices=6, detune=0.03)
+    wail *= np.sin(0.5 * np.pi * np.minimum(t / 0.03, 1.0)) ** 2 * np.exp(-t / 0.55)
+    sound = 1.0 * hit + 0.55 * rush + 0.6 * wail
+    return finish(soft_edges(highpass(sound, 30.0), 0.001, 0.2), -2.0, drive=1.2)
+
+
+def soul_lost(variant: int) -> np.ndarray:
+    """A blow knocks a soul out: a short hollow whimper falling away."""
+    rng = np.random.default_rng(28000 + variant)
+    t = seconds(0.45)
+    start = 560.0 * (1.0 + rng.uniform(-0.06, 0.06))
+    voice = ghost(t, rng, glide(t, [(0.0, start), (0.45, start * 0.55)]), voices=3, detune=0.02)
+    voice *= whoosh_envelope(t, 0.03)
+    return finish(soft_edges(highpass(voice, 120.0), 0.002, 0.06), -3.0)
+
+
 # name -> (builder, variants); 0 variants = a single file <name>.wav.
 SOUNDS = {
     "runner_step": (runner_step, 4),
@@ -546,6 +714,15 @@ SOUNDS = {
     "acorn_thud": (acorn_thud, 2),
     "branch_crack": (branch_crack, 0),
     "puffball_pop": (puffball_pop, 2),
+
+    "devourer_swipe": (devourer_swipe, 3),
+    "devourer_swipe_hit": (devourer_swipe_hit, 3),
+    "devourer_brand_cast": (devourer_brand_cast, 2),
+    "devourer_brand_blast": (devourer_brand_blast, 2),
+    "devourer_dash": (devourer_dash, 2),
+    "devourer_exodus_gather": (devourer_exodus_gather, 0),
+    "devourer_exodus_release": (devourer_exodus_release, 2),
+    "soul_lost": (soul_lost, 2),
 }
 
 

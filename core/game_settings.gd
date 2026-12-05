@@ -8,6 +8,8 @@ extends Node
 signal info_panel_changed(shown: bool)
 ## The developer start changed (dev_start; empty: none).
 signal dev_start_changed(id: StringName)
+## The developer's Wanderer changed (dev_wanderer).
+signal dev_wanderer_changed(id: StringName)
 signal damage_vignette_changed()
 signal volume_changed(bus: StringName, value: float)
 signal display_changed()
@@ -88,6 +90,9 @@ var damage_vignette_directional := false
 ## Developer menu: «Играть» opens this map (NelvarLocationDef.id in the catalog)
 ## instead of a random one; empty: a random one. Public builds ignore it.
 var dev_start := StringName()
+## Developer menu: «Играть» starts the run as this Wanderer (NelvarWanderers). Public
+## builds ignore it and play Air.
+var dev_wanderer := NelvarWanderers.AIR
 ## Volume per audio bus, 0..1 (default_bus_layout.tres): everything, music,
 ## sound effects.
 const VOLUME_BUSES: Array[StringName] = [&"Master", &"Music", &"SFX"]
@@ -130,6 +135,8 @@ func _ready() -> void:
 	if loaded == OK:
 		show_info_panel = _flag(config, "hud", "show_info_panel", show_info_panel)
 		dev_start = _load_dev_start(config)
+		var wanderer := StringName(str(config.get_value("dev", "wanderer", NelvarWanderers.AIR)))
+		dev_wanderer = wanderer if NelvarWanderers.has(wanderer) else NelvarWanderers.AIR
 		if config.has_section_key("hud", "damage_vignette"):
 			damage_vignette = _snap_vignette(_number(config, "hud", "damage_vignette", damage_vignette))
 		elif config.has_section_key("hud", "damage_vignette_level"):
@@ -403,6 +410,15 @@ func set_dev_start(id: StringName) -> void:
 	dev_start_changed.emit(id)
 
 
+## Developer menu: «Играть» starts the run as Wanderer `id` (NelvarWanderers).
+func set_dev_wanderer(id: StringName) -> void:
+	if id == dev_wanderer or not NelvarWanderers.has(id):
+		return
+	dev_wanderer = id
+	_save()
+	dev_wanderer_changed.emit(id)
+
+
 ## The saved developer start. Settings saved before the catalog kept one flag per map;
 ## the first of them that is on is taken (they excluded each other).
 static func _load_dev_start(config: ConfigFile) -> StringName:
@@ -494,6 +510,7 @@ func _save() -> void:
 		config = ConfigFile.new()
 	config.set_value("hud", "show_info_panel", show_info_panel)
 	config.set_value("dev", "start", String(dev_start))
+	config.set_value("dev", "wanderer", String(dev_wanderer))
 	for key: String in LEGACY_STARTS:
 		if config.has_section_key("dev", key):
 			config.erase_section_key("dev", key)

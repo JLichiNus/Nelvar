@@ -4,7 +4,9 @@ extends "res://tests/support/nelvar_test.gd"
 ## option per map. Every map builds on the shared frame (NelvarLocation) and gets the
 ## shared interface (ui/location_ui/location_ui.tscn) bound to its own player — health,
 ## abilities, level, the damage vignette, the mutations, the pause menu and the cursor of
-## its reality, the info panel's title with the seed; F3 and the wheel are handled.
+## its reality, the info panel's title with the seed; F3 and the wheel are handled. A run of
+## another Wanderer (the Soul Devourer) swaps it in for the map's own player, and the
+## developer menu picks which Wanderer «Играть» starts as.
 ## Run: godot --headless --path . --script tests/test_locations.gd
 
 ## Maps without a debug view on F3.
@@ -22,9 +24,11 @@ func _run() -> void:
 	var catalog := NelvarLocations.catalog()
 	_check_catalog(catalog)
 	await _check_dev_start(catalog)
+	await _check_dev_wanderer()
 	for location in catalog.locations:
 		await _check_location(location)
-	_finish("%d location checks; the catalog, the developer start and %d maps on the shared frame and interface." % [
+		await _check_wanderer_swap(location)
+	_finish("%d location checks; the catalog, the developer start and Wanderer and %d maps on the shared frame and interface." % [
 		_checks, catalog.locations.size()])
 
 
@@ -48,8 +52,10 @@ func _check_location(location: NelvarLocationDef) -> void:
 		game.queue_free()
 		await process_frame
 		return
-	for widget in [^"HUD/DamageVignette", ^"HUD/HealthBar", ^"HUD/AbilityBar", ^"HUD/LevelLine", ^"MutationHud"]:
+	for widget in [^"HUD/DamageVignette", ^"HUD/HealthBar", ^"HUD/AbilityBar", ^"HUD/SoulBar", ^"HUD/LevelLine", ^"MutationHud"]:
 		_check(ui.get_node(widget).get(&"player") == player, "%s: %s is not bound to the player" % [name, widget])
+	_check((ui.get_node(^"HUD/AbilityBar") as Control).visible and player.abilities().size() == 4, "%s: Air ability bar" % name)
+	_check(not (ui.get_node(^"HUD/SoulBar") as Control).visible, "%s: Air soul bar visible" % name)
 	# The Rejection and its meter on the elemental maps, neither in the Void.
 	var bar: Node = ui.get_node_or_null(^"HUD/IntoleranceBar")
 	if location.rejection:
@@ -161,7 +167,89 @@ func _check_dev_start(catalog: NelvarLocationCatalog) -> void:
 	_check(now == saved, "A test wrote the player's settings file %s" % path)
 
 
+## «Странник» on the developer page: one row over the Wanderers, tied to dev_wanderer both
+## ways; the settings file stays as it was.
+func _check_dev_wanderer() -> void:
+	var settings: Node = root.get_node("GameSettings")
+	var path: String = settings.PATH
+	var saved := FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else PackedByteArray()
+	var was: StringName = settings.dev_wanderer
+	_check(was == NelvarWanderers.AIR, "A test does not start as the Air Wanderer")
+	settings.set_dev_wanderer(&"no_such_wanderer")
+	_check(settings.dev_wanderer == was, "An unknown Wanderer was taken")
+	var panel: Control = load("res://ui/settings/settings_panel.tscn").instantiate()
+	root.add_child(panel)
+	await process_frame
+	var row := panel.get_node("%DevPage").get_node_or_null("Wanderer") as NelvarOptionRow
+	_check(row != null and row.options.size() == NelvarWanderers.ALL.size(), "The developer menu has no Wanderer row")
+	if row != null:
+		row._step(1, false)
+		_check(settings.dev_wanderer == NelvarWanderers.SOUL_DEVOURER, "The row did not pick the Soul Devourer")
+		settings.set_dev_wanderer(NelvarWanderers.AIR)
+		_check(row.index == 0, "The row did not follow the setting")
+	panel.queue_free()
+	await process_frame
+	settings.dev_wanderer = was
+	var now := FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else PackedByteArray()
+	_check(now == saved, "A test wrote the player's settings file %s" % path)
+
+
 # --- Every map -------------------------------------------------------------------------
+
+## A Soul Devourer run: the map's own Air player is gone, the Devourer stands in its place,
+## the interface and the spawner know it, it has no Air abilities on the HUD and walks.
+func _check_wanderer_swap(location: NelvarLocationDef) -> void:
+	var game = (load(location.scene) as PackedScene).instantiate()
+	game.visit = NelvarVisit.standalone(game.definition, SEED)
+	game.visit.run.wanderer = NelvarWanderers.SOUL_DEVOURER
+	root.add_child(game)
+	for frame in 3:
+		await process_frame
+	var name := location.scene.get_file()
+	var player := game.player as NelvarPlayer
+	_check(player is NelvarSoulDevourer and player.name == &"Player", "%s did not swap in the Soul Devourer" % name)
+	_check(get_nodes_in_group(&"player").size() == 1, "%s: %d players" % [name, get_nodes_in_group(&"player").size()])
+	if not player is NelvarSoulDevourer:
+		game.queue_free()
+		await process_frame
+		return
+	for widget in [^"HUD/DamageVignette", ^"HUD/HealthBar", ^"HUD/AbilityBar", ^"HUD/SoulBar", ^"HUD/LevelLine", ^"MutationHud"]:
+		_check(game.ui.get_node(widget).get(&"player") == player, "%s: %s is not bound to the Devourer" % [name, widget])
+	_check((game.ui.get_node(^"HUD/AbilityBar") as CanvasItem).visible and player.abilities() == [&"swipe", &"brand", &"dash", &"exodus"], "%s: Devourer ability bar" % name)
+	_check((game.ui.get_node(^"HUD/SoulBar") as CanvasItem).visible, "%s: Devourer soul bar hidden" % name)
+	if game.enemy_spawner != null:
+		_check(game.enemy_spawner.player == player, "%s: the spawner hunts someone else" % name)
+	_check((player.get_node(^"Mutations") as NelvarMutationDirector).player_version == NelvarMutation.Version.FIRE,
+		"%s: the Devourer's version is not Fire" % name)
+	_check(is_equal_approx(player.get_max_health(), 120.0), "%s: the Devourer has %s HP" % [name, player.get_max_health()])
+	# It turns to the cursor through its views instead of mirroring.
+	var body := player.body_visual as NelvarSoulDevourerBody
+	# Idle and every attack, each in all its views.
+	var frames := body.sprite.sprite_frames
+	var bases: Array = [&"idle"] + NelvarSoulDevourerBody.ATTACK_PRIORITY.keys()
+	var missing := bases.filter(func(base: StringName) -> bool:
+		return range(NelvarSoulDevourerBody.VIEWS).any(func(v: int) -> bool:
+			return not frames.has_animation(StringName("%s_%d" % [base, v]))))
+	_check(missing.is_empty() and frames.get_animation_names().size() == bases.size() * NelvarSoulDevourerBody.VIEWS,
+		"%s: the Devourer lacks views of %s (%d animations)" % [name, missing, frames.get_animation_names().size()])
+	for aim: Vector2 in [Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2.UP]:
+		body.animate(Vector2.ZERO, aim, false, false)
+		var expected := StringName("idle_%d" % NelvarSoulDevourerBody.view_for(aim))
+		_check(body.sprite.animation == expected and body.scale.x > 0.0,
+			"%s: looking %s the Devourer plays %s" % [name, aim, body.sprite.animation])
+	_check(NelvarSoulDevourerBody.view_for(Vector2.DOWN) == 6 and NelvarSoulDevourerBody.view_for(Vector2.UP) == 18
+		and NelvarSoulDevourerBody.view_for(Vector2(1, 0.5).normalized()) == 3,
+		"The Devourer's views do not follow the screen")
+	var from := player.global_position
+	Input.action_press(&"move_right")
+	for frame in 10:
+		await physics_frame
+	Input.action_release(&"move_right")
+	_check(player.global_position.x > from.x + 5.0, "%s: the Devourer does not walk" % name)
+	game.queue_free()
+	await process_frame
+	await process_frame
+
 
 func _extends(script: Script, path: String) -> bool:
 	while script != null:

@@ -32,6 +32,7 @@ const TESTS := [
 	["whistler", [], 120],
 	["runner", [], 120],
 	["hopper", [], 120],
+	["devourer", [], 120],
 	["settings", [], 120],
 	["ui", [], 120],
 ]
