@@ -5,11 +5,13 @@ extends "res://tests/support/enemy_test.gd"
 ## wave turns the spit away; the bite boils, lunges and hurts a player by the lava, not one
 ## who stepped aside after the lock, and leaves the shark on the shore for a second before
 ## it slides back; compression keeps it out; pushed into the lava it dives unhurt; it never
-## swims onto land and goes deep to get across it; it dies.
+## swims onto land and goes deep to get across it; with no player about it hunts a
+## Pterodactyl resting by the lava; it dies.
 ## Run: godot --headless --path . --script tests/test_shark.gd
 
 const SHARK_SCENE := preload("res://enemies/shark/shark.tscn")
 const SHOT_SCENE := preload("res://attacks/wind_projectile/wind_projectile.tscn")
+const PTERO_SCENE := preload("res://enemies/pterodactyl/pterodactyl.tscn")
 const State := NelvarShark.State
 
 
@@ -53,10 +55,11 @@ func _run() -> void:
 	await _check_hold()
 	await _check_fall()
 	await _check_swim()
+	await _check_prey()
 	await _check_death()
 	if is_instance_valid(_world):
 		_world.free()
-	_finish("%d shark checks; art, hidden, spit, step aside, deflect, bite, dodge, hold, fall, swim, death." % _checks)
+	_finish("%d shark checks; art, hidden, spit, step aside, deflect, bite, dodge, hold, fall, swim, prey, death." % _checks)
 
 
 func _add_shark(at: Vector2, ground: NelvarGround, delay := 0.05) -> NelvarShark:
@@ -286,6 +289,26 @@ func _check_swim() -> void:
 			shallow += 1
 	_check(deep and shark.global_position.x < 0.0 and shallow == 0,
 		"Did not get across the land by going deep (at %s, deep %s)" % [shark.global_position.round(), deep])
+
+
+# No player about: a Pterodactyl resting by the lava is its prey.
+func _check_prey() -> void:
+	_fresh_world()
+	var ground := LavaGround.new()
+	var ptero := PTERO_SCENE.instantiate() as NelvarPterodactyl
+	ptero.position = Vector2(30, 0)
+	ptero.ground = ground
+	ptero.run_speed = 0.0
+	_world.add_child(ptero)
+	var shark := _add_shark(Vector2(-200, 0), ground)
+	shark.hunt_chance = 1.0
+	await _wait_frames(2)
+	ptero._enter(NelvarPterodactyl.State.REST, 100.0)
+	shark._hunt_left = 0.0
+	shark._bite_cooldown_left = 0.0
+	await _wait_frames(3)
+	_check(shark.state() == State.AMBUSH and shark._victim == ptero,
+		"Did not hunt the resting Pterodactyl (state %d)" % shark.state())
 
 
 func _check_death() -> void:

@@ -34,6 +34,13 @@ const SHOVE_GUARD := 1.0
 ## divided by the traction, up to this many times (the push is the same, so the slide is
 ## longer). Every pusher gets it; on ordinary ground nothing changes.
 const SHOVE_ICE_STRETCH := 2.5
+## A carrier that is gone (the map changed under it) drops the player by itself: this
+## much damage from GRAB_LOOSE_HEIGHT up (less from lower, never under GRAB_LOOSE_MIN),
+## over GRAB_LOOSE_FALL seconds.
+const GRAB_LOOSE_DAMAGE := 12.0
+const GRAB_LOOSE_HEIGHT := 56.0
+const GRAB_LOOSE_MIN := 3.0
+const GRAB_LOOSE_FALL := 0.25
 
 @export_category("Movement")
 @export var speed: float = 300.0
@@ -143,6 +150,17 @@ var _shove_push := Vector2.ZERO
 var _shove_time := 0.0
 var _shove_duration := 0.0
 var _shove_guard_left := 0.0
+# В когтях (grab()): кто держит, на какой высоте тело; падение после release().
+var _grabbed := false
+var _carrier: Node2D
+var _grab_height := 0.0
+var _dropping := false
+var _drop_time := 0.0
+var _drop_duration := 0.0
+var _drop_from := 0.0
+var _drop_damage := 0.0
+## Where the AimPivot rests (grab() lifts it with the body, so shots leave from it).
+var _aim_rest_y := 0.0
 var _max_health_now := 0.0
 # Health shown by the bar, so regeneration does not spam health_changed.
 var _shown_health := 0
@@ -198,6 +216,7 @@ func _ready() -> void:
 	# Enemies report kills to this group (register_kill).
 	add_to_group(&"player")
 	(collision_shape.shape as CircleShape2D).radius = BODY_RADIUS
+	_aim_rest_y = aim_pivot.position.y
 	boost_duration_timer.timeout.connect(_on_boost_duration_timeout)
 	boost_cooldown_timer.timeout.connect(_on_boost_cooldown_timeout)
 
@@ -267,6 +286,9 @@ func _physics_process(delta: float) -> void:
 	_shove_guard_left = maxf(_shove_guard_left - delta, 0.0)
 	body_visual.hold_facing(delta)
 	_regenerate(delta)
+	if is_grabbed():
+		_update_grab(delta)
+		return
 
 	var direction := Input.get_vector(
 		"move_left",
@@ -368,7 +390,7 @@ func slow_down(scale: float) -> void:
 
 
 func is_airborne() -> bool:
-	return _speed_boost_state == SpeedBoostState.ACTIVE or is_launched()
+	return _speed_boost_state == SpeedBoostState.ACTIVE or is_launched() or is_grabbed()
 
 
 ## True while thrown through the air (launch()).
@@ -459,6 +481,107 @@ func _update_launch(direction: Vector2, delta: float) -> void:
 	_update_animation(direction)
 
 
+## Taken up by `carrier` (an enemy that carries the player: the Pterodactyl). From now
+## the carrier places the player every physics frame (carry_to) and lets go (release); in
+## its claws the player cannot move or fly but aims and attacks, and is airborne (lava,
+## geysers and enemies below do not reach them). Refused (false) when dead, falling, held,
+## in the air or still standing firm after a shove (SHOVE_GUARD: a grab is a jerk too).
+func grab(carrier: Node2D) -> bool:
+	if not is_grabbable():
+		return false
+	_grabbed = true
+	_carrier = carrier
+	_dropping = false
+	_grab_height = 0.0
+	_is_running = false
+	_landing_pending = false
+	_end_shove()
+	velocity = Vector2.ZERO
+	set_collision_mask_value(LOW_OBSTACLE_LAYER_NUMBER, false)
+	body_visual.stop_tween()
+	return true
+
+
+## In the claws: the player's ground point and how high the body is held over it. The
+## carrier checked the way beforehand: nothing is in it.
+func carry_to(point: Vector2, height: float) -> void:
+	if not _grabbed or _dropping:
+		return
+	global_position = point
+	_set_lift(height)
+
+
+## Can be taken up now (grab() would take): on the ground, not standing firm after a shove.
+func is_grabbable() -> bool:
+	return not (_is_dead or _is_falling or held or rejected or is_airborne() or _shove_guard_left > 0.0)
+
+
+## The claws open: the body falls from where it is to the ground in `fall_time` (faster
+## and faster), then takes `damage` (past the invulnerability, like a fall) and stands
+## firm for SHOVE_GUARD.
+func release(fall_time: float, damage: float) -> void:
+	if not _grabbed or _dropping:
+		return
+	_carrier = null
+	_dropping = true
+	_drop_time = 0.0
+	_drop_duration = maxf(fall_time, 0.01)
+	_drop_from = _grab_height
+	_drop_damage = damage
+
+
+## In the claws or falling from them.
+func is_grabbed() -> bool:
+	return _grabbed
+
+
+## The body's height over the ground in the claws or falling from them (0 otherwise).
+func grab_height() -> float:
+	return _grab_height if _grabbed else 0.0
+
+
+func _update_grab(delta: float) -> void:
+	velocity = Vector2.ZERO
+	_is_running = false
+	if not _dropping and not is_instance_valid(_carrier):
+		release(GRAB_LOOSE_FALL, maxf(GRAB_LOOSE_MIN, GRAB_LOOSE_DAMAGE * _grab_height / GRAB_LOOSE_HEIGHT))
+	if _dropping:
+		_drop_time += delta
+		var t := clampf(_drop_time / _drop_duration, 0.0, 1.0)
+		_set_lift(_drop_from * (1.0 - t * t))
+		if t >= 1.0:
+			_land_from_grab()
+			return
+	_update_animation(Vector2.ZERO)
+
+
+func _land_from_grab() -> void:
+	var damage := _drop_damage
+	_clear_grab()
+	sounds.land_sound.play()
+	_update_animation(Vector2.ZERO)
+	_shove_guard_left = SHOVE_GUARD
+	take_damage(damage, Vector2.INF, true)
+
+
+## Out of the claws at once, on the ground, unhurt (a fall into the abyss, a death).
+func _clear_grab() -> void:
+	if not _grabbed:
+		return
+	_grabbed = false
+	_dropping = false
+	_carrier = null
+	_drop_damage = 0.0
+	_set_lift(0.0)
+	set_collision_mask_value(LOW_OBSTACLE_LAYER_NUMBER, _speed_boost_state != SpeedBoostState.ACTIVE)
+
+
+func _set_lift(height: float) -> void:
+	_grab_height = height
+	body_visual.position.y = body_visual.rest_position.y - height
+	aim_pivot.position.y = _aim_rest_y - height
+
+
 ## In flight the player passes over enemies and hazards unharmed, unless a
 ## mutation (Полый вихрь) took that away.
 func is_flight_protected() -> bool:
@@ -498,6 +621,7 @@ func is_falling() -> bool:
 func fall_into_abyss(duration: float, tint := ABYSS_TINT) -> void:
 	if _is_dead or _is_falling:
 		return
+	_clear_grab()
 	_is_falling = true
 	_is_running = false
 	_end_shove()
@@ -513,6 +637,7 @@ func recover_at(point: Vector2) -> void:
 	if not _is_falling or _is_dead:
 		return
 	_is_falling = false
+	_clear_grab()
 	_end_shove()
 	body_visual.stop_tween()
 	global_position = point
@@ -630,6 +755,7 @@ func _check_enemy_contact() -> void:
 
 
 func _die() -> void:
+	_clear_grab()
 	_is_dead = true
 	_invulnerability_left = 0.0
 	velocity = Vector2.ZERO
@@ -641,7 +767,8 @@ func _die() -> void:
 
 
 func _try_speed_boost() -> void:
-	if _speed_boost_state != SpeedBoostState.READY:
+	# No flight in the claws.
+	if _speed_boost_state != SpeedBoostState.READY or is_grabbed():
 		return
 	_speed_boost_state = SpeedBoostState.ACTIVE
 	# В полёте мелкие валуны остаются внизу.

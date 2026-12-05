@@ -21,7 +21,8 @@ extends NelvarEnemy
 ##
 ## Where the lava does not lead to its target (a floe across the way, a ford too
 ## shallow), it goes deep and comes up somewhere nearer (DEEP). Before it notices the
-## player it circles its pool, and now and then bites a Fire Hopper at the lava's edge.
+## player it circles its pool, and now and then bites a Fire Hopper or a resting
+## Pterodactyl at the lava's edge.
 
 enum State { ROAM, STALK, AMBUSH, BOIL, SURFACE, OUT, DIVE, LUNGE, LINGER, RETURN, DEEP }
 enum Pose { FIN_0, FIN_1, FIN_2, BOIL, SURFACE, SPIT, OUT, DIVE, LUNGE, LINGER_0, LINGER_1 }
@@ -75,7 +76,7 @@ const HIDDEN_STATES: Array[State] = [State.ROAM, State.STALK, State.AMBUSH, Stat
 ## Before the player: circling its pool this far from where it settled, going deep now and then.
 @export var roam_radius: float = 260.0
 @export var roam_deep_gap := Vector2(10.0, 16.0)
-## Fire Hoppers by the lava: a bite at one with this chance, no more often than this.
+## Fire Hoppers (and resting Pterodactyls) by the lava: a bite at one with this chance, no more often than this.
 @export var hunt_chance: float = 0.5
 @export var hunt_gap: float = 8.0
 
@@ -515,13 +516,14 @@ func _roam_point(open: bool) -> Vector2:
 	return Vector2.INF
 
 
-## A Fire Hopper by the lava: now and then, an ambush.
+## A Fire Hopper or a resting Pterodactyl by the lava: now and then, an ambush.
 func _hunt() -> bool:
 	if _hunt_left > 0.0 or _bite_cooldown_left > 0.0 or not _can_attack():
 		return false
 	_hunt_left = 0.5
 	for enemy in NelvarEnemy.on_ground(get_tree()):
-		if not (enemy is NelvarHopper) or enemy.global_position.distance_squared_to(global_position) > 700.0 * 700.0:
+		var prey := enemy is NelvarHopper or (enemy is NelvarPterodactyl and (enemy as NelvarPterodactyl).is_resting())
+		if not prey or enemy.global_position.distance_squared_to(global_position) > 700.0 * 700.0:
 			continue
 		var shore := _shore_near(enemy.global_position)
 		if shore == Vector2.INF:
@@ -792,6 +794,9 @@ func _bite_now() -> void:
 	for enemy in NelvarEnemy.on_ground(get_tree()):
 		if enemy != self and enemy.global_position.distance_to(at) < bite_radius + 10.0:
 			enemy.take_damage(bite_damage)
+			# A resting Pterodactyl goes up crying.
+			if enemy is NelvarPterodactyl:
+				(enemy as NelvarPterodactyl).startle()
 
 
 func _update_linger(delta: float) -> void:

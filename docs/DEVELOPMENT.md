@@ -100,6 +100,19 @@ traction, up to `SHOVE_ICE_STRETCH` (2.5) times, so the same push slides further
 guard grows by the same stretch; at traction 1 nothing changes. The
 crater's splashes and the thicket's branches still add to `velocity` directly.
 
+`NelvarPlayer.grab(carrier)` is how an enemy carries the player through the air (the
+Pterodactyl). It is refused (`is_grabbable()` false) when dead, falling, held, in the air
+or within `SHOVE_GUARD` of a shove: a grab is a jerk too. In the claws the carrier places
+the player every physics frame with `carry_to(point, height)` (the ground point, and the
+body and the `AimPivot` lifted by `height`, so shots leave from the body); the player
+cannot move or fly but aims and attacks, and `is_airborne()` is true (lava, geysers,
+enemies and the volcano's floes leave them alone, nothing hurts them but the fall).
+`release(fall_time, damage)` lets go: the body falls faster and faster to the ground,
+then takes `damage` piercing the invulnerability and stands firm for `SHOVE_GUARD`.
+`is_grabbed()` is true in the claws and during the fall, `grab_height()` is the body's
+height. A carrier that is gone lets the player drop by itself (damage by height);
+`fall_into_abyss`, `recover_at` and death end a grab unhurt.
+
 The player reads its characteristics from `NelvarStats`
 (`mutations/stats.gd`) instead of its own exports, so that mutations can change
 them. The exports are only the base values.
@@ -347,6 +360,24 @@ and behaviour are in `GDD.md` §4.
   lights its boils (`NelvarShark.flares()`). Before the player it circles its pool and
   bites Fire Hoppers by the lava. The console's `/spawn shark` brings it up in the lava
   nearest the cursor (within 300), or refuses where there is none.
+- **Птица** (`enemies/pterodactyl/`, the volcano only) — the first enemy that carries the
+  player (`NelvarPlayer.grab`). Its origin is its shadow on the ground, the body
+  `_height` over it (80 hunting) and, in the stoop, off it by `_offset`; its collider is a
+  circle on the body (shoot the bird, not the shadow), and in the air its mask is empty and
+  `is_airborne()` true. The shadow and the ring of the grab are `NelvarPterodactylShadow`
+  (its `$Shadow`, z −1), the pass's lane `NelvarPterodactylLane` (top_level, z −1). It
+  circles (`CIRCLE`), stoops (`STOOP`: the shadow follows the player at `stoop_follow` and
+  locks), dives (`SWOOP`) and carries (`CARRY`) only along a way it checked beforehand with
+  `NelvarGround.is_firm_drop` (`_plan_carry`: the dive's way, then turned, then the spot
+  itself), so every drop, early ones too, lands on firm ground; hits are counted in
+  `_on_hurt` and open the claws at `release_hits`, as do compression and `_break_off`.
+  From further off it flies a pass along a locked lane and bites (`PASS_DESCEND`,
+  `PASS`). It rests on firm spots (`LAND`, `REST`, `TAKEOFF`): on the ground (mask World
+  and Edges, collider at its feet, in `on_ground()`), carried by floes; `fall()` into lava
+  burns it (`lava_burn`) and it takes off. `is_resting()` makes it a Fire Shark's prey,
+  and the shark's bite `startle()`s it into the air. Only one attack at a time among all
+  Pterodactyls (`_flock`). Its art is `NelvarPterodactylArt` (from above and in front in
+  the air, from the side on the ground). The console's `/spawn ptero` brings it.
 - **Щитоносец** (`enemies/shield_bearer/`, the ice cave only) — the first enemy with a
   guard on one side: a sharp ice shield in front of its body (`facing`, turning at
   `turn_rate`), a sprite of its own painted in 16 directions with cracks as it wears
@@ -380,7 +411,8 @@ blinking, a sound fading out and handing its dust or air to the parent on death
 (`_leave_behind`). The art is painted once per look and kept by `NelvarEnemyArt`
 (also the round shadow; the whistler's bubbles use it too); the runner's and the
 whistler's pixel painting is in `NelvarRunnerArt` and `NelvarWhistlerArt` (the
-butterfly's in `NelvarButterflyArt`, the shark's in `NelvarSharkArt`), in the colours of
+butterfly's in `NelvarButterflyArt`, the shark's in `NelvarSharkArt`, the pterodactyl's in
+`NelvarPterodactylArt`), in the colours of
 their scenes' exports.
 
 `NelvarEnemy.is_hidden()` (false by default) marks an enemy out of reach for now (a Fire
@@ -393,7 +425,9 @@ enemies and the spawner know of a map: `fall_at` (the map's own kind of drop),
 `is_safe_landing` and `can_spawn_at` are abstract, so a map's data that leaves one
 out does not load; `is_walkable`, `grip_at` (ice), `path_distance` (the cave's
 maze), `nearest_drop` (a brink a push can send the player over: none on open ground),
-`resting_spots` (bushes for a butterfly: none), `swim_depth` and `can_swim_at` (lava a
+`resting_spots` (bushes for a butterfly: none), `is_firm_drop` (where the Pterodactyl may
+drop the player: off every drop by the body's radius and clear of solid things; the crater
+answers `is_safe_landing` and clear of solid things), `swim_depth` and `can_swim_at` (lava a
 Fire Shark swims and comes up in: none; the crater answers from `lava_depth_at` at its
 clock, away from the vent) have answers for open ground. The earth, fire and ice kits extend it; the air
 islands wrap their data in `NelvarIslandsGround`. A map hands its ground to
@@ -494,6 +528,12 @@ Enemies:
   (`shark_spit_*`), bursts out with a splash and a snap of the jaws (`shark_lunge_*`),
   cracks when hit (`shark_hurt_*`) and crumbles into hissing coals (`shark_death_*`).
   Its clot of magma lands with a heavy splat and a sizzle (`magma_splat_*`).
+- **Pterodactyl** beats its leathery wings heavily (`ptero_flap_*`, loud while it
+  carries), cries hoarsely now and then as it circles (`ptero_cry_*`, quiet), shrieks
+  through the stoop (`ptero_screech_*`, 0.8 s), tears the air on the dive and the pass
+  (`ptero_swoop_*`), snaps its beak on a bite (`ptero_bite_*`), clicks its claws on the
+  rock as it runs (`ptero_step_*`), squawks when hit (`ptero_hurt_*`) and falls with a
+  failing cry into a crumble of ash (`ptero_death_*`).
 
 ### Boss sounds
 
@@ -753,8 +793,11 @@ other enemies, nothing for its own hopper; it burns and slows like a splash, its
 cools for 4 s and fades in 4. At most 6 blots, within the 16 splashes. A Fire Shark's
 magma spit makes the same blot (`add_blot(..., damage)`: 10 to the player) where it can
 land on firm ground or a steady floe. The spawner brings fire hoppers (weight 3) and Fire
-Sharks (weight 1, at most 2) through `enemy_kinds`; sharks come up in the lake's lava
-(`NelvarCraterData.can_swim_at`), and their boils light the lava as flares.
+Sharks (weight 1, at most 2) and Pterodactyls (weight 1.5, at most 2) through
+`enemy_kinds`; sharks come up in the lake's lava (`NelvarCraterData.can_swim_at`), and
+their boils light the lava as flares. A grabbed player is airborne, so the floes do not
+carry them and the lava does not burn them; a resting Pterodactyl is on the ground, so
+the floes carry it and a Fire Shark hunts it as it hunts Fire Hoppers.
 
 The floor (`locations/fire/crater/crater_ground.gdshader`) computes the lake, the capes and
 the summit's edge exactly as `NelvarCraterData` does (the edge from a table of
@@ -996,6 +1039,7 @@ godot --headless --path . --script tests/test_whistler.gd
 godot --headless --path . --script tests/test_runner.gd
 godot --headless --path . --script tests/test_butterfly.gd
 godot --headless --path . --script tests/test_shark.gd
+godot --headless --path . --script tests/test_pterodactyl.gd
 godot --headless --path . --script tests/test_hopper.gd
 godot --headless --path . --script tests/test_ants.gd
 godot --headless --path . --script tests/test_settings.gd
@@ -1106,7 +1150,15 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   its time; pushed into the lava it dives unhurt; it never swims into shallow lava and goes
   deep to get across land; death. In the real volcano (`crater`), there is lava to come up
   in away from the vent, the spawner puts a swimming kind there, and sharks of the scene
-  appear in the lava.
+  appear in the lava. With no player about it hunts a Pterodactyl resting by the lava.
+- **Pterodactyl** — circling before the stoop, the stoop no shorter than 0.8 s and its
+  ring locked 0.3 s before the dive; a player walking away from the start of the stoop,
+  or flying, is not taken; a standing player is taken up 56, carried 70 and dropped (12
+  damage, under a second from the grab to the landing, no shove half a second later); by
+  lava (west of x = 0) it carries along the land, and by the very edge it does not dive;
+  three hits or compression open the claws (less damage); the pass bites a player in its
+  lane for 10, not one who stepped aside; resting it is on the ground, pushed into the
+  lava it is burnt and takes off; its death lets the player go and counts.
 - **Shield Bearer** — a shot into the shield wears the shield and not the health, one from
   behind hurts; a broken shield lets a hit from the front through and grows back in 6 s;
   touching the shield hurts, standing close behind does not; the trail shows 0.8 s before

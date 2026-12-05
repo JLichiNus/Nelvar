@@ -52,6 +52,19 @@ func is_walkable(point: Vector2) -> bool:
 	return fall_at(point) == NO_DROP
 
 
+## Firm enough to drop the player on from the air (the Pterodactyl lets go only over it):
+## a body of `radius` at the point stands clear of every drop and of solid things. On
+## open ground that is everywhere off a brink; a map with treacherous ground (the
+## volcano's lava, its sinking stones) answers stricter.
+func is_firm_drop(point: Vector2, radius: float) -> bool:
+	if not is_walkable(point) or hits_solid(point, radius):
+		return false
+	for i in 8:
+		if not is_walkable(point + Vector2.from_angle(TAU * i / 8.0) * radius):
+			return false
+	return true
+
+
 ## How well the feet hold: 1 on ordinary ground, less on ice, where a push dies down
 ## slower and a landing slides on.
 func grip_at(_point: Vector2) -> float:

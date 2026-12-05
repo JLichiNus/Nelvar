@@ -358,6 +358,12 @@ func is_safe_landing(point: Vector2) -> bool:
 	return not _in_fresh_lava(point, 16.0)
 
 
+## Where the Pterodactyl may drop the player: a safe landing (rock or a floe that never
+## sinks, well in from the lava and the edge, out of fresh lava) clear of solid things.
+func is_firm_drop(point: Vector2, radius: float) -> bool:
+	return is_safe_landing(point) and not hits_solid(point, radius)
+
+
 ## Where an enemy may appear: clear rock on the rim or a floe that never sinks (as it is
 ## at `now`), `radius` in from its edge, out of fresh lava.
 func can_spawn_at(point: Vector2, radius: float) -> bool:

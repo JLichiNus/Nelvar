@@ -899,6 +899,106 @@ def shield_death(variant: int) -> np.ndarray:
     return soft_edges(finish(sound, -4.0, 1.2), 0.004, 0.08)
 
 
+# --- the pterodactyl (the volcano) -------------------------------------------------
+
+def ptero_flap(variant: int) -> np.ndarray:
+    """A heavy beat of leathery wings: a low whump of air and a flap of skin."""
+    rng = np.random.default_rng(60000 + variant)
+    t = seconds(0.35)
+    whump = svf(pink_noise(t.size, rng), glide(t, [(0, 900), (0.35, 250)]), 0.8, "low")
+    whump /= np.max(np.abs(whump))
+    skin = bandpass(rng.standard_normal(t.size), 1100 + 120 * variant, 1.2) * np.exp(-t / 0.02)
+    thump = np.sin(2 * np.pi * (75 + 8 * variant) * t) * np.exp(-t / 0.05)
+    sound = whump * whoosh_envelope(t, 0.05) + 0.5 * skin + 0.5 * thump
+    return soft_edges(finish(sound, -4.0), 0.003, 0.04)
+
+
+def ptero_cry(variant: int) -> np.ndarray:
+    """A far, hoarse reptile cry: a rasping note that rises a little and falls."""
+    rng = np.random.default_rng(61000 + variant)
+    t = seconds(0.55)
+    freq = glide(t, [(0, 520 + 40 * variant), (0.15, 640 + 50 * variant), (0.55, 380)])
+    phase = 2 * np.pi * np.cumsum(freq) / RATE
+    rasp = 0.6 + 0.4 * np.sin(2 * np.pi * 55 * t)
+    tone = (np.sin(phase) + 0.5 * np.sin(2 * phase) + 0.25 * np.sin(3 * phase)) * rasp
+    breath = bandpass(rng.standard_normal(t.size), 2200, 1.0) * 0.25
+    sound = (tone + breath) * whoosh_envelope(t, 0.12)
+    return soft_edges(finish(sound, -6.0, 1.5), 0.01, 0.06)
+
+
+def ptero_screech(variant: int) -> np.ndarray:
+    """The stoop's screech (0.8 s): a piercing, wavering shriek that climbs."""
+    rng = np.random.default_rng(62000 + variant)
+    t = seconds(0.8)
+    freq = glide(t, [(0, 900 + 60 * variant), (0.5, 1500 + 80 * variant), (0.8, 1300)])
+    freq = freq * (1.0 + 0.03 * np.sin(2 * np.pi * 18 * t))
+    phase = 2 * np.pi * np.cumsum(freq) / RATE
+    tone = np.sin(phase) + 0.6 * np.sin(2 * phase) + 0.3 * np.sin(3.01 * phase)
+    hiss = bandpass(rng.standard_normal(t.size), 4000, 0.9) * 0.3
+    swell = np.minimum(1.0, t / 0.12) * (0.75 + 0.25 * t / t[-1])
+    sound = (tone + hiss) * swell
+    return soft_edges(finish(sound, -3.5, 1.6), 0.01, 0.05)
+
+
+def ptero_swoop(variant: int) -> np.ndarray:
+    """Air torn by a dive: a rising, then falling whistle of wind over wings."""
+    rng = np.random.default_rng(63000 + variant)
+    t = seconds(0.5)
+    air = bandpass(pink_noise(t.size, rng), glide(t, [(0, 700), (0.2, 2600 + 200 * variant), (0.5, 900)]), 1.6)
+    air /= np.max(np.abs(air))
+    sound = air * whoosh_envelope(t, 0.18)
+    return soft_edges(finish(sound, -4.0), 0.01, 0.05)
+
+
+def ptero_bite(variant: int) -> np.ndarray:
+    """The long beak snaps shut: a hard, hollow clack."""
+    rng = np.random.default_rng(64000 + variant)
+    t = seconds(0.18)
+    clack = bandpass(rng.standard_normal(t.size), 1800 + 200 * variant, 2.0) * np.exp(-t / 0.01)
+    hollow = np.sin(2 * np.pi * (620 + 40 * variant) * t) * np.exp(-t / 0.03)
+    sound = clack + 0.6 * hollow
+    return soft_edges(finish(sound, -3.0, 1.2), 0.001, 0.03)
+
+
+def ptero_step(variant: int) -> np.ndarray:
+    """A light clawed step on rock."""
+    rng = np.random.default_rng(65000 + variant)
+    t = seconds(0.08)
+    tick = bandpass(rng.standard_normal(t.size), 2600 + 300 * variant, 1.5) * np.exp(-t / 0.008)
+    pad = np.sin(2 * np.pi * (180 + 20 * variant) * t) * np.exp(-t / 0.015)
+    sound = tick + 0.5 * pad
+    return soft_edges(finish(sound, -8.0), 0.001, 0.02)
+
+
+def ptero_hurt(variant: int) -> np.ndarray:
+    """A short, hoarse squawk."""
+    rng = np.random.default_rng(66000 + variant)
+    t = seconds(0.18)
+    freq = glide(t, [(0, 700 + 60 * variant), (0.18, 480)])
+    phase = 2 * np.pi * np.cumsum(freq) / RATE
+    tone = (np.sin(phase) + 0.5 * np.sin(2 * phase)) * (0.6 + 0.4 * np.sin(2 * np.pi * 70 * t))
+    thud = bandpass(rng.standard_normal(t.size), 900, 1.0) * np.exp(-t / 0.015)
+    sound = tone * whoosh_envelope(t, 0.02) + 0.8 * thud
+    return soft_edges(finish(sound, -5.0, 1.4), 0.002, 0.03)
+
+
+def ptero_death(variant: int) -> np.ndarray:
+    """A falling, failing cry, a thud and a dry crumble of ash."""
+    rng = np.random.default_rng(67000 + variant)
+    t = seconds(1.0)
+    freq = glide(t, [(0, 700 + 50 * variant), (0.6, 260)])
+    phase = 2 * np.pi * np.cumsum(freq) / RATE
+    cry = (np.sin(phase) + 0.4 * np.sin(2 * phase)) * whoosh_envelope(t, 0.05) * np.exp(-t / 0.35)
+    thud_at = 0.55
+    x = np.maximum(t - thud_at, 0)
+    thud = np.sin(2 * np.pi * 70 * x) * np.exp(-x / 0.06) * (t >= thud_at)
+    grains = (rng.random(t.size) < 0.006).astype(float) * (t >= thud_at)
+    grains = bandpass(grains, 2200, 0.8)
+    grains /= np.max(np.abs(grains)) + 1e-9
+    sound = 0.8 * cry + 0.8 * thud + 0.5 * grains * np.exp(-x / 0.3)
+    return soft_edges(finish(sound, -4.0, 1.3), 0.005, 0.06)
+
+
 # name -> (builder, variants); 0 variants = a single file <name>.wav.
 SOUNDS = {
     "runner_step": (runner_step, 4),
@@ -961,6 +1061,15 @@ SOUNDS = {
     "shield_grow": (shield_grow, 2),
     "shield_hurt": (shield_hurt, 3),
     "shield_death": (shield_death, 2),
+
+    "ptero_flap": (ptero_flap, 2),
+    "ptero_cry": (ptero_cry, 2),
+    "ptero_screech": (ptero_screech, 2),
+    "ptero_swoop": (ptero_swoop, 2),
+    "ptero_bite": (ptero_bite, 2),
+    "ptero_step": (ptero_step, 3),
+    "ptero_hurt": (ptero_hurt, 3),
+    "ptero_death": (ptero_death, 2),
 }
 
 
