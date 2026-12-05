@@ -999,6 +999,175 @@ def ptero_death(variant: int) -> np.ndarray:
     return soft_edges(finish(sound, -4.0, 1.3), 0.005, 0.06)
 
 
+# --- the snowballs (the ice cave) --------------------------------------------------
+
+def snow_crunch(t: np.ndarray, rng: np.random.Generator, density: float, centre: float) -> np.ndarray:
+    """Packed snow giving way: sparse grains of noise, bandpassed."""
+    grains = (rng.random(t.size) < density).astype(float) * rng.uniform(0.3, 1.0, t.size)
+    grains = bandpass(grains, centre, 0.9)
+    return grains / (np.max(np.abs(grains)) + 1e-9)
+
+
+def snow_roll(variant: int) -> np.ndarray:
+    """A small snowball rolling: a soft, low rustle of snow."""
+    rng = np.random.default_rng(70000 + variant)
+    t = seconds(0.35)
+    hush = svf(pink_noise(t.size, rng), 900 + 120 * variant, 0.7, "low")
+    hush /= np.max(np.abs(hush))
+    sound = (0.7 * hush + 0.4 * snow_crunch(t, rng, 0.004, 1800)) * whoosh_envelope(t, 0.15)
+    return soft_edges(finish(sound, -10.0), 0.03, 0.06)
+
+
+def snow_aim(variant: int) -> np.ndarray:
+    """The icicle goes up over its head: a short squeaky creak of ice."""
+    rng = np.random.default_rng(71000 + variant)
+    t = seconds(0.3)
+    creak = bandpass(rng.standard_normal(t.size), glide(t, [(0, 900), (0.3, 1900 + 150 * variant)]), 6.0)
+    creak /= np.max(np.abs(creak))
+    chatter = 0.5 + 0.5 * np.maximum(0, np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 25), (0.3, 50)])) / RATE))
+    sound = creak * chatter * (0.3 + 0.7 * t / t[-1])
+    return soft_edges(finish(sound, -8.0, 1.2), 0.01, 0.03)
+
+
+def icicle_throw(variant: int) -> np.ndarray:
+    """An icicle thrown: a thin quick whistle of air."""
+    rng = np.random.default_rng(72000 + variant)
+    t = seconds(0.22)
+    air = bandpass(pink_noise(t.size, rng), glide(t, [(0, 1600), (0.22, 3200 + 200 * variant)]), 3.0)
+    air /= np.max(np.abs(air))
+    return soft_edges(finish(air * whoosh_envelope(t, 0.05), -8.0), 0.005, 0.04)
+
+
+def icicle_break(variant: int) -> np.ndarray:
+    """An icicle shatters: a bright tick and a few tinkles."""
+    rng = np.random.default_rng(73000 + variant)
+    t = seconds(0.35)
+    tick = bandpass(rng.standard_normal(t.size), 3000 + 300 * variant, 1.4) * np.exp(-t / 0.008)
+    out = np.zeros_like(t)
+    for _ in range(6):
+        start = rng.uniform(0.0, 0.12)
+        x = np.maximum(t - start, 0)
+        out += (t >= start) * ice_ring(x, rng, rng.uniform(2500, 5000), 0.04) * rng.uniform(0.2, 0.5)
+    return soft_edges(finish(tick + 0.5 * out, -5.0), 0.001, 0.05)
+
+
+def snow_stab_wind(variant: int) -> np.ndarray:
+    """Drawing back for a stab: a small scrape and an intake of air."""
+    rng = np.random.default_rng(74000 + variant)
+    t = seconds(0.3)
+    scrape = bandpass(rng.standard_normal(t.size), glide(t, [(0, 2400), (0.3, 1500 + 100 * variant)]), 3.0)
+    scrape /= np.max(np.abs(scrape))
+    sound = scrape * (t / t[-1]) ** 1.5
+    return soft_edges(finish(sound, -9.0), 0.02, 0.02)
+
+
+def snow_stab(variant: int) -> np.ndarray:
+    """The poke: a short sharp swish ending in a tick of ice."""
+    rng = np.random.default_rng(75000 + variant)
+    t = seconds(0.16)
+    swish = bandpass(pink_noise(t.size, rng), glide(t, [(0, 1200), (0.16, 3500)]), 2.0)
+    swish /= np.max(np.abs(swish))
+    tick = bandpass(rng.standard_normal(t.size), 3800 + 200 * variant, 1.5) * np.exp(-np.maximum(t - 0.07, 0) / 0.01) * (t > 0.07)
+    sound = swish * whoosh_envelope(t, 0.06) + 0.8 * tick
+    return soft_edges(finish(sound, -6.0), 0.002, 0.03)
+
+
+def snow_dodge(variant: int) -> np.ndarray:
+    """A hop aside: a puff of snow and a little boing of a squeak."""
+    rng = np.random.default_rng(76000 + variant)
+    t = seconds(0.2)
+    puff = svf(pink_noise(t.size, rng), 1400, 0.8, "low") * np.exp(-t / 0.05)
+    puff /= np.max(np.abs(puff))
+    squeak = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 700 + 80 * variant), (0.1, 1100), (0.2, 900)])) / RATE)
+    sound = puff + 0.35 * squeak * whoosh_envelope(t, 0.04) * np.exp(-t / 0.08)
+    return soft_edges(finish(sound, -8.0), 0.002, 0.04)
+
+
+def snow_huddle(variant: int) -> np.ndarray:
+    """Three huddle (1 s): a crunching that grows and packs tighter."""
+    rng = np.random.default_rng(77000 + variant)
+    t = seconds(1.0)
+    grains = (rng.random(t.size) < glide(t, [(0, 0.003), (1.0, 0.03)])).astype(float)
+    grains = bandpass(grains, glide(t, [(0, 1200), (1.0, 2200)]), 1.0)
+    grains /= np.max(np.abs(grains)) + 1e-9
+    hush = svf(pink_noise(t.size, rng), glide(t, [(0, 300), (1.0, 900 + 100 * variant)]), 0.8, "low")
+    hush /= np.max(np.abs(hush))
+    sound = (0.8 * grains + 0.5 * hush) * (0.15 + 0.85 * (t / t[-1]) ** 1.3)
+    return soft_edges(finish(sound, -5.0, 1.1), 0.03, 0.03)
+
+
+def clump_form(variant: int) -> np.ndarray:
+    """They stick together: a soft heavy thump of packed snow."""
+    rng = np.random.default_rng(78000 + variant)
+    t = seconds(0.45)
+    thump = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 120 + 10 * variant), (0.45, 60)])) / RATE) * np.exp(-t / 0.09)
+    crunch = svf(rng.standard_normal(t.size), 1200, 0.7, "low") * np.exp(-t / 0.05)
+    crunch /= np.max(np.abs(crunch))
+    sound = thump + 0.6 * crunch + 0.3 * snow_crunch(t, rng, 0.01, 2000) * np.exp(-t / 0.15)
+    return soft_edges(finish(sound, -3.0, 1.3), 0.002, 0.06)
+
+
+def clump_charge(variant: int) -> np.ndarray:
+    """The clump winds up (0.7 s): snow churning faster and faster under it."""
+    rng = np.random.default_rng(79000 + variant)
+    t = seconds(0.7)
+    rate = glide(t, [(0, 6), (0.7, 22)])
+    churn = 0.5 + 0.5 * np.sin(2 * np.pi * np.cumsum(rate) / RATE)
+    hush = svf(pink_noise(t.size, rng), glide(t, [(0, 400), (0.7, 1400 + 100 * variant)]), 0.9, "low")
+    hush /= np.max(np.abs(hush))
+    sound = hush * churn * (0.3 + 0.7 * t / t[-1]) + 0.3 * snow_crunch(t, rng, 0.01, 1600)
+    return soft_edges(finish(sound, -4.0, 1.2), 0.03, 0.02)
+
+
+def clump_hit(variant: int) -> np.ndarray:
+    """The clump hits a wall: a deep thud and snow bursting apart."""
+    rng = np.random.default_rng(80000 + variant)
+    t = seconds(0.6)
+    thud = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 90 + 8 * variant), (0.6, 40)])) / RATE) * np.exp(-t / 0.12)
+    burst = svf(rng.standard_normal(t.size), glide(t, [(0, 3000), (0.6, 600)]), 0.7, "low") * np.exp(-t / 0.12)
+    burst /= np.max(np.abs(burst))
+    sound = thud + 0.7 * burst
+    return soft_edges(finish(sound, -1.5, 1.6), 0.001, 0.08)
+
+
+def clump_break(variant: int) -> np.ndarray:
+    """A wave breaks the clump: a whump and three puffs flying apart."""
+    rng = np.random.default_rng(81000 + variant)
+    t = seconds(0.55)
+    whump = svf(pink_noise(t.size, rng), 700, 0.8, "low") * np.exp(-t / 0.08)
+    whump /= np.max(np.abs(whump))
+    puffs = np.zeros_like(t)
+    for k in range(3):
+        start = 0.03 + 0.06 * k + rng.uniform(0, 0.02)
+        x = np.maximum(t - start, 0)
+        p = bandpass(rng.standard_normal(t.size), 1500 + 400 * k + 100 * variant, 1.0) * np.exp(-x / 0.04)
+        puffs += (t >= start) * p
+    sound = whump + 0.5 * puffs / np.max(np.abs(puffs))
+    return soft_edges(finish(sound, -2.5, 1.2), 0.002, 0.06)
+
+
+def snow_hurt(variant: int) -> np.ndarray:
+    """A hit on a snowball: a crunch and a squeak."""
+    rng = np.random.default_rng(82000 + variant)
+    t = seconds(0.14)
+    crunch = bandpass(rng.standard_normal(t.size), 1500 + 200 * variant, 1.0) * np.exp(-t / 0.02)
+    squeak = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 1100 + 100 * variant), (0.14, 800)])) / RATE) * np.exp(-t / 0.04)
+    sound = crunch + 0.4 * squeak
+    return soft_edges(finish(sound, -6.0, 1.2), 0.001, 0.02)
+
+
+def snow_death(variant: int) -> np.ndarray:
+    """A snowball bursts: a soft pop and snow falling apart, a tinkle of its icicle."""
+    rng = np.random.default_rng(83000 + variant)
+    t = seconds(0.5)
+    pop = svf(pink_noise(t.size, rng), 1600, 0.8, "low") * np.exp(-t / 0.03)
+    pop /= np.max(np.abs(pop))
+    fall = snow_crunch(t, rng, 0.02, 2000) * np.exp(-t / 0.15)
+    tinkle = ice_ring(np.maximum(t - 0.05, 0), rng, 3200 + 200 * variant, 0.06) * (t > 0.05)
+    sound = pop + 0.5 * fall + 0.25 * tinkle
+    return soft_edges(finish(sound, -5.0), 0.001, 0.06)
+
+
 # name -> (builder, variants); 0 variants = a single file <name>.wav.
 SOUNDS = {
     "runner_step": (runner_step, 4),
@@ -1070,6 +1239,21 @@ SOUNDS = {
     "ptero_step": (ptero_step, 3),
     "ptero_hurt": (ptero_hurt, 3),
     "ptero_death": (ptero_death, 2),
+
+    "snow_roll": (snow_roll, 3),
+    "snow_aim": (snow_aim, 2),
+    "icicle_throw": (icicle_throw, 2),
+    "icicle_break": (icicle_break, 3),
+    "snow_stab_wind": (snow_stab_wind, 2),
+    "snow_stab": (snow_stab, 2),
+    "snow_dodge": (snow_dodge, 3),
+    "snow_huddle": (snow_huddle, 2),
+    "clump_form": (clump_form, 2),
+    "clump_charge": (clump_charge, 2),
+    "clump_hit": (clump_hit, 2),
+    "clump_break": (clump_break, 2),
+    "snow_hurt": (snow_hurt, 3),
+    "snow_death": (snow_death, 2),
 }
 
 

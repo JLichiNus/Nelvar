@@ -558,32 +558,21 @@ func _try_dodge() -> void:
 ## How far to the side (signed) the shot will pass the collider if it is coming at a body
 ## at `at` within dodge_lookahead, or NAN.
 func _threat(shot: NelvarWindProjectile, at: Vector2) -> float:
-	var capsule := collision_shape.shape as CapsuleShape2D
-	var center := at + collision_shape.position
-	var reach := 12.0 + dodge_margin
-	var axis := 0.0
-	if capsule != null:
-		reach = capsule.radius + dodge_margin
-		axis = capsule.height * 0.5 - capsule.radius
-	var rel := center - shot.global_position
-	var along := rel.dot(shot.direction)
-	if along < -reach or along > shot.speed * dodge_lookahead + reach:
-		return NAN
-	var side := shot.direction.orthogonal()
-	var best := INF
-	for k in [-1.0, 0.0, 1.0]:
-		var offset := (rel + Vector2(0.0, k * axis)).dot(side)
-		if absf(offset) < absf(best):
-			best = offset
-	return best if absf(best) <= reach else NAN
+	var shape := _threat_shape()
+	return NelvarShotThreat.side(shot, at + collision_shape.position, shape.x, shape.y, dodge_lookahead)
 
 
 func _shot_at(point: Vector2) -> bool:
-	for node in get_tree().get_nodes_in_group(&"player_shots"):
-		var shot := node as NelvarWindProjectile
-		if shot != null and not is_nan(_threat(shot, point)):
-			return true
-	return false
+	var shape := _threat_shape()
+	return NelvarShotThreat.any(get_tree(), point + collision_shape.position, shape.x, shape.y, dodge_lookahead)
+
+
+## The collider's reach (its radius and the margin) and half its straight middle.
+func _threat_shape() -> Vector2:
+	var capsule := collision_shape.shape as CapsuleShape2D
+	if capsule == null:
+		return Vector2(12.0 + dodge_margin, 0.0)
+	return Vector2(capsule.radius + dodge_margin, capsule.height * 0.5 - capsule.radius)
 
 
 func _dodge(way: Vector2) -> void:

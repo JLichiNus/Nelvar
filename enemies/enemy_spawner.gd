@@ -148,7 +148,7 @@ func _pick_kind(room: int) -> NelvarEnemyKind:
 	var alive := {}
 	for enemy in get_tree().get_nodes_in_group("enemies"):
 		var path: String = enemy.scene_file_path
-		alive[path] = int(alive.get(path, 0)) + 1
+		alive[path] = int(alive.get(path, 0)) + _heads(enemy)
 	var open: Array[NelvarEnemyKind] = []
 	var total := 0.0
 	for kind in enemy_kinds:
@@ -173,13 +173,23 @@ func _alive_of(scene: PackedScene) -> int:
 	var count := 0
 	for enemy in get_tree().get_nodes_in_group("enemies"):
 		if enemy.scene_file_path == scene.resource_path:
-			count += 1
+			count += _heads(enemy)
 	return count
 
 
+## Enemies alive, by head_count(): a clump of three Snowballs is three, so breaking it
+## takes nobody over max_alive.
 func _alive_count() -> int:
 	# Мёртвый враг сразу выходит из группы, поэтому его место освобождается.
-	return get_tree().get_nodes_in_group("enemies").size()
+	var count := 0
+	for enemy in get_tree().get_nodes_in_group("enemies"):
+		count += _heads(enemy)
+	return count
+
+
+static func _heads(node: Node) -> int:
+	var enemy := node as NelvarEnemy
+	return enemy.head_count() if enemy != null else 1
 
 
 func _pick_spawn_point(kind: NelvarEnemyKind) -> Variant:

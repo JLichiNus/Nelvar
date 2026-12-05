@@ -291,6 +291,8 @@ The spawner (`enemies/enemy_spawner.gd`) brings several kinds: each spawn picks
 an `NelvarEnemyKind` (scene, weight, own cap) among those below their cap, on
 walkable ground around the player, away from trunks and rocks. Weights, caps
 and behaviour are in `GDD.md` §4.
+The spawner counts heads, not nodes (`NelvarEnemy.head_count()`, 1 by default): a
+Snowball clump is three, so breaking it takes nobody over `max_alive` or its kind's cap.
 
 - **Прыгун** (`enemies/hopper/`) — a ball that hops about at random. Every map has
   its own element's hopper, a scene inherited from `hopper.tscn` with its colours and
@@ -394,6 +396,28 @@ and behaviour are in `GDD.md` §4.
   the side turns it round, compression drops the shield: `OPEN`, unguarded on every side.
   It comes only in halls: its kind's `spawn_room` (110) is more free floor than any
   passage has. Before the player it walks its hall from wall to wall, round the ice.
+- **Снежные шарики** (`enemies/snowball/`, the ice cave only) — the crowd that changes its
+  number: `NelvarSnowball` is both the small ball and the clump three of them stick into.
+  A band (`NelvarSnowBand`, a RefCounted ticked by its first living member) is made by
+  `gather` (a lone one gets its own): it notices the player as one, gives each a place on
+  a ring round them (`SLOTS`), keeps at most two aiming and two stabbing, and every second
+  may huddle three that roll near each other; on the ring they are too far apart, so it
+  first calls three neighbours together (`gathering`). The icicle (`NelvarIcicle`, an
+  Area2D on the Enemies layer like the whistler's bubble) is broken by an LMB shot and
+  `deflect()`ed by the wave. It dodges `player_shots` only from its front (`facing`, the
+  way it rolls or, standing, the player) through `NelvarShotThreat` (`enemies/
+  shot_threat.gd`, the shot prediction shared with the Butterfly). A huddle ends with the
+  healthiest one `become_clump()`: health and `kill_share` added up, a bigger collider of
+  its own, `head_count()` 3; the other two `vanish()` (out of the group, no kill). A push
+  breaks the clump (`apply_knockback`, deferred out of the wave's physics signal): two new
+  Snowballs from `scene_file_path` join the band, the health is split, they fly apart and
+  for `break_guard` take neither hits nor pushes (the same wave would hit the new ones
+  again). A charge into a World body breaks it too. Its own roll never takes it over a
+  brink: the way and its sides are probed every few units (`_safe_way`), and a step that
+  still ended over a drop with no push is taken back (`_hold_brink`). The marks on the
+  floor are `NelvarHuddleMark` and `NelvarChargeMark` (top_level, z −1), the art
+  `NelvarSnowballArt` (front, side and back views). The console's `/spawn snowballs N`
+  brings one band.
 
 Every enemy extends `NelvarEnemy` (`enemies/enemy.gd`): health, a hit (flash and
 cry), knockback, the hold of R compression, death and the fall into a drop. A kind
@@ -534,6 +558,14 @@ Enemies:
   (`ptero_swoop_*`), snaps its beak on a bite (`ptero_bite_*`), clicks its claws on the
   rock as it runs (`ptero_step_*`), squawks when hit (`ptero_hurt_*`) and falls with a
   failing cry into a crumble of ash (`ptero_death_*`).
+- **Snowballs** rustle as they roll (`snow_roll_*`, quiet, only the rolling one nearest
+  the player), creak as the icicle goes up (`snow_aim_*`), whistle it away
+  (`icicle_throw_*`), and the icicle tinkles apart (`icicle_break_*`); a stab is a scrape
+  and a swish (`snow_stab_wind_*`, `snow_stab_*`), a dodge a puff and a squeak
+  (`snow_dodge_*`). A huddle crunches tighter for a second (`snow_huddle_*`), the clump
+  forms with a thump (`clump_form_*`), churns before a charge (`clump_charge_*`), hits a
+  wall with a thud (`clump_hit_*`) and breaks with a whump (`clump_break_*`). A hit
+  crunches (`snow_hurt_*`), death is a soft burst of snow (`snow_death_*`).
 
 ### Boss sounds
 
@@ -895,8 +927,8 @@ Playing it (`NelvarCaveMain`; the falls, the thin ice and the holes are the ice 
   (`NelvarSmoke` in white) hangs over them and is blown away by the wind.
 - **Snow** takes marks (`NelvarSnowMarks`, asking `is_snow()`); snow
   falls through each hole in the roof while it is near the screen.
-- **Enemies:** Ice Hoppers (weight 3) and Shield Bearers (weight 1, at most 2, only in
-  halls: `spawn_room` 110). The spawner only puts an enemy where the way on foot from the player is
+- **Enemies:** Ice Hoppers (weight 3), Shield Bearers (weight 1, at most 2, only in
+  halls: `spawn_room` 110) and bands of 4–6 Snowballs (weight 1.5, at most 12 heads). The spawner only puts an enemy where the way on foot from the player is
   short (`path_distance`: `NelvarCavePaths`, a grid of 32 searched again when the player moves on), not in
   the next passage behind a wall; hoppers never jump into a drop or onto melting ice,
   and die when blown into one. A hopper landing on thin ice leaves a crack that holds
@@ -1040,6 +1072,8 @@ godot --headless --path . --script tests/test_runner.gd
 godot --headless --path . --script tests/test_butterfly.gd
 godot --headless --path . --script tests/test_shark.gd
 godot --headless --path . --script tests/test_pterodactyl.gd
+godot --headless --path . --script tests/test_shield_bearer.gd
+godot --headless --path . --script tests/test_snowballs.gd
 godot --headless --path . --script tests/test_hopper.gd
 godot --headless --path . --script tests/test_ants.gd
 godot --headless --path . --script tests/test_settings.gd
@@ -1168,6 +1202,15 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   player at its side (further on ice), not one behind; a wave into the shield does no
   harm and opens it to a shot from the front; compression breaks a trail off and leaves
   it open; death. In the real cave (`cave`), the spawner never puts one in a passage.
+- **Snowballs** — a shot at a Snowball's face is dodged, at its back it hurts, at its face
+  while it aims it hurts; the icicle flies 0.5 s after the windup starts and hurts the
+  player on its line for 5, not one who stepped aside after the lock; an LMB shot breaks an
+  icicle, a wave turns one into another Snowball (15); the stab hurts in front (4), not a
+  player who got behind after the lock; three near a noticed player huddle for 1 s into one
+  clump (`head_count()` 3, health and share added); a wave breaks a huddle up, and breaks a
+  clump into three with the health split that the same wave does not hit again; a charge
+  into a wall leaves three tumbling; a Snowball is a third of a kill, a clump a whole one;
+  the spawner counts a clump and a Snowball as four.
 - **Hopper** — the jump cycle (windup, arc over a shrinking shadow, airtime,
   distance, airborne the whole way), safe landings and middles, the slide on ice,
   walls and brinks, contact damage, the wave, compression, spawn, death; the

@@ -22,6 +22,8 @@ const ENEMIES := {
 	"shark": {"scene": "res://enemies/shark/shark.tscn", "title": "Огненная акула (только в лаве)"},
 	# Several come as one column on one trail.
 	"ants": {"scene": "res://enemies/ants/ant.tscn", "title": "Муравьи"},
+	# Several come as one band; three of it may stick into a clump.
+	"snowballs": {"scene": "res://enemies/snowball/snowball.tscn", "title": "Снежные шарики"},
 }
 ## Who picks a mutation, as typed in commands.
 const OWNERS := {

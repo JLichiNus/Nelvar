@@ -172,6 +172,12 @@ func is_hidden() -> bool:
 	return false
 
 
+## How many of the spawner's enemies it stands for (NelvarEnemySpawner counts these, not
+## nodes): a Snowball clump made of three is three.
+func head_count() -> int:
+	return 1
+
+
 ## Came at one spot with `group` (itself first; NelvarEnemyKind.group, or several from the
 ## console): a kind that keeps together makes its band of them here.
 func gather(_group: Array[NelvarEnemy]) -> void:
