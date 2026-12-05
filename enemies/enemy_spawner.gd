@@ -205,7 +205,7 @@ func _pick_spawn_point(kind: NelvarEnemyKind) -> Variant:
 func _fits(kind: NelvarEnemyKind, point: Vector2) -> bool:
 	if kind.swims:
 		return _ground.can_swim_at(point, spawn_clearance)
-	return _ground.can_spawn_at(point, spawn_clearance)
+	return _ground.can_spawn_at(point, maxf(spawn_clearance, kind.spawn_room))
 
 
 func _pick_world_spawn_point(kind: NelvarEnemyKind) -> Variant:

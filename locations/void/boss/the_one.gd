@@ -165,7 +165,7 @@ func begin(target: NelvarPlayer, center: Vector2, hazards: Node2D) -> void:
 	_brain(_token)
 
 
-func take_damage(amount: float) -> void:
+func take_damage(amount: float, _from: Vector2 = Vector2.INF) -> void:
 	if dead or _invulnerable or amount <= 0.0:
 		return
 	health = maxf(health - amount, 0.0)

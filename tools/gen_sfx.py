@@ -739,6 +739,166 @@ def magma_splat(variant: int) -> np.ndarray:
     return soft_edges(finish(sound, -4.0, 1.3), 0.002, 0.04)
 
 
+# --- the shield bearer (the ice cave) --------------------------------------------
+
+def ice_ring(t: np.ndarray, rng: np.random.Generator, base: float, decay: float) -> np.ndarray:
+    """A glassy ring of struck ice: a few inharmonic partials that die away."""
+    out = np.zeros_like(t)
+    for ratio, gain in [(1.0, 1.0), (2.32, 0.6), (3.71, 0.4), (5.12, 0.25)]:
+        f = base * ratio * rng.uniform(0.98, 1.02)
+        out += gain * np.sin(2 * np.pi * f * t + rng.uniform(0, np.pi)) * np.exp(-t * ratio / decay)
+    return out
+
+
+def shield_step(variant: int) -> np.ndarray:
+    """A heavy, muffled step on packed snow and stone, with a faint creak of ice."""
+    rng = np.random.default_rng(52000 + variant)
+    t = seconds(0.22)
+    thud = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 75 + 6 * variant), (0.22, 45)])) / RATE) * np.exp(-t / 0.05)
+    crunch = svf(rng.standard_normal(t.size), 900 + 100 * variant, 0.8, "low") * np.exp(-t / 0.03)
+    creak = bandpass(rng.standard_normal(t.size), 2600, 3.0) * np.exp(-t / 0.04) * 0.15
+    sound = thud + 0.5 * crunch / np.max(np.abs(crunch)) + creak
+    return soft_edges(finish(sound, -8.0, 1.1), 0.002, 0.03)
+
+
+def shield_clang(variant: int) -> np.ndarray:
+    """A hit taken by the shield: a hard ringing knock of ice, bright and short."""
+    rng = np.random.default_rng(53000 + variant)
+    t = seconds(0.45)
+    knock = bandpass(rng.standard_normal(t.size), 2200 + 250 * variant, 1.2) * np.exp(-t / 0.008)
+    ring = ice_ring(t, rng, 1450 + 120 * variant, 0.22)
+    sound = 1.2 * knock + 0.6 * ring
+    return soft_edges(finish(sound, -3.0), 0.001, 0.05)
+
+
+def shield_raise(variant: int) -> np.ndarray:
+    """The shield goes up (0.8 s): a grinding scrape of ice that rises and tightens."""
+    rng = np.random.default_rng(54000 + variant)
+    t = seconds(0.8)
+    grind = bandpass(rng.standard_normal(t.size), glide(t, [(0, 500), (0.8, 1700 + 100 * variant)]), 2.5)
+    grind /= np.max(np.abs(grind))
+    rate = glide(t, [(0, 18), (0.8, 45)])
+    chatter = 0.5 + 0.5 * np.maximum(0, np.sin(2 * np.pi * np.cumsum(rate) / RATE)) ** 2
+    hum = svf(pink_noise(t.size, rng), glide(t, [(0, 150), (0.8, 400)]), 1.0, "low")
+    hum /= np.max(np.abs(hum))
+    swell = (t / t[-1]) ** 1.4
+    sound = (0.8 * grind * chatter + 0.5 * hum) * (0.2 + 0.8 * swell)
+    return soft_edges(finish(sound, -4.0, 1.3), 0.03, 0.01)
+
+
+def shield_slam(variant: int) -> np.ndarray:
+    """The shield hits the floor: a deep boom and a crack of ice."""
+    rng = np.random.default_rng(55000 + variant)
+    t = seconds(0.6)
+    boom = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 85 + 8 * variant), (0.6, 38)])) / RATE) * np.exp(-t / 0.14)
+    crack = bandpass(rng.standard_normal(t.size), 1700 + 150 * variant, 0.9) * np.exp(-t / 0.03)
+    rumble = svf(pink_noise(t.size, rng), 260, 0.8, "low") * np.exp(-t / 0.2)
+    rumble /= np.max(np.abs(rumble))
+    sound = 1.0 * boom + 0.8 * crack + 0.5 * rumble
+    return soft_edges(finish(sound, -1.5, 1.6), 0.001, 0.08)
+
+
+def spikes_rise(variant: int) -> np.ndarray:
+    """Spikes burst out of the floor in a run: a quick string of glassy cracks."""
+    rng = np.random.default_rng(56000 + variant)
+    t = seconds(0.7)
+    out = np.zeros_like(t)
+    hits = np.linspace(0.0, 0.42, 9) + rng.uniform(-0.01, 0.01, 9)
+    for k, start in enumerate(hits):
+        x = t - start
+        on = x >= 0
+        tick = bandpass(rng.standard_normal(t.size), 2800 + 200 * (k % 3) + 100 * variant, 1.4)
+        out += on * tick * np.exp(-np.maximum(x, 0) / 0.01) * (1.0 - 0.05 * k)
+        out += on * 0.15 * ice_ring(np.maximum(x, 0), rng, 2100 + 90 * k, 0.08)
+    hiss = bandpass(rng.standard_normal(t.size), 5000, 0.8) * np.exp(-t / 0.3) * 0.1
+    return soft_edges(finish(out + hiss, -4.0), 0.001, 0.06)
+
+
+def shield_swing(variant: int) -> np.ndarray:
+    """The shield drawn back for a bash: a short heavy whistle of air."""
+    rng = np.random.default_rng(57000 + variant)
+    t = seconds(0.3)
+    air = bandpass(pink_noise(t.size, rng), glide(t, [(0, 700), (0.3, 1900 + 100 * variant)]), 1.6)
+    air /= np.max(np.abs(air))
+    sound = air * whoosh_envelope(t, 0.22)
+    return soft_edges(finish(sound, -6.0), 0.01, 0.02)
+
+
+def shield_bash(variant: int) -> np.ndarray:
+    """The bash: a heavy flat smack of the shield and a thump."""
+    rng = np.random.default_rng(58000 + variant)
+    t = seconds(0.35)
+    smack = svf(rng.standard_normal(t.size), glide(t, [(0, 2600), (0.35, 500)]), 0.8, "low") * np.exp(-t / 0.04)
+    smack /= np.max(np.abs(smack))
+    thump = np.sin(2 * np.pi * (95 + 8 * variant) * t) * np.exp(-t / 0.06)
+    ring = ice_ring(t, rng, 1100 + 80 * variant, 0.12) * 0.25
+    sound = smack + 0.9 * thump + ring
+    return soft_edges(finish(sound, -2.5, 1.4), 0.001, 0.04)
+
+
+def shield_stagger(variant: int) -> np.ndarray:
+    """Knocked off balance: a dull grunt and a scrape of feet on ice."""
+    rng = np.random.default_rng(59000 + variant)
+    t = seconds(0.5)
+    grunt = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 150 + 10 * variant), (0.2, 95)])) / RATE) \
+        * whoosh_envelope(t, 0.03) * np.exp(-t / 0.15)
+    scrape = bandpass(rng.standard_normal(t.size), glide(t, [(0, 1800), (0.5, 900)]), 2.0) * np.exp(-t / 0.2)
+    sound = grunt + 0.5 * scrape / np.max(np.abs(scrape))
+    return soft_edges(finish(sound, -4.0, 1.4), 0.004, 0.05)
+
+
+def shield_break(variant: int) -> np.ndarray:
+    """The shield shatters: a loud crack, then a shower of tinkling ice."""
+    rng = np.random.default_rng(60000 + variant)
+    t = seconds(0.9)
+    crack = bandpass(rng.standard_normal(t.size), 1500 + 100 * variant, 0.8) * np.exp(-t / 0.025)
+    out = np.zeros_like(t)
+    for _ in range(26):
+        start = rng.uniform(0.02, 0.6)
+        x = np.maximum(t - start, 0)
+        out += (t >= start) * ice_ring(x, rng, rng.uniform(1800, 4200), 0.05) * rng.uniform(0.2, 0.6)
+    sound = 1.2 * crack + 0.5 * out
+    return soft_edges(finish(sound, -2.0, 1.2), 0.001, 0.08)
+
+
+def shield_grow(variant: int) -> np.ndarray:
+    """New ice grows on the arm (1 s): a creaking, rising crackle that ends in a ring."""
+    rng = np.random.default_rng(61000 + variant)
+    t = seconds(1.0)
+    grains = (rng.random(t.size) < glide(t, [(0, 0.002), (1.0, 0.02)])).astype(float)
+    grains = bandpass(grains, glide(t, [(0, 1500), (1.0, 3500)]), 1.2)
+    grains /= np.max(np.abs(grains)) + 1e-9
+    creak = bandpass(rng.standard_normal(t.size), glide(t, [(0, 400), (1.0, 900 + 60 * variant)]), 4.0)
+    creak /= np.max(np.abs(creak))
+    x = np.maximum(t - 0.9, 0)
+    ring = (t >= 0.9) * ice_ring(x, rng, 1700, 0.15)
+    sound = (0.7 * grains + 0.4 * creak) * (t / t[-1]) + 0.6 * ring
+    return soft_edges(finish(sound, -6.0), 0.05, 0.02)
+
+
+def shield_hurt(variant: int) -> np.ndarray:
+    """A hit on the body: a crunch of frosted hide and a low grunt."""
+    rng = np.random.default_rng(62000 + variant)
+    t = seconds(0.18)
+    crunch = bandpass(rng.standard_normal(t.size), 1100 + 150 * variant, 1.0) * np.exp(-t / 0.015)
+    grunt = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 125 + 12 * variant), (0.18, 85)])) / RATE) * np.exp(-t / 0.06)
+    sound = crunch + 0.6 * grunt
+    return soft_edges(finish(sound, -5.0, 1.3), 0.001, 0.02)
+
+
+def shield_death(variant: int) -> np.ndarray:
+    """It falls: a groan, a heavy slump, and frost crumbling away."""
+    rng = np.random.default_rng(63000 + variant)
+    t = seconds(1.0)
+    groan = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 110 + 8 * variant), (0.6, 55)])) / RATE) * np.exp(-t / 0.3)
+    slump = np.sin(2 * np.pi * 50 * t) * np.exp(-np.maximum(t - 0.35, 0) / 0.1) * (t > 0.35)
+    grains = (rng.random(t.size) < glide(t, [(0, 0.01), (1.0, 0.001)])).astype(float)
+    grains = bandpass(grains, 2400, 0.8)
+    grains /= np.max(np.abs(grains)) + 1e-9
+    sound = 0.6 * groan + 0.8 * slump + 0.6 * grains * np.exp(-t / 0.4)
+    return soft_edges(finish(sound, -4.0, 1.2), 0.004, 0.08)
+
+
 # name -> (builder, variants); 0 variants = a single file <name>.wav.
 SOUNDS = {
     "runner_step": (runner_step, 4),
@@ -788,6 +948,19 @@ SOUNDS = {
     "shark_hurt": (shark_hurt, 3),
     "shark_death": (shark_death, 2),
     "magma_splat": (magma_splat, 2),
+
+    "shield_step": (shield_step, 3),
+    "shield_clang": (shield_clang, 3),
+    "shield_raise": (shield_raise, 2),
+    "shield_slam": (shield_slam, 2),
+    "spikes_rise": (spikes_rise, 2),
+    "shield_swing": (shield_swing, 2),
+    "shield_bash": (shield_bash, 2),
+    "shield_stagger": (shield_stagger, 2),
+    "shield_break": (shield_break, 2),
+    "shield_grow": (shield_grow, 2),
+    "shield_hurt": (shield_hurt, 3),
+    "shield_death": (shield_death, 2),
 }
 
 

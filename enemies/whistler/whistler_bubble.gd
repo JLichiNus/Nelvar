@@ -142,7 +142,7 @@ func _check_player() -> void:
 
 
 ## LMB shot: the bubble bursts (a deflected one is no longer on its layer).
-func take_damage(_amount: float) -> void:
+func take_damage(_amount: float, _from: Vector2 = Vector2.INF) -> void:
 	if not _deflected:
 		_pop(true)
 

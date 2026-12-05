@@ -16,3 +16,7 @@ extends Resource
 ## Lives in the lava (the Fire Shark): it comes where NelvarGround.can_swim_at, never on
 ## land, and the walk to the player is not measured. Not without a map.
 @export var swims := false
+## Free ground it needs round the point it comes at (radius, world units), over the
+## spawner's own spawn_clearance: a big one that keeps to the halls (the Shield Bearer)
+## asks more room than any passage has. 0 — the spawner's clearance.
+@export var spawn_room := 0.0

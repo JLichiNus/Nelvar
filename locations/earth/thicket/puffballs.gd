@@ -75,7 +75,7 @@ class Hit extends Area2D:
 	var ball: Ball
 	var owner_balls: NelvarPuffballs
 
-	func take_damage(_amount: float) -> void:
+	func take_damage(_amount: float, _from: Vector2 = Vector2.INF) -> void:
 		owner_balls.burst_ball(ball)
 
 

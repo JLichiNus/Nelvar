@@ -109,8 +109,14 @@ static func _ground_still() -> bool:
 
 # --- public: what attacks, hazards and the spawner call -----------------------
 
-func take_damage(amount: float) -> void:
+## `from`: where the hit came from (a shot's last point, the player who cast a wave);
+## INF — from every side (a fall, compression), which no guard turns aside. An enemy
+## with a guard of its own (the Shield Bearer's shield) takes the hit in _absorb.
+func take_damage(amount: float, from: Vector2 = Vector2.INF) -> void:
 	if _dead:
+		return
+	amount = _absorb(amount, from)
+	if amount <= 0.0:
 		return
 	health -= amount
 	_flash()
@@ -281,6 +287,12 @@ func _die() -> void:
 ## Hit and still alive or not: a jolt of its own (the flash and the cry are done).
 func _on_hurt() -> void:
 	pass
+
+
+## A hit of `amount` from `from` (INF: every side): how much of it reaches the health.
+## A guard takes the rest itself (and shows it); 0 — no flash, no cry.
+func _absorb(amount: float, _from: Vector2) -> float:
+	return amount
 
 
 ## Pushed (the push is already added to _knockback_velocity).

@@ -107,6 +107,7 @@ func try_wave() -> void:
 	var wave_origin := _player.get_aim_origin() + aim_direction * wave_spawn_distance
 	if _player.sight_mask != 0:
 		wave.set_sight(_player.global_position, _player.sight_mask)
+	wave.cast_from = _player.global_position
 	wave.launch(wave_origin, aim_direction)
 
 

@@ -30,6 +30,10 @@ const STILL_SPEED := 12.0
 ## After a shove the player stands firm this long: shoves do not add up (the enemies'
 ## rule 5), a new one in this time does nothing.
 const SHOVE_GUARD := 1.0
+## On slippery ground (traction under 1) a shove carries the player longer: its time is
+## divided by the traction, up to this many times (the push is the same, so the slide is
+## longer). Every pusher gets it; on ordinary ground nothing changes.
+const SHOVE_ICE_STRETCH := 2.5
 
 @export_category("Movement")
 @export var speed: float = 300.0
@@ -375,16 +379,19 @@ func is_launched() -> bool:
 ## Shoves the player along `push` (world units per second), the push dying down evenly
 ## over `duration` seconds. The player stays on the ground (a brink lets them fall as
 ## always) and keeps their control: a step against the shove takes some of it away.
-## After it the player stands firm for SHOVE_GUARD: another shove in that time does
+## On ice (traction under 1) it lasts longer, up to SHOVE_ICE_STRETCH times.
+## From then the player stands firm for SHOVE_GUARD (and the stretch): another shove in that time does
 ## nothing. In the air, falling, dead or held, nothing happens. True if it shoved.
 func shove(push: Vector2, duration: float) -> bool:
 	if _is_dead or _is_falling or held or is_airborne() or duration <= 0.0 \
 			or _shove_guard_left > 0.0:
 		return false
+	var stretched := duration * clampf(1.0 / maxf(traction, 0.01), 1.0, SHOVE_ICE_STRETCH)
 	_shove_push = push
-	_shove_duration = duration
+	_shove_duration = stretched
 	_shove_time = 0.0
-	_shove_guard_left = SHOVE_GUARD
+	# The guard grows with the slide: on ice the next push does not cut a long slide short.
+	_shove_guard_left = SHOVE_GUARD + stretched - duration
 	return true
 
 

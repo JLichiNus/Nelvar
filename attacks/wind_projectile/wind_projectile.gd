@@ -22,6 +22,9 @@ const FADE_BURST := 4
 @export var pierce: int = 0
 
 var direction := Vector2.RIGHT
+## Where the shot was a physics step ago: the side a hit comes from (a guarded enemy,
+## the Shield Bearer, asks it).
+var _last_position := Vector2.INF
 var _hit_targets: Dictionary = {}
 var _sheet_row := 0
 var _anim_time := 0.0
@@ -67,6 +70,7 @@ func turn(angle: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_last_position = global_position
 	global_position += direction * speed * delta
 	_anim_time += delta
 	_update_visual()
@@ -140,8 +144,10 @@ func _hit(target: Node) -> void:
 	if _hit_targets.has(target_id):
 		return
 	_hit_targets[target_id] = true
-	target.call("take_damage", damage)
-	if pierce <= 0:
+	var from := _last_position if _last_position.is_finite() else global_position - direction * 12.0
+	target.call("take_damage", damage, from)
+	# A guard took it (a shield): the shot stops there, as on a wall.
+	if pierce <= 0 or (target.has_method("guards_from") and target.call("guards_from", from)):
 		_finish(HIT_BURST)
 		return
 	pierce -= 1

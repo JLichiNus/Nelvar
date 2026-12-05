@@ -732,7 +732,8 @@ func _check_hoppers(game: Node, data: NelvarCaveData) -> void:
 
 
 func _hopper(game: Node, point: Vector2) -> Node2D:
-	var hopper: Node2D = game.enemy_spawner.enemy_scene.instantiate()
+	var kinds: Array[NelvarEnemyKind] = game.enemy_spawner.enemy_kinds
+	var hopper: Node2D = kinds[0].scene.instantiate()
 	hopper.position = point
 	hopper.set("ground", game.data)
 	hopper.set("idle_time_min", 30.0)
@@ -831,14 +832,16 @@ func _check_geyser(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> vo
 		hopper.queue_free()
 
 
-## The spawner only picks points close by on foot.
+## The spawner only picks points close by on foot; a Shield Bearer (spawn_room) only in
+## the halls, never in a passage.
 func _check_spawner(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> void:
 	player.global_position = data.spawn_position
 	data.path_origin = data.spawn_position
+	var kinds: Array[NelvarEnemyKind] = game.enemy_spawner.enemy_kinds
 	var picked := 0
 	var far := 0
 	for i in 60:
-		var point: Variant = game.enemy_spawner.call("_pick_world_spawn_point")
+		var point: Variant = game.enemy_spawner.call("_pick_world_spawn_point", kinds[0])
 		if point == null:
 			continue
 		picked += 1
@@ -846,3 +849,11 @@ func _check_spawner(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> v
 		if walk > (point as Vector2).distance_to(data.spawn_position) * 1.6 + 1.0:
 			far += 1
 	_check(picked > 10 and far == 0, "The spawner picked %d points behind walls (of %d)" % [far, picked])
+	var bearer: NelvarEnemyKind = kinds[1]
+	var in_passage := 0
+	for i in 60:
+		var point: Variant = game.enemy_spawner.call("_pick_world_spawn_point", bearer)
+		if point != null and data.hall_at(point) == -1 and data.hall_depth(point) < -60.0:
+			in_passage += 1
+	_check(bearer.spawn_room >= 110.0 and in_passage == 0,
+		"A Shield Bearer would come in a passage (%d points)" % in_passage)

@@ -16,6 +16,7 @@ const ENEMIES := {
 	"whistler": {"scene": "res://enemies/whistler/whistler.tscn", "title": "Свистун"},
 	"runner": {"scene": "res://enemies/runner/runner.tscn", "title": "Бегунок"},
 	"butterfly": {"scene": "res://enemies/butterfly/butterfly.tscn", "title": "Бабочка"},
+	"shield": {"scene": "res://enemies/shield_bearer/shield_bearer.tscn", "title": "Щитоносец"},
 	# Only in lava: it comes up in the nearest lava to the cursor.
 	"shark": {"scene": "res://enemies/shark/shark.tscn", "title": "Огненная акула (только в лаве)"},
 	# Several come as one column on one trail.

@@ -33,6 +33,7 @@ const TESTS := [
 	["runner", [], 120],
 	["butterfly", [], 120],
 	["shark", [], 120],
+	["shield_bearer", [], 120],
 	["hopper", [], 120],
 	["ants", [], 120],
 	["settings", [], 120],

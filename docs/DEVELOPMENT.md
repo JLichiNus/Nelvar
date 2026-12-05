@@ -94,7 +94,10 @@ Butterfly) finds them.
 `ENEMIES.md`): the push rides on top of the player's own speed and dies down evenly over
 `duration`, the player stays on the ground (a map's brink catches them as on foot) and
 keeps control, so a step against it takes some of it away. For `SHOVE_GUARD` (1 s) after
-it, another shove does nothing; it does nothing in the air, falling, dead or held. The
+it, another shove does nothing; it does nothing in the air, falling, dead or held. On
+slippery ground (`traction` under 1, the ice maps) its `duration` is divided by the
+traction, up to `SHOVE_ICE_STRETCH` (2.5) times, so the same push slides further, and the
+guard grows by the same stretch; at traction 1 nothing changes. The
 crater's splashes and the thicket's branches still add to `velocity` directly.
 
 The player reads its characteristics from `NelvarStats`
@@ -344,11 +347,33 @@ and behaviour are in `GDD.md` §4.
   lights its boils (`NelvarShark.flares()`). Before the player it circles its pool and
   bites Fire Hoppers by the lava. The console's `/spawn shark` brings it up in the lava
   nearest the cursor (within 300), or refuses where there is none.
+- **Щитоносец** (`enemies/shield_bearer/`, the ice cave only) — the first enemy with a
+  guard on one side: a sharp ice shield in front of its body (`facing`, turning at
+  `turn_rate`), a sprite of its own painted in 16 directions with cracks as it wears
+  (`NelvarShieldBearerArt`), before the body or behind it. Its `_absorb` gives a hit from
+  the front arc to the shield (`shield_left`, broken — `bare_time` without it, then it
+  grows back) and answers `guards_from(from)`, which stops an LMB shot on it. Touching
+  the shield hurts (its own check, `contact_damage` is 0), hoppers bounce off it. The
+  trail of spikes (`NelvarSpikeTrail`, a sibling on the floor, z −1): a dashed strip while
+  the shield is raised, locked before the slam, then spikes run along it and stand; its
+  length (`trail_length`) is cut by rays on the World layer (brinks excepted) and
+  `is_walkable`, stopping `trail_gap` short and needing free floor along one side. The
+  side bash shows a sector (`NelvarBashMark`) and `shove()`s. A wave into the shield
+  (`_on_knockback` reads the hit `_absorb` saw that frame) knocks it off balance, one from
+  the side turns it round, compression drops the shield: `OPEN`, unguarded on every side.
+  It comes only in halls: its kind's `spawn_room` (110) is more free floor than any
+  passage has. Before the player it walks its hall from wall to wall, round the ice.
 
 Every enemy extends `NelvarEnemy` (`enemies/enemy.gd`): health, a hit (flash and
 cry), knockback, the hold of R compression, death and the fall into a drop. A kind
-adds only its own behaviour through hooks (`_on_hurt`, `_on_knockback`, `_on_hold`,
-`_break_off`, `_on_death`, `_appear_over`); its numbers (health, contact damage,
+adds only its own behaviour through hooks (`_absorb`, `_on_hurt`, `_on_knockback`,
+`_on_hold`, `_break_off`, `_on_death`, `_appear_over`). `take_damage(amount, from)`
+knows where a hit came from: the LMB shot passes the point it was a step ago, the wave
+where the player stood when they cast it (`NelvarWindWave.cast_from`); compression,
+falls and everything else pass nothing (`Vector2.INF`: every side). `_absorb(amount,
+from)` returns what reaches the health (all of it by default; the Shield Bearer's shield
+takes hits from its front); 0 — no flash, no cry. Other things attacks hit (bubbles,
+puffballs, the boss) take the same optional `from`. Its numbers (health, contact damage,
 death time, knockback) are set in its scene. The base also has what the kinds share:
 the player (`_seek_player`, `_player_alive`), the springy squash (`_kick`, `_spring`),
 blinking, a sound fading out and handing its dust or air to the parent on death
@@ -373,7 +398,9 @@ Fire Shark swims and comes up in: none; the crater answers from `lava_depth_at` 
 clock, away from the vent) have answers for open ground. The earth, fire and ice kits extend it; the air
 islands wrap their data in `NelvarIslandsGround`. A map hands its ground to
 `enemy_spawner.start(ground)`; a kind with `NelvarEnemyKind.swims` appears where
-`can_swim_at` (never without a map), with no walk to the player measured. Its hazards
+`can_swim_at` (never without a map), with no walk to the player measured; a kind with
+`NelvarEnemyKind.spawn_room` asks `can_spawn_at` with that much room (more than the
+spawner's own `spawn_clearance`): a big one keeps out of narrow ways. Its hazards
 reach enemies through
 `NelvarEnemy.on_ground()` and drop them with `fall()`. Brinks that stop enemies but
 not the player are on `NelvarGround.EDGE_LAYER`.
@@ -825,7 +852,8 @@ Playing it (`NelvarCaveMain`; the falls, the thin ice and the holes are the ice 
   (`NelvarSmoke` in white) hangs over them and is blown away by the wind.
 - **Snow** takes marks (`NelvarSnowMarks`, asking `is_snow()`); snow
   falls through each hole in the roof while it is near the screen.
-- **Enemies:** the spawner only puts a hopper where the way on foot from the player is
+- **Enemies:** Ice Hoppers (weight 3) and Shield Bearers (weight 1, at most 2, only in
+  halls: `spawn_room` 110). The spawner only puts an enemy where the way on foot from the player is
   short (`path_distance`: `NelvarCavePaths`, a grid of 32 searched again when the player moves on), not in
   the next passage behind a wall; hoppers never jump into a drop or onto melting ice,
   and die when blown into one. A hopper landing on thin ice leaves a crack that holds
@@ -1079,6 +1107,15 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   deep to get across land; death. In the real volcano (`crater`), there is lava to come up
   in away from the vent, the spawner puts a swimming kind there, and sharks of the scene
   appear in the lava.
+- **Shield Bearer** — a shot into the shield wears the shield and not the health, one from
+  behind hurts; a broken shield lets a hit from the front through and grows back in 6 s;
+  touching the shield hurts, standing close behind does not; the trail shows 0.8 s before
+  the slam, hurts the player on its locked line and not one who stepped aside after the
+  lock, its spikes stand 2.5 s; before a wall the trail stops 40 short of it, between two
+  walls with no room at its sides it does not strike; the side bash shoves and hurts a
+  player at its side (further on ice), not one behind; a wave into the shield does no
+  harm and opens it to a shot from the front; compression breaks a trail off and leaves
+  it open; death. In the real cave (`cave`), the spawner never puts one in a passage.
 - **Hopper** — the jump cycle (windup, arc over a shrinking shadow, airtime,
   distance, airborne the whole way), safe landings and middles, the slide on ice,
   walls and brinks, contact damage, the wave, compression, spawn, death; the

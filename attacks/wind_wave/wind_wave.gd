@@ -33,6 +33,9 @@ const TRAIL_SCRIPT := preload("res://fx/wind_projectile_trail.gd")
 ## seen from there. INF: no check.
 var sight_from := Vector2.INF
 var sight_mask := 0
+## Where the player stood when they cast it: the side the wave hits from (a guarded
+## enemy, the Shield Bearer, asks it). INF: the point it was launched from.
+var cast_from := Vector2.INF
 
 var direction := Vector2.RIGHT
 var _hit_targets: Dictionary = {}
@@ -76,6 +79,8 @@ func launch(origin: Vector2, launch_direction: Vector2) -> void:
 	scale = Vector2.ONE * size
 	modulate.a = 1.0
 	_hit_targets.clear()
+	if not cast_from.is_finite():
+		cast_from = origin - direction * 20.0
 	_setup_visual()
 	_setup_air()
 
@@ -190,6 +195,6 @@ func _hit(target: Node) -> void:
 		target.call("deflect", direction)
 		return
 	if target.has_method("take_damage"):
-		target.call("take_damage", damage)
+		target.call("take_damage", damage, cast_from)
 	if target.has_method("apply_knockback"):
 		target.call("apply_knockback", direction * knockback_force)
