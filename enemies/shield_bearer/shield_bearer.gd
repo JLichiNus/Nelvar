@@ -27,7 +27,7 @@ const DUST_SCRIPT := preload("res://enemies/runner/runner_dust.gd")
 ## Art canvas in texels; PIVOT is the body's ground point on it, at the Visual's origin.
 const CANVAS := Vector2i(44, 44)
 const PIVOT := Vector2(22.0, 34.0)
-## Directions the shield is painted in (NelvarShieldBearerArt).
+## Directions the body and the shield are painted in (NelvarShieldBearerArt).
 const SHIELD_DIRECTIONS := 16
 ## Angles tried, in turn, to get round a column (radians).
 const STEER_ANGLES: Array[float] = [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.3, -2.3]
@@ -37,13 +37,12 @@ const STEP_PROBE := 50.0
 enum State { PATROL, APPROACH, RAISE, STUCK, BASH_WINDUP, BASH, OPEN }
 ## Body frames: two steps of the walk, and the arm bare without its shield.
 enum Pose { WALK_0, WALK_1, BARE }
-## Which side of the body is seen (SIDE faces right; flipped for the left).
-enum Side { DOWN, UP, SIDE }
 
 @export_category("Shield")
 ## The front arc the shield covers, degrees either side of `facing`.
 @export var shield_arc_degrees: float = 55.0
-@export var shield_health: float = 60.0
+## As much as the golem itself (max_health): breaking the shield is a fight of its own.
+@export var shield_health: float = 175.0
 ## Broken, the shield is gone this long; it grows back over the last regrow_time of it.
 @export var bare_time: float = 6.0
 @export var regrow_time: float = 1.0
@@ -116,15 +115,22 @@ enum Side { DOWN, UP, SIDE }
 
 @export_category("Visual")
 @export_range(1, 8, 1) var pixel_size: int = 3
-@export var outline_color := Color("0a1622")
-@export var body_color := Color("1f3550")
-@export var body_light := Color("3c5c80")
+## The rock of the golem, darkest to lit, and its outline.
+@export var outline_color := Color("10131b")
+@export var body_dark := Color("262c3a")
+@export var body_color := Color("3d4658")
+@export var body_light := Color("5d6a82")
+@export var body_shine := Color("8794ad")
+## Its eyes and the seam across its chest.
+@export var eye_color := Color("8ff8ff")
+@export var eye_core := Color("ffffff")
 @export var frost_color := Color("d8eef8")
-@export var eye_color := Color("9be8ff")
-@export var shield_color := Color(0.682, 0.878, 0.969, 0.85)
-@export var shield_shade := Color(0.37, 0.62, 0.8, 0.9)
-@export var shield_edge := Color("f2fcff")
-@export var shield_outline := Color("0a2a44")
+## The ice of the block, the crystals on its back and the trail's spikes.
+@export var shield_shade := Color("1b5a86")
+@export var shield_color := Color("3a9dcc")
+@export var shield_light := Color("80dcf2")
+@export var shield_edge := Color("e6fdff")
+@export var shield_outline := Color("0a2742")
 @export var shadow_color := Color(0.0, 0.0, 0.0, 0.3)
 ## The trail's strip and the bash's sector on the floor; every line has a dark twin.
 @export var mark_color := Color(0.75, 0.93, 1.0, 0.9)
@@ -156,7 +162,7 @@ var _bash_cooldown_left := 0.0
 var _steady_left := 0.0
 ## Time it has been OPEN in a row (open_max).
 var _open_streak := 0.0
-var _shield_left := 60.0
+var _shield_left := 175.0
 ## > 0 while the shield is broken.
 var _bare_left := 0.0
 ## The trail it is raising (null outside RAISE) and the last one it struck (tests).
@@ -183,7 +189,7 @@ var _phase := 0.0
 ## The shield's own jolt when it takes a hit, 0..1.
 var _shield_jolt := 0.0
 var _pose := -1
-var _look_side := -1
+var _body_index := -1
 var _shield_index := -1
 var _shield_stage := -1
 var _dust: NelvarRunnerDust
@@ -808,17 +814,14 @@ func _update_look(delta: float) -> void:
 	if _hold_left > 0.0:
 		lift = -3.0
 		shake = 1.0 if int(_anim_time * 25.0) % 2 == 0 else -1.0
-	var side := Side.SIDE
-	if absf(look.y) >= absf(look.x) * 0.8:
-		side = Side.DOWN if look.y > 0.0 else Side.UP
+	var body_index := posmod(roundi(look.angle() / (TAU / SHIELD_DIRECTIONS)), SHIELD_DIRECTIONS)
 	var pose := Pose.BARE if _bare_left > 0.0 else Pose.WALK_0
 	if walking and pose != Pose.BARE and int(_anim_time * 3.5 + _phase) % 2 == 1:
 		pose = Pose.WALK_1
-	if pose != _pose or side != _look_side:
+	if pose != _pose or body_index != _body_index:
 		_pose = pose
-		_look_side = side
-		body.texture = NelvarShieldBearerArt.body(self, side, pose)
-	body.flip_h = side == Side.SIDE and look.x < 0.0
+		_body_index = body_index
+		body.texture = NelvarShieldBearerArt.body(self, body_index, pose)
 	# The shield: its direction, its cracks, before the body or behind it.
 	var index := posmod(roundi(shield_angle / (TAU / SHIELD_DIRECTIONS)), SHIELD_DIRECTIONS)
 	var stage := 0

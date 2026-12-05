@@ -74,14 +74,14 @@ func _check_art() -> void:
 	var seen := {}
 	var empty := 0
 	var count := 0
-	for side in NelvarShieldBearer.Side.values():
+	for index in NelvarShieldBearer.SHIELD_DIRECTIONS:
 		for pose in NelvarShieldBearer.Pose.values():
-			var image := NelvarShieldBearerArt.paint_body(bearer, side, pose)
+			var image := NelvarShieldBearerArt.paint_body(bearer, index, pose)
 			empty += 1 if image.is_invisible() else 0
 			seen[image.get_data()] = true
 			count += 1
 	for index in NelvarShieldBearer.SHIELD_DIRECTIONS:
-		for stage in 4:
+		for stage in NelvarShieldBearerArt.STAGES:
 			var image := NelvarShieldBearerArt.paint_shield(bearer, index, stage)
 			empty += 1 if image.is_invisible() else 0
 			seen[image.get_data()] = true
@@ -107,7 +107,7 @@ func _check_broken() -> void:
 	var bearer := _add_bearer(Vector2.ZERO)
 	await _wait_frames(2)
 	var front := Vector2(100, 0)
-	for i in 6:
+	for i in ceili(bearer.shield_health / 10.0):
 		bearer.take_damage(10.0, front)
 	var health := bearer.health
 	bearer.take_damage(5.0, front)
