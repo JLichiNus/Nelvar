@@ -17,9 +17,9 @@ extends NelvarPlayer
 
 signal souls_changed(souls: float, maximum: float)
 
-const MAX_SOULS := 20.0
-## Каждая целая душа прибавляет столько к множителю урона (0.02 — +2%).
-const DAMAGE_PER_SOUL := 0.02
+const MAX_SOULS := 50.0
+## Каждая целая душа прибавляет столько к множителю урона (0.01 — +1%).
+const DAMAGE_PER_SOUL := 0.01
 const KILL_SOULS := 1.0
 ## За несмертельный удар Взмахом, Клеймом или Рывком — за каждого задетого врага.
 const HIT_SOULS := 0.5
@@ -31,7 +31,7 @@ const SOUL_HEAL := 4.0
 ## Выгорание: враги ближе BURNOUT_RANGE, а Пожиратель BURNOUT_DELAY секунд не бьёт —
 ## гаснет по душе каждые BURNOUT_INTERVAL.
 const BURNOUT_DELAY := 6.0
-const BURNOUT_INTERVAL := 1.0
+const BURNOUT_INTERVAL := 0.5
 const BURNOUT_RANGE := 700.0
 ## Ids of the abilities, in the HUD's order (abilities()).
 const ABILITY_IDS: Array[StringName] = [&"swipe", &"brand", &"dash", &"exodus"]
@@ -54,6 +54,8 @@ var _knock_left := 0.0
 
 @onready var kit: NelvarDevourerAbilities = $Abilities
 @onready var voice: NelvarDevourerSounds = $Voice
+## Its light, the souls circling it, sparks and how it looks hit (only the look).
+@onready var aura: NelvarDevourerAura = $Aura
 
 
 ## The run's souls come with it to a map made ahead.
@@ -64,6 +66,7 @@ func take_run(state: NelvarRunState) -> void:
 
 func _ready_abilities() -> void:
 	damaged.connect(_on_damaged)
+	aura.setup(self)
 	souls_changed.emit(souls, MAX_SOULS)
 
 

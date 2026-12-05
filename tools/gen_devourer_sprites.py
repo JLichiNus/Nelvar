@@ -20,18 +20,27 @@
 VIEWS / 4 — вниз, к камере). Зеркал нет: поза несимметрична, свет всегда сверху
 слева.
 
+Тело — уголь, но живёт своим огнём: низ торса и рук, обращённый к столбу, и нижний
+край силуэта освещены им (тёплые рампы), по углю идут трещины магмы, по предплечьям —
+жилы, контур у пламени — багровый. По затылку и хребту — грива огня, у пламени есть
+сердцевина. Поза задаёт и жар (ember: погасший столб, трещины, глаза) и снос пламени
+назад (stream).
+
 Анимация ожидания (idle) — несколько движений со своими фазами: тело парит,
 голова и руки отстают, когти сжимаются, по столбу бежит волна и он закручивается
 вбок, языки пламени мерцают, душа на груди перескакивает, глаза пульсируют,
-искры поднимаются. Цикл замкнут.
+искры поднимаются. Цикл замкнут. Полёт (move) — тот же цикл, наклонённый вперёд, со
+столбом-хвостом и пламенем, которое сносит назад. Ещё атаки (см. POSES), отдача от
+удара (hurt) и смерть (death: оседает в столб и гаснет).
 
-Пишет полосу player/soul_devourer/sprites/devourer_idle.png (строка — ракурс,
-столбец — кадр) и SpriteFrames devourer_frames.tres с анимациями idle_0 …
-idle_<VIEWS-1>.
+Пишет по полосе на анимацию — player/soul_devourer/sprites/devourer_<имя>.png (строка —
+ракурс, столбец — кадр) — и SpriteFrames devourer_frames.tres с анимациями <имя>_0 …
+<имя>_<VIEWS-1>.
 
 Запуск из корня проекта:
     python3 tools/gen_devourer_sprites.py
     python3 tools/gen_devourer_sprites.py --preview FILE   # ещё и лист ракурсов x8
+    python3 tools/gen_devourer_sprites.py --preview-only FILE --anims=idle,move  # только лист
 """
 
 import math
@@ -55,10 +64,11 @@ CX, GROUND = 24.0, 53.0
 VIEWS = 24
 # Кадров и скорость каждой анимации; атаки не зациклены (NelvarSoulDevourerBody
 # доигрывает их и возвращается к ожиданию).
-FRAMES = {"idle": 12, "swipe_r": 5, "swipe_l": 5, "brand": 6, "dash": 5, "exodus": 8, "exodus_release": 8}
-FPS = {"idle": 10.0, "swipe_r": 14.0, "swipe_l": 14.0, "brand": 12.0, "dash": 22.0, "exodus": 10.0,
-       "exodus_release": 14.0}
-LOOPS = {"idle"}
+FRAMES = {"idle": 12, "move": 12, "swipe_r": 5, "swipe_l": 5, "brand": 6, "dash": 5, "exodus": 8,
+          "exodus_release": 8, "hurt": 4, "death": 12}
+FPS = {"idle": 10.0, "move": 12.0, "swipe_r": 14.0, "swipe_l": 14.0, "brand": 12.0, "dash": 22.0,
+       "exodus": 10.0, "exodus_release": 14.0, "hurt": 16.0, "death": 10.0}
+LOOPS = {"idle", "move"}
 # Глубина по земле на экране сжата: вид сверху под углом, как карты.
 GROUND_SQUASH = 0.5
 TAU = math.tau
@@ -67,9 +77,15 @@ LIGHT = LIGHT / np.linalg.norm(LIGHT)
 
 # Тело — уголь с лиловым отливом: тёмное, читается за счёт собственного огня.
 BODY_RAMP = [(22, 16, 26), (40, 28, 42), (64, 42, 58), (96, 60, 72), (134, 84, 86)]
+# То же тело, освещённое снизу своим огнём: низ торса, рук и челюсти, край силуэта
+# против света — раскалённый уголь.
+WARM_RAMP = [(48, 18, 26), (92, 32, 34), (150, 56, 40), (204, 94, 50), (240, 148, 74)]
+# Кость, освещённая огнём снизу.
+WARM_BONE = [(110, 50, 38), (164, 84, 52), (214, 132, 74), (240, 182, 110), (252, 226, 170)]
 # Череп, рога, рёбра, когти — старая кость.
 BONE_RAMP = [(70, 52, 50), (112, 92, 80), (158, 138, 114), (204, 188, 158), (236, 228, 204)]
 OUTLINE = (14, 8, 16)
+OUTLINE_HOT = (58, 12, 18)
 # Огонь от тёмно-красного края до белого жара.
 EMBER = [(130, 32, 26), (206, 72, 30), (248, 136, 44), (255, 204, 96), (255, 244, 204)]
 # Душа в груди — багровое пламя, как все души (tools/gen_devourer_attacks.py).
@@ -116,7 +132,12 @@ class Scene:
         self.mat = np.zeros((DH, DW), int)
         self.colt = np.zeros((DH, DW))
         self.far = np.zeros((DH, DW), bool)
+        # Нормаль по экрану вниз (+1 — смотрит в землю): туда светит свой огонь.
+        self.down = np.zeros((DH, DW))
         self.glow = {}     # (x, y) крупной сетки -> цвет поверх тела
+        self.ember = 1.0   # жар столба (Pose.ember)
+        self.under = 1.0   # насколько огонь освещает низ тела (0 — никак)
+        self.rim = 1.0     # доля пикселей края в отсвете
         self.fire = {}     # (x, y) крупной сетки -> цвет вне тела, без контура
         # Глубина середины торса: всё, что сильно дальше, на тон темнее.
         self.core = self.project((0.0, 24.0, 0.0))[2]
@@ -144,6 +165,7 @@ class Scene:
         self.mat[win] = mat
         self.colt[win] = colt
         self.far[win] = d < self.core - 3.5
+        self.down[win] = dy[win] / r
 
     def chain(self, pts, r0, r1, mat, steps=24, column=False):
         """Цепочка шаров по кривой, радиус r0 -> r1. column: запоминает долю пути."""
@@ -158,12 +180,15 @@ class Scene:
         if 0 <= xi < DW and 0 <= yi < DH and self.depth[yi, xi] <= d + tol:
             self.glow[(int(sx // K), int(sy // K))] = color
 
-    def flame(self, point, height, lean, phase):
+    def flame(self, point, height, lean, phase, wide=0.0):
         """Язык пламени от точки: вверх по экрану, кончик клонится назад от взгляда.
 
         height — высота в пикселях, lean — наибольший сдвиг кончика в пикселях,
-        phase — колыхание (0..1, по кругу).
+        phase — колыхание (0..1, по кругу), wide — доля высоты, на которой язык в два
+        пикселя толщиной (сердцевина белее края).
         """
+        if height < 0.5:
+            return
         sx, sy, _ = self.project(point)
         bx, by = sx / K, sy / K
         rows = max(int(round(height)), 1)
@@ -173,6 +198,10 @@ class Scene:
             x = bx - self.c * lean * t * t + sway
             color = EMBER[4] if t < 0.18 else EMBER[3] if t < 0.42 else EMBER[2] if t < 0.72 else EMBER[1]
             self._fire(int(math.floor(x)), int(math.floor(by - j)), color)
+            if t < wide:
+                side = 1 if self.c <= 0 else -1
+                edge = EMBER[max(EMBER.index(color) - 1, 0)]
+                self._fire(int(math.floor(x)) + side, int(math.floor(by - j)), edge)
 
     def spark(self, point, color):
         sx, sy, _ = self.project(point)
@@ -189,6 +218,7 @@ class Scene:
         union = cover >= 2
         tones = np.zeros((H, W), int)
         mats = np.zeros((H, W), int)
+        warm = np.zeros((H, W), bool)
         for y in range(H):
             for x in range(W):
                 if not union[y, x]:
@@ -205,6 +235,8 @@ class Scene:
                 if self.far[block].ravel()[own].mean() > 0.5:
                     tone -= 1
                 tones[y, x] = tone
+                # Низ, обращённый к огню столба, — в его свете.
+                warm[y, x] = best == BODY and self.under > 0.5 and self.down[block].ravel()[own].mean() > 0.78
                 if best == COLUMN:
                     self._burn(x, y, self.colt[block].ravel()[own].mean(), p)
 
@@ -222,14 +254,25 @@ class Scene:
                     tone -= 1
                 if not inside(x, y - 1):
                     tone += 1
-                ramp = BONE_RAMP if mats[y, x] in (BONE, HORN) else BODY_RAMP
+                bone = mats[y, x] in (BONE, HORN)
+                lit = warm[y, x]
+                # Нижний край силуэта горит отсветом пламени столба.
+                if self.rim > 0.5 and mats[y, x] == BODY and not inside(x, y + 1):
+                    lit = True
+                    tone = max(tone, 2)
+                if lit:
+                    ramp = WARM_BONE if bone else WARM_RAMP
+                else:
+                    ramp = BONE_RAMP if bone else BODY_RAMP
                 px[x, y] = ramp[min(max(tone, 0), 4)] + (255,)
         for y in range(H):
             for x in range(W):
                 if union[y, x] or (x, y) in self.fire:
                     continue
                 if any(inside(x + dx, y + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
-                    px[x, y] = OUTLINE + (255,)
+                    # Контур у огня — запёкшийся багровый, иначе чёрный.
+                    near_fire = any((x + dx, y + dy) in self.fire for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+                    px[x, y] = (OUTLINE_HOT if near_fire else OUTLINE) + (255,)
         for (x, y), color in self.fire.items():
             if not union[y, x]:
                 px[x, y] = color + (255,)
@@ -239,8 +282,9 @@ class Scene:
         return img
 
     def _burn(self, x, y, t, p):
-        """Столб разгорается книзу (t — доля пути от пояса); полосы жара бегут вниз."""
-        heat = t * 1.3 + 0.12 + 0.22 * math.sin(TAU * (p * 2 - t * 1.5) + x * 0.9)
+        """Столб разгорается книзу (t — доля пути от пояса); полосы жара бегут вниз;
+        ember — сколько в нём осталось огня."""
+        heat = (t * 1.3 + 0.12 + 0.22 * math.sin(TAU * (p * 2 - t * 1.5) + x * 0.9)) * self.ember
         for edge, color in ((0.98, EMBER[4]), (0.84, EMBER[3]), (0.68, EMBER[2]),
                             (0.52, EMBER[1]), (0.40, EMBER[0])):
             if heat > edge:
@@ -274,6 +318,8 @@ class Pose:
     heat: float = 0.5             # пульс глаз и души
     soul: float = 0.0             # 1 — душа в груди пылает
     fire: float = 1.0             # высота языков пламени
+    ember: float = 1.0            # жар: 1 — горит, 0 — погас (смерть): столб, трещины, глаза
+    stream: float = 0.0           # пламя сносит назад (полёт вперёд), в пикселях у кончика
 
 
 def _mix(a, b, t):
@@ -324,6 +370,9 @@ def _claw(sc, pose, hand, claw, spread, side, grip, count):
 def figure(view, pose, p):
     """Пожиратель в позе `pose`; p — фаза мерцания огня (0..1, по кругу)."""
     sc = Scene(view)
+    sc.ember = pose.ember
+    sc.under = pose.ember
+    sc.rim = min(pose.ember * 1.2, 1.0)
     up = lambda point: upper(pose, point)
     head = lambda point: up(_add(point, pose.head))
 
@@ -366,32 +415,79 @@ def figure(view, pose, p):
         side = 1.2 if pose.heat < 0.5 else -1.2
         sc.glow_at(up((6.5, 22.5, side)), SOUL_CORE if pose.heat > 0.7 else SOUL_FIRE)
         sc.glow_at(up((6.5, 22.5, -side)), CAVITY)
-    # Глазницы и глаза.
-    eye = EMBER[4] if pose.heat > 0.4 else EMBER[3]
+    _veins(sc, pose, up, p)
+    # Глазницы и глаза; погасший — тлеют.
+    if pose.ember > 0.35:
+        eye = EMBER[4] if pose.heat > 0.4 else EMBER[3]
+    else:
+        eye = EMBER[1] if pose.ember > 0.1 else CAVITY
     for side in (1, -1):
         sc.glow_at(head((7.4, 33.4, 1.6 * side)), CAVITY)
         sc.glow_at(head((7.6, 35.0, 1.6 * side)), eye)
 
-    # Языки пламени: по заднему краю столба, на плечах, на затылке, на когтях.
+    # Языки пламени: по заднему краю столба, на плечах, грива по затылку и хребту, на
+    # когтях. stream сносит их назад.
     fire = pose.fire
-    for t, height, shift in ((0.4, 3.0, 0.0), (0.75, 3.0, 0.5)):
+    drift = pose.stream
+    for t, height, shift in ((0.3, 3.0, 0.0), (0.55, 3.5, 0.5), (0.8, 2.5, 0.25)):
         x, y, z = sample3(column, t)
         r = COLUMN_R0 + (COLUMN_R1 - COLUMN_R0) * t
         flicker = 1.0 + 0.4 * math.sin(TAU * (p * 2 + shift))
-        sc.flame((x - r, y, z), height * flicker * fire, 2.2 * fire, p * 2 + shift)
+        sc.flame((x - r, y, z), height * flicker * fire, (2.2 + drift) * fire, p * 2 + shift, 0.3)
     for side, shift in ((1, 0.3), (-1, 0.65)):
         flicker = 1.0 + 0.4 * math.sin(TAU * (p * 2 + shift))
-        sc.flame(up((-0.5, 32.0, 5.0 * side)), 3.0 * flicker * fire, 1.0 * fire, p * 2 + shift)
-    sc.flame(head((2.0, 39.0, 0.0)), 2.5 * (1.0 + 0.4 * math.sin(TAU * (p * 2 + 0.7))) * fire, fire, p * 2 + 0.7)
+        sc.flame(up((-0.5, 32.0, 5.0 * side)), 3.5 * flicker * fire, (1.0 + drift) * fire, p * 2 + shift, 0.45)
+    # Грива: от затылка по хребту, языки всё ниже.
+    for point, height, shift in ((head((2.0, 39.0, 0.0)), 4.0, 0.7), (up((-2.5, 33.0, 0.0)), 3.5, 0.1),
+                                 (up((-4.5, 29.5, 0.0)), 3.0, 0.45), (up((-5.0, 25.5, 0.0)), 2.0, 0.85)):
+        flicker = 1.0 + 0.4 * math.sin(TAU * (p * 2 + shift))
+        sc.flame(point, height * flicker * fire, (1.4 + drift) * fire, p * 2 + shift, 0.5)
     for hand, burn, shift in ((pose.hand_r, pose.burn_r, 0.15), (pose.hand_l, pose.burn_l, 0.55)):
         if burn > 0.05:
             flicker = 1.0 + 0.35 * math.sin(TAU * (p * 3 + shift))
-            sc.flame(_add(hand, (0.0, 2.0, 0.0)), 4.0 * burn * flicker, 1.0, p * 3 + shift)
+            sc.flame(_add(hand, (0.0, 2.0, 0.0)), 4.0 * burn * flicker, 1.0 + drift, p * 3 + shift, 0.4)
     # Искры поднимаются от столба: каждая проходит путь за цикл.
-    for k in range(2):
-        t = (p + k / 2) % 1.0
-        sc.spark((-4.0 - 3.0 * t, 6.0 + 12 * t, 1.5 * (k * 2 - 1)), EMBER[3] if t < 0.5 else EMBER[1])
+    if pose.ember > 0.2:
+        for k in range(3):
+            t = (p + k / 3) % 1.0
+            sc.spark((-4.0 - 3.0 * t - drift * 2 * t, 6.0 + 14 * t, 1.5 * (k - 1)),
+                     EMBER[3] if t < 0.4 else EMBER[2] if t < 0.7 else EMBER[1])
     return sc.render(p)
+
+
+# Трещины магмы по углю тела: (центр шара торса в покое, радиус, ломаная из
+# (азимут от «вперёд» к «вправо», высота) в градусах на его поверхности). Пульсируют.
+VEINS = [
+    ((1.0, 24.5, 0.0), 5.6, [(-70, -35), (-50, -20), (-58, 0)]),
+    ((-0.5, 21.0, 0.0), 4.4, [(30, -35), (10, -20), (-10, -32)]),
+    ((-2.0, 27.0, 0.0), 4.8, [(150, 15), (170, -5), (200, 5), (215, 30)]),
+    ((0.5, 28.5, 5.2), 3.6, [(40, 45), (85, 25)]),
+]
+
+
+def _veins(sc, pose, up, p):
+    """Трещины магмы и раскалённые жилы рук: светятся, если их ничто не закрывает;
+    жар бежит по ним волной, гаснут вместе с ember."""
+    if pose.ember < 0.15:
+        return
+    for k, (center, r, path) in enumerate(VEINS):
+        pulse = 0.5 + 0.5 * math.sin(TAU * (p + k * 0.23))
+        heat = pose.ember * (0.55 + 0.45 * pulse) * (0.8 + 0.4 * pose.heat)
+        color = EMBER[3] if heat > 1.05 else EMBER[2] if heat > 0.7 else EMBER[1]
+        steps = 3 * (len(path) - 1)
+        for i in range(steps + 1):
+            a, b = sample3(path, i / steps)
+            az, el = math.radians(a), math.radians(b)
+            point = (center[0] + r * math.cos(el) * math.cos(az), center[1] + r * math.sin(el),
+                     center[2] + r * math.cos(el) * math.sin(az))
+            sc.glow_at(up(point), color, tol=1.0)
+    # Жилы по предплечьям: от локтя к кисти, по внешней стороне.
+    for k, (elbow, hand, side) in enumerate(((pose.elbow_r, pose.hand_r, 1), (pose.elbow_l, pose.hand_l, -1))):
+        pulse = 0.5 + 0.5 * math.sin(TAU * (p * 2 + 0.4 * k))
+        color = EMBER[2] if pulse * pose.ember > 0.5 else EMBER[1]
+        for t in (0.3, 0.55, 0.8):
+            x, y, z = _add(elbow, _add(hand, elbow, -1), t)
+            sc.glow_at((x, y + 1.6, z + 0.8 * side), color, tol=1.0)
 
 
 def idle_pose(p):
@@ -520,9 +616,59 @@ def exodus_release_pose(i):
             blend(OPEN, REST, 0.5), blend(OPEN, REST, 0.7), blend(OPEN, REST, 0.85), blend(OPEN, REST, 0.95)][i]
 
 
+# Полёт (move): тот же цикл, что ожидание, но тело клонится вперёд, лапы отведены
+# назад, столб вытянут хвостом и хлещет из стороны в сторону, пламя сносит назад.
+def move_pose(p):
+    base = idle_pose(p)
+    lash = wave(p, 0.0, 1.0)
+    column = []
+    for k, (x, y, z) in enumerate(base.column):
+        t = k / 4
+        column.append((x - 6.0 * t, y + 1.5 * t + 1.2 * t * wave(p, 0.2 * k, 1.0), z + 3.0 * t * lash))
+    bob = wave(p, 0.15, 0.8)
+    return replace(base, lean=0.32 + 0.04 * bob, lift=base.lift + 1.0, head=_add(base.head, (1.2, -0.6, 0.0)),
+                   elbow_r=(3.0, 23.5 - bob * 0.5, 8.0), hand_r=(7.5 + bob, 17.5 - bob, 8.5),
+                   elbow_l=(-6.0, 22.5 - bob * 0.5, -7.8), hand_l=(-13.5 - bob, 17.5 + bob, -7.5),
+                   column=tuple(column), fire=1.25, stream=2.0)
+
+
+# Удар по Пожирателю (hurt): его отбрасывает — торс назад, голова запрокинута, лапы
+# вскинуты, пламя вспыхивает; потом собирается обратно.
+HURT = replace(REST, lean=-0.4, lift=1.5, yaw=0.25, head=(-2.0, 0.6, 0.0),
+               elbow_r=(2.0, 27.0, 10.0), hand_r=(5.0, 29.0, 13.5), claw_r=(0.4, 1.0, 0.5), grip_r=0.0,
+               elbow_l=(-6.0, 26.0, -9.5), hand_l=(-10.0, 28.5, -12.0), claw_l=(-0.4, 1.0, -0.5),
+               column=_streamed(REST, -3.0, 2.0).column, heat=1.0, fire=1.8)
+
+
+def hurt_pose(i):
+    return [blend(REST, HURT, 0.85), HURT, blend(HURT, REST, 0.45), blend(HURT, REST, 0.8)][i]
+
+
+# Смерть (death): судорога, потом он оседает в собственный столб — тот укорачивается,
+# пламя опадает, трещины и глаза гаснут; остаётся остывший уголь.
+SPASM = replace(HURT, lean=-0.55, lift=3.0, head=(-2.5, 1.2, 0.0), fire=2.1, soul=1.0)
+SLUMP = replace(REST, lean=1.05, lift=-9.0, yaw=-0.2, head=(-1.0, -3.5, 0.0),
+                elbow_r=(7.0, 9.0, 7.5), hand_r=(10.0, 3.0, 8.0), claw_r=(0.6, -1.0, 0.0), grip_r=1.0,
+                elbow_l=(4.0, 8.0, -8.5), hand_l=(6.0, 2.0, -9.5), claw_l=(0.6, -1.0, 0.0),
+                column=((0.0, 10.0, 0.0), (-1.0, 7.5, 0.0), (-2.5, 5.0, 0.0), (-4.0, 3.0, 0.0), (-5.0, 1.5, 0.0)),
+                heat=0.0, fire=0.0, ember=0.0)
+
+
+def death_pose(i):
+    if i < 3:
+        shake = (0.0, 0.8, -0.8)[i]
+        return replace(blend(REST, SPASM, (0.7, 1.0, 1.0)[i]), head=_add(SPASM.head, (shake, 0, 0)))
+    t = (i - 2) / 9
+    pose = blend(SPASM, SLUMP, 1 - (1 - t) ** 2)
+    return replace(pose, soul=0.0, ember=max(1.0 - t * 1.25, 0.0), fire=max(SPASM.fire * (1 - t * 1.4), 0.0))
+
+
 # Кадры анимаций: позы по номеру кадра; мерцание огня идёт своим ходом.
 POSES = {
     "idle": idle_pose,
+    "move": move_pose,
+    "hurt": hurt_pose,
+    "death": death_pose,
     "swipe_r": swipe_r_pose,
     "swipe_l": lambda i: _mirror(swipe_r_pose(i)),
     "brand": brand_pose,
@@ -534,8 +680,8 @@ POSES = {
 
 def frame(name, view, i):
     n = FRAMES[name]
-    if name == "idle":
-        return figure(view, idle_pose(i / n), i / n)
+    if name in LOOPS:
+        return figure(view, POSES[name](i / n), i / n)
     return figure(view, POSES[name](i), (i * 0.27) % 1.0)
 
 
@@ -575,11 +721,12 @@ def write_frames_tres(names):
     (OUT_DIR / "devourer_frames.tres").write_text("\n".join(text) + "\n")
 
 
-def write_preview(path, views=(0, 3, 6, 9, 12, 18)):
+def write_preview(path, views=(0, 3, 6, 9, 12, 18), names=None):
     """Все кадры каждой анимации в нескольких ракурсах, крупно, на траве: строка — ракурс
     анимации, анимации друг под другом."""
-    cols = max(FRAMES.values())
-    rows = [(name, view) for name in FRAMES for view in views]
+    names = names or list(FRAMES)
+    cols = max(FRAMES[name] for name in names)
+    rows = [(name, view) for name in names for view in views]
     img = Image.new("RGBA", ((W + 2) * cols, (H + 2) * len(rows)), (112, 136, 92, 255))
     for r, (name, view) in enumerate(rows):
         for i in range(FRAMES[name]):
@@ -590,7 +737,8 @@ def write_preview(path, views=(0, 3, 6, 9, 12, 18)):
 def main():
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     if "--preview-only" in sys.argv:
-        write_preview(sys.argv[sys.argv.index("--preview-only") + 1])
+        only = [a.split("=", 1)[1] for a in sys.argv if a.startswith("--anims=")]
+        write_preview(sys.argv[sys.argv.index("--preview-only") + 1], names=only[0].split(",") if only else None)
         return
     for name in FRAMES:
         sheet(name).save(OUT_DIR / ("devourer_%s.png" % name))

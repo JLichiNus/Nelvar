@@ -124,7 +124,24 @@ Air's priority rule): `swipe_r` / `swipe_l` (the right or left paw, by the swipe
 and `brand` follow the attack rate), `brand` (paws raised), `dash` (a dive, facing the dash's
 way), `exodus` (curled up for the wind-up, holding its last frame) and `exodus_release` (thrown
 open when the rays go, on `NelvarExodus.released`). Exodus's rays go evenly round the ground,
-so on screen they end on an ellipse half as tall as wide.
+so on screen they end on an ellipse half as tall as wide. Besides the attacks: `move` (flying
+forward — played when it moves within `MOVE_CONE` of where it looks, else idle; the two share
+their cycle), `hurt` (a hit taken, priority 0: any attack cuts it) and `death` (sinks into its
+column and goes out, holding the last frame while the body darkens). The model's coal is lit
+by its own fire from below, with magma cracks and a fiery mane; a pose also sets how much fire
+is left (`ember`) and how far the flames stream back (`stream`). The sprite's shader
+(`devourer_flash.gdshader`) flashes it (`flash()`: a hit, a soul, Exodus — not `modulate`,
+which the mutation flash uses) and heats its fire pixels with the souls (`set_heat()`).
+
+**Its look around it** is `NelvarDevourerAura` (`devourer_aura.gd`, node `Aura`, set up by the
+Devourer's `_ready_abilities()`; only looks): the light of its fire on the ground (a dithered
+pool on the texel grid, added to the ground, laid before the map's `Actors`; it flares on
+attacks and turns crimson winding Exodus up, with a ring of light running out on its
+release), the souls circling its chest as wisps — one per five souls, on two layers of the
+Devourer (`WispsBehind` before the body, `WispsFront` after it) — pulled in by Exodus's wind-up,
+the sparks off its shoulders and mane and the trail of its column in flight, ash from its
+chest while souls burn out, and how it takes a hit, a soul and its death.
+`tests/devourer_shots.gd` (not a test) saves screenshots of all of it on the volcano.
 
 **Souls** live in the run (`NelvarPlayerProgress.souls`, halves count) and carry between maps;
 `NelvarSoulDevourer` keeps their rules (kill, half a soul for a feeding hit, the damage bonus,

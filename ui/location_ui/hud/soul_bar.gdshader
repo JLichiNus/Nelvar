@@ -2,17 +2,19 @@ shader_type canvas_item;
 render_mode unshaded;
 
 // The Soul Devourer's souls (soul_bar.gd): a bar beside the HP bar, framed the same way —
-// white frame, dark glass — and behind the glass twenty cells of crimson soul-fire. Lit
-// cells burn: hot at the bottom, tongues licking up and drifting; a half soul lights the
-// left half of a cell. Empty cells smoulder dark. While souls burn out the last lit cell
-// gutters; a soul gained makes the fire flare.
+// white frame, dark glass — and behind the glass cells of crimson soul-fire, `per_cell`
+// souls in each. Lit cells burn: hot at the bottom, tongues licking up and drifting; part
+// of a cell's souls lights that part of it from the left. Empty cells smoulder dark. While
+// souls burn out the last lit cell gutters; a soul gained makes the fire flare.
 //
 // Drawn in art pixels on a rect `cells` art pixels big: a 1-pixel frame, a 1-pixel gap,
 // then the cells, each `cell` pixels wide with a 1-pixel seam.
 
-uniform vec2 cells = vec2(103.0, 14.0);
+uniform vec2 cells = vec2(128.0, 14.0);
 uniform float cell = 4.0;
-uniform float count = 20.0;
+uniform float count = 25.0;
+// Souls in one cell.
+uniform float per_cell = 2.0;
 // Souls, halves count.
 uniform float souls = 0.0;
 uniform float time = 0.0;
@@ -60,7 +62,7 @@ void fragment() {
 		if (within >= cell) {
 			color = vec4(SEAM, 1.0);
 		} else {
-			float lit = clamp(souls - index, 0.0, 1.0);
+			float lit = clamp(souls / per_cell - index, 0.0, 1.0);
 			bool on = within < lit * cell - 0.01;
 			if (on) {
 				float n = fbm(vec2(at.x * 0.55, at.y * 0.45 + time * 5.5));
@@ -71,7 +73,7 @@ void fragment() {
 					heat -= 0.45;
 				}
 				// The last lit cell gutters while souls burn out.
-				bool last = index == ceil(souls) - 1.0;
+				bool last = index == ceil(souls / per_cell) - 1.0;
 				if (burning > 0.5 && last && mod(time * 8.0, 2.0) < 1.0) {
 					heat -= 0.55;
 				}

@@ -40,7 +40,9 @@ const STREAK_VIEWS := 24
 
 @export_category("Исход")
 @export var exodus_cooldown := 15.0
-@export var ray_damage_percent := 400.0
+@export var ray_damage_percent := 300.0
+## Больше стольких душ один Исход не выпускает: остальные остаются в запасе.
+@export var exodus_max_souls := 30
 
 var _cooldowns := {&"swipe": 0.0, &"brand": 0.0, &"dash": 0.0, &"exodus": 0.0}
 var _sweep := 1
@@ -250,7 +252,7 @@ func try_exodus() -> void:
 	if world == null:
 		return
 	_exodus = NelvarExodus.new()
-	_exodus.begin(_devourer, world, _devourer.attack_damage(ray_damage_percent))
+	_exodus.begin(_devourer, world, _devourer.attack_damage(ray_damage_percent), exodus_max_souls)
 	_exodus.released.connect(_on_exodus_released)
 	_cooldowns[&"exodus"] = exodus_cooldown
 	_devourer.voice.exodus_gather.play()

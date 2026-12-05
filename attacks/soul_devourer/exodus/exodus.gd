@@ -2,7 +2,7 @@ class_name NelvarExodus
 extends Node2D
 ## Исход (R, GDD §2.3.3): замах `windup` секунд — Пожиратель сгибается (анимация тела),
 ## души слетаются в грудь по спирали, он замедлен и уязвим; затем он выпрямляется, звёздная
-## вспышка, и все целые души разом
+## вспышка, и целые души — не больше max_souls, остальные остаются в запасе — разом
 ## вылетают лучами-копьями, равномерно по кругу на земле (первый — туда, куда он смотрит).
 ## Земля в виде сверху под углом сжата по высоте в GROUND_SQUASH раз, поэтому на экране
 ## лучи расходятся эллипсом: вверх и вниз они летят медленнее и ближе, все разом долетают
@@ -41,6 +41,7 @@ const TRAIL: Array[Color] = [
 
 var _devourer: NelvarSoulDevourer
 var _damage := 0.0
+var _max_souls := 30
 ## Rays fly over the ground at the Devourer's chest: drawn this much higher than where
 ## they hit.
 var _lift := 0.0
@@ -53,10 +54,12 @@ var _sparks: NelvarCinders
 var _rays: Array[Dictionary] = []
 
 
-## Starts the wind-up under `devourer`; the rays do `damage` each.
-func begin(devourer: NelvarSoulDevourer, world: Node, damage: float) -> void:
+## Starts the wind-up under `devourer`; the rays do `damage` each, at most `max_souls` of
+## them.
+func begin(devourer: NelvarSoulDevourer, world: Node, damage: float, max_souls: int) -> void:
 	_devourer = devourer
 	_damage = damage
+	_max_souls = max_souls
 	world.add_child(self)
 	top_level = true
 	global_position = Vector2.ZERO
@@ -155,7 +158,7 @@ func _wind_up(delta: float) -> void:
 func _fire() -> void:
 	_fired = true
 	_devourer.ability_speed_scale = 1.0
-	var count := int(floorf(_devourer.souls))
+	var count := mini(int(floorf(_devourer.souls)), _max_souls)
 	_devourer.souls -= count
 	var origin := _devourer.global_position
 	var chest := _devourer.get_aim_origin()

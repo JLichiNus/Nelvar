@@ -224,9 +224,9 @@ func _check_wanderer_swap(location: NelvarLocationDef) -> void:
 	_check(is_equal_approx(player.get_max_health(), 120.0), "%s: the Devourer has %s HP" % [name, player.get_max_health()])
 	# It turns to the cursor through its views instead of mirroring.
 	var body := player.body_visual as NelvarSoulDevourerBody
-	# Idle and every attack, each in all its views.
+	# Idle, flight, death and every attack (a hit taken too), each in all its views.
 	var frames := body.sprite.sprite_frames
-	var bases: Array = [&"idle"] + NelvarSoulDevourerBody.ATTACK_PRIORITY.keys()
+	var bases: Array = NelvarSoulDevourerBody.BASES + NelvarSoulDevourerBody.ATTACK_PRIORITY.keys()
 	var missing := bases.filter(func(base: StringName) -> bool:
 		return range(NelvarSoulDevourerBody.VIEWS).any(func(v: int) -> bool:
 			return not frames.has_animation(StringName("%s_%d" % [base, v]))))

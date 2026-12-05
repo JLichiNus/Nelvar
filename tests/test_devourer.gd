@@ -2,7 +2,7 @@ extends "res://tests/support/enemy_test.gd"
 ## The Soul Devourer's attacks and souls (GDD §2.3) in a bare world with held Hoppers:
 ## the flame swipe hits and feeds, a kill sends a soul; the brand goes off after its delay
 ## and a kill by it gives a soul more; the dash carries the body, spares it, hits on the
-## way and leaves a trail that burns; Exodus winds up slowed, spends every whole soul and
+## way and leaves a trail that burns; Exodus winds up slowed, spends whole souls up to 30 and
 ## hits each enemy once per ray — all of them from inside one; no souls, no Exodus. Souls
 ## burn out near enemies without hits, a hit knocks one out and it can be taken back.
 ## Melee: armor, a soul taken heals, a soul knocked out once per gap, a sitting Hopper
@@ -24,9 +24,10 @@ func _run() -> void:
 	await _check_exodus()
 	await _check_souls()
 	await _check_melee()
+	await _check_look()
 	if is_instance_valid(_world):
 		_world.free()
-	_finish("%d devourer checks; swipe, brand, dash and trail, exodus, souls: feed, kill, bonus, burnout, drop; melee: armor, heal, stun, bubbles." % _checks)
+	_finish("%d devourer checks; swipe, brand, dash and trail, exodus, souls: feed, kill, bonus, burnout, drop; melee: armor, heal, stun, bubbles; look: wisps, light, flight, hit, death." % _checks)
 
 
 func _devourer() -> NelvarSoulDevourer:
@@ -150,7 +151,8 @@ func _check_exodus() -> void:
 	var far := _hopper(Vector2(300.0, 0.0))
 	inside.health = 1000.0
 	far.health = 1000.0
-	devourer.souls = 6.5
+	# More souls than one Exodus lets out: 30 fly, the rest stay.
+	devourer.souls = 36.5
 	var ray := devourer.attack_damage(devourer.kit.ray_damage_percent)
 	var released := []
 	devourer.kit.try_exodus()
@@ -162,11 +164,11 @@ func _check_exodus() -> void:
 		"Exodus does not wind up slowed")
 	var body := devourer.body_visual as NelvarSoulDevourerBody
 	_check(body.attack == &"exodus", "The body does not curl up winding Exodus up (%s)" % body.attack)
-	_check(is_equal_approx(devourer.souls, 6.5), "Exodus spent the souls before the wind-up ended")
+	_check(is_equal_approx(devourer.souls, 36.5), "Exodus spent the souls before the wind-up ended")
 	devourer.kit.try_swipe()
 	_check(devourer.kit.get("_cooldowns")[&"swipe"] == 0.0, "The Devourer swiped while winding up")
 	await _wait(0.9)
-	_check(is_equal_approx(devourer.souls, 0.5), "Exodus left %s souls, not the half" % devourer.souls)
+	_check(is_equal_approx(devourer.souls, 6.5), "Exodus left %s souls, not 6.5 past its 30" % devourer.souls)
 	_check(body.attack == &"exodus_release", "The body does not open up releasing Exodus (%s)" % body.attack)
 	# Rays go evenly round the ground: on the screen they end on an ellipse half as tall as wide.
 	var ellipse := not released.is_empty() and (released[0] as Array).all(func(v: Vector2) -> bool:
@@ -174,13 +176,16 @@ func _check_exodus() -> void:
 	_check(ellipse and (released[0][0] as Vector2).is_equal_approx(Vector2.RIGHT),
 		"The rays do not spread on an ellipse from the aim: %s" % [released])
 	_check(is_equal_approx(devourer.ability_speed_scale, 1.0), "The Devourer stayed slowed")
-	_check(is_equal_approx(inside.health, 1000.0 - ray * 6.0),
-		"From inside an enemy %s rays hit, not 6" % ((1000.0 - inside.health) / ray))
+	_check(is_equal_approx(inside.health, 1000.0 - ray * 30.0),
+		"From inside an enemy %s rays hit, not 30" % ((1000.0 - inside.health) / ray))
 	_check(devourer.ability_cooldown_left(&"exodus") > 12.0, "Exodus has no cooldown")
 	# The rays reach the far one later (it stands 300 away).
 	await _wait(0.5)
-	_check(is_equal_approx(far.health, 1000.0 - ray), "A ray hit a far enemy %s times" % ((1000.0 - far.health) / ray))
-	_check(is_equal_approx(devourer.souls, 0.5), "Ray hits fed souls")
+	# 30 rays go close together: a few catch the far one, each once, far fewer than inside.
+	var far_hits := (1000.0 - far.health) / ray
+	_check(far_hits >= 1.0 and far_hits <= 5.0 and is_equal_approx(far_hits, roundf(far_hits)),
+		"Rays hit a far enemy %s times" % far_hits)
+	_check(is_equal_approx(devourer.souls, 6.5), "Ray hits fed souls")
 	await _wait(0.6)
 	_check(_count(NelvarExodus) == 0, "Exodus stayed in the world")
 	_check(body.attack == &"", "The body did not go back to idle after Exodus (%s)" % body.attack)
@@ -190,29 +195,29 @@ func _check_souls() -> void:
 	var devourer := _devourer()
 	var hopper := _hopper(Vector2(400.0, 0.0))
 	await _wait(0.05)
-	devourer.souls = 25.0
+	devourer.souls = NelvarSoulDevourer.MAX_SOULS + 5.0
 	_check(is_equal_approx(devourer.souls, NelvarSoulDevourer.MAX_SOULS), "Souls went past the maximum")
 	devourer.souls = 5.0
-	_check(is_equal_approx(devourer.attack_damage(100.0), devourer.base_damage() * 1.1),
-		"5 souls do not add 10% damage")
+	_check(is_equal_approx(devourer.attack_damage(100.0), devourer.base_damage() * 1.05),
+		"5 souls do not add 5% damage")
 	_check(is_equal_approx(devourer.run.player.souls, 5.0), "The souls are not kept in the run")
 	devourer.set("_since_hit", NelvarSoulDevourer.BURNOUT_DELAY + 0.1)
 	_check(devourer.is_burning_out(), "No burnout with an enemy near and no hits")
 	await _wait(1.15)
-	_check(is_equal_approx(devourer.souls, 4.0), "Burnout left %s souls, not 4" % devourer.souls)
+	_check(is_equal_approx(devourer.souls, 3.0), "Burnout left %s souls, not 3" % devourer.souls)
 	hopper.queue_free()
 	await _wait(1.2)
-	_check(is_equal_approx(devourer.souls, 4.0), "Souls burnt out with no enemy near")
+	_check(is_equal_approx(devourer.souls, 3.0), "Souls burnt out with no enemy near")
 	devourer.take_damage(10.0, Vector2(100.0, 0.0))
 	await _wait(0.05)
-	_check(is_equal_approx(devourer.souls, 3.0), "A hit did not knock a soul out (%s left)" % devourer.souls)
+	_check(is_equal_approx(devourer.souls, 2.0), "A hit did not knock a soul out (%s left)" % devourer.souls)
 	_check(_count(NelvarSoul) == 1, "The knocked-out soul is not on the ground")
 	# It walks over to the soul (it may have landed out of the pull's reach).
 	await _wait(0.4)
 	for soul in _world.get_children().filter(func(node: Node) -> bool: return node is NelvarSoul):
 		devourer.global_position = (soul as Node2D).global_position
 	await _wait(0.6)
-	_check(is_equal_approx(devourer.souls, 4.0), "The knocked-out soul was not taken back (%s)" % devourer.souls)
+	_check(is_equal_approx(devourer.souls, 3.0), "The knocked-out soul was not taken back (%s)" % devourer.souls)
 
 
 func _check_melee() -> void:
@@ -279,3 +284,37 @@ func _check_melee() -> void:
 	devourer.kit.try_brand(Vector2(-200.0, 0.0))
 	await _wait(0.7)
 	_check(not is_instance_valid(other), "The brand did not burst a bubble")
+
+
+# Its look (NelvarDevourerAura, the body): a wisp per five souls circling it, its light on
+# the ground of its world, flight forward, a hit taken, death; the light goes with it.
+func _check_look() -> void:
+	var devourer := _devourer()
+	await _wait(0.05)
+	var aura := devourer.aura
+	devourer.souls = 12.0
+	await _wait(0.05)
+	_check(aura.get("_wisps").size() == 3, "12 souls circle as %d wisps, not 3" % aura.get("_wisps").size())
+	devourer.souls = 0.0
+	await _wait(0.05)
+	_check(aura.get("_wisps").is_empty(), "Wisps circle with no souls")
+	var light := _world.get_node_or_null(^"DevourerLight")
+	_check(light != null and light.get_index() < devourer.get_index(), "The light is not on the ground under the Devourer")
+	var body := devourer.body_visual as NelvarSoulDevourerBody
+	body.animate(Vector2.RIGHT, Vector2.RIGHT, false, false)
+	_check(String(body.sprite.animation).begins_with("move_"), "Flying forward it plays %s" % body.sprite.animation)
+	body.animate(Vector2.LEFT, Vector2.RIGHT, false, false)
+	_check(String(body.sprite.animation).begins_with("idle_"), "Backing off it plays %s" % body.sprite.animation)
+	devourer.take_damage(5.0, devourer.global_position + Vector2(40.0, 0.0))
+	await _wait(0.02)
+	_check(body.attack == &"hurt", "A hit taken plays %s, not hurt" % body.attack)
+	await _wait(0.4)
+	_check(body.attack == &"", "The hit's recoil did not end (%s)" % body.attack)
+	devourer.set_health(0.0)
+	await _wait(0.05)
+	_check(String(body.sprite.animation).begins_with("death_"), "Dying it plays %s" % body.sprite.animation)
+	body.animate(Vector2.RIGHT, Vector2.RIGHT, false, false)
+	_check(String(body.sprite.animation).begins_with("death_"), "The dead body went back to %s" % body.sprite.animation)
+	devourer.free()
+	await _wait(0.05)
+	_check(not is_instance_valid(light), "The light stayed in the world without the Devourer")

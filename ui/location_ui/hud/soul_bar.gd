@@ -1,8 +1,9 @@
 class_name NelvarSoulBar
 extends Control
 ## The Soul Devourer's souls (GDD §2.3.4) beside the HP bar: the same frame, height and
-## glass, twenty cells of crimson soul-fire behind it (soul_bar.gdshader) — a cell per
-## soul, half a cell for half a soul; no number. The last lit cell gutters while souls burn
+## glass, cells of crimson soul-fire behind it (soul_bar.gdshader) — at most MAX_CELLS of
+## them, so a cell holds one soul or several (the fifty souls take two each) and lights up
+## in part for a part of that; no number. The last lit cell gutters while souls burn
 ## out (NelvarSoulDevourer.is_burning_out()); a soul gained makes the fire flare. Hidden
 ## for a Wanderer without souls. Sizes are whole art pixels (the UI is drawn at 3x).
 
@@ -12,6 +13,8 @@ const ART_PIXEL := 3.0
 const CELL := 4
 ## Height in art pixels: the HP bar's.
 const HEIGHT := 14
+## More cells than this do not fit beside the HP bar: a cell takes more souls instead.
+const MAX_CELLS := 25
 ## Seconds a flare takes to die down.
 const FLARE_TIME := 0.35
 
@@ -19,7 +22,8 @@ const FLARE_TIME := 0.35
 
 var _glass: ColorRect
 var _material: ShaderMaterial
-var _count := 20
+var _count := 25
+var _maximum := 50.0
 var _souls := 0.0
 var _time := 0.0
 var _flare := 0.0
@@ -39,13 +43,17 @@ func _ready() -> void:
 	_glass.material = _material
 	add_child(_glass)
 	player.connect(&"souls_changed", _on_souls_changed)
-	_resize(roundi(float(player.get(&"MAX_SOULS"))))
+	_resize(float(player.get(&"MAX_SOULS")))
 	_souls = player.get(&"souls")
 	_update()
 
 
-## Width for `count` cells: frame and gap on each side, then the cells with their seams.
-func _resize(count: int) -> void:
+## Cells for `maximum` souls; width: frame and gap on each side, then the cells with
+## their seams.
+func _resize(maximum: float) -> void:
+	_maximum = maximum
+	var per_cell := ceilf(maximum / MAX_CELLS)
+	var count := ceili(maximum / per_cell)
 	_count = count
 	var cells := Vector2(4 + count * (CELL + 1) - 1, HEIGHT)
 	custom_minimum_size = cells * ART_PIXEL
@@ -54,11 +62,12 @@ func _resize(count: int) -> void:
 	_material.set_shader_parameter(&"cells", cells)
 	_material.set_shader_parameter(&"cell", float(CELL))
 	_material.set_shader_parameter(&"count", float(count))
+	_material.set_shader_parameter(&"per_cell", per_cell)
 
 
 func _on_souls_changed(souls: float, maximum: float) -> void:
-	if roundi(maximum) != _count:
-		_resize(roundi(maximum))
+	if not is_equal_approx(maximum, _maximum):
+		_resize(maximum)
 	if souls > _souls:
 		_flare = 1.0
 	_souls = souls

@@ -1,4 +1,4 @@
-[gd_scene load_steps=18 format=3]
+[gd_scene load_steps=19 format=3]
 
 [ext_resource type="Script" path="res://player/soul_devourer/soul_devourer.gd" id="1_script"]
 [ext_resource type="Script" path="res://player/soul_devourer/soul_devourer_body.gd" id="2_body"]
@@ -14,6 +14,7 @@
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/devourer_exodus_gather.wav" id="12_gather"]
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/devourer_exodus_release.tres" id="13_release"]
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/soul_lost.tres" id="15_lost"]
+[ext_resource type="Script" path="res://player/soul_devourer/devourer_aura.gd" id="16_aura"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_player"]
 radius = 14.0
@@ -73,6 +74,9 @@ player_version = 2
 
 [node name="Abilities" type="Node" parent="."]
 script = ExtResource("6_abilities")
+
+[node name="Aura" type="Node2D" parent="."]
+script = ExtResource("16_aura")
 
 [node name="Voice" type="Node" parent="."]
 script = ExtResource("7_sounds")
