@@ -2,10 +2,12 @@ class_name NelvarPterodactylShadow
 extends Node2D
 ## The Pterodactyl's shadow on the ground (its $Shadow, at its origin): a wing-shaped
 ## silhouette that shrinks and pales the higher the body is, with a thin light rim so it
-## shows on dark rock. In the stoop it grows and darkens toward the dive, and the dashed
-## ring of the grab shows round it, light once the point is locked; every line of the ring
-## has a dark twin under it, so it shows on the shore's orange glow. Drawn in texels of
-## the figures' grid, z -1 under everything that stands.
+## shows on dark rock. Its wings lie across the way the body looks, on the ground plane the
+## art is drawn over (NelvarPterodactylArt: squashed down the screen). In the stoop it
+## grows and darkens toward the dive, and the dashed ring of the grab shows round it, light
+## once the point is locked; every line of the ring has a dark twin under it, so it shows
+## on the shore's orange glow. Drawn in texels of the figures' grid, z -1 under everything
+## that stands.
 
 const TEXEL := NelvarPixelArt.FIGURE_TEXEL
 const DASH_PERIOD := 15.0
@@ -28,6 +30,7 @@ var _stoop := 0.0
 var _ring := false
 var _locked := false
 var _progress := 0.0
+var _heading := 0.0
 var _age := 0.0
 
 
@@ -42,8 +45,11 @@ func setup(pterodactyl: NelvarPterodactyl) -> void:
 
 
 ## Every frame: the body `height` over it, the wings' `span` (1 open, less folded), how
-## far into the stoop (0..1), and the ring.
-func show_shadow(height: float, span: float, stoop: float, ring: bool, locked: bool, progress: float) -> void:
+## far into the stoop (0..1), the ring, and the way the body looks
+## (NelvarPterodactylArt.heading_of).
+func show_shadow(height: float, span: float, stoop: float, ring: bool, locked: bool, progress: float,
+		heading := -PI * 0.5) -> void:
+	_heading = heading
 	_height = height
 	_span = span
 	_stoop = stoop
@@ -63,12 +69,14 @@ func _draw() -> void:
 	var tall := maxf(half * (0.26 if _span > 0.7 else 0.42), TEXEL * 2.0)
 	var tint := color
 	tint.a = lerpf(color.a, color.a * 0.8, high) + 0.25 * _stoop
-	var cells := ceili(half / TEXEL) + 1
-	var rows := ceili(tall / TEXEL) + 1
+	var squash := sin(NelvarPterodactylArt.ELEVATION)
+	var reach := maxf(half, tall / squash)
+	var cells := ceili(reach / TEXEL) + 1
+	var rows := ceili(reach * squash / TEXEL) + 1
 	var inside := {}
 	for y in range(-rows, rows + 1):
 		for x in range(-cells, cells + 1):
-			if _covers(Vector2(x, y) * TEXEL, half, tall):
+			if _covers(Vector2(x, y) * TEXEL, half, tall, squash):
 				inside[Vector2i(x, y)] = true
 	var around := {}
 	for key: Vector2i in inside:
@@ -83,9 +91,11 @@ func _draw() -> void:
 		_draw_ring()
 
 
-# A lens with its tips drawn out (the wings) when open, an ellipse when folded.
-func _covers(point: Vector2, half: float, tall: float) -> bool:
-	var n := Vector2(point.x / half, point.y / tall)
+# A lens with its tips drawn out (the wings) when open, an ellipse when folded; `half`
+# across the way it looks, `tall` along it (as seen when it looks up the screen).
+func _covers(point: Vector2, half: float, tall: float, squash: float) -> bool:
+	var local := Vector2(point.x, point.y / squash).rotated(-_heading)
+	var n := Vector2(local.y / half, local.x * squash / tall)
 	if n.length_squared() > 1.0:
 		return false
 	if _span <= 0.7:

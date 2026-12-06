@@ -469,8 +469,12 @@ Snowball clump is three, so breaking it takes nobody over `max_alive` or its kin
   and Edges, collider at its feet, in `on_ground()`), carried by floes; `fall()` into lava
   burns it (`lava_burn`) and it takes off. `is_resting()` makes it a Fire Shark's prey,
   and the shark's bite `startle()`s it into the air. Only one attack at a time among all
-  Pterodactyls (`_flock`). Its art is `NelvarPterodactylArt` (from above and in front in
-  the air, from the side on the ground). The console's `/spawn ptero` brings it.
+  Pterodactyls (`_flock`). Its art is `NelvarPterodactylArt`: a 3D skeleton of round
+  cones posed per `Pose` and drawn at runtime into a depth buffer, lit by the bones'
+  normals, in `DIRECTIONS` directions (the Visual's flip mirrors them). It turns to the
+  way it goes (`_heading`, on the art's ground plane: the dive, the lane, the carry, the
+  run, else the body's motion); the shadow's wings lie across that way. The console's
+  `/spawn ptero` brings it.
 - **Паук-тенётник** (`enemies/spider/`, the giant forest only) — the first enemy the map
   puts, not the spawner (`head_count()` 0), and the first that catches other enemies. Its
   webs are their own nodes (`NelvarSpiderWeb`, top_level, z −1, painted once per look with

@@ -40,8 +40,10 @@ enum Pose {
 
 const DUST_SCRIPT := preload("res://enemies/runner/runner_dust.gd")
 ## Art canvas in texels; PIVOT is the body's middle on it, at the Visual's origin.
-const CANVAS := Vector2i(56, 48)
-const PIVOT := Vector2(27.0, 26.0)
+const CANVAS := Vector2i(58, 52)
+const PIVOT := Vector2(29.0, 26.0)
+## How fast it turns to the way it goes (radians a second, on the art's ground plane).
+const TURN_RATE := 7.0
 ## On the ground the feet are this far under the body's middle (texels of the art).
 const FEET_TEXELS := 8.0
 const LAYER_WORLD := 1
@@ -246,6 +248,11 @@ var _quick_takeoff := false
 var _spin := 0.0
 var _spin_speed := 0.0
 var _pose := -1
+## The way it looks (NelvarPterodactylArt.heading_of), the art's direction for it, and
+## where the body was the frame before (its way when nothing else gives one).
+var _heading := 0.0
+var _direction := -1
+var _last_body := Vector2.INF
 var _flap_sound_left := 0.0
 var _cry_left := 0.0
 var _step_left := 0.0
@@ -263,6 +270,7 @@ func _ready() -> void:
 	_phase = randf() * TAU
 	_home = global_position
 	_facing = _side
+	_heading = 0.0 if _side > 0.0 else PI
 	_idle_angle = randf() * TAU
 	_idle_radius = randf_range(idle_radius.x, idle_radius.y)
 	_grab_cooldown_left = randf_range(first_delay.x, first_delay.y)
@@ -1086,6 +1094,7 @@ func _update_look(delta: float) -> void:
 	if _hold_left > 0.0:
 		pose = Pose.TUMBLE if not _grounded else Pose.STAND
 		span = 0.8 if not _grounded else 0.35
+	_turn(delta)
 	_set_pose(pose)
 	if _state == State.TUMBLE:
 		_spin += _spin_speed * delta
@@ -1104,14 +1113,40 @@ func _update_look(delta: float) -> void:
 	elif _state == State.SWOOP:
 		stoop = 1.0
 	shadow_mark.show_shadow(_height if not _grounded or _state != State.REST else 0.0, span * _appear, stoop,
-		_state == State.STOOP, _locked, _progress() if _state == State.STOOP else 0.0)
+		_state == State.STOOP, _locked, _progress() if _state == State.STOOP else 0.0, _heading)
+
+
+## Turns to the way it goes: the dive in the stoop, the lane in the pass, the way it
+## carries, the run on the ground; else the way the body moves.
+func _turn(delta: float) -> void:
+	var at := global_position + _offset
+	var way := Vector2.ZERO
+	match _state:
+		State.STOOP:
+			way = -_offset if _offset.length_squared() > 16.0 else Vector2.ZERO
+		State.SWOOP:
+			way = -_swoop_from
+		State.PASS_DESCEND, State.PASS:
+			way = _lane_dir
+		State.CARRY:
+			way = _carry_end - _carry_from
+		State.REST:
+			way = _run_dir if _run_left > 0.0 else Vector2.ZERO
+		_:
+			if _last_body != Vector2.INF and at.distance_to(_last_body) > 30.0 * delta:
+				way = at - _last_body
+	_last_body = at
+	if way.length_squared() > 0.0001:
+		_heading = rotate_toward(_heading, NelvarPterodactylArt.heading_of(way), TURN_RATE * delta)
 
 
 func _set_pose(pose: Pose) -> void:
-	if pose == _pose:
+	var direction := NelvarPterodactylArt.direction_of(_heading, _facing)
+	if pose == _pose and direction == _direction:
 		return
 	_pose = pose
-	body.texture = NelvarPterodactylArt.body(self, pose)
+	_direction = direction
+	body.texture = NelvarPterodactylArt.body(self, pose, direction)
 
 
 func _update_sounds(delta: float) -> void:
@@ -1145,7 +1180,7 @@ func _on_death() -> void:
 	_move_velocity = Vector2.ZERO
 	_offset = Vector2.ZERO
 	_set_pose(Pose.DEATH)
-	shadow_mark.show_shadow(0.0, 0.4, 0.0, false, false, 0.0)
+	shadow_mark.show_shadow(0.0, 0.4, 0.0, false, false, 0.0, _heading)
 	var tween := create_tween().set_parallel(true)
 	tween.tween_property(visual, "position:y", -ground_lift() * 0.6, death_duration) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)

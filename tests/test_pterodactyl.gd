@@ -105,13 +105,15 @@ func _check_art() -> void:
 	var ptero := _add_ptero(Vector2.ZERO)
 	var seen := {}
 	var empty := 0
+	var directions := NelvarPterodactylArt.DIRECTIONS
 	for pose in NelvarPterodactyl.Pose.values():
-		var image := NelvarPterodactylArt.paint(ptero, pose)
-		if image.is_invisible():
-			empty += 1
-		seen[image.get_data()] = true
-	_check(empty == 0 and seen.size() == NelvarPterodactyl.Pose.size(),
-		"Poses: %d empty, %d unique of %d" % [empty, seen.size(), NelvarPterodactyl.Pose.size()])
+		for direction in directions:
+			var image := NelvarPterodactylArt.paint(ptero, pose, direction)
+			if image.is_invisible():
+				empty += 1
+			seen[image.get_data()] = true
+	var count := NelvarPterodactyl.Pose.size() * directions
+	_check(empty == 0 and seen.size() == count, "Poses: %d empty, %d unique of %d" % [empty, seen.size(), count])
 
 
 # Circling first; the stoop no shorter than 0.8 s; the ring locks 0.3 s before the dive.
