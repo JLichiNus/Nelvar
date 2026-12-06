@@ -235,6 +235,7 @@ func _check_rejection(game, run: NelvarRunState) -> void:
 		_check(not get_nodes_in_group(&"enemies").any(func(enemy: Node) -> bool: return preview.is_ancestor_of(enemy))
 			and preview.find_children("*", "NelvarEnemy", true, false).is_empty(), "The map made ahead has enemies")
 		_check(preview.rejection == null and run.visits.size() == 2, "The map made ahead counts for the run")
+		_check(preview.player is NelvarSoulDevourer, "The map made ahead did not take the run's Wanderer")
 	_check(console.execute("/rejection 100").is_empty(), "/rejection 100 refused")
 	_check(rejection.phase == rejection.Phase.RUPTURE and is_instance_valid(rejection.rifts),
 		"A full meter did not tear the reality")
@@ -268,6 +269,7 @@ func _check_rejection(game, run: NelvarRunState) -> void:
 		"The Rejection did not go on to another reality of the same run")
 	_check(after.world_seed == preview_seed, "The map played is not the one seen through the cracks")
 	_check(after == preview, "The map seen through the cracks was made again instead of played")
+	_check(after.player is NelvarSoulDevourer, "The Rejection changed the run's Wanderer")
 	_check(get_nodes_in_group(&"player") == [after.player] and after.player.visible
 		and after.player.can_process(), "The map made ahead woke with no player to play")
 	_check(after.ui.get_node("HUD/HealthBar").get(&"player") == after.player and after.ui.process_mode != Node.PROCESS_MODE_DISABLED
