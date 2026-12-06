@@ -1,5 +1,5 @@
 class_name NelvarSettingsPanel
-extends NelvarMenuPanel
+extends NelvarMorphPanel
 ## Settings: categories on the left, the chosen category's rows on the right
 ## (one line each, scrolled when they do not fit). The hint of the row under
 ## the cursor or in focus (rows keep it in `metadata/hint`) is sent out with
@@ -10,8 +10,6 @@ extends NelvarMenuPanel
 ## The same panel serves the main menu and the pause menu. Both grow it out
 ## of their «Настройки» button with NelvarPanelMorph, which shows the content
 ## through `set_reveal`.
-
-signal hint_changed(text: String)
 
 const HINT_META := &"hint"
 
@@ -49,8 +47,6 @@ var _pages: Array[Control] = []
 var _current := 0
 var _focused_row: Control
 var _hovered_row: Control
-## Off while the panel grows or shrinks: nothing in it takes focus or input.
-var _interactive := true
 var _last_step_sound_ms := -STEP_SOUND_GAP_MS
 
 
@@ -62,7 +58,6 @@ func _ready() -> void:
 	for child in pages.get_children():
 		_pages.append(child)
 	if OS.is_debug_build():
-		_add_dev_wanderer()
 		_add_dev_starts()
 	else:
 		# Public builds: no developer category at all.
@@ -125,34 +120,6 @@ func _ready() -> void:
 	_show_vignette_settings()
 
 
-## The developer's Wanderer: which one «Играть» starts the run as (NelvarWanderers),
-## tied to GameSettings.dev_wanderer both ways.
-func _add_dev_wanderer() -> void:
-	var row := NelvarOptionRow.new()
-	row.name = "Wanderer"
-	row.title = "Странник"
-	var names := PackedStringArray()
-	for id in NelvarWanderers.ALL:
-		names.append(NelvarWanderers.display_name(id))
-	row.options = names
-	row.index = maxi(NelvarWanderers.ALL.find(GameSettings.dev_wanderer), 0)
-	row.set_meta(HINT_META, "За кого начинается забег по «Играть». Пожиратель душ пока только ходит")
-	row.index_changed.connect(_on_dev_wanderer_picked)
-	# A method, not a lambda: the connection goes with the panel.
-	GameSettings.dev_wanderer_changed.connect(_on_dev_wanderer_changed)
-	%DevPage.add_child(row)
-
-
-func _on_dev_wanderer_picked(index: int) -> void:
-	GameSettings.set_dev_wanderer(NelvarWanderers.ALL[index])
-
-
-func _on_dev_wanderer_changed(id: StringName) -> void:
-	var row := %DevPage.get_node_or_null(^"Wanderer") as NelvarOptionRow
-	if row != null:
-		row.index = maxi(NelvarWanderers.ALL.find(id), 0)
-
-
 ## The developer start options, one per map of the catalog: «Играть» opens the one that
 ## is on. They exclude each other; with none on «Играть» picks a random map.
 func _add_dev_starts() -> void:
@@ -211,17 +178,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	_tabs[next].grab_focus()
 
 
-## The control that takes focus when the panel opens.
 func first_focus() -> Control:
 	return _tabs[_current]
-
-
-## While off, the panel's controls can't be focused or clicked and Q/E do
-## nothing (it is half-transparent and moving).
-func set_interactive(on: bool) -> void:
-	_interactive = on
-	focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED if on else Control.FOCUS_BEHAVIOR_DISABLED
-	mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED if on else Control.MOUSE_BEHAVIOR_DISABLED
 
 
 ## Back to the first category, scrolled to the top, nothing revealed yet.
@@ -262,17 +220,6 @@ func set_reveal(amount: float) -> void:
 	divider.modulate.a = categories.modulate.a
 	scroll.get_parent().modulate.a = _phase(amount, 0.3, 0.8)
 	footer.modulate.a = _phase(amount, 0.45, 1.0)
-
-
-## Fully open: the rule starts breathing.
-func finish_reveal() -> void:
-	_stop()
-	_pulse_rule()
-
-
-## Closing: the rule stops breathing so `set_reveal` can take it back.
-func begin_hide() -> void:
-	_stop()
 
 
 func _play_step() -> void:

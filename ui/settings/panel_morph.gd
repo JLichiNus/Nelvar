@@ -1,7 +1,7 @@
 class_name NelvarPanelMorph
 extends Control
-## Grows the settings panel out of the button that opens it and shrinks it
-## back into the button. One progress value (0 = only the button, 1 = the
+## Grows a panel (NelvarMorphPanel: the settings, the Wanderer choice) out of the button
+## that opens it and shrinks it back into the button. One progress value (0 = only the button, 1 = the
 ## panel fully open) drives everything, so closing is the opening played
 ## backwards, and either can turn around midway (Esc while it opens, the
 ## button again while it closes).
@@ -11,7 +11,7 @@ extends Control
 ##                menu folds its other buttons away and lifts the logo
 ##   0.25 - 0.78  the button's frame grows into the panel's frame, its text
 ##                flies to the panel's header and becomes it
-##   0.78 - 1.00  the panel's content appears (NelvarSettingsPanel.set_reveal),
+##   0.78 - 1.00  the panel's content appears (NelvarMorphPanel.set_reveal),
 ##                the hint frame last (NelvarHintBox; first to go on closing)
 ##
 ## A full-rect overlay that must be drawn above the panel (add it after the
@@ -30,7 +30,7 @@ const GROW_TO := 0.78
 ## Frames move and grow by whole art pixels (the UI is drawn at 3x).
 const ART_PIXEL := 3.0
 
-var panel: NelvarSettingsPanel
+var panel: NelvarMorphPanel
 var button: Button
 ## Label that draws the button's text (main menu); null when the button draws
 ## its own text (pause menu).
@@ -73,9 +73,9 @@ func _ready() -> void:
 
 
 ## `look` is how the button looks highlighted: the growing frame starts as it.
-func setup(settings_panel: NelvarSettingsPanel, from_button: Button, look: StyleBox,
+func setup(morph_panel: NelvarMorphPanel, from_button: Button, look: StyleBox,
 		text_label: Label = null) -> void:
-	panel = settings_panel
+	panel = morph_panel
 	button = from_button
 	button_label = text_label
 	_button_look.add_theme_stylebox_override("panel", look)

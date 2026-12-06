@@ -5,8 +5,8 @@ extends "res://tests/support/nelvar_test.gd"
 ## shared interface (ui/location_ui/location_ui.tscn) bound to its own player — health,
 ## abilities, level, the damage vignette, the mutations, the pause menu and the cursor of
 ## its reality, the info panel's title with the seed; F3 and the wheel are handled. A run of
-## another Wanderer (the Soul Devourer) swaps it in for the map's own player, and the
-## developer menu picks which Wanderer «Играть» starts as.
+## another Wanderer (the Soul Devourer) swaps it in for the map's own player, and the main
+## menu's «Играть» opens the Wanderer choice.
 ## Run: godot --headless --path . --script tests/test_locations.gd
 
 ## Maps without a debug view on F3.
@@ -14,6 +14,7 @@ const NO_DEBUG: Array[StringName] = [&"void"]
 ## The maps «Играть» picks among.
 const RANDOM_STARTS: Array[StringName] = [&"air_islands", &"fire_crater", &"ice_cave", &"earth_thicket"]
 const SEED := 20261128
+const MENU_SCENE := "res://ui/main_menu/main_menu.tscn"
 
 
 func _initialize() -> void:
@@ -24,11 +25,11 @@ func _run() -> void:
 	var catalog := NelvarLocations.catalog()
 	_check_catalog(catalog)
 	await _check_dev_start(catalog)
-	await _check_dev_wanderer()
+	await _check_wanderer_choice()
 	for location in catalog.locations:
 		await _check_location(location)
 		await _check_wanderer_swap(location)
-	_finish("%d location checks; the catalog, the developer start and Wanderer and %d maps on the shared frame and interface." % [
+	_finish("%d location checks; the catalog, the developer start, the Wanderer choice and %d maps on the shared frame and interface." % [
 		_checks, catalog.locations.size()])
 
 
@@ -167,31 +168,89 @@ func _check_dev_start(catalog: NelvarLocationCatalog) -> void:
 	_check(now == saved, "A test wrote the player's settings file %s" % path)
 
 
-## «Странник» on the developer page: one row over the Wanderers, tied to dev_wanderer both
-## ways; the settings file stays as it was.
-func _check_dev_wanderer() -> void:
+## The Wanderer choice: «Играть» grows into it on the Wanderer chosen last; choosing one
+## turns the menu into its reality and shows its stats (from its scene) and abilities, an
+## ability's description shows as the hint; Esc closes it back to the menu's reality. The
+## developer page has no Wanderer row any more; an unknown Wanderer is not taken; the
+## settings file stays as it was. «Начать» itself is GameFlow.start_run() (test_flow).
+func _check_wanderer_choice() -> void:
 	var settings: Node = root.get_node("GameSettings")
 	var path: String = settings.PATH
 	var saved := FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else PackedByteArray()
-	var was: StringName = settings.dev_wanderer
+	var was: StringName = settings.wanderer
 	_check(was == NelvarWanderers.AIR, "A test does not start as the Air Wanderer")
-	settings.set_dev_wanderer(&"no_such_wanderer")
-	_check(settings.dev_wanderer == was, "An unknown Wanderer was taken")
-	var panel: Control = load("res://ui/settings/settings_panel.tscn").instantiate()
-	root.add_child(panel)
+	settings.set_wanderer(&"no_such_wanderer")
+	_check(settings.wanderer == was, "An unknown Wanderer was taken")
+	var settings_panel: Control = load("res://ui/settings/settings_panel.tscn").instantiate()
+	root.add_child(settings_panel)
 	await process_frame
-	var row := panel.get_node("%DevPage").get_node_or_null("Wanderer") as NelvarOptionRow
-	_check(row != null and row.options.size() == NelvarWanderers.ALL.size(), "The developer menu has no Wanderer row")
-	if row != null:
-		row._step(1, false)
-		_check(settings.dev_wanderer == NelvarWanderers.SOUL_DEVOURER, "The row did not pick the Soul Devourer")
-		settings.set_dev_wanderer(NelvarWanderers.AIR)
-		_check(row.index == 0, "The row did not follow the setting")
-	panel.queue_free()
+	_check(settings_panel.get_node("%DevPage").get_node_or_null("Wanderer") == null,
+		"The developer menu still has a Wanderer row")
+	settings_panel.queue_free()
+
+	settings.wanderer = NelvarWanderers.SOUL_DEVOURER
+	var menu = (load(MENU_SCENE) as PackedScene).instantiate()
+	root.add_child(menu)
 	await process_frame
-	settings.dev_wanderer = was
+	var panel: NelvarWandererPanel = menu.wanderer_panel
+	menu.play_button.pressed.emit()
+	_check(await _until(func() -> bool: return menu._play_morph.progress == 1.0), "«Играть» did not open the Wanderer choice")
+	await process_frame
+	_check(panel.visible and panel.chosen == NelvarWanderers.SOUL_DEVOURER,
+		"The choice did not open on the Wanderer chosen last")
+	_check(get_root().gui_get_focus_owner() == panel.start_button, "«Начать» is not in focus")
+	_check(await _until(func() -> bool: return menu._shown.id == &"fire"), "The menu did not turn into fire for the Soul Devourer")
+	_check(panel.stats_of(NelvarWanderers.SOUL_DEVOURER) == Vector3(120.0, 20.0, 280.0)
+		and panel.stats_of(NelvarWanderers.AIR) == Vector3(100.0, 0.0, 300.0),
+		"The stats are not the Wanderers' scenes'")
+	var numbers: Array[String] = []
+	for value in panel._stat_values:
+		numbers.append(value.text)
+	_check(numbers == ["120", "20%", "280"], "The Soul Devourer's stats are not shown in numbers: %s" % [numbers])
+	var passive: NelvarAbilitySlot = panel._ability_slots[0]
+	_check(passive.visible and passive.ability.id == &"souls" and passive.ability.icon != null,
+		"The Soul Devourer's souls are not shown as its passive")
+
+	var slot: Button = panel._slots[NelvarWanderers.AIR]
+	slot.grab_focus()
+	_check(panel.chosen == NelvarWanderers.AIR and slot.button_pressed, "Focusing a slot did not choose its Wanderer")
+	_check(await _until(func() -> bool: return menu._shown.id == &"air"), "The menu did not turn into air for the Air Wanderer")
+	var ids: Array[StringName] = []
+	for ability_slot in panel._ability_slots:
+		if ability_slot.visible:
+			ids.append(ability_slot.ability.id)
+	_check(ids == [&"primary", &"wave", &"flight", &"compression"], "The card does not show Air's abilities alone, with no passive")
+	var empty := 0
+	for child in panel.slots.get_children():
+		if child is Button and (child as Button).disabled:
+			empty += 1
+	_check(panel.slots.get_child_count() == 4 and empty == 2, "Not one slot per reality, the two without a Wanderer empty")
+	var hints: Array[String] = []
+	panel.hint_changed.connect(func(text: String) -> void: hints.append(text))
+	panel._ability_slots[2].grab_focus()
+	_check(hints.size() > 0 and hints.back().begins_with("Волна ветра."), "A focused ability shows no hint")
+	_check(settings.wanderer == NelvarWanderers.SOUL_DEVOURER, "Only looking at a Wanderer chose it for the next run")
+
+	var escape := InputEventAction.new()
+	escape.action = &"ui_cancel"
+	escape.pressed = true
+	Input.parse_input_event(escape)
+	_check(await _until(func() -> bool: return menu._morph == null), "Esc did not close the Wanderer choice")
+	_check(not panel.visible and get_root().gui_get_focus_owner() == menu.play_button, "Closing did not go back to «Играть»")
+	menu.queue_free()
+	await process_frame
+	settings.wanderer = was
 	var now := FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else PackedByteArray()
 	_check(now == saved, "A test wrote the player's settings file %s" % path)
+
+
+func _until(condition: Callable, limit := 5.0) -> bool:
+	var deadline := Time.get_ticks_msec() + int(limit * 1000.0)
+	while not condition.call():
+		if Time.get_ticks_msec() > deadline:
+			return false
+		await process_frame
+	return true
 
 
 # --- Every map -------------------------------------------------------------------------

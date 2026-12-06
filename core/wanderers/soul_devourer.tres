@@ -1,0 +1,59 @@
+[gd_resource type="Resource" script_class="NelvarWandererInfo" load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://core/wanderer_info.gd" id="1"]
+[ext_resource type="Script" path="res://core/ability_info.gd" id="2"]
+[ext_resource type="Resource" path="res://core/realities/fire.tres" id="3"]
+[ext_resource type="Texture2D" path="res://assets/textures/ui/ability_swipe.png" id="4"]
+[ext_resource type="Texture2D" path="res://assets/textures/ui/ability_brand.png" id="5"]
+[ext_resource type="Texture2D" path="res://assets/textures/ui/ability_dash.png" id="6"]
+[ext_resource type="Texture2D" path="res://assets/textures/ui/ability_exodus.png" id="7"]
+[ext_resource type="Texture2D" path="res://assets/textures/ui/ability_souls.png" id="8"]
+
+[sub_resource type="Resource" id="Passive_souls"]
+script = ExtResource("2")
+id = &"souls"
+title = "Души"
+icon = ExtResource("8")
+description = "Каждый убитый враг даёт душу: +4 здоровья и +1% урона, до 50 душ. Удар по вам выбивает душу."
+
+[sub_resource type="Resource" id="Ability_swipe"]
+script = ExtResource("2")
+id = &"swipe"
+title = "Взмах пламени"
+key = "ЛКМ"
+icon = ExtResource("4")
+description = "Рассекает пламенем всё перед собой — 250% урона. Сбивает атаки врагов. Зажмите, чтобы бить без остановки."
+
+[sub_resource type="Resource" id="Ability_brand"]
+script = ExtResource("2")
+id = &"brand"
+title = "Клеймо"
+key = "ПКМ"
+icon = ExtResource("5")
+description = "Ставит у курсора печать, которая мгновенно взрывается — 800% урона. Убитый ею враг даёт 2 души."
+
+[sub_resource type="Resource" id="Ability_dash"]
+script = ExtResource("2")
+id = &"dash"
+title = "Рывок сквозь пепел"
+key = "Shift"
+icon = ExtResource("6")
+description = "Короткий рывок, во время которого вас не задеть, — 150% урона на пути. Позади остаётся горящий след."
+
+[sub_resource type="Resource" id="Ability_exodus"]
+script = ExtResource("2")
+id = &"exodus"
+title = "Исход"
+key = "R"
+icon = ExtResource("7")
+description = "Выпускает накопленные души лучами во все стороны — 300% урона каждым, до 30 лучей. На замахе вы уязвимы."
+
+[resource]
+script = ExtResource("1")
+id = &"soul_devourer"
+title = "Пожиратель"
+reality = ExtResource("3")
+scene = "res://player/soul_devourer/soul_devourer.tscn"
+passive = SubResource("Passive_souls")
+style = "Дерётся вплотную. С каждым убитым врагом становится сильнее, а пропуская удары — слабеет."
+abilities = Array[ExtResource("2")]([SubResource("Ability_swipe"), SubResource("Ability_brand"), SubResource("Ability_dash"), SubResource("Ability_exodus")])
