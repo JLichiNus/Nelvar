@@ -51,9 +51,11 @@ func rng(purpose: String) -> RandomNumberGenerator:
 
 
 ## The visit next() would give `run` on `location` now, for a preview: the same map, seed
-## and number, on a run of its own (copied, so the real one does not remember it).
+## and number, on a run of its own (copied, so the real one does not remember it). The
+## copy plays the same Wanderer: the preview is the very map the Rejection goes on to.
 static func foresee(run: NelvarRunState, location: NelvarLocationDef) -> NelvarVisit:
 	var copy := NelvarRunState.create(run.seed)
+	copy.wanderer = run.wanderer
 	copy.visits = run.visits.duplicate(true)
 	var visit := next(copy, location)
 	visit.preview = true

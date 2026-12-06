@@ -17,7 +17,6 @@ collision_mask = 177
 motion_mode = 1
 script = ExtResource("1_script")
 max_health = 125.0
-contact_damage = 6.0
 death_duration = 0.5
 knockback_scale = 0.3
 knockback_friction = 2400.0

@@ -38,7 +38,6 @@ const DASH_SPEED := 1150.0
 const DASH_REACH := 950.0
 const FOOT_RADIUS := 22.0
 const CONTACT_RADIUS := 38.0
-const CONTACT_DAMAGE := 12.0
 const DASH_DAMAGE := 22.0
 ## The aim stops following the player this long before the dash goes.
 const AIM_LOCK := 0.26
@@ -230,8 +229,7 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	if _walking:
 		body.pose = &"walk" if velocity.length() > 1.0 else &"idle"
-	if active:
-		_touch(CONTACT_DAMAGE)
+	# Walking into it does nothing: only the dash hurts (GDD §2.1).
 
 
 func _touch(damage: float) -> void:

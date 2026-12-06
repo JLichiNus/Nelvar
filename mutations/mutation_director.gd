@@ -89,6 +89,9 @@ func _ready() -> void:
 		push_warning("Директор мутаций должен быть дочерним узлом игрока.")
 		set_process(false)
 		return
+	# Only cards that do something to this Wanderer (no flight for the Soul Devourer):
+	# every version picks for the same body.
+	_pool.assign(_pool.filter(_player.can_mutate))
 	_player.enemy_killed.connect(func() -> void: add_adaptation(per_kill))
 	_player.damaged.connect(func(amount: float, _from: Vector2) -> void:
 		add_adaptation(amount * per_health_lost))
@@ -204,7 +207,7 @@ func next_stage(mutation: NelvarMutation) -> int:
 	return stage_of(mutation.id) + 1
 
 
-## Every mutation that can come.
+## Every mutation that can come to this Wanderer.
 func catalog() -> Array[NelvarMutation]:
 	return _pool.duplicate()
 

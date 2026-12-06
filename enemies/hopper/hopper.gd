@@ -29,6 +29,9 @@ enum State { IDLE, JUMPING }
 @export var jump_shadow_scale: float = 0.6
 @export var landing_scale := Vector2(1.25, 0.75)
 @export var landing_recovery: float = 0.15
+## Its attack: touching it hurts this much while it is in a jump (contact_damage), not
+## while it sits.
+@export var jump_damage: float = 10.0
 
 @export_category("Landing")
 ## What it leaves where it lands now and then; null — nothing (the base hopper).
@@ -154,6 +157,7 @@ func _update_hold(delta: float) -> void:
 
 func _enter_idle() -> void:
 	_state = State.IDLE
+	contact_damage = 0.0
 	_is_winding_up = false
 	_landing_asked = false
 	_idle_time_left = randf_range(idle_time_min, idle_time_max)
@@ -203,6 +207,7 @@ func _start_jump() -> void:
 		_enter_idle()
 		return
 	_state = State.JUMPING
+	contact_damage = jump_damage
 	_is_winding_up = false
 	_jump_time = 0.0
 	_jump_velocity = _planned_velocity
@@ -271,6 +276,7 @@ func _exit_tree() -> void:
 
 func _on_death() -> void:
 	_jump_velocity = Vector2.ZERO
+	contact_damage = 0.0
 	var tween := _restart_visual_tween().set_parallel(true)
 	tween.tween_property(
 		visual,

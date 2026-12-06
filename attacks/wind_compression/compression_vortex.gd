@@ -14,8 +14,14 @@ extends Node2D
 const TEXEL := NelvarPixelArt.FIGURE_TEXEL
 ## The trail's colours (NelvarWindProjectileTrail).
 const RAMP := NelvarWindProjectileTrail.RAMP
-## Сколько прошлых позиций (кадров) помнит хвост.
+## Сколько прошлых позиций (кадров) помнит хвост прямой частицы; у вихревой он короче —
+## длинный хвост по кругу читался царапиной, а не ветром.
 const TAIL := 9
+const ORBIT_TAIL := 4
+## Пикселей в завитке на голове вихревой частицы (дуга вокруг неё, вращается).
+const CURL_PIXELS := 3
+## Радиус, с которого расходится ударная волна (за краем цели).
+const RING_START := 22.0
 
 ## Центр вихря — позиция цели; сжатие ставит его каждый кадр.
 var center := Vector2.ZERO
@@ -23,6 +29,7 @@ var center := Vector2.ZERO
 var swirl := 1.0
 
 var _parts: Array[Dictionary] = []
+var _rings: Array[Dictionary] = []
 var _stopped := false
 
 
@@ -45,6 +52,7 @@ func emit_swirl(min_radius: float, max_radius: float) -> void:
 		"radius": radius,
 		# угловая скорость, рад/с; радиус тает к ~10 за жизнь частицы
 		"w": swirl * randf_range(6.0, 8.5),
+		"spin": randf() * TAU,
 		"vr": -(radius - 10.0) / life * randf_range(0.8, 1.0),
 		"pos": center + Vector2.from_angle(angle) * radius,
 		"vel": Vector2.ZERO,
@@ -52,6 +60,11 @@ func emit_swirl(min_radius: float, max_radius: float) -> void:
 		"life": life,
 		"tail": [],
 	})
+
+
+## Ударная волна: кольцо пунктира из at расходится до radius за life секунд и тает.
+func emit_ring(at: Vector2, radius: float, life: float) -> void:
+	_rings.append({"pos": at, "radius": radius, "age": 0.0, "life": life, "spin": randf() * TAU})
 
 
 ## Прямая частица: летит из at со скоростью velocity, тормозя.
@@ -84,6 +97,12 @@ func release() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	var rings: Array[Dictionary] = []
+	for ring in _rings:
+		ring.age += delta
+		if ring.age < ring.life:
+			rings.append(ring)
+	_rings = rings
 	var alive: Array[Dictionary] = []
 	for part in _parts:
 		part.age += delta
@@ -99,11 +118,13 @@ func _physics_process(delta: float) -> void:
 			part.vel *= exp(-delta * part.drag)
 		var tail: Array = part.tail
 		tail.push_front(part.pos)
-		if tail.size() > TAIL:
+		if tail.size() > (ORBIT_TAIL if part.orbit else TAIL):
 			tail.pop_back()
+		if part.has("spin"):
+			part.spin += delta * 9.0 * signf(part.get("w", 1.0))
 		alive.append(part)
 	_parts = alive
-	if _stopped and _parts.is_empty():
+	if _stopped and _parts.is_empty() and _rings.is_empty():
 		queue_free()
 		return
 	queue_redraw()
@@ -111,6 +132,7 @@ func _physics_process(delta: float) -> void:
 
 func _draw() -> void:
 	var texel := Vector2(TEXEL, TEXEL)
+	_draw_rings(texel)
 	for part in _parts:
 		var tail: Array = part.tail
 		if tail.size() < 2:
@@ -142,3 +164,39 @@ func _draw() -> void:
 				color.a = alpha * (1.0 - 0.4 * s)
 				draw_rect(Rect2(cell * TEXEL, texel), color)
 			walked += length
+		# Голова вихревой частицы — завиток, как у шлейфа ЛКМ: дуга, которая вращается.
+		if part.orbit:
+			var head: Vector2 = tail[0]
+			var color := RAMP[4 if t < 0.5 else 3]
+			color.a = alpha
+			for k in CURL_PIXELS:
+				var at := head + Vector2.from_angle(part.spin + 0.9 * k) * 2.2 * TEXEL
+				var cell := (at / TEXEL).floor()
+				if not drawn.has(cell):
+					drawn[cell] = true
+					draw_rect(Rect2(cell * TEXEL, texel), color)
+
+
+# Ударная волна: пунктир по кругу, расходится с замедлением, редеет и тает.
+func _draw_rings(texel: Vector2) -> void:
+	for ring in _rings:
+		var t: float = ring.age / ring.life
+		# Начинает уже за краем цели — иначе первые кадры прячутся под ней.
+		var radius: float = lerpf(RING_START, ring.radius, 1.0 - (1.0 - t) * (1.0 - t))
+		var count := maxi(int(radius * TAU / (TEXEL * 2.2)), 8)
+		var color := RAMP[4 if t < 0.35 else (3 if t < 0.7 else 2)]
+		color.a = 1.0 - smoothstep(0.55, 1.0, t)
+		var drawn := {}
+		for i in count:
+			# Пунктир: каждый третий пропуск, к концу пропусков больше.
+			if i % 3 == 2 or (t > 0.6 and i % 2 == 1):
+				continue
+			# Пунктир толщиной в два пикселя: внешний и на пиксель внутрь.
+			for inset in [0.0, TEXEL]:
+				var at: Vector2 = ring.pos + Vector2.from_angle(ring.spin + TAU * i / count) * (radius - inset)
+				var cell := (at / TEXEL).floor()
+				if drawn.has(cell):
+					continue
+				drawn[cell] = true
+				var shade := color if inset == 0.0 else Color(RAMP[2], color.a)
+				draw_rect(Rect2(cell * TEXEL, texel), shade)

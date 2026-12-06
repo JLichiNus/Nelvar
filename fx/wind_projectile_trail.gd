@@ -67,12 +67,18 @@ func follow(center: Vector2, direction: Vector2) -> void:
 ## burst > 0 — частицы, разлетающиеся во все стороны (удар о цель).
 func release(at: Vector2, direction: Vector2, burst: int) -> void:
 	_emitting = false
-	for i in burst:
-		var angle := TAU * (i + randf() * 0.6) / burst
-		var out := Vector2.from_angle(angle)
-		_add(_make_puff(at, out * randf_range(60.0, 120.0) - direction * 30.0, out))
+	burst_at(at, burst, Vector2(60.0, 120.0), -direction * 30.0)
 	if _puffs.is_empty():
 		queue_free()
+
+
+## Всплеск: count частиц из at во все стороны (удар, выход порыва), со скоростью из
+## speed (от, до) и общим сносом push; разлетаются и закручиваются, как шлейф.
+func burst_at(at: Vector2, count: int, speed := Vector2(60.0, 120.0), push := Vector2.ZERO) -> void:
+	for i in count:
+		var angle := TAU * (i + randf() * 0.6) / count
+		var out := Vector2.from_angle(angle)
+		_add(_make_puff(at, out * randf_range(speed.x, speed.y) + push, out))
 
 
 ## Одна частица вручную: так ПКМ-волна срывает воздух с разных точек дуги.

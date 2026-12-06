@@ -14,6 +14,8 @@ extends RefCounted
 ## The map every run ends in, once each reality has thrown the Wanderer out.
 const VOID := &"void"
 
+## Which Wanderer the run plays (NelvarWanderers): the maps swap it in for their own.
+var wanderer := NelvarWanderers.AIR
 var player := NelvarPlayerProgress.new()
 var mutations := NelvarMutationState.new()
 var rejection := NelvarRejectionState.new()

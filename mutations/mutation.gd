@@ -22,35 +22,41 @@ const SPONTANEOUS_NAME := "Спонтанная"
 const SPONTANEOUS_COLOR := Color(0.78, 0.66, 1.0)
 const STAGE_NAMES := ["I", "II", "III", "IV"]
 ## How much each version values every stat when it picks a mutation for all
-## four of them (LORE §4.3). Air — the player's version (the wind elemental) —
-## wants speed and flight, Earth wants to endure, Fire wants to hit hard, Ice
-## wants control and short cooldowns. Unlisted stats count DEFAULT_WEIGHT.
+## four of them (LORE §4.3). Air wants speed and flight, Earth wants to endure, Fire
+## wants to hit hard, Ice wants control and short cooldowns. Unlisted stats count
+## DEFAULT_WEIGHT.
 const VERSION_WEIGHTS := [
 	{  # Air
 		&"move_speed": 1.4, &"acceleration": 1.0, &"flight_duration": 1.2,
 		&"flight_cooldown": 1.2, &"flight_speed": 1.2, &"flight_unprotected": 0.6,
 		&"primary_cooldown": 0.8, &"projectile_speed": 0.8, &"air_damage": 1.2,
 		&"max_health": 0.4, &"damage_taken": 0.4, &"still_armor": 0.1,
-		&"moving_vulnerability": 0.2,
+		&"moving_vulnerability": 0.2, &"dash_distance": 1.2, &"dash_cooldown": 1.0,
+		&"swipe_cooldown": 0.8, &"burnout_delay": 0.4,
 	},
 	{  # Earth
 		&"max_health": 1.5, &"damage_taken": 1.5, &"still_armor": 1.4, &"regen": 1.2,
 		&"invulnerability": 1.0, &"kill_heal": 0.8, &"move_speed": 0.1,
 		&"acceleration": 0.1, &"flight_duration": 0.1, &"flight_cooldown": 0.1,
 		&"flight_speed": 0.1, &"moving_vulnerability": 0.2, &"flight_unprotected": 0.1,
+		&"soul_heal": 1.3, &"souls_lost": 1.0, &"burnout_delay": 1.0, &"dash_distance": 0.1,
 	},
 	{  # Fire
 		&"damage": 1.6, &"primary_damage": 1.3, &"wave_damage": 1.3,
 		&"compression_damage": 1.3, &"primary_cooldown": 1.0, &"primary_projectiles": 1.2,
 		&"low_health_damage": 1.4, &"kill_heal": 1.0, &"air_damage": 0.8,
 		&"ground_damage": 0.8, &"max_health": 0.2, &"damage_taken": 0.2,
-		&"invulnerability": 0.2,
+		&"invulnerability": 0.2, &"swipe_damage": 1.3, &"brand_damage": 1.3,
+		&"dash_damage": 1.0, &"trail_damage": 1.2, &"ray_damage": 1.3, &"exodus_rays": 1.2,
+		&"soul_power": 1.5, &"souls_lost": 0.2, &"burnout_delay": 0.2,
 	},
 	{  # Ice
 		&"wave_cooldown": 1.4, &"compression_cooldown": 1.4, &"flight_cooldown": 0.8,
 		&"compression_range": 1.2, &"wave_size": 1.1, &"wave_range": 1.0,
 		&"invulnerability": 1.0, &"projectile_pierce": 1.0, &"primary_spread": 0.8,
 		&"damage": 0.4, &"low_health_damage": 0.2, &"low_health_speed": 0.2,
+		&"brand_cooldown": 1.4, &"exodus_cooldown": 1.4, &"dash_cooldown": 0.8,
+		&"swipe_cooldown": 1.0, &"brand_range": 1.2, &"brand_damage": 0.4, &"ray_damage": 0.4,
 	},
 ]
 const DEFAULT_WEIGHT := 0.35

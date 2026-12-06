@@ -38,6 +38,8 @@ const TESTS := [
 	["snowballs", [], 120],
 	["hopper", [], 120],
 	["ants", [], 120],
+	["devourer", [], 120],
+	["momentum", [], 120],
 	["settings", [], 120],
 	["ui", [], 120],
 ]

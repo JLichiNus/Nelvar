@@ -1639,8 +1639,9 @@ def make_element_ui():
 
 # --- Иконки способностей -------------------------------------------------------
 # 24×24 арт-пикселя (в игре ×ICON_SCALE), палитра воздуха, тёмная обводка
-# рисуется сама. Рисунки — по наброскам автора: снаряд-комета, расходящаяся
-# волна, ветряной рывок-стрела, две волны, сжимаемые стрелками.
+# рисуется сама, фон — плитка _icon_tile. Рисунки: снаряд-комета, расходящаяся
+# волна, ветряной рывок-стрела (ускорение) — по наброскам автора; враг в кольце
+# ветра, к которому давят четыре стрелки (сжатие).
 ICON_SIZE = 24
 ICON_SCALE = 2
 ICON_OUTLINE = (20, 40, 66)
@@ -1650,20 +1651,96 @@ ICON_MID = (130, 194, 232)
 ICON_DEEP = (70, 130, 186)
 
 
-def _icon_save(pixels, name, dark=()):
+def _icon_save(pixels, name, dark=(), outline=ICON_OUTLINE):
     """pixels: {(x, y): rgb}; обводка в 8 соседей вокруг рисунка.
     dark: пиксели рисунка, которые закрашиваются обводкой (разделители)."""
     img = Image.new("RGBA", (ICON_SIZE, ICON_SIZE), (0, 0, 0, 0))
     p = img.load()
     for x, y in {(x + dx, y + dy) for x, y in pixels for dx, dy in EIGHT} - set(pixels):
         if 0 <= x < ICON_SIZE and 0 <= y < ICON_SIZE:
-            p[x, y] = ICON_OUTLINE + (255,)
+            p[x, y] = outline + (255,)
     for (x, y), c in pixels.items():
         if 0 <= x < ICON_SIZE and 0 <= y < ICON_SIZE:
             p[x, y] = c + (255,)
     for x, y in dark:
         if (x, y) in pixels:
-            p[x, y] = ICON_OUTLINE + (255,)
+            p[x, y] = outline + (255,)
+    save_scaled(img, f"ability_{name}.png", ICON_SCALE)
+
+
+# Иконки — плитки во весь квадрат, как иконки навыков: свой фон у каждого Странника
+# (градиент с упорядоченным дизерингом, светлее за рисунком, к краям темнее), свечение
+# вокруг рисунка, редкие искры, фаска по краю (верх и лево светлее, низ и право темнее).
+# Рисунок — поверх, в своей тёмной обводке.
+BAYER4 = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
+# Фоны: от самого тёмного к самому светлому.
+BG_AIR = [(8, 16, 34), (14, 30, 60), (22, 50, 92), (34, 78, 128), (54, 112, 162), (84, 150, 196)]
+BG_EMBER = [(14, 5, 8), (34, 9, 12), (62, 16, 16), (100, 30, 20), (146, 56, 26), (196, 96, 40)]
+BG_SOUL = [(12, 3, 9), (30, 6, 16), (56, 9, 24), (90, 14, 32), (132, 26, 42), (180, 52, 58)]
+
+
+def _icon_tile(pixels, name, dark=(), outline=ICON_OUTLINE, bg=BG_AIR, center=(12.0, 12.0), seed=0):
+    """pixels — рисунок {(x, y): rgb}, как для _icon_save; center — откуда светит фон."""
+    size = ICON_SIZE
+    art = dict(pixels)
+    edge = {(x + dx, y + dy) for x, y in art for dx, dy in EIGHT} - set(art)
+    figure = set(art) | edge
+    # Расстояние от каждой клетки фона до рисунка с обводкой — для свечения.
+    near = {}
+    for y in range(size):
+        for x in range(size):
+            if (x, y) in figure:
+                continue
+            best = 9.0
+            for fx, fy in figure:
+                d = math.hypot(fx - x, fy - y)
+                if d < best:
+                    best = d
+            near[(x, y)] = best
+    top = len(bg) - 1
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 255))
+    p = img.load()
+    for y in range(size):
+        for x in range(size):
+            fx, fy = x + 0.5, y + 0.5
+            d = math.hypot(fx - center[0], fy - center[1]) / 15.0
+            level = max(0.0, 1.0 - d) ** 1.2 * (top - 2.2) + 0.6
+            glow = near.get((x, y), 0.0)
+            if glow < 2.6:
+                level += 1.0 if glow < 1.6 else 0.5
+            # Виньетка: углы и края уходят в темноту.
+            rim = min(x, y, size - 1 - x, size - 1 - y)
+            if rim < 2:
+                level -= (2 - rim) * 0.45
+            level = min(max(level, 0.0), float(top))
+            # Чистые полосы, шахматка — только на стыке двух полос.
+            base = int(level)
+            frac = level - base
+            if frac > 0.62:
+                base += 1
+            elif frac > 0.42 and (x + y) % 2 == 0:
+                base += 1
+            p[x, y] = bg[min(base, top)] + (255,)
+    # Искры: редкие светлые точки на фоне, подальше от рисунка.
+    for i in range(7):
+        x = int(_h(seed, i, 1) * (size - 4)) + 2
+        y = int(_h(seed, i, 2) * (size - 4)) + 2
+        if near.get((x, y), 0.0) > 2.5:
+            p[x, y] = bg[top] + (255,)
+    # Фаска плитки.
+    for i in range(size):
+        for (x, y), c in (((i, 0), bg[min(top, 4)]), ((0, i), bg[min(top, 3)]),
+                          ((i, size - 1), bg[0]), ((size - 1, i), bg[0])):
+            p[x, y] = c + (255,)
+    for x, y in edge:
+        if 0 <= x < size and 0 <= y < size:
+            p[x, y] = outline + (255,)
+    for (x, y), c in art.items():
+        if 0 <= x < size and 0 <= y < size:
+            p[x, y] = c + (255,)
+    for x, y in dark:
+        if (x, y) in art:
+            p[x, y] = outline + (255,)
     save_scaled(img, f"ability_{name}.png", ICON_SCALE)
 
 
@@ -1813,29 +1890,230 @@ def icon_flight():
 
 
 def icon_compression():
-    """R: две волны с противоположных углов, стрелки толкают их навстречу."""
+    """R: враг в кольце сжатого ветра, четыре стрелки давят его к центру."""
     px = {}
-    for ox, oy, a0, a1, sx in ((23.0, 1.0, 94, 176, -1), (1.0, 23.0, -86, -4, 1)):
-        # волна выгнута к центру
-        _arc(px, ox, oy, 10.0, a0, a1, 1.0, 3.0, [(1, ICON_WHITE)])
-        # стрелка из угла: остриё в вогнутости волны
-        tx, ty = (18, 5) if sx < 0 else (5, 18)
-        for i in range(5):
-            px[(tx - sx * i, ty + sx * i)] = ICON_MID if i > 2 else ICON_LIGHT
+    enemy = [(52, 34, 70), (86, 58, 108), (128, 96, 150)]
+    for y in range(ICON_SIZE):
+        for x in range(ICON_SIZE):
+            fx, fy = x + 0.5 - 12.0, y + 0.5 - 12.0
+            d = math.hypot(fx, fy)
+            if d <= 3.6:
+                px[(x, y)] = enemy[2] if fx + fy < -2.5 else enemy[1] if fx + fy < 1.5 else enemy[0]
+            elif 5.0 <= d <= 7.2:
+                # Кольцо — виток спирали: светлее там, где ветер ближе к нам.
+                a = math.atan2(fy, fx)
+                band = (a / math.tau * 3.0 + (d - 5.0) / 2.2 * 0.5) % 1.0
+                px[(x, y)] = ICON_WHITE if band < 0.35 else ICON_LIGHT if band < 0.7 else ICON_MID
+    # Глаза врага: он сжат и щурится.
+    for p in ((10, 11), (13, 11)):
+        px[p] = (230, 220, 240)
+    # Стрелки с четырёх углов к центру: остриё у кольца, древко из угла.
+    for sx, sy in ((1, 1), (-1, 1), (1, -1), (-1, -1)):
+        # Остриё: по диагонали в 6 клетках от центра (12, 12) в сторону угла.
+        tx = 12 + (-sx) * 6 - (1 if sx > 0 else 0)
+        ty = 12 + (-sy) * 6 - (1 if sy > 0 else 0)
+        for i in range(6):
+            px[(tx - sx * i, ty - sy * i)] = ICON_LIGHT if i < 3 else ICON_MID
         for i in range(1, 4):
-            px[(tx, ty + sx * i)] = ICON_LIGHT
-            px[(tx - sx * i, ty)] = ICON_LIGHT
-    # сжатый воздух между волнами
-    for p in ((11, 12), (12, 11)):
-        px[p] = ICON_LIGHT
+            px[(tx - sx * i, ty)] = ICON_WHITE
+            px[(tx, ty - sy * i)] = ICON_WHITE
+    return px, ()
+
+
+# Иконки Пожирателя душ: в духе иконок Вихря — крупные силуэты, раскалённая ось,
+# тёплая обводка; огонь, у Исхода — души.
+FIRE = [(130, 32, 26), (206, 72, 30), (248, 136, 44), (255, 204, 96), (255, 244, 204)]
+SOUL = [(46, 6, 18), (104, 12, 28), (176, 22, 36), (232, 58, 46), (255, 128, 96), (255, 226, 206)]
+# Обводка иконок Пожирателя — тёплая, почти чёрная (у Вихря — тёмно-синяя).
+DEVOURER_OUTLINE = (40, 12, 18)
+
+
+def _blade(px, pts, width, paint, steps=160, profile=0.6, peak=0.5):
+    """Штрих вдоль кривой Безье, толще всего на доле пути peak (width), к концам на нет.
+    paint(t, q) -> цвет: t — доля пути, q — 0 на оси штриха, 1 на его краю."""
+    samples = [_bez(pts, i / steps) for i in range(steps + 1)]
+    for y in range(ICON_SIZE):
+        for x in range(ICON_SIZE):
+            best = None
+            for i, (sx, sy) in enumerate(samples):
+                t = i / steps
+                u = t / peak if t < peak else (1.0 - t) / (1.0 - peak)
+                r = width / 2 * max(math.sin(math.pi * u / 2), 0.0) ** profile
+                if r <= 0.0:
+                    continue
+                d = math.hypot(x + 0.5 - sx, y + 0.5 - sy)
+                if d <= r and (best is None or d / r < best[1]):
+                    best = (t, d / r)
+            if best:
+                c = paint(*best)
+                if c is not None:
+                    px[(x, y)] = c
+
+
+def _hot(t, q):
+    """Огонь: ось раскалена добела, края и хвост остывают."""
+    heat = (1.0 - q) * 0.75 + math.sin(math.pi * t) * 0.45
+    return FIRE[4] if heat > 0.95 else FIRE[3] if heat > 0.7 else FIRE[2] if heat > 0.42 else FIRE[1]
+
+
+def _embers(px, points):
+    """Искры и угли: (x, y, яркость 0..2) — 2 раскалена, 0 остывает."""
+    for x, y, heat in points:
+        if (x, y) not in px:
+            px[(x, y)] = (FIRE[1], FIRE[2], FIRE[4])[heat]
+
+
+def icon_swipe():
+    """ЛКМ: три огненных следа когтей одним взмахом, раскалённые посередине."""
+    px = {}
+    mid = [(20.0, 1.0), (18.0, 13.0), (2.0, 22.0)]
+    for shift, scale in ((-6.0, 0.78), (0.0, 1.0), (6.0, 0.78)):
+        cx, cy = 11.0, 11.5
+        pts = [(cx + (x - cx) * scale + shift * 0.7071, cy + (y - cy) * scale + shift * 0.7071) for x, y in mid]
+        _blade(px, pts, 3.6 if shift else 4.2, _hot, profile=0.7)
+    # Искры, сорванные с когтей по ходу взмаха.
+    _embers(px, [(3, 16, 2), (5, 20, 1), (1, 19, 0), (21, 5, 1), (20, 8, 0), (8, 22, 0)])
+    return px, ()
+
+
+def icon_brand():
+    """ПКМ: печать на земле, из неё бьёт столб пламени."""
+    px = {}
+
+    def ring(front):
+        for y in range(ICON_SIZE):
+            for x in range(ICON_SIZE):
+                d = math.hypot((x + 0.5 - 12.0) / 11.0, (y + 0.5 - 18.5) / 4.6)
+                if 0.8 <= d <= 1.06 and ((y + 0.5 >= 18.5) == front):
+                    px[(x, y)] = FIRE[3] if front and d < 0.93 else FIRE[2] if d < 0.93 else FIRE[1]
+
+    ring(False)
+    # Руны на кольце.
+    for a in range(0, 360, 60):
+        t = math.radians(a + 30)
+        x, y = round(12.0 + 8.0 * math.cos(t) - 0.5), round(18.5 + 3.4 * math.sin(t) - 0.5)
+        px[(x, y)] = FIRE[3]
+
+    def tongue(t, q):
+        heat = (1.0 - q) * 0.85 + (1.0 - t) * 0.45
+        return FIRE[4] if heat > 1.05 else FIRE[3] if heat > 0.75 else FIRE[2] if heat > 0.42 else FIRE[1]
+
+    _blade(px, [(8.5, 19.5), (6.0, 13.0), (8.0, 8.0), (6.0, 4.0)], 4.0, tongue, profile=0.35)
+    _blade(px, [(15.5, 19.5), (18.5, 14.0), (16.5, 9.0), (18.5, 5.5)], 4.0, tongue, profile=0.35)
+    _blade(px, [(12.0, 21.0), (14.5, 12.0), (10.0, 6.0), (12.5, -0.5)], 6.5, tongue, profile=0.35)
+    ring(True)
+    return px, ()
+
+
+def icon_dash():
+    """Shift: две огненные стрелки рывка, за ними тянется пепел."""
+    px = {}
+    for x0, colors in ((5.0, (FIRE[1], FIRE[2], FIRE[2])), (12.0, (FIRE[2], FIRE[3], FIRE[4]))):
+        for a, b in (((x0, 3.5), (x0 + 7.5, 12.0)), ((x0 + 7.5, 12.0), (x0, 20.5))):
+            _stroke(px, [a, b], 4.0, 4.0, [(1, colors[1])], steps=40)
+        _thin(px, [(x0 + 0.5, 4.5), (x0 + 6.8, 12.0)], [(1, colors[2])])
+        _thin(px, [(x0 + 6.8, 12.0), (x0 + 0.5, 19.5)], [(1, colors[2])])
+    # Хвост: искры и пепел позади.
+    for y, x1 in ((7, 3), (12, 5), (17, 3)):
+        for x in range(0, x1):
+            px[(x, y)] = FIRE[0] if x < x1 - 2 else FIRE[1]
+    _embers(px, [(3, 4, 1), (1, 9, 0), (4, 15, 2), (2, 21, 1), (6, 22, 0)])
+    return px, ()
+
+
+def icon_exodus():
+    """R: души разом вылетают из груди копьями во все стороны."""
+    px = {}
+
+    def spear(t, q):
+        if t > 0.6:
+            return SOUL[5] if q < 0.45 else SOUL[4]
+        return SOUL[4] if t > 0.35 and q < 0.5 else SOUL[3] if t > 0.2 else SOUL[2]
+
+    for k in range(8):
+        a = math.radians(-90 + 45 * k)
+        reach, width = (12.0, 4.4) if k % 2 == 0 else (9.4, 3.4)
+        ox, oy = math.cos(a), math.sin(a)
+        _blade(px, [(12.0 + ox * 3.4, 12.0 + oy * 3.4), (12.0 + ox * reach, 12.0 + oy * reach)],
+               width, spear, profile=0.8, peak=0.72)
+    for y in range(9, 16):
+        for x in range(9, 16):
+            d = math.hypot(x + 0.5 - 12.0, y + 0.5 - 12.0)
+            if d < 2.0:
+                px[(x, y)] = SOUL[5]
+    return px, ()
+
+
+def icon_souls():
+    """Пассивка Пожирателя: багровое пламя души — круглое снизу, кончик изгибается,
+    сердце раскалено; рядом кружат искры других душ."""
+    px = {}
+    base_x, base_y, radius, tip_y = 11.5, 16.0, 6.2, 1.5
+    for y in range(ICON_SIZE):
+        for x in range(ICON_SIZE):
+            fx, fy = x + 0.5, y + 0.5
+            if fy >= base_y:
+                inside = math.hypot(fx - base_x, (fy - base_y) * 1.05) <= radius
+                axis = base_x
+            else:
+                s = (base_y - fy) / (base_y - tip_y)  # 0 у основания, 1 на кончике
+                axis = base_x + 3.2 * math.sin(s * math.pi * 0.85) - 1.2 * s
+                inside = s <= 1.0 and abs(fx - axis) <= radius * (1.0 - s) ** 1.25
+            if not inside:
+                continue
+            heat = math.hypot((fx - base_x) / 4.2, (fy - 17.5) / 5.5)
+            px[(x, y)] = SOUL[5] if heat < 0.42 else SOUL[4] if heat < 0.75 else SOUL[3] if heat < 1.15 \
+                else SOUL[2] if heat < 1.7 else SOUL[1]
+    for sx, sy in ((2, 7), (20, 9), (19, 19)):
+        for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)):
+            px[(sx + dx, sy + dy)] = SOUL[4] if (dx, dy) == (0, 0) else SOUL[3]
+    return px, ()
+
+
+def icon_momentum():
+    """Пассивка Вихря, Напор: смерч закручивается спиралью к центру, вокруг — струи
+    ветра, тем ярче, чем ближе к нему."""
+    px = {}
+    cx, cy = 12.0, 12.0
+    # Спираль: два рукава от края к центру, к центру светлее и тоньше.
+    for arm in range(2):
+        steps = 260
+        for i in range(steps + 1):
+            t = i / steps
+            a = arm * math.pi + t * math.pi * 2.6
+            r = 9.5 * (1.0 - t) + 1.2
+            x, y = cx + math.cos(a) * r, cy + math.sin(a) * r * 0.92
+            w = 2.2 * (1.0 - t) + 0.8
+            c = ICON_DEEP if t < 0.25 else ICON_MID if t < 0.55 else ICON_LIGHT if t < 0.85 else ICON_WHITE
+            for yy in range(int(y - w), int(y + w) + 1):
+                for xx in range(int(x - w), int(x + w) + 1):
+                    if math.hypot(xx + 0.5 - x, yy + 0.5 - y) <= w / 2 + 0.25:
+                        if (xx, yy) not in px or px[(xx, yy)] in (ICON_DEEP, ICON_MID):
+                            px[(xx, yy)] = c
+    for dx, dy in ((0, 0), (-1, 0), (0, -1), (-1, -1)):
+        px[(int(cx) + dx, int(cy) + dy)] = ICON_WHITE
+    # Струи по краям, по ходу вращения.
+    _thin(px, [(2, 4), (5, 2), (9, 1)], [(0.5, ICON_MID), (1, ICON_LIGHT)])
+    _thin(px, [(22, 20), (19, 22), (15, 23)], [(0.5, ICON_MID), (1, ICON_LIGHT)])
     return px, ()
 
 
 def make_ability_icons():
-    for name, draw in (("primary", icon_primary), ("wave", icon_wave),
-                       ("flight", icon_flight), ("compression", icon_compression)):
+    # (имя, рисунок, обводка, фон, откуда светит фон)
+    for seed, (name, draw, outline, bg, center) in enumerate((
+            ("primary", icon_primary, ICON_OUTLINE, BG_AIR, (15.0, 8.0)),
+            ("wave", icon_wave, ICON_OUTLINE, BG_AIR, (8.0, 16.0)),
+            ("flight", icon_flight, ICON_OUTLINE, BG_AIR, (16.0, 12.0)),
+            ("compression", icon_compression, ICON_OUTLINE, BG_AIR, (12.0, 12.0)),
+            ("swipe", icon_swipe, DEVOURER_OUTLINE, BG_EMBER, (12.0, 12.0)),
+            ("brand", icon_brand, DEVOURER_OUTLINE, BG_EMBER, (12.0, 17.0)),
+            ("dash", icon_dash, DEVOURER_OUTLINE, BG_EMBER, (16.0, 12.0)),
+            ("exodus", icon_exodus, DEVOURER_OUTLINE, BG_SOUL, (12.0, 12.0)),
+            ("souls", icon_souls, DEVOURER_OUTLINE, BG_SOUL, (11.5, 16.0)),
+            # Новые иконки — в конец: номер в списке задаёт искры фона остальных.
+            ("momentum", icon_momentum, ICON_OUTLINE, BG_AIR, (12.0, 12.0)))):
         pixels, dark = draw()
-        _icon_save(pixels, name, dark)
+        _icon_tile(pixels, name, dark, outline, bg, center, seed)
     print("ability icons saved")
 
 

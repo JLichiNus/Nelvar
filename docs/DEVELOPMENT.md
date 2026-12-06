@@ -75,8 +75,9 @@ The mutation director and the player have small console-only methods
 
 ## Player
 
-`player/player.tscn` is drawn from two animated layers: legs play the
-locomotion, the torso follows it or plays an attack on top. The node origin is
+`player/player.tscn` is drawn from two animated layers of a 3D model in 24 views
+(`tools/gen_vortex_sprites.py`): the vortex plays the locomotion, the torso follows it or
+plays an attack on top. The node origin is
 at the feet, under a circular collider of `NelvarPlayer.BODY_RADIUS`; aiming
 and attacks start from the body center (`AimPivot`).
 `player.gd` keeps movement, flight, health and level; three child nodes hold
@@ -113,9 +114,99 @@ then takes `damage` piercing the invulnerability and stands firm for `SHOVE_GUAR
 height. A carrier that is gone lets the player drop by itself (damage by height);
 `fall_into_abyss`, `recover_at` and death end a grab unhurt.
 
+Their air is not in the sprites: curling puffs (`fx/wind_projectile_trail.gd`) trail the
+shot, peel off the wave's back edge, run ahead of it as it slows, burst where it hits and
+where it breaks up, and trail the compression's arcs, burst on its impact and ticks and
+scatter when it lets go; `CompressionVortex` adds its speed lines, the swirl around the
+target and the shock ring of the impact. The attacks' sheets (`tools/gen_attack_sprites.py`)
+keep only the arcs' leading edges solid; behind them run streaks of wind.
+`tests/vortex_shots.gd` (not a test) saves frame strips of the three attacks; it needs a
+display, and a headless compositor keeps the window off the screen (the command is in the
+script). Run it with `--fixed-fps 60`, or the slow screenshots stretch the time between frames.
+
 The player reads its characteristics from `NelvarStats`
 (`mutations/stats.gd`) instead of its own exports, so that mutations can change
 them. The exports are only the base values.
+
+### Wanderers
+
+Every Wanderer one can play (GDD §2) is listed in `core/wanderers.gd` (`NelvarWanderers`);
+what the menu tells of it — name, reality, scene, style, abilities with their keys and
+descriptions — is its `core/wanderers/<id>.tres` (`NelvarWandererInfo`). Health, armour and
+speed are not written there: the Wanderer choice reads them from the scene. Every map scene is made with the Air Wanderer at `Actors/Player`; the run
+keeps which one it plays (`NelvarRunState.wanderer`), and `NelvarLocation._enter_tree()`
+swaps that one's scene in before anything under `Actors` enters the tree (same name, place
+and order; the spawner's `player` follows). «Играть» opens the Wanderer choice
+(`ui/main_menu/wanderer_panel.tscn`, grown out of the button by `NelvarPanelMorph` like the
+settings); «Начать» saves the choice (`GameSettings.wanderer`, `[game] wanderer`) and starts
+the run as it. `/restart` keeps the run's. A map opened on its own (F6, a test) plays Air unless its visit says otherwise.
+
+`NelvarPlayer` is both what every Wanderer shares and Air's own kit. Another Wanderer is a
+script extending it with a scene of its own, without Air's `Attacks`, `Sounds` and flight
+timers (those fields stay null); it overrides the kit hooks: `_ready_abilities()`,
+`_use_abilities()`, `_update_sounds()`, `_ability_stat_bases()`, `abilities()` (the HUD's
+ability bar shows Air's icons only for Air's list and hides otherwise),
+`ability_cooldown_left()`, `is_ability_active()`, `reset_cooldowns()`. Its `Body` extends
+`NelvarWandererBody` (`player/wanderer_body.gd`: facing, lift, fall, death pose, `sprites()`
+for effects that copy the silhouette); its `Mutations` node sets `player_version` to its
+element.
+
+The Soul Devourer (`player/soul_devourer/`, GDD §2.3) is such a Wanderer, the Fire version
+its own. Its art comes from a 3D model (`tools/gen_devourer_sprites.py`:
+spheres and chains of spheres turned and projected into the game's view, z-buffered, lit and
+quantized like Air's art), so every animation exists in 24 views 15° apart (`idle_0` …
+`idle_23`, view 0 facing right, clockwise). Its body (`soul_devourer_body.gd`) never mirrors:
+it plays the view closest to the cursor (`view_for()`: the screen's vertical is ground depth
+squashed by half, as the generator draws it), keeping the frame when the view changes. The
+model takes a `Pose` (torso lean and twist about the waist, head, elbows, hands, claws, the
+column, glow and flame size); idle is a cycle of poses, attacks are poses blended to and from
+idle's first frame. Attack animations play over idle and return to it (`play_attack()`, with
+Air's priority rule): `swipe_r` / `swipe_l` (the right or left paw, by the swipe's side; they
+and `brand` follow the attack rate), `brand` (paws raised), `dash` (a dive, facing the dash's
+way), `exodus` (curled up for the wind-up, holding its last frame) and `exodus_release` (thrown
+open when the rays go, on `NelvarExodus.released`). Exodus's rays go evenly round the ground,
+so on screen they end on an ellipse half as tall as wide. Besides the attacks: `move` (flying
+forward — played when it moves within `MOVE_CONE` of where it looks, else idle; the two share
+their cycle), `hurt` (a hit taken, priority 0: any attack cuts it) and `death` (sinks into its
+column and goes out, holding the last frame while the body darkens). The model's coal is lit
+by its own fire from below, with magma cracks and a fiery mane; a pose also sets how much fire
+is left (`ember`) and how far the flames stream back (`stream`). The sprite's shader
+(`devourer_flash.gdshader`) flashes it (`flash()`: a hit, a soul, Exodus — not `modulate`,
+which the mutation flash uses) and heats its fire pixels with the souls (`set_heat()`).
+
+**Its look around it** is `NelvarDevourerAura` (`devourer_aura.gd`, node `Aura`, set up by the
+Devourer's `_ready_abilities()`; only looks): the light of its fire on the ground (a dithered
+pool on the texel grid, added to the ground, laid before the map's `Actors`; it flares on
+attacks and turns crimson winding Exodus up, with a ring of light running out on its
+release), the souls circling its chest as wisps — one per five souls, on two layers of the
+Devourer (`WispsBehind` before the body, `WispsFront` after it) — pulled in by Exodus's wind-up,
+the sparks off its shoulders and mane and the trail of its column in flight, ash from its
+chest while souls burn out, and how it takes a hit, a soul and its death.
+`tests/devourer_shots.gd` (not a test) saves screenshots of all of it on the volcano.
+
+**Souls** live in the run (`NelvarPlayerProgress.souls`, halves count) and carry between maps;
+`NelvarSoulDevourer` keeps their rules (kill, half a soul for a feeding hit, the damage bonus,
+a soul into the chest healing `SOUL_HEAL`, a hit knocking one out at most once per
+`KNOCK_GAP`, burnout) and emits `souls_changed` for the HUD (`NelvarSoulBar`).
+Its attacks call `on_hit()` through `NelvarDevourerHits.strike()`; a soul in the world —
+flying from a kill into the chest or dropped to be taken back — is a `NelvarSoul`.
+
+**Abilities** (`devourer_abilities.gd`, node `Abilities` — not `Attacks`, which NelvarPlayer
+reads as Air's kit): cooldowns, damage percentages, the dash's motion (the Devourer moves its
+body by `dash_velocity()`; the dash counts as airborne, so hazards and falls wait for its end)
+and the camera shake. The swipe stuns what it hits
+(`apply_hold`, once per `NelvarFlameSwipe.STUN_GAP` per enemy, kept in the enemy's meta) and
+turns the Whistler's bubbles back on fire (`deflect(direction, &"fire")`); its other attacks
+burst them. The attacks are in `attacks/soul_devourer/`, built in code with no
+scenes: `NelvarFlameSwipe`, `NelvarBrand`, `NelvarAshTrail`, `NelvarExodus`. They find what
+they hit with physics queries on layer 8 (enemies, the boss's hurtbox, bubbles —
+`NelvarDevourerHits`), from the ground point under the Devourer (where enemies stand) while
+drawn at its chest (`chest_lift()`); marks on the ground go right before the map's `Actors`
+(`lay_on_ground()`). Sparks, ash and soul motes are `NelvarCinders` (`fx/cinders.gd`): texel
+squares drawn by one node, freed when the last goes out; one-shot sheets (the swipe's cuts,
+the dash's ignition, Exodus' flash and soul bursts) are `NelvarFlipbook` (`fx/flipbook.gd`).
+The souls' HUD is `NelvarSoulBar` beside the HP bar: twenty cells of soul-fire drawn by
+`soul_bar.gdshader` in art pixels, like the intolerance capsule.
 
 ## The run
 
@@ -428,8 +519,11 @@ where the player stood when they cast it (`NelvarWindWave.cast_from`); compressi
 falls and everything else pass nothing (`Vector2.INF`: every side). `_absorb(amount,
 from)` returns what reaches the health (all of it by default; the Shield Bearer's shield
 takes hits from its front); 0 — no flash, no cry. Other things attacks hit (bubbles,
-puffballs, the boss) take the same optional `from`. Its numbers (health, contact damage,
-death time, knockback) are set in its scene. The base also has what the kinds share:
+puffballs, the boss) take the same optional `from`. Its numbers (health, death time,
+knockback) are set in its scene. `contact_damage` is what touching it does right now and
+is 0 unless it attacks with its body (a Hopper in a jump, a Runner dashing): bumping into
+an enemy is harmless (ENEMIES.md, rule 7). The player's `armor` stat (percent, capped at
+`MAX_ARMOR`) cuts every hit it takes. The base also has what the kinds share:
 the player (`_seek_player`, `_player_alive`), the springy squash (`_kick`, `_spring`),
 blinking, a sound fading out and handing its dust or air to the parent on death
 (`_leave_behind`). The art is painted once per look and kept by `NelvarEnemyArt`
@@ -522,6 +616,22 @@ Player abilities:
   a looped rush of air while airborne that is louder the faster the player
   flies (`flight_air.wav`, `FlightAir`) and settles with a soft low puff on
   landing (`flight_land_*`).
+
+The Soul Devourer (node `Voice`, `NelvarDevourerSounds` — not `Sounds`, which
+`NelvarPlayer` reads as Air's): demon fire, and the souls' hollow choir.
+
+- **Swipe (LMB)** is a short bright "fshh" of flame on every swing
+  (`devourer_swipe_*`, quiet: about three a second when held) and one bite of the
+  claws — a thud and a sear — when it hits anything (`devourer_swipe_hit_*`).
+- **Brand (RMB)** hisses and hums as the sigil burns in (`devourer_brand_cast_*`,
+  0.4 s like its delay); the blast — a boom, a roar of fire and falling embers — is
+  heard at the sigil, positional (`devourer_brand_blast_*`, `NelvarBrand`).
+- **Dash (Shift)** ignites with a "vuff" and a rush of fire (`devourer_dash_*`).
+- **Exodus (R)**: a rising choir of souls drawn into the chest fills the 0.8 s
+  wind-up (`devourer_exodus_gather.wav`), cut off by the release — a heavy blow and
+  the souls' falling wail (`devourer_exodus_release_*`).
+- **Souls**: one knocked out by a hit gives a falling whimper (`soul_lost_*`); one
+  entering the chest is silent.
 
 Enemies:
 
@@ -1022,7 +1132,9 @@ folder: it has a `.gdignore`). Install their dependencies with
 | `gen_ui.py` | the pixel font `assets/fonts/nelvar_pixel.*`, its coloured variants for the menu buttons `nelvar_<element>.*`, frames, toggles, cursors and ability icons in `assets/textures/ui/` |
 | `gen_menu_backgrounds.py` | the menu backgrounds `assets/textures/menu/bg_<element>.png` and their effect masks `bg_<element>_fx.png` (R glints, G glow, B sway) |
 | `gen_menu_logo.py` | the logo `assets/textures/menu/logo.png` and its glowing layer `logo_accent.png` |
-| `gen_player_sprites.py` | the player's strips `player/sprites/*.png` and the two `SpriteFrames` (`player_torso_frames.tres`, `player_vortex_frames.tres`); the uids of the resources and textures are kept |
+| `gen_vortex_sprites.py` | the Air Wanderer's sheets from its 3D model, two layers: `player/sprites/vortex_<animation>.png` (the vortex: idle, move and fly each way relative to the facing) and `torso_<animation>.png` (idle, move, fly and the attacks), a row per view, a column per frame, and their `SpriteFrames` `player_vortex_frames.tres`, `player_torso_frames.tres` (uids kept); `--preview FILE` also writes both layers together in six views enlarged, `--preview-only FILE` only that |
+| `gen_devourer_attacks.py` | the Soul Devourer's attack art in `attacks/soul_devourer/`: the swipe (24 angles x 2 swings), the brand's sigil, blast and scorch, the dash's flames, Exodus' flash, rays (24 angles) and bursts, the soul; `--preview DIR` also writes them enlarged |
+| `gen_devourer_sprites.py` | the Soul Devourer's sheets `player/soul_devourer/sprites/devourer_<animation>.png` (idle and the attacks; a row per view, a column per frame) and their `SpriteFrames` `devourer_frames.tres`; `--preview FILE` also writes every animation's frames in six views enlarged, `--preview-only FILE` only that |
 | `gen_attack_sprites.py` | the sheets of the three attacks `attacks/*/…_sheet.png`; `--preview FILE` also writes an enlarged preview |
 | `gen_sfx.py` | sound effects, see [Effects](#effects) |
 | `gen_boss_sfx.py` | the boss's sounds, see [Boss sounds](#boss-sounds) |
@@ -1076,6 +1188,8 @@ godot --headless --path . --script tests/test_shield_bearer.gd
 godot --headless --path . --script tests/test_snowballs.gd
 godot --headless --path . --script tests/test_hopper.gd
 godot --headless --path . --script tests/test_ants.gd
+godot --headless --path . --script tests/test_devourer.gd
+godot --headless --path . --script tests/test_momentum.gd
 godot --headless --path . --script tests/test_settings.gd
 godot --headless --path . --script tests/test_ui.gd
 ```
@@ -1213,7 +1327,7 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   the spawner counts a clump and a Snowball as four.
 - **Hopper** — the jump cycle (windup, arc over a shrinking shadow, airtime,
   distance, airborne the whole way), safe landings and middles, the slide on ice,
-  walls and brinks, contact damage, the wave, compression, spawn, death; the
+  walls and brinks, harmless sitting and hurting in a jump, the wave, compression, spawn, death; the
   elemental landings: no oftener than the cooldown and plain jumps unmarked, the
   mark from the windup that follows a push and goes under compression, resin that
   slows till it dries, a gust that bends shots, is blown onto enemies and hurts
@@ -1224,6 +1338,14 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   compression that spare the player, a push that scatters the column and smudges the
   trail till every ant is on a trail again, three ants for one kill, the spawner bringing
   one column of 4–6 at one spot.
+- **Devourer** — the Soul Devourer's attacks and souls with held Hoppers: the swipe hits in
+  front only and feeds half a soul, a kill sends a soul flying; the brand waits for its delay,
+  keeps to its range and gives a soul more for a kill; the dash moves, spares the body, hits
+  on its way and leaves a trail that burns without feeding; Exodus winds up slowed, spends the
+  whole souls, hits from inside an enemy with every ray and each enemy once per ray, and does
+  nothing without souls; souls cap, add damage, burn out only near enemies, are knocked out by
+  a hit (once per gap) and taken back, healing; armor cuts a hit; the swipe stuns once per gap
+  and turns a bubble back, while the brand bursts one.
 - **Settings** — every setting survives saving and loading (on a file of the test's
   own, `GameSettings.path`; the player's cfg is checked unchanged), a missing file
   gives the defaults, old keys carry over, bad values are clamped or ignored, a file

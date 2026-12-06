@@ -96,7 +96,7 @@ func _enter_tree() -> void:
 	if spawner != null:
 		spawner.rng = visit.rng("spawner")
 		spawner.held = visit.preview
-	var own_player := get_node(^"Actors/Player") as NelvarPlayer
+	var own_player := _cast_player(get_node(^"Actors/Player") as NelvarPlayer, spawner)
 	if visit.preview:
 		_quiet(own_player)
 	# Before the player is ready: its mutations and health come from the run.
@@ -122,6 +122,28 @@ func _ready() -> void:
 	# F6: the map is the scene being played, with no GameFlow change that made it.
 	if get_tree().current_scene == self and not GameFlow.busy:
 		GameFlow.adopt(self)
+
+
+## The run's Wanderer (NelvarRunState.wanderer) takes the place of the one the scene was
+## made with (Air): the same name, place and order under Actors, and the spawner hunts it.
+## Before anything under Actors is in the tree, so nothing has seen the old one yet.
+func _cast_player(scene_player: NelvarPlayer, spawner: NelvarEnemySpawner) -> NelvarPlayer:
+	var path := NelvarWanderers.scene_path(visit.run.wanderer)
+	if path.is_empty() or path == scene_player.scene_file_path:
+		return scene_player
+	var cast := (load(path) as PackedScene).instantiate() as NelvarPlayer
+	cast.name = scene_player.name
+	cast.position = scene_player.position
+	var actors := scene_player.get_parent()
+	var index := scene_player.get_index()
+	actors.remove_child(scene_player)
+	scene_player.free()
+	actors.add_child(cast)
+	actors.move_child(cast, index)
+	cast.owner = self
+	if spawner != null:
+		spawner.player = cast
+	return cast
 
 
 ## A preview (NelvarVisit.preview) only shows its world: the player stands still and

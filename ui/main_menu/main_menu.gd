@@ -1,7 +1,9 @@
 extends Control
 ## Main menu: four buttons, four realities. Hovering or focusing a button sends a
 ## wave from that button across the landscape, turning it into the same place in
-## that button's reality.
+## that button's reality. «Играть» and «Настройки» grow into their panels (the Wanderer
+## choice, the settings); while the Wanderer choice is open the menu is in the reality of
+## the Wanderer chosen.
 
 const TRANSITION_TIME := 0.3
 ## Speed-up for a wave that is interrupted by another hover.
@@ -19,18 +21,20 @@ const TEXT_SLIDE := 3.0
 ## out when the game starts.
 const MUSIC_FADE_IN := 2.5
 const MUSIC_FADE_OUT := 1.5
-## Opening the settings (progress of NelvarPanelMorph, 0..1): the other
-## buttons fold away to the left one after another, nearest to «Настройки»
-## first, then the logo rises to the top of the screen to make room.
+## Opening a panel (progress of NelvarPanelMorph, 0..1): the other buttons fold
+## away to the left one after another, nearest to the one opening first, then the
+## logo rises to the top of the screen to make room.
 const FOLD_SLIDE := 18.0
 const FOLD_LENGTH := 0.2
 const FOLD_STAGGER := 0.07
 const LIFT_FROM := 0.1
 const LIFT_TO := 0.5
-## Between the risen logo and the settings panel, and between the logo and
-## the hint frame right of it.
+## Between the risen logo and the panel, and between the logo and the hint frame
+## right of it.
 const PANEL_GAP := 24.0
 const HINT_GAP := 48.0
+## The Wanderer choice's hint frame has room for this many lines (NelvarHintBox.lines).
+const WANDERER_HINT_LINES := 3
 const ART_PIXEL := 3.0
 
 @export var play_element: NelvarMenuElement
@@ -66,11 +70,14 @@ var _open_panel: NelvarMenuPanel
 var _panel_owner: Button
 var _music_tween: Tween
 var _settings_morph: NelvarPanelMorph
+var _play_morph: NelvarPanelMorph
+## The morph on screen: open, opening or closing; null when only the menu is.
+var _morph: NelvarPanelMorph
 var _button_sounds: NelvarButtonSounds
 ## Menu buttons top to bottom.
 var _menu_buttons: Array[Button] = []
 ## Positions the menu column gave the logo and the buttons; they are moved
-## from these while the settings are open.
+## from these while a panel is open.
 var _homes: Dictionary = {}
 
 @onready var background: TextureRect = $Background
@@ -83,6 +90,7 @@ var _homes: Dictionary = {}
 @onready var about_button: Button = %About
 @onready var quit_button: Button = %Quit
 @onready var settings_panel: NelvarSettingsPanel = %SettingsPanel
+@onready var wanderer_panel: NelvarWandererPanel = %WandererPanel
 @onready var about_panel: NelvarMenuPanel = %AboutPanel
 @onready var about_back: Button = %AboutBack
 @onready var margin: MarginContainer = $Margin
@@ -127,25 +135,20 @@ func _ready() -> void:
 	# the click is already playing when Play or Quit leaves the menu.
 	_button_sounds = NelvarButtonSounds.new(hover_sound, click_sound)
 	_button_sounds.watch(self)
-	play_button.pressed.connect(_on_play_pressed)
-	settings_button.pressed.connect(_open_settings)
+	_play_morph = _make_morph(wanderer_panel, play_button, play_element)
+	# Abilities are described in a few sentences: three lines beside the logo, not two.
+	_play_morph.hint_box.lines = WANDERER_HINT_LINES
+	_settings_morph = _make_morph(settings_panel, settings_button, settings_element)
+	play_button.pressed.connect(_open_morph.bind(_play_morph))
+	settings_button.pressed.connect(_open_morph.bind(_settings_morph))
 	about_button.pressed.connect(_open.bind(about_panel, about_button, about_back))
 	quit_button.pressed.connect(_quit)
 	# Closing the window goes through _quit too, so the sounds stop first.
 	get_tree().auto_accept_quit = false
-	settings_panel.back_button.pressed.connect(_close_settings)
-	about_back.pressed.connect(_close_panel)
-
-	# Drawn above the settings panel: added after it.
-	_settings_morph = NelvarPanelMorph.new()
-	add_child(_settings_morph)
-	_settings_morph.setup(settings_panel, settings_button, _highlight_styles[settings_element],
-		_button_labels[settings_button])
-	_settings_morph.target_rect = _settings_rect
-	_settings_morph.hint_rect = _hint_rect
-	_settings_morph.progress_changed.connect(_fold_menu)
-	_settings_morph.opened.connect(_on_settings_opened)
-	_settings_morph.closed.connect(_on_settings_closed)
+	settings_panel.back_button.pressed.connect(_close_morph)
+	wanderer_panel.back_button.pressed.connect(_close_morph)
+	wanderer_panel.wanderer_shown.connect(_on_wanderer_shown)
+	wanderer_panel.start_requested.connect(_start_run)
 	menu_column.sort_children.connect(_on_menu_sorted)
 	about_panel.hide()
 	settings_panel.accent = settings_element.accent
@@ -169,15 +172,15 @@ func _notification(what: int) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel") and _settings_morph.is_open():
-		_close_settings()
+	if event.is_action_pressed("ui_cancel") and _morph != null and _morph.is_open():
+		_close_morph()
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("ui_cancel") and _open_panel != null:
 		_close_panel()
 		get_viewport().set_input_as_handled()
 		return
-	if _settings_morph.is_active() or get_viewport().gui_get_focus_owner() != null:
+	if _morph != null or get_viewport().gui_get_focus_owner() != null:
 		return
 	for action in ["ui_down", "ui_up", "ui_focus_next", "ui_focus_prev", "ui_accept"]:
 		if event.is_action_pressed(action):
@@ -469,46 +472,80 @@ func _close_panel() -> void:
 		_panel_owner.grab_focus()
 
 
-# --- Settings ----------------------------------------------------------------
-# «Настройки» does not open a panel next to the menu: the other buttons fold
-# away, the logo rises, and the button itself grows into the settings panel
+# --- Panels that grow out of their button --------------------------------------
+# «Играть» and «Настройки» do not open a panel next to the menu: the other buttons
+# fold away, the logo rises, and the button itself grows into its panel
 # (NelvarPanelMorph). Esc or «Назад» plays it all backwards.
 
-func _open_settings() -> void:
+func _make_morph(panel: NelvarMorphPanel, button: Button, element: NelvarMenuElement) -> NelvarPanelMorph:
+	var morph := NelvarPanelMorph.new()
+	# Drawn above the panels: added after them.
+	add_child(morph)
+	morph.setup(panel, button, _highlight_styles[element], _button_labels[button])
+	morph.target_rect = _panel_rect
+	morph.hint_rect = _hint_rect.bind(morph)
+	morph.progress_changed.connect(_fold_menu.bind(morph))
+	morph.opened.connect(_on_morph_opened.bind(morph))
+	morph.closed.connect(_on_morph_closed.bind(morph))
+	return morph
+
+
+func _open_morph(morph: NelvarPanelMorph) -> void:
+	# Another panel is still on screen; the same one closing turns around.
+	if _morph != null and _morph != morph:
+		return
 	if _open_panel != null:
 		_open_panel.close_now()
 		_open_panel = null
 	for button in _menu_buttons:
 		button.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		# The settings button keeps focus (and its highlight) until it is
+		# The opening button keeps focus (and its highlight) until it is
 		# hidden: losing it now would flash the plain frame.
-		if button != settings_button:
+		if button != morph.button:
 			button.focus_mode = Control.FOCUS_NONE
-	_settings_morph.open()
+	_morph = morph
+	if morph == _play_morph:
+		# Opens on the Wanderer looked at last (saved, so after a restart too), in its reality.
+		wanderer_panel.choose(GameSettings.wanderer)
+	morph.open()
 
 
-func _close_settings() -> void:
-	if not _settings_morph.is_open():
+func _close_morph() -> void:
+	if _morph == null or not _morph.is_open():
 		return
-	_settings_morph.close()
-	settings_button.focus_mode = Control.FOCUS_ALL
-	settings_button.grab_focus()
+	_morph.close()
+	_morph.button.focus_mode = Control.FOCUS_ALL
+	# Back on the button: the menu returns to the button's reality. Closed while still
+	# opening, the button has kept its focus, and grabbing it again would say nothing.
+	if _morph.button.has_focus():
+		_on_button_focus_entered(_morph.button)
+	else:
+		_morph.button.grab_focus()
 
 
-func _on_settings_opened() -> void:
-	settings_panel.first_focus().grab_focus()
+func _on_morph_opened(morph: NelvarPanelMorph) -> void:
+	morph.panel.first_focus().grab_focus()
 	# Hidden under the panel: arrows must not find it.
-	settings_button.focus_mode = Control.FOCUS_NONE
+	morph.button.focus_mode = Control.FOCUS_NONE
 
 
-func _on_settings_closed() -> void:
+func _on_morph_closed(morph: NelvarPanelMorph) -> void:
+	if _morph == morph:
+		_morph = null
 	for button in _menu_buttons:
 		button.mouse_filter = Control.MOUSE_FILTER_STOP
 		button.focus_mode = Control.FOCUS_ALL
 
 
-## The settings panel fills the screen under the risen logo.
-func _settings_rect() -> Rect2:
+## A Wanderer is chosen: the menu turns into its reality, the wave starting at its slot.
+## It is remembered at once, «Начать» or not: the choice and the next launch open on it.
+func _on_wanderer_shown(id: StringName, reality: NelvarMenuElement, origin: Vector2) -> void:
+	GameSettings.set_wanderer(id)
+	_request_element(reality, _screen_to_uv(origin))
+
+
+## The panel fills the screen under the risen logo.
+func _panel_rect() -> Rect2:
 	var area := margin.get_global_rect()
 	var left := area.position.x + margin.get_theme_constant("margin_left")
 	var right := area.end.x - margin.get_theme_constant("margin_right")
@@ -519,11 +556,11 @@ func _settings_rect() -> Rect2:
 
 ## The hint frame: right of the risen logo up to the screen margin, level
 ## with the logo's middle.
-func _hint_rect() -> Rect2:
+func _hint_rect(morph: NelvarPanelMorph) -> Rect2:
 	var area := margin.get_global_rect()
 	var left := menu_column.global_position.x + logo.position.x + logo.size.x + HINT_GAP
 	var right := area.end.x - margin.get_theme_constant("margin_right")
-	var height := _settings_morph.hint_box.frame_height()
+	var height := morph.hint_box.frame_height()
 	var top := _logo_top() + (logo.size.y - height) / 2.0
 	return Rect2(left, top, maxf(right - left, 0.0), height)
 
@@ -533,16 +570,16 @@ func _logo_top() -> float:
 	return margin.global_position.y + margin.get_theme_constant("margin_top")
 
 
-## The menu's part of the settings animation (see the constants above).
-func _fold_menu(progress: float) -> void:
+## The menu's part of a panel's animation (see the constants above).
+func _fold_menu(progress: float, morph: NelvarPanelMorph) -> void:
 	if _homes.is_empty():
 		_remember_homes()
-	var settings_index := _menu_buttons.find(settings_button)
+	var opening_index := _menu_buttons.find(morph.button)
 	for i in _menu_buttons.size():
 		var button := _menu_buttons[i]
-		if button == settings_button:
+		if button == morph.button:
 			continue
-		var start := (absi(i - settings_index) - 1) * FOLD_STAGGER
+		var start := (absi(i - opening_index) - 1) * FOLD_STAGGER
 		var fold := _ease_out(_phase(progress, start, start + FOLD_LENGTH))
 		button.self_modulate.a = 1.0 - fold
 		(_button_labels[button] as Label).modulate.a = 1.0 - fold
@@ -565,8 +602,8 @@ func _remember_homes() -> void:
 ## their new homes now; move them back to where the animation has them.
 func _on_menu_sorted() -> void:
 	_homes.clear()
-	if _settings_morph.progress > 0.0:
-		_settings_morph.refresh.call_deferred()
+	if _morph != null and _morph.progress > 0.0:
+		_morph.refresh.call_deferred()
 
 
 static func _phase(value: float, from: float, to: float) -> float:
@@ -577,12 +614,17 @@ static func _ease_out(x: float) -> float:
 	return 1.0 - pow(1.0 - x, 3.0)
 
 
-func _on_play_pressed() -> void:
+## «Начать» on the Wanderer choice: a run as Wanderer `id` (already remembered on choosing).
+func _start_run(id: StringName) -> void:
+	GameSettings.set_wanderer(id)
 	for button: Button in _button_elements:
 		button.disabled = true
+	wanderer_panel.set_interactive(false)
 	# GameFlow picks the map (the developer start or the run's seed) and changes to it.
 	if not GameFlow.start_run():
 		_enable_buttons()
+		wanderer_panel.set_interactive(true)
+		wanderer_panel.first_focus().grab_focus()
 		return
 	# The menu's sounds are handed over below: if the change fails, a fresh menu.
 	GameFlow.change_failed.connect(_on_change_failed, CONNECT_ONE_SHOT)

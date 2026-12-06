@@ -121,7 +121,9 @@ func _check_flow() -> void:
 	_check(failed[0] and not _flow.busy and current_scene == null and _flow.run == null and not paused,
 		"A scene that is no map was not refused, or the refusal left something behind")
 
-	# «Играть».
+	# «Играть», as the Wanderer chosen on the menu: the Soul Devourer plays the whole run.
+	var settings: Node = root.get_node("GameSettings")
+	settings.wanderer = NelvarWanderers.SOUL_DEVOURER
 	_check(_flow.start_run(map), "start_run() refused")
 	_check(_flow.busy and not _flow.start_run(map) and not _flow.to_menu() and not _flow.restart(),
 		"A second change was let through during the first")
@@ -134,6 +136,9 @@ func _check_flow() -> void:
 		return
 	var run: NelvarRunState = _flow.run
 	_check(run != null and game.visit.run == run and game.player.run == run, "The map or its player is not on the run")
+	settings.wanderer = NelvarWanderers.AIR
+	_check(run.wanderer == NelvarWanderers.SOUL_DEVOURER and game.player is NelvarSoulDevourer,
+		"«Играть» did not start as the chosen Wanderer")
 	_check(game.visit.number == 0 and game.world_seed == run.seed, "The first map did not take the run's seed")
 	_check(not curtain.visible and not paused, "The curtain stayed or the game stayed paused")
 	_check(game.player.global_position.distance_to(game._entry_point(NelvarVisit.START)) < 4.0,
@@ -152,6 +157,7 @@ func _check_flow() -> void:
 	_check(next.world_seed == run.seed_for_visit(MAP, 1) and run.visits.size() == 2,
 		"The next visit's seed is not the run's")
 	_check(next.player.level == 3, "The player's level did not carry to the next map")
+	_check(next.player is NelvarSoulDevourer, "The next map did not take the run's Wanderer")
 	_check(not paused and Engine.time_scale == 1.0, "The pause or the slow motion outlived the map")
 
 	await _check_rejection(next, run)
@@ -164,6 +170,7 @@ func _check_flow() -> void:
 		"restart() did not start a new run on the same map")
 	if restarted == null:
 		return
+	_check(restarted.player is NelvarSoulDevourer, "restart() did not keep the run's Wanderer")
 
 	# A death: back to the main menu after the delay, the run over.
 	restarted.player.set_health(0.0)
@@ -228,6 +235,7 @@ func _check_rejection(game, run: NelvarRunState) -> void:
 		_check(not get_nodes_in_group(&"enemies").any(func(enemy: Node) -> bool: return preview.is_ancestor_of(enemy))
 			and preview.find_children("*", "NelvarEnemy", true, false).is_empty(), "The map made ahead has enemies")
 		_check(preview.rejection == null and run.visits.size() == 2, "The map made ahead counts for the run")
+		_check(preview.player is NelvarSoulDevourer, "The map made ahead did not take the run's Wanderer")
 	_check(console.execute("/rejection 100").is_empty(), "/rejection 100 refused")
 	_check(rejection.phase == rejection.Phase.RUPTURE and is_instance_valid(rejection.rifts),
 		"A full meter did not tear the reality")
@@ -261,6 +269,7 @@ func _check_rejection(game, run: NelvarRunState) -> void:
 		"The Rejection did not go on to another reality of the same run")
 	_check(after.world_seed == preview_seed, "The map played is not the one seen through the cracks")
 	_check(after == preview, "The map seen through the cracks was made again instead of played")
+	_check(after.player is NelvarSoulDevourer, "The Rejection changed the run's Wanderer")
 	_check(get_nodes_in_group(&"player") == [after.player] and after.player.visible
 		and after.player.can_process(), "The map made ahead woke with no player to play")
 	_check(after.ui.get_node("HUD/HealthBar").get(&"player") == after.player and after.ui.process_mode != Node.PROCESS_MODE_DISABLED

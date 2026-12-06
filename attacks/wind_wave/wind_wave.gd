@@ -11,9 +11,18 @@ const SHEET_TEXEL := NelvarPixelArt.FIGURE_TEXEL
 ## серпа — с его задней кромки срываются клочья воздуха.
 const ARC_RADIUS := 35.0
 const ARC_HALF_ANGLE := deg_to_rad(66.0)
-## Клочьев в секунду и до какой доли полёта они срываются (потом серп тает).
-const AIR_RATE := 190.0
+## Клочьев в секунду с задней кромки и до какой доли полёта они срываются (потом серп
+## тает).
+const AIR_RATE := 320.0
 const AIR_UNTIL := 0.8
+## Штрихов в секунду с передней кромки: серп тормозит, а сорванный им воздух летит
+## дальше и обгоняет его — порыв не обрывается вместе с серпом.
+const FRONT_RATE := 110.0
+## Облачко у кулака на выходе, всплеск у задетого врага, клочья, на которые серп
+## рассыпается в конце (частиц).
+const LAUNCH_BURST := 9
+const HIT_BURST := 7
+const END_PUFFS := 14
 const TRAIL_SCRIPT := preload("res://fx/wind_projectile_trail.gd")
 
 
@@ -44,7 +53,10 @@ var _visual: Sprite2D
 ## Клочья воздуха, сорванные волной; дотаивают и после неё.
 var _air: NelvarWindProjectileTrail
 var _air_carry := 0.0
+var _front_carry := 0.0
 var _last_progress := 0.0
+# Где серп был в прошлом кадре: по разнице — его скорость (штрихи её обгоняют).
+var _last_position := Vector2.INF
 
 
 func _ready() -> void:
@@ -115,10 +127,12 @@ func _setup_air() -> void:
 	if parent == null or _air != null:
 		return
 	_air = TRAIL_SCRIPT.new()
-	_air.lifetime = Vector2(0.22, 0.45)
-	_air.curl_radius = 3.2
+	_air.lifetime = Vector2(0.28, 0.6)
+	_air.curl_radius = 3.8
 	parent.add_child(_air)
 	parent.move_child(_air, get_index())
+	# Порыв срывается с кулака облачком, которое уносит вслед за серпом.
+	_air.burst_at(global_position - direction * 20.0, LAUNCH_BURST, Vector2(40.0, 110.0), direction * 140.0)
 
 
 # Клочья срываются с задней кромки серпа, чаще у кончиков, и уносятся
@@ -126,7 +140,15 @@ func _setup_air() -> void:
 func _emit_air(progress: float) -> void:
 	var step := progress - _last_progress
 	_last_progress = progress
-	if _air == null or not is_instance_valid(_air) or progress > AIR_UNTIL:
+	if _air == null or not is_instance_valid(_air):
+		return
+	var delta := get_process_delta_time()
+	var wave_velocity := Vector2.ZERO
+	if _last_position.is_finite() and delta > 0.0:
+		wave_velocity = (global_position - _last_position) / delta
+	_last_position = global_position
+	_emit_front(step, wave_velocity)
+	if progress > AIR_UNTIL:
 		return
 	_air_carry += step * duration * AIR_RATE
 	while _air_carry >= 1.0:
@@ -142,8 +164,28 @@ func _emit_air(progress: float) -> void:
 		_air.emit_puff(at, velocity, direction)
 
 
+# Штрихи с передней кромки: летят вперёд быстрее серпа, который тормозит, и
+# закручиваются уже перед ним.
+func _emit_front(step: float, velocity: Vector2) -> void:
+	_front_carry += step * duration * FRONT_RATE
+	var speed := velocity.length()
+	while _front_carry >= 1.0:
+		_front_carry -= 1.0
+		var angle := ARC_HALF_ANGLE * randf_range(-0.85, 0.85)
+		var at := to_global(Vector2.from_angle(angle) * ARC_RADIUS * randf_range(0.97, 1.05))
+		var ahead := maxf(speed, 160.0) * randf_range(1.05, 1.35)
+		var spread := direction.orthogonal() * signf(angle) * randf_range(0.0, 40.0)
+		_air.emit_puff(at, direction * ahead + spread, direction)
+
+
+# Серп рассыпается: вдоль всей дуги клочья срываются наружу и вперёд.
 func _finish() -> void:
 	if _air != null and is_instance_valid(_air):
+		for i in END_PUFFS:
+			var angle := ARC_HALF_ANGLE * lerpf(-1.0, 1.0, (i + randf() * 0.8) / END_PUFFS)
+			var out := Vector2.from_angle(rotation + angle)
+			var at := to_global(Vector2.from_angle(angle) * ARC_RADIUS * randf_range(0.85, 1.0))
+			_air.emit_puff(at, out * randf_range(40.0, 90.0) + direction * 50.0, out)
 		_air.release(global_position, direction, 0)
 	queue_free()
 
@@ -196,5 +238,8 @@ func _hit(target: Node) -> void:
 		return
 	if target.has_method("take_damage"):
 		target.call("take_damage", damage, cast_from)
+		# Воздух бьёт о врага и разлетается, его самого сносит дальше.
+		if _air != null and is_instance_valid(_air) and target is Node2D:
+			_air.burst_at((target as Node2D).global_position, HIT_BURST, Vector2(50.0, 130.0), direction * 160.0)
 	if target.has_method("apply_knockback"):
 		target.call("apply_knockback", direction * knockback_force)

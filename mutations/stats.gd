@@ -27,6 +27,7 @@ const INFO := {
 	&"damage": {"label": "Урон", "good": 1, "base": 1.0},
 	&"damage_taken": {"label": "Получаемый урон", "good": -1, "base": 1.0},
 	&"invulnerability": {"label": "Неуязвимость после удара", "good": 1},
+	&"armor": {"label": "Броня", "good": 1, "flat_unit": "%", "weigh": 1.5},
 	&"regen": {"label": "Восстановление", "good": 1, "flat_unit": " ОЗ/с", "weigh": 25.0},
 	&"kill_heal": {"label": "Лечение за убийство", "good": 1, "flat_unit": " ОЗ", "weigh": 8.0},
 	&"adaptation_gain": {"label": "Скорость адаптации", "good": 1, "base": 1.0},
@@ -51,6 +52,22 @@ const INFO := {
 	&"flight_cooldown": {"label": "Перезарядка полёта", "good": -1},
 	&"flight_speed": {"label": "Ускорение в полёте", "good": 1},
 
+	# The Soul Devourer's kit (NelvarSoulDevourer.KIT_STATS).
+	&"swipe_cooldown": {"label": "Пауза между взмахами", "good": -1},
+	&"swipe_damage": {"label": "Урон взмаха", "good": 1, "base": 1.0},
+	&"brand_cooldown": {"label": "Перезарядка клейма", "good": -1},
+	&"brand_damage": {"label": "Урон клейма", "good": 1, "base": 1.0},
+	&"brand_range": {"label": "Дальность клейма", "good": 1},
+	&"dash_cooldown": {"label": "Перезарядка рывка", "good": -1},
+	&"dash_distance": {"label": "Дальность рывка", "good": 1},
+	&"dash_damage": {"label": "Урон рывка", "good": 1, "base": 1.0},
+	&"trail_damage": {"label": "Урон следа", "good": 1, "base": 1.0},
+	&"exodus_cooldown": {"label": "Перезарядка исхода", "good": -1},
+	&"ray_damage": {"label": "Урон лучей исхода", "good": 1, "base": 1.0},
+	&"exodus_rays": {"label": "Лучей исхода за раз", "good": 1, "flat_unit": "", "weigh": 3.0},
+	&"soul_power": {"label": "Урон за каждую душу", "good": 1, "base": 1.0},
+	&"soul_heal": {"label": "Лечение душой", "good": 1, "base": 1.0},
+
 	# Conditional and on/off stats: the mutation's own text describes them.
 	&"flight_unprotected": {"label": "", "good": -1, "weigh": 60.0},
 	&"still_armor": {"label": "", "good": 1, "weigh": 0.6},
@@ -59,6 +76,8 @@ const INFO := {
 	&"ground_damage": {"label": "", "good": 1, "weigh": 1.0},
 	&"low_health_damage": {"label": "", "good": 1, "weigh": 0.4},
 	&"low_health_speed": {"label": "", "good": 1, "weigh": 0.4},
+	&"burnout_delay": {"label": "", "good": 1},
+	&"souls_lost": {"label": "", "good": -1, "base": 1.0, "weigh": 40.0},
 }
 ## No stat falls below this share of its base, however many penalties stack.
 const MIN_FACTOR := 0.15

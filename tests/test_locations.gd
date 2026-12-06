@@ -4,7 +4,9 @@ extends "res://tests/support/nelvar_test.gd"
 ## option per map. Every map builds on the shared frame (NelvarLocation) and gets the
 ## shared interface (ui/location_ui/location_ui.tscn) bound to its own player — health,
 ## abilities, level, the damage vignette, the mutations, the pause menu and the cursor of
-## its reality, the info panel's title with the seed; F3 and the wheel are handled.
+## its reality, the info panel's title with the seed; F3 and the wheel are handled. A run of
+## another Wanderer (the Soul Devourer) swaps it in for the map's own player, and the main
+## menu's «Играть» opens the Wanderer choice.
 ## Run: godot --headless --path . --script tests/test_locations.gd
 
 ## Maps without a debug view on F3.
@@ -12,6 +14,7 @@ const NO_DEBUG: Array[StringName] = [&"void"]
 ## The maps «Играть» picks among.
 const RANDOM_STARTS: Array[StringName] = [&"air_islands", &"fire_crater", &"ice_cave", &"earth_thicket"]
 const SEED := 20261128
+const MENU_SCENE := "res://ui/main_menu/main_menu.tscn"
 
 
 func _initialize() -> void:
@@ -22,9 +25,11 @@ func _run() -> void:
 	var catalog := NelvarLocations.catalog()
 	_check_catalog(catalog)
 	await _check_dev_start(catalog)
+	await _check_wanderer_choice()
 	for location in catalog.locations:
 		await _check_location(location)
-	_finish("%d location checks; the catalog, the developer start and %d maps on the shared frame and interface." % [
+		await _check_wanderer_swap(location)
+	_finish("%d location checks; the catalog, the developer start, the Wanderer choice and %d maps on the shared frame and interface." % [
 		_checks, catalog.locations.size()])
 
 
@@ -48,8 +53,13 @@ func _check_location(location: NelvarLocationDef) -> void:
 		game.queue_free()
 		await process_frame
 		return
-	for widget in [^"HUD/DamageVignette", ^"HUD/HealthBar", ^"HUD/AbilityBar", ^"HUD/LevelLine", ^"MutationHud"]:
+	for widget in [^"HUD/DamageVignette", ^"HUD/HealthBar", ^"HUD/AbilityBar", ^"HUD/SoulBar", ^"HUD/MomentumBar",
+			^"HUD/LevelLine", ^"MutationHud"]:
 		_check(ui.get_node(widget).get(&"player") == player, "%s: %s is not bound to the player" % [name, widget])
+	_check((ui.get_node(^"HUD/AbilityBar") as Control).visible and player.abilities().size() == 4, "%s: Air ability bar" % name)
+	_check(not (ui.get_node(^"HUD/SoulBar") as Control).visible, "%s: Air soul bar visible" % name)
+	_check((ui.get_node(^"HUD/MomentumBar") as Control).visible, "%s: Air momentum bar hidden" % name)
+	_check_air_body(name, player)
 	# The Rejection and its meter on the elemental maps, neither in the Void.
 	var bar: Node = ui.get_node_or_null(^"HUD/IntoleranceBar")
 	if location.rejection:
@@ -161,7 +171,158 @@ func _check_dev_start(catalog: NelvarLocationCatalog) -> void:
 	_check(now == saved, "A test wrote the player's settings file %s" % path)
 
 
+## The Wanderer choice: «Играть» grows into it on the Wanderer chosen last; choosing one
+## turns the menu into its reality and shows its stats (from its scene) and abilities, an
+## ability's description shows as the hint; Esc closes it back to the menu's reality. The
+## developer page has no Wanderer row any more; an unknown Wanderer is not taken; the
+## settings file stays as it was. «Начать» itself is GameFlow.start_run() (test_flow).
+func _check_wanderer_choice() -> void:
+	var settings: Node = root.get_node("GameSettings")
+	var path: String = settings.PATH
+	var saved := FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else PackedByteArray()
+	var was: StringName = settings.wanderer
+	_check(was == NelvarWanderers.AIR, "A test does not start as the Air Wanderer")
+	settings.set_wanderer(&"no_such_wanderer")
+	_check(settings.wanderer == was, "An unknown Wanderer was taken")
+	var settings_panel: Control = load("res://ui/settings/settings_panel.tscn").instantiate()
+	root.add_child(settings_panel)
+	await process_frame
+	_check(settings_panel.get_node("%DevPage").get_node_or_null("Wanderer") == null,
+		"The developer menu still has a Wanderer row")
+	settings_panel.queue_free()
+
+	settings.wanderer = NelvarWanderers.SOUL_DEVOURER
+	var menu = (load(MENU_SCENE) as PackedScene).instantiate()
+	root.add_child(menu)
+	await process_frame
+	var panel: NelvarWandererPanel = menu.wanderer_panel
+	menu.play_button.pressed.emit()
+	_check(await _until(func() -> bool: return menu._play_morph.progress == 1.0), "«Играть» did not open the Wanderer choice")
+	await process_frame
+	_check(panel.visible and panel.chosen == NelvarWanderers.SOUL_DEVOURER,
+		"The choice did not open on the Wanderer chosen last")
+	_check(get_root().gui_get_focus_owner() == panel.start_button, "«Начать» is not in focus")
+	_check(await _until(func() -> bool: return menu._shown.id == &"fire"), "The menu did not turn into fire for the Soul Devourer")
+	_check(panel.stats_of(NelvarWanderers.SOUL_DEVOURER) == Vector3(120.0, 20.0, 280.0)
+		and panel.stats_of(NelvarWanderers.AIR) == Vector3(100.0, 0.0, 300.0),
+		"The stats are not the Wanderers' scenes'")
+	var numbers: Array[String] = []
+	for value in panel._stat_values:
+		numbers.append(value.text)
+	_check(numbers == ["120", "20%", "280"], "The Soul Devourer's stats are not shown in numbers: %s" % [numbers])
+	var passive: NelvarAbilitySlot = panel._ability_slots[0]
+	_check(passive.visible and passive.ability.id == &"souls" and passive.ability.icon != null,
+		"The Soul Devourer's souls are not shown as its passive")
+
+	await _check_hints_fit(menu, panel)
+
+	var slot: Button = panel._slots[NelvarWanderers.AIR]
+	slot.grab_focus()
+	_check(panel.chosen == NelvarWanderers.AIR and slot.button_pressed, "Focusing a slot did not choose its Wanderer")
+	_check(await _until(func() -> bool: return menu._shown.id == &"air"), "The menu did not turn into air for the Air Wanderer")
+	var ids: Array[StringName] = []
+	for ability_slot in panel._ability_slots:
+		if ability_slot.visible:
+			ids.append(ability_slot.ability.id)
+	_check(ids == [&"momentum", &"primary", &"wave", &"flight", &"compression"],
+		"The card does not show Air's Напор and its four abilities: %s" % [ids])
+	await _check_hints_fit(menu, panel)
+	var empty := 0
+	for child in panel.slots.get_children():
+		if child is Button and (child as Button).disabled:
+			empty += 1
+	_check(panel.slots.get_child_count() == 4 and empty == 2, "Not one slot per reality, the two without a Wanderer empty")
+	var hints: Array[String] = []
+	panel.hint_changed.connect(func(text: String) -> void: hints.append(text))
+	panel._ability_slots[2].grab_focus()
+	_check(hints.size() > 0 and hints.back().begins_with("Волна ветра."), "A focused ability shows no hint")
+	_check(settings.wanderer == NelvarWanderers.AIR, "The Wanderer looked at is not remembered")
+
+	var escape := InputEventAction.new()
+	escape.action = &"ui_cancel"
+	escape.pressed = true
+	Input.parse_input_event(escape)
+	_check(await _until(func() -> bool: return menu._morph == null), "Esc did not close the Wanderer choice")
+	_check(not panel.visible and get_root().gui_get_focus_owner() == menu.play_button, "Closing did not go back to «Играть»")
+	menu.play_button.pressed.emit()
+	_check(await _until(func() -> bool: return menu._play_morph.progress == 1.0), "«Играть» did not open the Wanderer choice again")
+	_check(panel.chosen == NelvarWanderers.AIR, "Reopened, the choice forgot the Wanderer looked at before «Назад»")
+	Input.parse_input_event(escape)
+	_check(await _until(func() -> bool: return menu._morph == null), "Esc did not close the reopened Wanderer choice")
+	menu.queue_free()
+	await process_frame
+	settings.wanderer = was
+	var now := FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else PackedByteArray()
+	_check(now == saved, "A test wrote the player's settings file %s" % path)
+
+
+func _until(condition: Callable, limit := 5.0) -> bool:
+	var deadline := Time.get_ticks_msec() + int(limit * 1000.0)
+	while not condition.call():
+		if Time.get_ticks_msec() > deadline:
+			return false
+		await process_frame
+	return true
+
+
 # --- Every map -------------------------------------------------------------------------
+
+## A Soul Devourer run: the map's own Air player is gone, the Devourer stands in its place,
+## the interface and the spawner know it, it has no Air abilities on the HUD and walks.
+func _check_wanderer_swap(location: NelvarLocationDef) -> void:
+	var game = (load(location.scene) as PackedScene).instantiate()
+	game.visit = NelvarVisit.standalone(game.definition, SEED)
+	game.visit.run.wanderer = NelvarWanderers.SOUL_DEVOURER
+	root.add_child(game)
+	for frame in 3:
+		await process_frame
+	var name := location.scene.get_file()
+	var player := game.player as NelvarPlayer
+	_check(player is NelvarSoulDevourer and player.name == &"Player", "%s did not swap in the Soul Devourer" % name)
+	_check(get_nodes_in_group(&"player").size() == 1, "%s: %d players" % [name, get_nodes_in_group(&"player").size()])
+	if not player is NelvarSoulDevourer:
+		game.queue_free()
+		await process_frame
+		return
+	for widget in [^"HUD/DamageVignette", ^"HUD/HealthBar", ^"HUD/AbilityBar", ^"HUD/SoulBar", ^"HUD/MomentumBar",
+			^"HUD/LevelLine", ^"MutationHud"]:
+		_check(game.ui.get_node(widget).get(&"player") == player, "%s: %s is not bound to the Devourer" % [name, widget])
+	_check((game.ui.get_node(^"HUD/AbilityBar") as CanvasItem).visible and player.abilities() == [&"swipe", &"brand", &"dash", &"exodus"], "%s: Devourer ability bar" % name)
+	_check((game.ui.get_node(^"HUD/SoulBar") as CanvasItem).visible, "%s: Devourer soul bar hidden" % name)
+	_check(not (game.ui.get_node(^"HUD/MomentumBar") as CanvasItem).visible, "%s: Devourer momentum bar visible" % name)
+	if game.enemy_spawner != null:
+		_check(game.enemy_spawner.player == player, "%s: the spawner hunts someone else" % name)
+	_check((player.get_node(^"Mutations") as NelvarMutationDirector).player_version == NelvarMutation.Version.FIRE,
+		"%s: the Devourer's version is not Fire" % name)
+	_check(is_equal_approx(player.get_max_health(), 120.0), "%s: the Devourer has %s HP" % [name, player.get_max_health()])
+	# It turns to the cursor through its views instead of mirroring.
+	var body := player.body_visual as NelvarSoulDevourerBody
+	# Idle, flight, death and every attack (a hit taken too), each in all its views.
+	var frames := body.sprite.sprite_frames
+	var bases: Array = NelvarSoulDevourerBody.BASES + NelvarSoulDevourerBody.ATTACK_PRIORITY.keys()
+	var missing := bases.filter(func(base: StringName) -> bool:
+		return range(NelvarSoulDevourerBody.VIEWS).any(func(v: int) -> bool:
+			return not frames.has_animation(StringName("%s_%d" % [base, v]))))
+	_check(missing.is_empty() and frames.get_animation_names().size() == bases.size() * NelvarSoulDevourerBody.VIEWS,
+		"%s: the Devourer lacks views of %s (%d animations)" % [name, missing, frames.get_animation_names().size()])
+	for aim: Vector2 in [Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2.UP]:
+		body.animate(Vector2.ZERO, aim, false, false)
+		var expected := StringName("idle_%d" % NelvarSoulDevourerBody.view_for(aim))
+		_check(body.sprite.animation == expected and body.scale.x > 0.0,
+			"%s: looking %s the Devourer plays %s" % [name, aim, body.sprite.animation])
+	_check(NelvarSoulDevourerBody.view_for(Vector2.DOWN) == 6 and NelvarSoulDevourerBody.view_for(Vector2.UP) == 18
+		and NelvarSoulDevourerBody.view_for(Vector2(1, 0.5).normalized()) == 3,
+		"The Devourer's views do not follow the screen")
+	var from := player.global_position
+	Input.action_press(&"move_right")
+	for frame in 10:
+		await physics_frame
+	Input.action_release(&"move_right")
+	_check(player.global_position.x > from.x + 5.0, "%s: the Devourer does not walk" % name)
+	game.queue_free()
+	await process_frame
+	await process_frame
+
 
 func _extends(script: Script, path: String) -> bool:
 	while script != null:
@@ -169,3 +330,79 @@ func _extends(script: Script, path: String) -> bool:
 			return true
 		script = script.get_base_script()
 	return false
+
+
+## Every passive's and ability's hint on the card stays in its frame at the full font,
+## and the frame on screen above the panel (it grew down over it before).
+func _check_hints_fit(menu: Node, panel: NelvarWandererPanel) -> void:
+	var box: NelvarHintBox = menu._play_morph.hint_box
+	var screen: Rect2 = menu.get_viewport().get_visible_rect()
+	for slot: NelvarAbilitySlot in panel._ability_slots:
+		if not slot.visible:
+			continue
+		panel._set_hovered_ability(slot)
+		await process_frame
+		await process_frame
+		var frame := box.get_global_rect()
+		_check(is_equal_approx(frame.size.y, box.frame_height()),
+			"The hint of %s grew its frame to %s" % [slot.ability.id, frame.size.y])
+		_check(screen.encloses(frame) and frame.end.y <= menu._panel_rect().position.y,
+			"The hint of %s is not on screen above the panel: %s" % [slot.ability.id, frame])
+		_check(box._label.get_theme_font_size(&"font_size") == NelvarHintBox.FONT_SIZE,
+			"The hint of %s is too long for its frame" % slot.ability.id)
+	panel._set_hovered_ability(null)
+
+
+## Air's body turns to the cursor through its views on both layers; its vortex trails
+## against the way it moves relative to the facing; an attack plays on the torso alone
+## and in the view it faces.
+func _check_air_body(name: String, player: NelvarPlayer) -> void:
+	var body := player.body_visual as NelvarPlayerBody
+	_check(body != null, "%s: Air has no vortex body" % name)
+	if body == null:
+		return
+	var layers := {
+		body.vortex_sprite: ["idle", "move_f", "move_b", "move_l", "move_r", "fly_f", "fly_b", "fly_l", "fly_r"],
+		body.torso_sprite: ["idle", "move", "fly", "attack_primary_r", "attack_primary_l", "attack_wave",
+			"attack_compression"],
+	}
+	for sprite: AnimatedSprite2D in layers:
+		var bases: Array = layers[sprite]
+		var missing := bases.filter(func(base: String) -> bool:
+			return range(NelvarWandererBody.VIEWS).any(func(v: int) -> bool:
+				return not sprite.sprite_frames.has_animation(StringName("%s_%d" % [base, v]))))
+		_check(missing.is_empty() and sprite.sprite_frames.get_animation_names().size() == bases.size() * NelvarWandererBody.VIEWS,
+			"%s: Air's %s lacks views of %s" % [name, sprite.name, missing])
+	for aim: Vector2 in [Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2.UP]:
+		body.animate(Vector2.ZERO, aim, false, false)
+		var view := NelvarWandererBody.view_for(aim)
+		_check(body.vortex_sprite.animation == StringName("idle_%d" % view)
+			and body.torso_sprite.animation == StringName("idle_%d" % view) and body.scale.x > 0.0,
+			"%s: looking %s Air plays %s / %s" % [name, aim, body.vortex_sprite.animation, body.torso_sprite.animation])
+	# Looking right: walking right is forward, left is back, down the screen is to its right.
+	var ways := {Vector2.RIGHT: "move_f", Vector2.LEFT: "move_b", Vector2.DOWN: "move_r", Vector2.UP: "move_l"}
+	for direction: Vector2 in ways:
+		body.animate(direction, Vector2.RIGHT, false, false)
+		_check(body.vortex_sprite.animation == StringName("%s_0" % ways[direction]),
+			"%s: moving %s while looking right Air's vortex plays %s" % [name, direction, body.vortex_sprite.animation])
+	_check(body.torso_sprite.animation == &"idle_0", "%s: stepping aside Air's torso leans forward" % name)
+	body.animate(Vector2.RIGHT, Vector2.RIGHT, true, false)
+	_check(body.vortex_sprite.animation == &"fly_f_0" and body.torso_sprite.animation == &"fly_0",
+		"%s: flying Air plays %s / %s" % [name, body.vortex_sprite.animation, body.torso_sprite.animation])
+	body.animate(Vector2.LEFT, Vector2.DOWN, false, false)
+	body.play_attack(&"attack_wave")
+	body.animate(Vector2.LEFT, Vector2.DOWN, false, false)
+	_check(body.torso_sprite.animation == &"attack_wave_6" and body.vortex_sprite.animation == &"move_r_6",
+		"%s: Air's wave while stepping plays %s / %s" % [name, body.torso_sprite.animation, body.vortex_sprite.animation])
+	# The wave is stronger than a jab: the jab waits. Then held LMB jabs right, left, right.
+	body.play_attack(&"attack_primary")
+	_check(body.torso_sprite.animation == &"attack_wave_6", "%s: a jab cut Air's wave short" % name)
+	var jabs: Array[StringName] = []
+	for i in 3:
+		body._on_torso_animation_finished()
+		body.torso_sprite.play(&"idle_6")
+		body.play_attack(&"attack_primary")
+		jabs.append(body.torso_sprite.animation)
+	_check(jabs == [&"attack_primary_r_6", &"attack_primary_l_6", &"attack_primary_r_6"],
+		"%s: Air's jabs go %s" % [name, jabs])
+

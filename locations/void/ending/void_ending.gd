@@ -305,7 +305,7 @@ func _take_form() -> void:
 	body.reparent(_form_group, false)
 	echo = NelvarWandererEcho.new()
 	echo.name = "Echo"
-	echo.sources = [body.vortex_sprite, body.torso_sprite]
+	echo.sources = body.sprites()
 	add_child(echo)
 
 
