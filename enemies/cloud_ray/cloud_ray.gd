@@ -30,8 +30,8 @@ enum Pose {
 const BOLT_SCENE := preload("res://enemies/cloud_ray/cloud_bolt.tscn")
 const DUST_SCRIPT := preload("res://enemies/runner/runner_dust.gd")
 ## Art canvas in texels; PIVOT is the body's middle on it, at the Visual's origin.
-const CANVAS := Vector2i(46, 36)
-const PIVOT := Vector2(23.0, 18.0)
+const CANVAS := Vector2i(92, 72)
+const PIVOT := Vector2(46.0, 36.0)
 ## Headings it is drawn in (the art turns, it is seen from above).
 const SECTORS := 8
 const LAYER_ENEMIES := 8

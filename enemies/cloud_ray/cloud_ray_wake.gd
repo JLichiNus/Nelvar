@@ -1,7 +1,7 @@
 class_name NelvarCloudRayWake
 extends Node2D
-## What the Cloud Ray stirs in the sea of clouds (NelvarCloudRay's $Wake): under them, a
-## faint dark diamond of its body and two or three light arcs ahead of it as it swims; a
+## What the Cloud Ray stirs in the sea of clouds (NelvarCloudRay's $Wake): under them,
+## two or three light arcs ahead of it as it swims (no shadow of the body itself); a
 ## ring of puffs where it comes up (the clouds part) or goes down (they close); before its
 ## pass a strip of puffs along the shore, a bright run going down it from start to end.
 ## World positions (top_level) at z -11, under the islands (z -10), which hide what is
@@ -11,6 +11,10 @@ extends Node2D
 const TEXEL := NelvarPixelArt.FIGURE_TEXEL
 ## Z under the islands' World node.
 const Z := -11
+## How many times the ray's body is drawn bigger (NelvarCloudRayArt.SIZE): the marks it
+## leaves in the clouds grow with it.
+const SIZE := NelvarCloudRayArt.SIZE
+const N := int(SIZE)
 
 var cloud := Color.WHITE
 var shade := Color("ccd6ee")
@@ -58,8 +62,8 @@ func follow(at: Vector2, heading: Vector2, speed: float, moving: bool) -> void:
 
 ## A ring of puffs at `at` over `time`: spreading (the clouds part) or drawn in (they close).
 func ring(at: Vector2, time: float, opening: bool, size_scale: float = 1.0) -> void:
-	var near := 10.0 * size_scale
-	var far := 46.0 * size_scale
+	var near := 10.0 * size_scale * SIZE
+	var far := 46.0 * size_scale * SIZE
 	_rings.append({"pos": at, "age": 0.0, "life": maxf(time, 0.1),
 		"from": near if opening else far, "to": far if opening else near, "scale": size_scale})
 	queue_redraw()
@@ -120,24 +124,17 @@ func _draw() -> void:
 		_draw_stripe()
 
 
-# The body's dark diamond under the clouds and the bow of light arcs it pushes ahead.
+# The bow of light arcs it pushes ahead under the clouds.
 func _draw_under() -> void:
 	var forward := _heading
-	var side := forward.orthogonal()
-	for y in range(-5, 6):
-		for x in range(-9, 10):
-			var local := Vector2(x, y) * TEXEL
-			if absf(local.x) / 27.0 + absf(local.y) / 14.0 > 1.0:
-				continue
-			_cell(_at + (side * local.x + forward * local.y) * Vector2(1.0, 0.72), dark)
 	var strength := clampf(_speed / 200.0, 0.3, 1.0)
 	for k in 3:
-		var radius := 16.0 + k * 9.0
-		var center := _at + forward * (14.0 - k * 6.0)
+		var radius := (16.0 + k * 9.0) * SIZE
+		var center := _at + forward * (14.0 - k * 6.0) * SIZE
 		var a := (0.5 - k * 0.13) * strength
 		var wobble := sin(_age * 6.0 + k) * 0.08
-		for i in 7:
-			var turn := (i - 3) * 0.24 + wobble
+		for i in 13:
+			var turn := (i - 6) * 0.12 + wobble
 			var at := center + forward.rotated(turn) * radius * Vector2(1.0, 0.7)
 			_cell(at + Vector2(0.0, TEXEL), Color(dark, minf(dark.a * 3.0 * a, 1.0)))
 			_cell(at, Color(shade, a))
@@ -157,9 +154,9 @@ func _draw_ring(item: Dictionary) -> void:
 	# The dark hole the body leaves in the clouds.
 	if t < 0.6:
 		var hole := Color(dark, dark.a * 2.0 * (1.0 - t / 0.6))
-		for y in range(-2, 3):
-			for x in range(-5, 6):
-				if absf(x) / 5.5 + absf(y) / 2.5 <= 1.0:
+		for y in range(-2 * N, 2 * N + 1):
+			for x in range(-5 * N, 5 * N + 1):
+				if absf(x) / (5.5 * SIZE) + absf(y) / (2.5 * SIZE) <= 1.0:
 					_cell(item.pos + Vector2(x, y) * TEXEL, hole)
 
 

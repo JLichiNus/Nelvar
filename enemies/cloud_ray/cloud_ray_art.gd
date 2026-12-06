@@ -4,7 +4,7 @@ extends RefCounted
 ## diamond of wings with a pale leading edge, two horns at the head, a long thin tail. It
 ## is drawn turned to each of NelvarCloudRay.SECTORS headings (the plane is squashed down
 ## the screen by SQUASH), every pose the same body with its wings spread or bent, cloud
-## round it as it comes up and the charge glowing through it. Its shadow is its
+## round it as it comes up and the charge glowing through it, SIZE texels to a unit. Its shadow is its
 ## silhouette. The colours and the pixel size are the ray's exports; one texture per look
 ## is kept for every ray (NelvarEnemyArt). Images are NelvarCloudRay.CANVAS texels, the
 ## body's middle at NelvarCloudRay.PIVOT.
@@ -12,14 +12,17 @@ extends RefCounted
 const Pose := NelvarCloudRay.Pose
 ## The plane as seen: its depth is squashed down the screen.
 const SQUASH := 0.72
-## Half the span, texels; the head's front and the back of the body (local x, forward +).
+## Texels per unit of the body's shape below: the ray is drawn this many times bigger
+## with the same outline, one texel thick.
+const SIZE := 2.0
+## Half the span, in SIZE units; the head's front and the back of the body (local x, forward +).
 const HALF_SPAN := 15.0
 const HEAD := 8.0
 const BACK := -7.0
 const TAIL := 11.0
 
 ## Per pose: the left and right wing's spread (1 flat out, less bent up or down), how far
-## the tips are lifted (+ up, lighter; - down, darker), the glow's radius (texels, 0 none),
+## the tips are lifted (+ up, lighter; - down, darker), the glow's radius (units, 0 none),
 ## clouds round its lower half, belly up.
 const POSES := {
 	Pose.GLIDE_0: [1.0, 1.0, 0.0, 0.0, false, false],
@@ -98,7 +101,9 @@ static func paint(r: NelvarCloudRay, pose: int, sector: int) -> Image:
 			image.set_pixel(x, y, r.outline_color if edge else colors[i])
 	if not spec[5]:
 		for side in [-1.0, 1.0]:
-			_put(image, _screen(Vector2(HEAD - 2.2, side * 3.0), angle), r.eye_color)
+			var eye := _screen(Vector2(HEAD - 2.2, side * 3.0), angle)
+			for k in int(SIZE * SIZE):
+				_put(image, eye + Vector2i(k % int(SIZE), k / int(SIZE)), r.eye_color)
 	if spec[3] > 0.0:
 		_paint_glow(image, r, spec[3])
 	if spec[4]:
@@ -119,14 +124,14 @@ static func paint_shadow(r: NelvarCloudRay, sector: int) -> Image:
 	return image
 
 
-## A canvas point in the ray's frame: x forward, y to its right.
+## A canvas point in the ray's frame, in SIZE units: x forward, y to its right.
 static func _local(p: Vector2, angle: float) -> Vector2:
-	var s := p - NelvarCloudRay.PIVOT
+	var s := (p - NelvarCloudRay.PIVOT) / SIZE
 	return Vector2(s.x, s.y / SQUASH).rotated(-angle)
 
 
 static func _screen(local: Vector2, angle: float) -> Vector2i:
-	var s := local.rotated(angle)
+	var s := local.rotated(angle) * SIZE
 	return Vector2i((NelvarCloudRay.PIVOT + Vector2(s.x, s.y * SQUASH)).floor())
 
 
@@ -170,16 +175,16 @@ static func _color_at(r: NelvarCloudRay, local: Vector2, part: int, spec: Array)
 	return r.body_color
 
 
-## A thin tail from the back of the body, swaying a little; two texels thick at its root.
+## A thin tail from the back of the body, swaying a little; twice as thick at its root.
 static func _paint_tail(parts: PackedByteArray, colors: Array[Color], angle: float, size: Vector2i,
 		r: NelvarCloudRay, spec: Array) -> void:
 	var sway: float = spec[2] * 0.8
-	var steps := int(TAIL * 2.0)
+	var steps := int(TAIL * 2.0 * SIZE)
 	for i in steps + 1:
 		var t := float(i) / steps
 		var local := Vector2(BACK + 0.5 - TAIL * t, sway * t * t * 2.0)
-		for k in (2 if t < 0.25 else 1):
-			var at := _screen(local + Vector2(0.0, k * 0.9), angle)
+		for k in int(SIZE * (2.0 if t < 0.25 else 1.0)):
+			var at := _screen(local + Vector2(0.0, k * 0.9 / SIZE), angle)
 			if at.x < 0 or at.y < 0 or at.x >= size.x or at.y >= size.y:
 				continue
 			var j := at.y * size.x + at.x
@@ -194,10 +199,10 @@ static func _paint_glow(image: Image, r: NelvarCloudRay, radius: float) -> void:
 	var c := NelvarCloudRay.PIVOT
 	for y in image.get_height():
 		for x in image.get_width():
-			var d := Vector2(x + 0.5 - c.x, (y + 0.5 - c.y) / SQUASH).length()
+			var d := Vector2(x + 0.5 - c.x, (y + 0.5 - c.y) / SQUASH).length() / SIZE
 			if d <= radius * 0.45:
 				image.set_pixel(x, y, r.glow_core)
-			elif d <= radius - 1.0:
+			elif d <= radius - 1.0 / SIZE:
 				image.set_pixel(x, y, r.glow_color)
 			elif d <= radius:
 				image.set_pixel(x, y, r.glow_rim)
@@ -206,12 +211,12 @@ static func _paint_glow(image: Image, r: NelvarCloudRay, radius: float) -> void:
 ## Puffs of cloud over its lower half as it comes up through them.
 static func _paint_clouds(image: Image, r: NelvarCloudRay, shifted: bool) -> void:
 	var c := NelvarCloudRay.PIVOT
-	var base := c.y + 2.0
+	var base := c.y + 2.0 * SIZE
 	var offsets := [-13.0, -7.0, -1.5, 4.0, 10.0, 15.0]
 	for i in offsets.size():
-		var cx: float = c.x + offsets[i] + (2.0 if shifted else 0.0)
-		var cy := base + (1.0 if i % 2 == 0 else 3.0)
-		var radius := 4.0 if i % 2 == 0 else 5.0
+		var cx: float = c.x + (offsets[i] + (2.0 if shifted else 0.0)) * SIZE
+		var cy := base + (1.0 if i % 2 == 0 else 3.0) * SIZE
+		var radius := (4.0 if i % 2 == 0 else 5.0) * SIZE
 		for y in range(floori(cy - radius) - 1, ceili(cy + radius) + 1):
 			for x in range(floori(cx - radius) - 1, ceili(cx + radius) + 1):
 				if x < 0 or y < 0 or x >= image.get_width() or y >= image.get_height():
