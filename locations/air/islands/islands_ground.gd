@@ -34,6 +34,15 @@ func nearest_drop(point: Vector2, reach: float) -> Vector2:
 	return world.nearest_border(point, reach)
 
 
+## The sky round the islands: 0 on land, else how far the nearest shore or bridge side
+## is (`reach` when none is nearer).
+func sky_gap(point: Vector2, reach: float) -> float:
+	if world.is_walkable(point):
+		return 0.0
+	var border := world.nearest_border(point, reach)
+	return reach if border == Vector2.INF else point.distance_to(border)
+
+
 ## The bushes.
 func resting_spots(point: Vector2, radius: float) -> PackedVector2Array:
 	var spots := PackedVector2Array()

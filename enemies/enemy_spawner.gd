@@ -195,8 +195,8 @@ static func _heads(node: Node) -> int:
 func _pick_spawn_point(kind: NelvarEnemyKind) -> Variant:
 	if _ground != null:
 		return _pick_world_spawn_point(kind)
-	# The test scene has no lava to swim in.
-	if kind.swims:
+	# The test scene has no lava to swim in and no sky past an edge.
+	if kind.swims or kind.sky:
 		return null
 	for _attempt in maxi(spawn_attempts, 1):
 		var point := Vector2(
@@ -211,11 +211,14 @@ func _pick_spawn_point(kind: NelvarEnemyKind) -> Variant:
 	return null
 
 
-## Room for one of `kind` at the point: land, or lava for a swimmer; land under a dark
-## ceiling for one that lives on it.
+## Room for one of `kind` at the point: land, or lava for a swimmer, the open sky for
+## one that lives past the edge; land under a dark ceiling for one that lives on it.
 func _fits(kind: NelvarEnemyKind, point: Vector2) -> bool:
 	if kind.swims:
 		return _ground.can_swim_at(point, spawn_clearance)
+	if kind.sky:
+		var gap := _ground.sky_gap(point, kind.sky_room.y)
+		return gap >= kind.sky_room.x and gap < kind.sky_room.y
 	if kind.ceiling and _ground.ceiling_at(point) < 0:
 		return false
 	return _ground.can_spawn_at(point, maxf(spawn_clearance, kind.spawn_room))
@@ -231,7 +234,7 @@ func _pick_world_spawn_point(kind: NelvarEnemyKind) -> Variant:
 			* rng.randf_range(min_distance_from_player, max_distance)
 		if not _fits(kind, point):
 			continue
-		if is_instance_valid(player) and not kind.swims:
+		if is_instance_valid(player) and not kind.swims and not kind.sky:
 			var walk := _ground.path_distance(point)
 			if walk >= 0.0 and (walk > max_path_distance
 					or walk > point.distance_to(player.global_position) * max_path_ratio):

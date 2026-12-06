@@ -1,0 +1,26 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://enemies/cloud_ray/cloud_bolt.gd" id="1_script"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/cloud_bolt_pop.tres" id="2_pop"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/bubble_deflect.tres" id="3_deflect"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_bolt"]
+radius = 8.0
+
+[node name="CloudBolt" type="Area2D"]
+collision_layer = 8
+collision_mask = 3
+script = ExtResource("1_script")
+pop_stream = ExtResource("2_pop")
+deflect_stream = ExtResource("3_deflect")
+
+[node name="Shadow" type="Sprite2D" parent="."]
+z_index = -11
+z_as_relative = false
+
+[node name="Visual" type="Node2D" parent="."]
+
+[node name="Sprite" type="Sprite2D" parent="Visual"]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_bolt")

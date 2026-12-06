@@ -143,7 +143,7 @@ func _find_compression_target() -> Node2D:
 	var best: Node2D = null
 	for node in get_tree().get_nodes_in_group("enemies"):
 		var enemy := node as Node2D
-		if enemy == null or (enemy is NelvarEnemy and (enemy as NelvarEnemy).is_hidden()):
+		if enemy == null or (enemy is NelvarEnemy and not (enemy as NelvarEnemy).can_be_held()):
 			continue
 		var range_sq := _player.get_aim_origin().distance_squared_to(enemy.global_position)
 		if range_sq > max_range_sq:

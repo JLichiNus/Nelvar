@@ -221,6 +221,12 @@ func is_hidden() -> bool:
 	return false
 
 
+## R compression may pick it and go on squeezing it: out of reach it may not (a Cloud
+## Ray is caught only on its pass along the edge).
+func can_be_held() -> bool:
+	return not is_hidden()
+
+
 ## How many of the spawner's enemies it stands for (NelvarEnemySpawner counts these, not
 ## nodes): a Snowball clump made of three is three.
 func head_count() -> int:

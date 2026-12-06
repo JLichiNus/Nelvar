@@ -358,5 +358,5 @@ func _is_target_alive(target) -> bool:
 		and target.is_inside_tree()
 		and target.is_in_group("enemies")
 		# Gone under (a Fire Shark that dived before the squeeze closed).
-		and not (target is NelvarEnemy and (target as NelvarEnemy).is_hidden())
+		and not (target is NelvarEnemy and not (target as NelvarEnemy).can_be_held())
 	)

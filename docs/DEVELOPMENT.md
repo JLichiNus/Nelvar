@@ -556,6 +556,32 @@ Snowball clump is three, so breaking it takes nobody over `max_alive` or its kin
   the windup or the thrust is `STAGGER`. Art: `NelvarIciclerArt` (cones painted per pose
   with up to three stages of cracks by lost health; side on, the Visual tilts to the
   aim). `/spawn icicler` puts it on the ceiling over the cursor.
+- **Облачный скат** (`enemies/cloud_ray/`, the air islands only) — the first enemy that
+  lives in the open sky past the edge: a kind with `NelvarEnemyKind.sky` comes only where
+  `NelvarGround.sky_gap(point, sky_room.y)` is in `sky_room` (180–600; -1 on every map but
+  the islands, whose `NelvarIslandsGround` answers 0 on land, else the distance to
+  `nearest_border`), with no walk to the player measured and never without a map. Its
+  origin is its point on the islands' plane, the body `height()` over it (24 over the
+  clouds, 8 on the pass, 0 under). It has no collision mask (shores do not stop it, it
+  swims under the islands) and is on Enemies only while not `is_hidden()` (`DEEP`,
+  `STALK`, `LINE_UP`, `PASS_WARN`, the first half of `RISE`, the second of `DIVE`;
+  `_sync_layer()` each frame); `_absorb` takes nothing then; `is_airborne()` always.
+  With the player within `engage_edge` of a brink (`_edge`, asked every 0.25 s) it picks a
+  spot out from that brink (`_hold_point`: `hold_range` from every shore, `player_range`
+  from the player, `pair_distance` from other rays' spots), and volleys there when it is
+  in the camera's view (`NelvarViewRect`) and no other ray rose within `pair_gap`: `RISE`,
+  `CHARGE`, `VOLLEY` (`NelvarCloudBolt`: an `Area2D` like the whistler's bubble, Enemies
+  layer, `deflect` turns it onto the player's attacks layer along the wave), `HOVER`,
+  `DIVE`. After `volleys_before_pass` it plans a pass (`_plan_pass`: points `PASS_STEP`
+  apart walked along `nearest_drop` at `pass_offset`, each over the sky within
+  `pass_corridor` of the shore, cut short where they stop), swims to its start, shows the
+  strip (`PASS_WARN`, pushed below the cliff by `cliff_cover` on shores facing down) and
+  follows the path (`PASS`). A wave over the clouds is turned outward from the shore
+  (`_outward`) and scares it (`SCARED`, `scare_time` without volleys). Under the clouds
+  its ripple, rings and strip are `NelvarCloudRayWake` (top_level, z −11 absolute, under
+  the islands' z −10, so land hides it); its shadow on the clouds is `$Shadow` (z −11). Art:
+  `NelvarCloudRayArt` (seen from above, painted for 8 headings in a squashed plane, the
+  heading picked by `sector_of`). `/spawn cloud_ray` puts it under the clouds at the cursor.
 
 Every enemy extends `NelvarEnemy` (`enemies/enemy.gd`): health, a hit (flash and
 cry), knockback, the hold of R compression, death and the fall into a drop. A kind
@@ -581,9 +607,11 @@ butterfly's in `NelvarButterflyArt`, the shark's in `NelvarSharkArt`, the pterod
 their scenes' exports.
 
 `NelvarEnemy.is_hidden()` (false by default) marks an enemy out of reach for now (a Fire
-Shark under the lava): `NelvarPlayerAttacks` does not pick it for compression and a
-compression already on its way lets go (`NelvarWindCompression._is_target_alive`); the
-enemy itself keeps off the Enemies layer meanwhile, so shots and waves pass.
+Shark under the lava); the enemy itself keeps off the Enemies layer meanwhile, so shots
+and waves pass. Compression asks `NelvarEnemy.can_be_held()` (`not is_hidden()` by
+default; a Cloud Ray only on its pass along the edge): `NelvarPlayerAttacks` does not pick
+an enemy that says no, and a compression already on its way lets go
+(`NelvarWindCompression._is_target_alive`).
 
 What is underfoot is `NelvarGround` (`locations/shared/ground.gd`), the only thing
 enemies and the spawner know of a map: `fall_at` (the map's own kind of drop),
@@ -594,10 +622,12 @@ maze), `nearest_drop` (a brink a push can send the player over: none on open gro
 drop the player: off every drop by the body's radius and clear of solid things; the crater
 answers `is_safe_landing` and clear of solid things), `swim_depth` and `can_swim_at` (lava a
 Fire Shark swims and comes up in: none; the crater answers from `lava_depth_at` at its
-clock, away from the vent) have answers for open ground. The earth, fire and ice kits extend it; the air
+clock, away from the vent), `sky_gap` (how far out in the open sky past an edge a point
+is: -1, no such sky; the islands answer it) have answers for open ground. The earth, fire and ice kits extend it; the air
 islands wrap their data in `NelvarIslandsGround`. A map hands its ground to
 `enemy_spawner.start(ground)`; a kind with `NelvarEnemyKind.swims` appears where
-`can_swim_at` (never without a map), with no walk to the player measured; a kind with
+`can_swim_at` (never without a map), with no walk to the player measured; one with
+`NelvarEnemyKind.sky` where `sky_gap` is in its `sky_room`, the same way; a kind with
 `NelvarEnemyKind.spawn_room` asks `can_spawn_at` with that much room (more than the
 spawner's own `spawn_clearance`): a big one keeps out of narrow ways. Its hazards
 reach enemies through
@@ -725,6 +755,12 @@ Enemies:
   (`icicler_rise_*`), scrapes into a rising whine in the windup (`icicler_windup_*`),
   whistles in the thrust (`icicler_thrust_*`), clinks when hit (`icicler_hurt_*`) and
   splits with a crack and falling pieces (`icicler_death_*`).
+- **Cloud Ray** parts the clouds with a swelling rustle as it rises (`cloud_ray_rise_*`),
+  hums up into a whistle as it charges (`cloud_ray_charge_*`), lets each clot go with a soft
+  puff (`cloud_ray_shot_*`), whistles along the shore before its pass (`cloud_ray_pass_*`),
+  slaps dully when hit (`cloud_ray_hurt_*`) and dies with a long breath and a rustle
+  (`cloud_ray_death_*`). A clot bursts with a fluffy "pff" (`cloud_bolt_pop_*`); batted
+  back by the wave it sounds like a deflected bubble.
 - **Snowballs** rustle as they roll (`snow_roll_*`, quiet, only the rolling one nearest
   the player), creak as the icicle goes up (`snow_aim_*`), whistle it away
   (`icicle_throw_*`), and the icicle tinkles apart (`icicle_break_*`); a stab is a scrape
@@ -774,7 +810,9 @@ for a moment (`COYOTE_TIME` in `locations/air/islands/islands_main.gd`), longer 
 the clouds, lose 10 HP and come back where they last stood firmly
 (`SAFE_CLEARANCE` from any edge, so the middle of a bridge counts). The flight
 (Shift) carries them over the sky, even from island to island, but landing in it
-is a fall too. Height differences are not implemented yet.
+is a fall too. Height differences are not implemented yet. Enemies keep to the islands
+and bridges except the Cloud Ray, which lives past the edge in the sky round them
+(`NelvarIslandsGround.sky_gap`; the spawner's `Resource_kind_cloud_ray` has `sky`).
 
 ### Sky and wind
 
@@ -1254,6 +1292,7 @@ godot --headless --path . --script tests/test_shark.gd
 godot --headless --path . --script tests/test_pterodactyl.gd
 godot --headless --path . --script tests/test_spider.gd
 godot --headless --path . --script tests/test_icicler.gd
+godot --headless --path . --script tests/test_cloud_ray.gd
 godot --headless --path . --script tests/test_shield_bearer.gd
 godot --headless --path . --script tests/test_snowballs.gd
 godot --headless --path . --script tests/test_hopper.gd
@@ -1278,7 +1317,8 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
 
 - **World** — island counts, connectivity, determinism, chunk geometry, spawn
   clearance, bridge landings, actual character movement and collision
-  boundaries.
+  boundaries; on the first six seeds, the sky past the shores (`sky_gap`: 0 on land, the
+  way to the nearest land 200 out).
 - **Terrain** — repeatable island and bridge artwork across different chunk
   subdivisions, surface coverage, grass and flower settings, hanging roots and
   unchanged map geometry.
@@ -1377,6 +1417,16 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   three hits or compression open the claws (less damage); the pass bites a player in its
   lane for 10, not one who stepped aside; resting it is on the ground, pushed into the
   lava it is burnt and takes off; its death lets the player go and counts.
+- **Cloud Ray** — over a bare edge (land east of x = 0, sky west of it): under the clouds
+  it is off every layer, compression does not pick it and a hit does nothing; it stands
+  180–320 out and never comes up closer to the land; from the start of the rise to the
+  first clot is at least 1.1 s; a clot hurts a player standing still by its damage and
+  misses one walking aside; over the clouds a hit hurts it and compression still does not
+  pick it; a wave (even one toward the land) drives it out, and no clot comes for 3 s; a
+  clot batted back hurts it by the deflected damage; after two volleys (six clots) it
+  passes along the edge, every point of the path in the sky within 60 of the shore, and
+  compression holds it on the pass; the spawner brings a `sky` kind only 180–600 out in the
+  sky and never without a map.
 - **Shield Bearer** — a shot into the shield wears the shield and not the health, one from
   behind hurts; a broken shield lets a hit from the front through and grows back in 6 s;
   touching the shield hurts, standing close behind does not; the trail shows 0.8 s before

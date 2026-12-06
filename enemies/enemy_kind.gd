@@ -23,3 +23,9 @@ extends Resource
 ## Lives on a dark ceiling (the Icicler): it comes only where NelvarGround.ceiling_at is not
 ## -1. Without a map it comes anywhere.
 @export var ceiling := false
+## Lives in the open sky past the islands' edge (the Cloud Ray): it comes only where
+## NelvarGround.sky_gap(point, sky_room.y) is in sky_room, and the walk to the player is
+## not measured. Not without a map.
+@export var sky := false
+## How far from the land (world units) a sky kind may come: at least x, less than y.
+@export var sky_room := Vector2(180.0, 600.0)

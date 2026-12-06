@@ -110,6 +110,14 @@ func can_swim_at(_point: Vector2, _radius: float) -> bool:
 	return false
 
 
+## How far out in the open sky past the land's edge the point is (the Cloud Ray lives
+## there, NelvarEnemyKind.sky): the distance to the nearest land, at most `reach`; 0 on
+## the land itself. -1: no sky to live in here (most maps; the volcano's summit holds the
+## player at its brink, nothing falls off it).
+func sky_gap(_point: Vector2, _reach: float) -> float:
+	return -1.0
+
+
 ## Numbers the things (the map's Thing: id, position, solid, footprint(), spread()) and
 ## indexes the solid ones for hits_solid. A kit's finish() calls it once they are final.
 func index_things(things: Array) -> void:

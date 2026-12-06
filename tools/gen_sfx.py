@@ -1199,6 +1199,93 @@ def icicler_death(variant: int) -> np.ndarray:
     return soft_edges(finish(sound, -3.0, 1.2), 0.001, 0.08)
 
 
+# --- the cloud ray (the air islands, past the edge) --------------------------------
+
+def cloud_ray_rise(variant: int) -> np.ndarray:
+    """The clouds part: a soft, swelling rustle of air that opens up and brightens (0.6 s)."""
+    rng = np.random.default_rng(82000 + variant)
+    t = seconds(0.6)
+    air = bandpass(pink_noise(t.size, rng), glide(t, [(0, 500 + 60 * variant), (0.45, 1600), (0.6, 1300)]), 0.9)
+    air /= np.max(np.abs(air))
+    flutter = 0.75 + 0.25 * np.sin(2 * np.pi * glide(t, [(0, 9), (0.6, 17)]) * t)
+    sound = air * flutter * whoosh_envelope(t, 0.38)
+    return soft_edges(finish(lowpass(sound, 4000.0), -7.0), 0.02, 0.06)
+
+
+def cloud_ray_charge(variant: int) -> np.ndarray:
+    """A rising, airy hum gathering into a bright whistle as the belly glows (0.5 s)."""
+    rng = np.random.default_rng(83000 + variant)
+    t = seconds(0.5)
+    freq = glide(t, [(0, 240 + 20 * variant), (0.5, 720 + 40 * variant)])
+    phase = 2 * np.pi * np.cumsum(freq) / RATE
+    hum = np.sin(phase) + 0.4 * np.sin(2 * phase) + 0.2 * np.sin(3.01 * phase)
+    hum /= np.max(np.abs(hum))
+    breath = bandpass(pink_noise(t.size, rng), glide(t, [(0, 900), (0.5, 3200)]), 2.0)
+    breath /= np.max(np.abs(breath))
+    swell = np.minimum(1.0, t / 0.45) ** 1.6
+    sound = (0.6 * hum + 0.45 * breath) * swell
+    return soft_edges(finish(sound, -7.0), 0.02, 0.03)
+
+
+def cloud_ray_shot(variant: int) -> np.ndarray:
+    """A soft, muffled puff of a clot let go: "fff-p" (0.25 s)."""
+    rng = np.random.default_rng(84000 + variant)
+    t = seconds(0.25)
+    puff = bandpass(pink_noise(t.size, rng), glide(t, [(0, 1400 + 150 * variant), (0.25, 500)]), 1.2)
+    puff /= np.max(np.abs(puff))
+    thump = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 190), (0.15, 90)])) / RATE) * np.exp(-t / 0.04)
+    sound = puff * whoosh_envelope(t, 0.025) + 0.5 * thump
+    return soft_edges(finish(lowpass(sound, 3500.0), -5.0), 0.002, 0.05)
+
+
+def cloud_bolt_pop(variant: int) -> np.ndarray:
+    """A clot of cloud bursting: a short, fluffy "pff" (0.2 s)."""
+    rng = np.random.default_rng(85000 + variant)
+    t = seconds(0.2)
+    fluff = bandpass(rng.standard_normal(t.size), 1800 + 250 * variant, 0.9) * np.exp(-t / 0.035)
+    soft = bandpass(pink_noise(t.size, rng), 700, 0.8) * np.exp(-t / 0.06)
+    sound = fluff + 0.8 * soft
+    return soft_edges(finish(lowpass(sound, 5000.0), -6.0), 0.001, 0.04)
+
+
+def cloud_ray_pass(variant: int) -> np.ndarray:
+    """A whistle of air rising along the shore before the ray sweeps by (0.9 s)."""
+    rng = np.random.default_rng(86000 + variant)
+    t = seconds(0.9)
+    centre = glide(t, [(0, 700 + 80 * variant), (0.8, 2600), (0.9, 2300)])
+    air = bandpass(pink_noise(t.size, rng), centre, 4.0)
+    air /= np.max(np.abs(air))
+    whistle = np.sin(2 * np.pi * np.cumsum(centre * 1.02) / RATE)
+    swell = np.minimum(1.0, t / 0.75) ** 2
+    sound = (air + 0.25 * whistle) * swell * (t < 0.86)
+    return soft_edges(finish(sound, -6.0), 0.02, 0.05)
+
+
+def cloud_ray_hurt(variant: int) -> np.ndarray:
+    """A hit on a soft body: a dull, padded slap (0.2 s)."""
+    rng = np.random.default_rng(87000 + variant)
+    t = seconds(0.2)
+    slap = bandpass(rng.standard_normal(t.size), 900 + 120 * variant, 1.0) * np.exp(-t / 0.02)
+    body = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 160 + 15 * variant), (0.2, 90)])) / RATE) * np.exp(-t / 0.05)
+    sound = 0.8 * slap + body
+    return soft_edges(finish(lowpass(sound, 2500.0), -6.0, 1.1), 0.001, 0.04)
+
+
+def cloud_ray_death(variant: int) -> np.ndarray:
+    """A long breath let out, then a rustle of the body coming apart into puffs (0.9 s)."""
+    rng = np.random.default_rng(88000 + variant)
+    t = seconds(0.9)
+    breath = bandpass(pink_noise(t.size, rng), glide(t, [(0, 900 + 60 * variant), (0.9, 300)]), 1.0)
+    breath /= np.max(np.abs(breath))
+    breath *= whoosh_envelope(t, 0.08)
+    rustle = bandpass(rng.standard_normal(t.size), 2600, 1.2)
+    rustle *= 0.6 + 0.4 * np.sin(2 * np.pi * 23 * t)
+    rustle /= np.max(np.abs(rustle))
+    rustle *= np.clip((t - 0.2) / 0.2, 0.0, 1.0) * np.exp(-np.maximum(t - 0.4, 0) / 0.2)
+    sound = breath + 0.35 * rustle
+    return soft_edges(finish(lowpass(sound, 4500.0), -4.0), 0.002, 0.1)
+
+
 # --- the snowballs (the ice cave) --------------------------------------------------
 
 def snow_crunch(t: np.ndarray, rng: np.random.Generator, density: float, centre: float) -> np.ndarray:
@@ -1623,6 +1710,14 @@ SOUNDS = {
     "icicler_thrust": (icicler_thrust, 2),
     "icicler_hurt": (icicler_hurt, 3),
     "icicler_death": (icicler_death, 2),
+
+    "cloud_ray_rise": (cloud_ray_rise, 2),
+    "cloud_ray_charge": (cloud_ray_charge, 2),
+    "cloud_ray_shot": (cloud_ray_shot, 2),
+    "cloud_bolt_pop": (cloud_bolt_pop, 3),
+    "cloud_ray_pass": (cloud_ray_pass, 2),
+    "cloud_ray_hurt": (cloud_ray_hurt, 3),
+    "cloud_ray_death": (cloud_ray_death, 2),
 
     "snow_roll": (snow_roll, 3),
     "snow_aim": (snow_aim, 2),

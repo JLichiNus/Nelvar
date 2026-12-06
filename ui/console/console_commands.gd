@@ -28,6 +28,8 @@ const ENEMIES := {
 	"spider": {"scene": "res://enemies/spider/spider.tscn", "title": "Паук-тенётник (с сетью)"},
 	# On the ceiling over the cursor: the dark hall's, or a circle round the cursor off one.
 	"icicler": {"scene": "res://enemies/icicler/icicler.tscn", "title": "Сосульник (на потолке)"},
+	# Under the clouds at the cursor; with no sky there it still comes, and comes up anywhere.
+	"cloud_ray": {"scene": "res://enemies/cloud_ray/cloud_ray.tscn", "title": "Облачный скат (за краем островов)"},
 }
 ## Who picks a mutation, as typed in commands.
 const OWNERS := {

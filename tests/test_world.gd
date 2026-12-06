@@ -23,6 +23,8 @@ func _run() -> void:
 		if data == null:
 			continue
 		_check_world(data, config)
+		if index < 6:
+			_check_sky(data)
 		if index < 5:
 			var repeat := generator.generate(config, world_seed)
 			_check(repeat != null and _fingerprint(data) == _fingerprint(repeat),
@@ -86,6 +88,31 @@ func _check_world(data: NelvarWorldData, config: NelvarWorldConfig) -> void:
 		for bridge in data.bridges:
 			expected = expected or Geometry2D.is_point_in_polygon(point, bridge.polygon)
 		_check(data.is_walkable(point) == expected, context + "chunk seam or missing surface")
+
+
+## The sky past the edge (NelvarIslandsGround.sky_gap, where the Cloud Ray lives): 0 on
+## the land, more off it, and 200 out from a shore it is the way to the nearest land.
+func _check_sky(data: NelvarWorldData) -> void:
+	var ground := NelvarIslandsGround.new(data, null, null)
+	var wrong := 0
+	var tried := 0
+	for i in range(0, data.borders.size(), maxi(1, data.borders.size() / 12)):
+		var border := data.borders[i]
+		if not border.shore:
+			continue
+		var middle := (border.start + border.finish) * 0.5
+		var out := border.start.direction_to(border.finish).orthogonal()
+		if data.is_walkable(middle + out * 4.0):
+			out = -out
+		var far := middle + out * 200.0
+		var nearest := INF
+		for other in data.borders:
+			nearest = minf(nearest, far.distance_to(Geometry2D.get_closest_point_to_segment(far, other.start, other.finish)))
+		var expected := 0.0 if data.is_walkable(far) else minf(nearest, 400.0)
+		tried += 1
+		if ground.sky_gap(middle - out * 6.0, 400.0) != 0.0 or absf(ground.sky_gap(far, 400.0) - expected) > 10.0:
+			wrong += 1
+	_check(tried > 0 and wrong == 0, "Seed %d: sky_gap wrong at %d of %d shores" % [data.world_seed, wrong, tried])
 
 
 func _check_gameplay() -> void:
