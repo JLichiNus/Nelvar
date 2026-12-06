@@ -1,6 +1,6 @@
 """Генератор пиксельных спрайтов атак игрока (ЛКМ, ПКМ, R).
 
-Стиль — как у самого игрока (tools/gen_player_sprites.py): та же
+Стиль — как у самого игрока (tools/gen_vortex_sprites.py): та же
 5-тоновая палитра неба, тёмный контур по 4 соседям, простые
 крупные формы без мелких деталей.
 
@@ -43,7 +43,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent.parent
 PREVIEW = Path(sys.argv[sys.argv.index("--preview") + 1]) if "--preview" in sys.argv[:-1] else None
 
-# --- синхронно с player.tscn / gen_player_sprites.py
+# --- синхронно с player.tscn / gen_vortex_sprites.py
 TEXEL = 3.0            # масштаб Body игрока: 1 пиксель спрайта = 3 единицы
 DESIGN_TEXEL = 1.5     # world-единиц на дизайн-единицу (размеры форм ниже)
 K = round(TEXEL / DESIGN_TEXEL)

@@ -66,21 +66,21 @@ wind_trail = NodePath("../WindTrail")
 
 [node name="Vortex" type="AnimatedSprite2D" parent="Body"]
 sprite_frames = ExtResource("5_vortex")
-animation = &"idle"
-autoplay = "idle"
-offset = Vector2(0, -3.5)
+animation = &"idle_6"
+autoplay = "idle_6"
+offset = Vector2(0, -9)
 
 [node name="Torso" type="AnimatedSprite2D" parent="Body"]
 sprite_frames = ExtResource("6_torso")
-animation = &"idle"
-autoplay = "idle"
-offset = Vector2(0, -3.5)
+animation = &"idle_6"
+autoplay = "idle_6"
+offset = Vector2(0, -9)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1764298744]
 shape = SubResource("CircleShape2D_player")
 
 [node name="AimPivot" type="Node2D" parent="."]
-position = Vector2(0, -26)
+position = Vector2(0, -30)
 
 [node name="ProjectileSpawn" type="Marker2D" parent="AimPivot"]
 position = Vector2(30, 0)

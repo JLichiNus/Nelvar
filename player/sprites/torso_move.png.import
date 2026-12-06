@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cqa1ai01hhsll"
-path="res://.godot/imported/torso_run.png-ac24ad9e0000afab184fea1c292f7f6d.ctex"
+uid="uid://c2sws4hdcg6id"
+path="res://.godot/imported/torso_move.png-8db8e0d935fbba17767217047c2ca88b.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://player/sprites/torso_run.png"
-dest_files=["res://.godot/imported/torso_run.png-ac24ad9e0000afab184fea1c292f7f6d.ctex"]
+source_file="res://player/sprites/torso_move.png"
+dest_files=["res://.godot/imported/torso_move.png-8db8e0d935fbba17767217047c2ca88b.ctex"]
 
 [params]
 

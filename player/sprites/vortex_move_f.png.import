@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c2h7ek0oiasd6"
-path="res://.godot/imported/vortex_walk_back.png-ef2e30d4cac0d55078d70ab8ba9672a1.ctex"
+uid="uid://dnvi5gqr244h1"
+path="res://.godot/imported/vortex_move_f.png-2549afab3705dff0d9df3878daa94add.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://player/sprites/vortex_walk_back.png"
-dest_files=["res://.godot/imported/vortex_walk_back.png-ef2e30d4cac0d55078d70ab8ba9672a1.ctex"]
+source_file="res://player/sprites/vortex_move_f.png"
+dest_files=["res://.godot/imported/vortex_move_f.png-2549afab3705dff0d9df3878daa94add.ctex"]
 
 [params]
 

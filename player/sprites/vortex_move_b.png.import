@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b5hi5ll1nx3e8"
-path="res://.godot/imported/torso_walk.png-06d865fee0d27c77f0256fa740a97c53.ctex"
+uid="uid://cxra1mqpayo17"
+path="res://.godot/imported/vortex_move_b.png-a691a90d84c570305932f6fc9f5b2424.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://player/sprites/torso_walk.png"
-dest_files=["res://.godot/imported/torso_walk.png-06d865fee0d27c77f0256fa740a97c53.ctex"]
+source_file="res://player/sprites/vortex_move_b.png"
+dest_files=["res://.godot/imported/vortex_move_b.png-a691a90d84c570305932f6fc9f5b2424.ctex"]
 
 [params]
 

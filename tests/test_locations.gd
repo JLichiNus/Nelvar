@@ -59,6 +59,7 @@ func _check_location(location: NelvarLocationDef) -> void:
 	_check((ui.get_node(^"HUD/AbilityBar") as Control).visible and player.abilities().size() == 4, "%s: Air ability bar" % name)
 	_check(not (ui.get_node(^"HUD/SoulBar") as Control).visible, "%s: Air soul bar visible" % name)
 	_check((ui.get_node(^"HUD/MomentumBar") as Control).visible, "%s: Air momentum bar hidden" % name)
+	_check_air_body(name, player)
 	# The Rejection and its meter on the elemental maps, neither in the Void.
 	var bar: Node = ui.get_node_or_null(^"HUD/IntoleranceBar")
 	if location.rejection:
@@ -350,4 +351,46 @@ func _check_hints_fit(menu: Node, panel: NelvarWandererPanel) -> void:
 		_check(box._label.get_theme_font_size(&"font_size") == NelvarHintBox.FONT_SIZE,
 			"The hint of %s is too long for its frame" % slot.ability.id)
 	panel._set_hovered_ability(null)
+
+
+## Air's body turns to the cursor through its views on both layers; its vortex trails
+## against the way it moves relative to the facing; an attack plays on the torso alone
+## and in the view it faces.
+func _check_air_body(name: String, player: NelvarPlayer) -> void:
+	var body := player.body_visual as NelvarPlayerBody
+	_check(body != null, "%s: Air has no vortex body" % name)
+	if body == null:
+		return
+	var layers := {
+		body.vortex_sprite: ["idle", "move_f", "move_b", "move_l", "move_r", "fly_f", "fly_b", "fly_l", "fly_r"],
+		body.torso_sprite: ["idle", "move", "fly"] + NelvarPlayerBody.ATTACK_PRIORITY.keys().map(func(key: StringName) -> String: return String(key)),
+	}
+	for sprite: AnimatedSprite2D in layers:
+		var bases: Array = layers[sprite]
+		var missing := bases.filter(func(base: String) -> bool:
+			return range(NelvarWandererBody.VIEWS).any(func(v: int) -> bool:
+				return not sprite.sprite_frames.has_animation(StringName("%s_%d" % [base, v]))))
+		_check(missing.is_empty() and sprite.sprite_frames.get_animation_names().size() == bases.size() * NelvarWandererBody.VIEWS,
+			"%s: Air's %s lacks views of %s" % [name, sprite.name, missing])
+	for aim: Vector2 in [Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2.UP]:
+		body.animate(Vector2.ZERO, aim, false, false)
+		var view := NelvarWandererBody.view_for(aim)
+		_check(body.vortex_sprite.animation == StringName("idle_%d" % view)
+			and body.torso_sprite.animation == StringName("idle_%d" % view) and body.scale.x > 0.0,
+			"%s: looking %s Air plays %s / %s" % [name, aim, body.vortex_sprite.animation, body.torso_sprite.animation])
+	# Looking right: walking right is forward, left is back, down the screen is to its right.
+	var ways := {Vector2.RIGHT: "move_f", Vector2.LEFT: "move_b", Vector2.DOWN: "move_r", Vector2.UP: "move_l"}
+	for direction: Vector2 in ways:
+		body.animate(direction, Vector2.RIGHT, false, false)
+		_check(body.vortex_sprite.animation == StringName("%s_0" % ways[direction]),
+			"%s: moving %s while looking right Air's vortex plays %s" % [name, direction, body.vortex_sprite.animation])
+	_check(body.torso_sprite.animation == &"idle_0", "%s: stepping aside Air's torso leans forward" % name)
+	body.animate(Vector2.RIGHT, Vector2.RIGHT, true, false)
+	_check(body.vortex_sprite.animation == &"fly_f_0" and body.torso_sprite.animation == &"fly_0",
+		"%s: flying Air plays %s / %s" % [name, body.vortex_sprite.animation, body.torso_sprite.animation])
+	body.animate(Vector2.LEFT, Vector2.DOWN, false, false)
+	body.play_attack(&"attack_wave")
+	body.animate(Vector2.LEFT, Vector2.DOWN, false, false)
+	_check(body.torso_sprite.animation == &"attack_wave_6" and body.vortex_sprite.animation == &"move_r_6",
+		"%s: Air's wave while stepping plays %s / %s" % [name, body.torso_sprite.animation, body.vortex_sprite.animation])
 

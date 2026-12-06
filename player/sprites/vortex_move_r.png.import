@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dx3sbxvyi46nh"
-path="res://.godot/imported/vortex_fly.png-4b6b42d143de6b423fba3e6422700cab.ctex"
+uid="uid://bpe7c6fmt5pmd"
+path="res://.godot/imported/vortex_move_r.png-282ae3c39dd14523d296ed884fc0034c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://player/sprites/vortex_fly.png"
-dest_files=["res://.godot/imported/vortex_fly.png-4b6b42d143de6b423fba3e6422700cab.ctex"]
+source_file="res://player/sprites/vortex_move_r.png"
+dest_files=["res://.godot/imported/vortex_move_r.png-282ae3c39dd14523d296ed884fc0034c.ctex"]
 
 [params]
 
