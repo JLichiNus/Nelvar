@@ -49,6 +49,8 @@ var fallen_pieces: Array[NelvarGiantTrunk.Piece]:
 ## The spiders the map put in the crowns (freed when killed) and their webs.
 var spiders: Array[NelvarSpider] = []
 var web_nodes: Array[NelvarSpiderWeb] = []
+## A preview's spiders, out of the tree until _let_loose().
+var _held_spiders: Array[NelvarSpider] = []
 ## Falls into the water.
 var guard: NelvarFallGuard
 ## Falls into the water so far.
@@ -107,7 +109,7 @@ func _build() -> void:
 	print("Nelvar giant forest seed: %d | giants: %d inside, %d in the ring | clearings: %d | trails: %d | ponds: %d (%d lily pads, %d rafts) | fallen giant: %s | puffballs: %d | spiders: %d (%d webs) | things: %d | %d ms" % [
 		data.world_seed, data.inner_giants().size(), data.giants.size() - data.inner_giants().size(),
 		data.clearings.size(), data.trails.size(), data.ponds.size(), data.lilies.size(),
-		data.rafts.size(), "yes" if data.fallen != null else "no", data.puffballs.size(), spiders.size(),
+		data.rafts.size(), "yes" if data.fallen != null else "no", data.puffballs.size(), spiders.size() + _held_spiders.size(),
 		web_nodes.size(), data.things.size(),
 		Time.get_ticks_msec() - started])
 
@@ -142,8 +144,25 @@ func _spiders() -> void:
 		spider.crown_cover = data
 		spider.ground = data
 		spider.position = actors.to_local(spider.perch)
+		if visit.preview:
+			_held_spiders.append(spider)
+		else:
+			actors.add_child(spider)
+			spiders.append(spider)
+
+
+func _let_loose() -> void:
+	for spider in _held_spiders:
 		actors.add_child(spider)
 		spiders.append(spider)
+	_held_spiders.clear()
+
+
+## A preview dropped before it was played: its spiders were never in the tree.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		for spider in _held_spiders:
+			spider.free()
 
 
 func _on_web_stuck() -> void:

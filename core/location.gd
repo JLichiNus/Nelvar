@@ -199,8 +199,15 @@ func awaken(real: NelvarVisit) -> void:
 		rejection.setup(self, real.run.rejection)
 		add_child(rejection)
 	ui.show_rejection(rejection, real.run.rejection)
+	_let_loose()
 	if enemy_spawner != null:
 		enemy_spawner.release()
+
+
+## A preview has no enemies (NelvarVisit.preview): the ones a map puts in itself, outside its
+## spawner, it keeps out of the tree and adds here, when the preview becomes the map played.
+func _let_loose() -> void:
+	pass
 
 
 ## The preview's interface was bound to a player with no run: a new one, as the scene had it.

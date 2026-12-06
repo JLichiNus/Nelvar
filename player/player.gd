@@ -620,7 +620,8 @@ func _update_grab(delta: float) -> void:
 func _land_from_grab() -> void:
 	var damage := _drop_damage
 	_clear_grab()
-	sounds.land_sound.play()
+	if sounds != null:
+		sounds.land_sound.play()
 	_update_animation(Vector2.ZERO)
 	_shove_guard_left = SHOVE_GUARD
 	take_damage(damage, Vector2.INF, true)
@@ -820,7 +821,9 @@ func _on_stats_changed() -> void:
 	var new_max := get_max_health()
 	if is_equal_approx(new_max, _max_health_now):
 		return
-	if new_max > _max_health_now and not _is_dead:
+	# Not at zero: the killing blow grows the adaptation meter (damaged), and a mutation it
+	# ripens must not raise the dying Wanderer back before take_damage() sees the zero.
+	if new_max > _max_health_now and not _is_dead and health > 0.0:
 		health += new_max - _max_health_now
 	health = minf(health, new_max)
 	_max_health_now = new_max

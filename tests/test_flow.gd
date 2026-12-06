@@ -194,10 +194,15 @@ func _check_rejection(game, run: NelvarRunState) -> void:
 		"An elemental map has no Rejection or no meter")
 	if rejection == null:
 		return
+	# The enemies and the hazards must not hurt the idle Wanderer (the health is checked), and
+	# no mutation may ripen: set_health() and a kill grow the meter, and another version's
+	# ripening could give the granted mutation a second stage. The meter is the run's.
+	game.player.god_mode = true
+	var director = game.player.get_node("Mutations")
+	director.threshold = 1e9
 	var level: float = run.rejection.level
 	game.player.register_kill()
 	_check(is_equal_approx(run.rejection.level, level + rejection.PER_KILL), "A kill did not make the reality more intolerant")
-	var director = game.player.get_node("Mutations")
 	var mutation = director.catalog()[0]
 	var mutations: NelvarMutationState = director.state
 	level = run.rejection.level
@@ -227,6 +232,7 @@ func _check_rejection(game, run: NelvarRunState) -> void:
 	_check(preview != null and preview.visit.preview and not preview.player.visible, "No next map was made ahead at 90%")
 	var preview_seed := -1
 	if preview != null:
+		preview.player.god_mode = true
 		preview_seed = preview.world_seed
 		var target := run.next_location(NelvarLocations.catalog())
 		_check(preview.definition == target and preview_seed == run.seed_for_visit(target.id, run.visits.size()),
