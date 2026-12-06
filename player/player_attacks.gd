@@ -86,7 +86,8 @@ func try_primary() -> void:
 		projectile.setup(damage(primary_damage_percent, &"primary_damage"),
 			stats.value(&"projectile_speed") * _player.attack_rate, roundi(stats.value(&"projectile_pierce")))
 		projectile.launch(_player.projectile_spawn.global_position, _player.aim_direction.rotated(spread + fan))
-	_primary_cooldown_left = stats.value(&"primary_cooldown")
+	# Напор: снаряды чаще.
+	_primary_cooldown_left = stats.value(&"primary_cooldown") / _player.momentum.fire_rate()
 	_player.on_attack(&"attack_primary")
 	_player.sounds.feed_shot_wind()
 
@@ -101,8 +102,12 @@ func try_wave() -> void:
 	_wave_cooldown_left = stats.value(&"wave_cooldown")
 	_player.on_attack(&"attack_wave")
 	_player.sounds.wave_sound.play()
-	wave.setup(damage(wave_damage_percent, &"wave_damage"), stats.value(&"wave_range"),
-		stats.value(&"wave_size"), _player.attack_rate)
+	# Волна забирает весь Напор и бьёт сильнее.
+	var charge := _player.momentum.release()
+	var wave_damage := damage(wave_damage_percent, &"wave_damage") \
+		* (1.0 + NelvarPlayerMomentum.WAVE_DAMAGE_BONUS * charge)
+	var wave_size := stats.value(&"wave_size") * (1.0 + NelvarPlayerMomentum.WAVE_SIZE_BONUS * charge)
+	wave.setup(wave_damage, stats.value(&"wave_range"), wave_size, _player.attack_rate)
 	var aim_direction := _player.aim_direction
 	var wave_origin := _player.get_aim_origin() + aim_direction * wave_spawn_distance
 	if _player.sight_mask != 0:

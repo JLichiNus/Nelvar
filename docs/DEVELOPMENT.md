@@ -965,6 +965,7 @@ godot --headless --path . --script tests/test_whistler.gd
 godot --headless --path . --script tests/test_runner.gd
 godot --headless --path . --script tests/test_hopper.gd
 godot --headless --path . --script tests/test_devourer.gd
+godot --headless --path . --script tests/test_momentum.gd
 godot --headless --path . --script tests/test_settings.gd
 godot --headless --path . --script tests/test_ui.gd
 ```

@@ -117,6 +117,11 @@ func set_attack_rate(rate: float) -> void:
 	torso_sprite.speed_scale = rate
 
 
+## Напор (0..1): the vortex spins faster, up to twice at full.
+func set_momentum(share: float) -> void:
+	vortex_sprite.speed_scale = 1.0 + share
+
+
 func _on_torso_animation_finished() -> void:
 	if torso_sprite.animation == _attack_animation:
 		_attack_animation = &""

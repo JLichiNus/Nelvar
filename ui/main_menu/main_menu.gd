@@ -33,6 +33,8 @@ const LIFT_TO := 0.5
 ## right of it.
 const PANEL_GAP := 24.0
 const HINT_GAP := 48.0
+## The Wanderer choice's hint frame has room for this many lines (NelvarHintBox.lines).
+const WANDERER_HINT_LINES := 3
 const ART_PIXEL := 3.0
 
 @export var play_element: NelvarMenuElement
@@ -134,6 +136,8 @@ func _ready() -> void:
 	_button_sounds = NelvarButtonSounds.new(hover_sound, click_sound)
 	_button_sounds.watch(self)
 	_play_morph = _make_morph(wanderer_panel, play_button, play_element)
+	# Abilities are described in a few sentences: three lines beside the logo, not two.
+	_play_morph.hint_box.lines = WANDERER_HINT_LINES
 	_settings_morph = _make_morph(settings_panel, settings_button, settings_element)
 	play_button.pressed.connect(_open_morph.bind(_play_morph))
 	settings_button.pressed.connect(_open_morph.bind(_settings_morph))

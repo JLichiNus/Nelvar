@@ -53,10 +53,12 @@ func _check_location(location: NelvarLocationDef) -> void:
 		game.queue_free()
 		await process_frame
 		return
-	for widget in [^"HUD/DamageVignette", ^"HUD/HealthBar", ^"HUD/AbilityBar", ^"HUD/SoulBar", ^"HUD/LevelLine", ^"MutationHud"]:
+	for widget in [^"HUD/DamageVignette", ^"HUD/HealthBar", ^"HUD/AbilityBar", ^"HUD/SoulBar", ^"HUD/MomentumBar",
+			^"HUD/LevelLine", ^"MutationHud"]:
 		_check(ui.get_node(widget).get(&"player") == player, "%s: %s is not bound to the player" % [name, widget])
 	_check((ui.get_node(^"HUD/AbilityBar") as Control).visible and player.abilities().size() == 4, "%s: Air ability bar" % name)
 	_check(not (ui.get_node(^"HUD/SoulBar") as Control).visible, "%s: Air soul bar visible" % name)
+	_check((ui.get_node(^"HUD/MomentumBar") as Control).visible, "%s: Air momentum bar hidden" % name)
 	# The Rejection and its meter on the elemental maps, neither in the Void.
 	var bar: Node = ui.get_node_or_null(^"HUD/IntoleranceBar")
 	if location.rejection:
@@ -211,6 +213,8 @@ func _check_wanderer_choice() -> void:
 	_check(passive.visible and passive.ability.id == &"souls" and passive.ability.icon != null,
 		"The Soul Devourer's souls are not shown as its passive")
 
+	await _check_hints_fit(menu, panel)
+
 	var slot: Button = panel._slots[NelvarWanderers.AIR]
 	slot.grab_focus()
 	_check(panel.chosen == NelvarWanderers.AIR and slot.button_pressed, "Focusing a slot did not choose its Wanderer")
@@ -219,7 +223,9 @@ func _check_wanderer_choice() -> void:
 	for ability_slot in panel._ability_slots:
 		if ability_slot.visible:
 			ids.append(ability_slot.ability.id)
-	_check(ids == [&"primary", &"wave", &"flight", &"compression"], "The card does not show Air's abilities alone, with no passive")
+	_check(ids == [&"momentum", &"primary", &"wave", &"flight", &"compression"],
+		"The card does not show Air's Напор and its four abilities: %s" % [ids])
+	await _check_hints_fit(menu, panel)
 	var empty := 0
 	for child in panel.slots.get_children():
 		if child is Button and (child as Button).disabled:
@@ -277,10 +283,12 @@ func _check_wanderer_swap(location: NelvarLocationDef) -> void:
 		game.queue_free()
 		await process_frame
 		return
-	for widget in [^"HUD/DamageVignette", ^"HUD/HealthBar", ^"HUD/AbilityBar", ^"HUD/SoulBar", ^"HUD/LevelLine", ^"MutationHud"]:
+	for widget in [^"HUD/DamageVignette", ^"HUD/HealthBar", ^"HUD/AbilityBar", ^"HUD/SoulBar", ^"HUD/MomentumBar",
+			^"HUD/LevelLine", ^"MutationHud"]:
 		_check(game.ui.get_node(widget).get(&"player") == player, "%s: %s is not bound to the Devourer" % [name, widget])
 	_check((game.ui.get_node(^"HUD/AbilityBar") as CanvasItem).visible and player.abilities() == [&"swipe", &"brand", &"dash", &"exodus"], "%s: Devourer ability bar" % name)
 	_check((game.ui.get_node(^"HUD/SoulBar") as CanvasItem).visible, "%s: Devourer soul bar hidden" % name)
+	_check(not (game.ui.get_node(^"HUD/MomentumBar") as CanvasItem).visible, "%s: Devourer momentum bar visible" % name)
 	if game.enemy_spawner != null:
 		_check(game.enemy_spawner.player == player, "%s: the spawner hunts someone else" % name)
 	_check((player.get_node(^"Mutations") as NelvarMutationDirector).player_version == NelvarMutation.Version.FIRE,
@@ -321,3 +329,25 @@ func _extends(script: Script, path: String) -> bool:
 			return true
 		script = script.get_base_script()
 	return false
+
+
+## Every passive's and ability's hint on the card stays in its frame at the full font,
+## and the frame on screen above the panel (it grew down over it before).
+func _check_hints_fit(menu: Node, panel: NelvarWandererPanel) -> void:
+	var box: NelvarHintBox = menu._play_morph.hint_box
+	var screen: Rect2 = menu.get_viewport().get_visible_rect()
+	for slot: NelvarAbilitySlot in panel._ability_slots:
+		if not slot.visible:
+			continue
+		panel._set_hovered_ability(slot)
+		await process_frame
+		await process_frame
+		var frame := box.get_global_rect()
+		_check(is_equal_approx(frame.size.y, box.frame_height()),
+			"The hint of %s grew its frame to %s" % [slot.ability.id, frame.size.y])
+		_check(screen.encloses(frame) and frame.end.y <= menu._panel_rect().position.y,
+			"The hint of %s is not on screen above the panel: %s" % [slot.ability.id, frame])
+		_check(box._label.get_theme_font_size(&"font_size") == NelvarHintBox.FONT_SIZE,
+			"The hint of %s is too long for its frame" % slot.ability.id)
+	panel._set_hovered_ability(null)
+

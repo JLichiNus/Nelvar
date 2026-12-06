@@ -2070,6 +2070,34 @@ def icon_souls():
     return px, ()
 
 
+def icon_momentum():
+    """Пассивка Вихря, Напор: смерч закручивается спиралью к центру, вокруг — струи
+    ветра, тем ярче, чем ближе к нему."""
+    px = {}
+    cx, cy = 12.0, 12.0
+    # Спираль: два рукава от края к центру, к центру светлее и тоньше.
+    for arm in range(2):
+        steps = 260
+        for i in range(steps + 1):
+            t = i / steps
+            a = arm * math.pi + t * math.pi * 2.6
+            r = 9.5 * (1.0 - t) + 1.2
+            x, y = cx + math.cos(a) * r, cy + math.sin(a) * r * 0.92
+            w = 2.2 * (1.0 - t) + 0.8
+            c = ICON_DEEP if t < 0.25 else ICON_MID if t < 0.55 else ICON_LIGHT if t < 0.85 else ICON_WHITE
+            for yy in range(int(y - w), int(y + w) + 1):
+                for xx in range(int(x - w), int(x + w) + 1):
+                    if math.hypot(xx + 0.5 - x, yy + 0.5 - y) <= w / 2 + 0.25:
+                        if (xx, yy) not in px or px[(xx, yy)] in (ICON_DEEP, ICON_MID):
+                            px[(xx, yy)] = c
+    for dx, dy in ((0, 0), (-1, 0), (0, -1), (-1, -1)):
+        px[(int(cx) + dx, int(cy) + dy)] = ICON_WHITE
+    # Струи по краям, по ходу вращения.
+    _thin(px, [(2, 4), (5, 2), (9, 1)], [(0.5, ICON_MID), (1, ICON_LIGHT)])
+    _thin(px, [(22, 20), (19, 22), (15, 23)], [(0.5, ICON_MID), (1, ICON_LIGHT)])
+    return px, ()
+
+
 def make_ability_icons():
     # (имя, рисунок, обводка, фон, откуда светит фон)
     for seed, (name, draw, outline, bg, center) in enumerate((
@@ -2081,7 +2109,9 @@ def make_ability_icons():
             ("brand", icon_brand, DEVOURER_OUTLINE, BG_EMBER, (12.0, 17.0)),
             ("dash", icon_dash, DEVOURER_OUTLINE, BG_EMBER, (16.0, 12.0)),
             ("exodus", icon_exodus, DEVOURER_OUTLINE, BG_SOUL, (12.0, 12.0)),
-            ("souls", icon_souls, DEVOURER_OUTLINE, BG_SOUL, (11.5, 16.0)))):
+            ("souls", icon_souls, DEVOURER_OUTLINE, BG_SOUL, (11.5, 16.0)),
+            # Новые иконки — в конец: номер в списке задаёт искры фона остальных.
+            ("momentum", icon_momentum, ICON_OUTLINE, BG_AIR, (12.0, 12.0)))):
         pixels, dark = draw()
         _icon_tile(pixels, name, dark, outline, bg, center, seed)
     print("ability icons saved")
