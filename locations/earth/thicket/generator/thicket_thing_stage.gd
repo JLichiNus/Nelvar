@@ -30,6 +30,8 @@ func _fits(point: Vector2, radius: float, solid: bool, trail_gap: float, spacing
 	for puffball in _data.puffballs:
 		if point.distance_to(puffball.center) < radius + puffball.radius + (passage if solid else 8.0):
 			return false
+	if _data.web_at(point, radius + (passage if solid else 4.0)) != null:
+		return false
 	for other: NelvarEarthData.Thing in _grid.nearby(point, 300.0):
 		var distance := point.distance_to(other.position)
 		if other.solid and solid:

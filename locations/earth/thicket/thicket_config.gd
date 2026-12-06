@@ -63,6 +63,20 @@ extends Resource
 ## Hazards keep this far from the start.
 @export var start_clearance: float = 300.0
 
+@export_group("Spiders")
+## Giants with a spider in the crown and its webs at their feet.
+@export var spiders: Vector2i = Vector2i(2, 3)
+@export var webs_per_spider: Vector2i = Vector2i(1, 2)
+## A web's roots: how far they reach out of the trunk, and the chord between them at the bark.
+@export var web_root_length: Vector2 = Vector2(100.0, 150.0)
+@export var web_chord: Vector2 = Vector2(120.0, 180.0)
+## A web keeps this far from the trails, the water and the start.
+@export var web_trail_gap: float = 30.0
+@export var web_water_gap: float = 40.0
+@export var web_start_clearance: float = 700.0
+## Free ground between two webs of one trunk.
+@export var web_gap: float = 60.0
+
 @export_group("Things")
 @export var acorns: Vector2i = Vector2i(20, 35)
 @export var mushroom_groups: Vector2i = Vector2i(6, 12)

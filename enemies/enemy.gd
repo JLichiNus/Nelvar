@@ -15,6 +15,8 @@ extends CharacterBody2D
 
 ## Kills any enemy at once: a fall into a drop (water, lava, a crevasse).
 const LETHAL_DAMAGE := 10000.0
+## Let out of a web (snare()), it is not caught by one again for this long: time to walk out.
+const SNARE_GUARD := 3.0
 
 @export_category("Health")
 @export var max_health: float = 40.0
@@ -46,7 +48,14 @@ const LETHAL_DAMAGE := 10000.0
 var ground: NelvarGround
 var health: float
 var _dead := false
+## Held still by anything (compression or a web): the longer of the two. The enemies read
+## this one; _count_hold() counts both down.
 var _hold_left := 0.0
+## R compression's part of the hold, and a web's (NelvarSpiderWeb).
+var _squeeze_left := 0.0
+var _snare_left := 0.0
+## The physics frame it was last let out of a web (SNARE_GUARD counts from it).
+var _unsnared_frame := -1000000
 var _knockback_velocity := Vector2.ZERO
 ## 0..1 while it appears (play_spawn_animation): the look scales with it.
 var _appear := 1.0
@@ -133,9 +142,12 @@ func fall() -> void:
 	take_damage(LETHAL_DAMAGE)
 
 
+## Compression holds it against a push; a push tears it out of a web.
 func apply_knockback(force: Vector2) -> void:
-	if _dead or _hold_left > 0.0:
+	if _dead or _squeeze_left > 0.0:
 		return
+	if _snare_left > 0.0:
+		free_snare()
 	_knockback_velocity += force * knockback_scale
 	_on_knockback()
 
@@ -146,7 +158,41 @@ func apply_hold(duration: float) -> void:
 		return
 	_on_hold()
 	_knockback_velocity = Vector2.ZERO
-	_hold_left = maxf(_hold_left, duration)
+	_squeeze_left = maxf(_squeeze_left, duration)
+	_hold_left = maxf(_squeeze_left, _snare_left)
+
+
+## Caught in a web for `duration` (a longer one wins): held still like compression, and it
+## breaks off what it was doing. Not again within SNARE_GUARD of being let out.
+func snare(duration: float) -> void:
+	if _dead or duration <= 0.0 or not can_be_snared():
+		return
+	if _snare_left <= 0.0:
+		_on_hold()
+		_knockback_velocity = Vector2.ZERO
+	_snare_left = maxf(_snare_left, duration)
+	_hold_left = maxf(_squeeze_left, _snare_left)
+
+
+## The web is torn (or it was pushed out): let go at once.
+func free_snare() -> void:
+	if _snare_left <= 0.0:
+		return
+	_snare_left = 0.0
+	_hold_left = _squeeze_left
+	_unsnared_frame = Engine.get_physics_frames()
+
+
+func is_snared() -> bool:
+	return _snare_left > 0.0
+
+
+## Not in a web and not just let out of one.
+func can_be_snared() -> bool:
+	if _dead or _snare_left > 0.0:
+		return false
+	var guard := ceili(SNARE_GUARD * Engine.physics_ticks_per_second)
+	return Engine.get_physics_frames() - _unsnared_frame >= guard
 
 
 func play_spawn_animation(duration: float) -> void:
@@ -159,8 +205,9 @@ func is_dead() -> bool:
 	return _dead
 
 
+## Held by R compression (a web does not count).
 func is_held() -> bool:
-	return _hold_left > 0.0
+	return _squeeze_left > 0.0
 
 
 ## Off the ground (a hopper mid-jump): the hazards on it do not reach it.
@@ -194,14 +241,18 @@ func _settle_knockback(delta: float, grip: float = 1.0) -> void:
 		Vector2.ZERO, knockback_friction * grip * delta)
 
 
-## Counts the hold down, keeping it still; true on the frame it lets go.
+## Counts the hold down (compression and a web), keeping it still; true on the frame it
+## lets go.
 func _count_hold(delta: float) -> bool:
-	_hold_left -= delta
+	_squeeze_left = maxf(_squeeze_left - delta, 0.0)
+	if _snare_left > 0.0:
+		_snare_left -= delta
+		if _snare_left <= 0.0:
+			_snare_left = 0.0
+			_unsnared_frame = Engine.get_physics_frames()
+	_hold_left = maxf(_squeeze_left, _snare_left)
 	_knockback_velocity = Vector2.ZERO
-	if _hold_left > 0.0:
-		return false
-	_hold_left = 0.0
-	return true
+	return _hold_left <= 0.0
 
 
 ## Finds the player when it has none (or it is gone).

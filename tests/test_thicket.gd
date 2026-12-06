@@ -7,7 +7,10 @@ extends "res://tests/support/nelvar_test.gd"
 ## paints), the start setting, and the real scene: the water drops the player, a lily pad holds, a raft
 ## carries exactly its shift and a small one sinks, a shot bursts a puffball into a cloud
 ## that hurts and the wave drives it, an acorn strikes only in its circle and only after its
-## shadow, hoppers die in the water, a trunk thins out while the player is behind.
+## shadow, hoppers die in the water, a trunk thins out while the player is behind. The
+## spiders: 2–3 giants with webs at their feet, the webs off the trails and the water, far
+## from the start, in the shade and clear of things; on the map a spider and a web node
+## for each.
 ## Run: godot --headless --path . --script tests/test_thicket.gd -- --seeds=6
 
 const Kind = NelvarEarthData.Kind
@@ -32,6 +35,7 @@ func _run() -> void:
 		if data == null:
 			continue
 		_check_layout(data, config)
+		_check_webs(data, config)
 		if index < 2:
 			_check(_fingerprint(generator.generate(config, world_seed)) == _fingerprint(data),
 				"Seed %d: the layout is not reproducible" % world_seed)
@@ -123,6 +127,37 @@ func _check_layout(data: NelvarThicketData, config: NelvarThicketConfig) -> void
 	_check(misplaced == 0, context + "%d things out of place" % misplaced)
 
 
+## 2–3 giants with webs, each with 1–2; every web off the trails, out of the water, far
+## from the start, in the shade; no thing lies in a web.
+func _check_webs(data: NelvarThicketData, config: NelvarThicketConfig) -> void:
+	var context := "Seed %d: " % data.world_seed
+	var giants := data.spider_giants()
+	var per_giant := {}
+	for web in data.webs:
+		per_giant[web.giant] = int(per_giant.get(web.giant, 0)) + 1
+	var crowded := 0
+	for id: int in per_giant:
+		if per_giant[id] > config.webs_per_spider.y or data.giants[id].ring:
+			crowded += 1
+	_check(giants.size() >= config.spiders.x and giants.size() <= config.spiders.y and crowded == 0,
+		context + "%d giants with spiders, %d with too many webs" % [giants.size(), crowded])
+	var astray := 0
+	for web in data.webs:
+		var points := web.polygon.duplicate()
+		for i in web.polygon.size():
+			points.append(web.polygon[i].lerp(web.polygon[(i + 1) % web.polygon.size()], 0.5))
+		for point in points:
+			if data.trail_clearance(point) < config.web_trail_gap - 1.0 or data.pond_depth(point) > 0.0 \
+					or point.distance_to(data.spawn_position) < config.web_start_clearance or data.sun_at(point) >= 0.3:
+				astray += 1
+				break
+	var covered := 0
+	for thing in data.things:
+		if data.web_at(thing.position) != null:
+			covered += 1
+	_check(astray == 0 and covered == 0, context + "%d webs out of place, %d things in a web" % [astray, covered])
+
+
 func _in_middle(data: NelvarThicketData, point: Vector2, radius: float) -> bool:
 	for clearing in data.clearings:
 		if point.distance_to(clearing.center) < clearing.radius * 0.5 + radius * 0.5:
@@ -204,6 +239,8 @@ func _fingerprint(data: NelvarThicketData) -> String:
 		parts.append("%d@%.1f,%.1f" % [thing.kind, thing.position.x, thing.position.y])
 	for puffball in data.puffballs:
 		parts.append(str(puffball.center))
+	for web in data.webs:
+		parts.append(str(web.roots))
 	return ",".join(parts).md5_text()
 
 
@@ -287,9 +324,14 @@ func _check_scene() -> void:
 	_check(data != null, "The forest scene did not generate")
 	if data == null:
 		return
+	_check(game.spiders.size() == data.spider_giants().size() and game.web_nodes.size() == data.webs.size()
+		and not game.spiders.is_empty(),
+		"Spiders on the map: %d of %d, webs: %d of %d" % [game.spiders.size(), data.spider_giants().size(),
+		game.web_nodes.size(), data.webs.size()])
 	var misplaced := 0
 	for enemy in get_nodes_in_group("enemies"):
-		if not data.has_clearance(enemy.global_position, 18.0):
+		# The map puts the spiders by their giants; the spawner's enemies stand clear.
+		if not enemy is NelvarSpider and not data.has_clearance(enemy.global_position, 18.0):
 			misplaced += 1
 		enemy.queue_free()
 	_check(misplaced == 0, "%d enemies appeared in a trunk, the water or a hazard" % misplaced)

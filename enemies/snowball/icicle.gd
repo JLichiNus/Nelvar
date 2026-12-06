@@ -133,8 +133,8 @@ func take_damage(_amount: float, _from_point: Vector2 = Vector2.INF) -> void:
 		_shatter(true)
 
 
-## The RMB wave turns it the wave's way.
-func deflect(wave_direction: Vector2) -> void:
+## The RMB wave (or the Devourer's swipe) turns it the wave's way.
+func deflect(wave_direction: Vector2, _style := &"wind") -> void:
 	if _broken or _deflected:
 		return
 	_deflected = true

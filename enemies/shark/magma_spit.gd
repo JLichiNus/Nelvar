@@ -127,7 +127,7 @@ func bend_shot(_shot: Node) -> void:
 
 
 ## RMB wave: on along the wave's way, down deflect_distance further.
-func deflect(wave_direction: Vector2) -> void:
+func deflect(wave_direction: Vector2, _style := &"wind") -> void:
 	if _landed or _deflected:
 		return
 	_deflected = true

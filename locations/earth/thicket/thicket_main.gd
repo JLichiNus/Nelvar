@@ -27,6 +27,10 @@ const WATER_TINT := Color(0.12, 0.34, 0.24, 0.0)
 const FALL_TIME := 0.6
 const HINT_WATER := "Вода не держит. Иди по кувшинкам и листьям, разбегись (Ctrl) или взлети (Shift)"
 const HINT_SINK := "Маленький лист тонет под весом. Не стой на нём"
+const HINT_WEB := "Липкая сеть. Волна её рвёт"
+const SPIDER_SCENE := preload("res://enemies/spider/spider.tscn")
+## A spider sits this far out from the bark of its giant.
+const PERCH_OUT := 16.0
 const DEW_SPLASH := Color(0.74, 0.9, 0.96)
 
 @export var config: NelvarThicketConfig = preload("res://locations/earth/thicket/thicket_config.tres")
@@ -42,6 +46,9 @@ var trunk_nodes: Array[NelvarGiantTrunk]:
 	get: return art.trunk_nodes
 var fallen_pieces: Array[NelvarGiantTrunk.Piece]:
 	get: return art.fallen_pieces
+## The spiders the map put in the crowns (freed when killed) and their webs.
+var spiders: Array[NelvarSpider] = []
+var web_nodes: Array[NelvarSpiderWeb] = []
 ## Falls into the water.
 var guard: NelvarFallGuard
 ## Falls into the water so far.
@@ -92,14 +99,16 @@ func _build() -> void:
 	falling.setup(data, player, actors, puffballs)
 	leaves.setup(data.world_seed, player)
 	ants.setup(data, player)
+	_spiders()
 	puffballs.burst.connect(_update_status.unbind(1))
 	enemy_spawner.start(data)
 	show_seed()
 	_update_status()
-	print("Nelvar giant forest seed: %d | giants: %d inside, %d in the ring | clearings: %d | trails: %d | ponds: %d (%d lily pads, %d rafts) | fallen giant: %s | puffballs: %d | things: %d | %d ms" % [
+	print("Nelvar giant forest seed: %d | giants: %d inside, %d in the ring | clearings: %d | trails: %d | ponds: %d (%d lily pads, %d rafts) | fallen giant: %s | puffballs: %d | spiders: %d (%d webs) | things: %d | %d ms" % [
 		data.world_seed, data.inner_giants().size(), data.giants.size() - data.inner_giants().size(),
 		data.clearings.size(), data.trails.size(), data.ponds.size(), data.lilies.size(),
-		data.rafts.size(), "yes" if data.fallen != null else "no", data.puffballs.size(), data.things.size(),
+		data.rafts.size(), "yes" if data.fallen != null else "no", data.puffballs.size(), spiders.size(),
+		web_nodes.size(), data.things.size(),
 		Time.get_ticks_msec() - started])
 
 
@@ -109,8 +118,44 @@ func _update_status() -> void:
 		falling.acorns, plunges]
 
 
+## The webs at the giants' feet and a spider in the crown of each such giant, sitting over
+## the middle of its webs just out from the bark.
+func _spiders() -> void:
+	var by_giant := {}
+	for web in data.webs:
+		if not by_giant.has(web.giant):
+			by_giant[web.giant] = []
+		by_giant[web.giant].append(web)
+	for id: int in by_giant:
+		var giant := data.giants[id]
+		var spider := SPIDER_SCENE.instantiate() as NelvarSpider
+		var facing := Vector2.ZERO
+		for web: NelvarThicketData.Web in by_giant[id]:
+			var node := NelvarSpiderWeb.new()
+			node.setup(web.roots, web.appearance_seed)
+			node.stuck.connect(_on_web_stuck)
+			actors.add_child(node)
+			web_nodes.append(node)
+			spider.webs.append(node)
+			facing += Vector2.from_angle(web.angle)
+		spider.perch = giant.center + facing.normalized() * (giant.radius + PERCH_OUT)
+		spider.crown_cover = data
+		spider.ground = data
+		spider.position = actors.to_local(spider.perch)
+		actors.add_child(spider)
+		spiders.append(spider)
+
+
+func _on_web_stuck() -> void:
+	if not _hinted.has(HINT_WEB):
+		_hinted[HINT_WEB] = true
+		say(HINT_WEB)
+
+
 ## F3: the ring's edge and the trunks' circles, the clearings and the trails, the oaks'
-## reach, the puffballs (their own), the spore clouds, the rafts now, the tunnel's walls.
+## reach, the puffballs (their own), the spore clouds, the rafts now, the webs (their
+## outline and the spider's alarm round it), the spiders' perches and leashes, the
+## tunnel's walls.
 func _draw_outlines(on: NelvarDebugOutlines) -> void:
 	on.draw_loop(data.boundary, NelvarObstacle.DEBUG_COLOR, 3.0)
 	for giant in data.giants:
@@ -127,6 +172,17 @@ func _draw_outlines(on: NelvarDebugOutlines) -> void:
 		on.draw_loop(p, Color.DODGER_BLUE, 2.0)
 	for lily in data.lilies:
 		on.draw_arc(lily.center, lily.radius, 0.0, TAU, 32, Color.GREEN, 2.0)
+	for node in web_nodes:
+		var outline := node.polygon.duplicate()
+		for i in outline.size():
+			outline[i] += node.global_position
+		on.draw_loop(outline, Color.WHITE if node.holds() else Color(1.0, 1.0, 1.0, 0.4), 2.0)
+		for alarm in Geometry2D.offset_polygon(outline, node.alert_reach):
+			on.draw_loop(alarm, Color(1.0, 0.4, 0.3, 0.5), 1.0)
+	for spider in spiders:
+		if is_instance_valid(spider) and not spider.is_dead():
+			on.draw_arc(spider.perch, 10.0, 0.0, TAU, 16, Color.ORANGE_RED, 3.0)
+			on.draw_arc(spider.perch, spider.leash, 0.0, TAU, 64, Color(1.0, 0.5, 0.2, 0.5), 1.0)
 	walls.draw_outlines(on)
 
 

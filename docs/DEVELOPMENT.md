@@ -471,6 +471,27 @@ Snowball clump is three, so breaking it takes nobody over `max_alive` or its kin
   and the shark's bite `startle()`s it into the air. Only one attack at a time among all
   Pterodactyls (`_flock`). Its art is `NelvarPterodactylArt` (from above and in front in
   the air, from the side on the ground). The console's `/spawn ptero` brings it.
+- **Паук-тенётник** (`enemies/spider/`, the giant forest only) — the first enemy the map
+  puts, not the spawner (`head_count()` 0), and the first that catches other enemies. Its
+  webs are their own nodes (`NelvarSpiderWeb`, top_level, z −1, painted once per look with
+  the two roots they hang between): a player on foot in one is slowed (`slow_down`), an
+  enemy in `on_ground()` is held by `NelvarEnemy.snare()` — the base keeps a web's hold
+  beside compression's (`_snare_left`, `_squeeze_left`; `_hold_left` is the longer, so
+  every enemy that stands still while `_hold_left > 0` is caught with no change of its
+  own); a push (`apply_knockback`) tears it out of the web, and `can_be_snared()` keeps it
+  from being caught again for `SNARE_GUARD`. A web tears from `NelvarWind.gusts_in` wider
+  than a shot or from a `NelvarWindCompression` that is `squeezing()` over it. The spider
+  sits in the crown (`PERCH`, `WAIT`: `is_hidden()`, off the Enemies layer like the shark)
+  and comes down for a player in a web's `alarm()` (only in the shade: `crown_cover`, the
+  thicket's data, `sun_at`) or for an enemy a web holds: `DESCEND` (the shadow
+  `NelvarSpiderShadow` follows at `follow_speed`, leashed to `perch`, then locks),
+  `DROP`, `HANG`, `CLIMB`. Its origin is the shadow, the body `_height` over it. The thread
+  is `NelvarSpiderThread`, an Area2D on the Enemies layer while it hangs low: a shot's
+  `take_damage` on it is `cut()` (`FALL`, `STUNNED`, `RUN` home on the ground, mask World
+  and Edges), the wave's `deflect` does nothing. A wave swings it (`SWING`), compression
+  holds it hanging. It mends a torn web (`SPIN`) when the player is far. Art:
+  `NelvarSpiderArt`. `/spawn spider` brings it with a web of its own
+  (`NelvarSpider.place_with_web`).
 - **Щитоносец** (`enemies/shield_bearer/`, the ice cave only) — the first enemy with a
   guard on one side: a sharp ice shield in front of its body (`facing`, turning at
   `turn_rate`), a sprite of its own painted in 16 directions with cracks as it wears
@@ -668,6 +689,11 @@ Enemies:
   (`ptero_swoop_*`), snaps its beak on a bite (`ptero_bite_*`), clicks its claws on the
   rock as it runs (`ptero_step_*`), squawks when hit (`ptero_hurt_*`) and falls with a
   failing cry into a crumble of ash (`ptero_death_*`).
+- **Spider** pays out its thread with a thin rising whistle as it comes down
+  (`spider_descend_*`), snaps its fangs (`spider_bite_*`), its cut thread twangs
+  (`spider_snap_*`) and it lands on its back with a soft thump (`spider_thud_*`); it
+  chitters when hit (`spider_hurt_*`) and dies curling up (`spider_death_*`). A web tears
+  with a dry crackle (`web_tear_*`).
 - **Snowballs** rustle as they roll (`snow_roll_*`, quiet, only the rolling one nearest
   the player), creak as the icicle goes up (`snow_aim_*`), whistle it away
   (`icicle_throw_*`), and the icicle tinkles apart (`icicle_break_*`); a stab is a scrape
@@ -814,6 +840,11 @@ earth's `NelvarEarthData`, so its things and the spawner work with it):
   bluebells and daisies, fallen leaves, twigs, snail shells, feathers, dew drops, bones, now
   and then a ribcage with roots grown through it, statues overgrown with roots,
   glowing mushrooms and a petrified wanderer in the tunnel.
+- **Spiders' webs** (`_webs`, its own random stream `webs`): at the south feet of 2–3
+  inner giants (not dead ones), 1–2 each, every web between two roots out of the bark,
+  wholly in the shade, off the trails, the water, the puffballs and the fallen giant, far
+  from the start (`NelvarThicketData.Web`, `web_at`). Things and the spawner
+  (`has_clearance`) keep out of them.
 
 Playing it (`NelvarThicketMain`):
 
@@ -837,7 +868,10 @@ Playing it (`NelvarThicketMain`):
   ground). Hoppers blown into the water die; they never jump into it.
 - **Enemies:** hoppers, whistlers (at most 3) and columns of 4–6 ants (at most 12); the
   whistlers' bubbles burst on trunks and float over low obstacles, the ants go round the
-  trunks on their trail, and ants blown into the water drown like hoppers.
+  trunks on their trail, and ants blown into the water drown like hoppers. The map itself
+  puts the webs (`NelvarSpiderWeb`) and a spider (`NelvarSpider`) in the crown of each
+  giant that has them (`_spiders`, `spiders`, `web_nodes`); the first time the player is
+  stuck in a web it says how to tear it (`HINT_WEB`).
 
 The light: the crowns' shade is multiplied over everything (`canopy_shade.gdshader`: a
 green-brown dusk, full light on the clearings, flecks of sun trembling with the wind far
@@ -849,7 +883,8 @@ damp, the ant trails, the ponds with a clay north bank, the giants' long shadows
 tunnel's rotten floor, the ring's roots beyond the edge. Ants march along the trails and
 step round the player, big leaves glide down with their shadows. F3 shows the ring and the
 trunks, the clearings and trails, the oaks' reach, the puffballs, the spore clouds, the
-rafts and lily pads, the tunnel's walls. Beetles crawl up the bark; eyes glint now and then
+rafts and lily pads, the webs with the spiders' alarm round them, the spiders' perches
+and leashes, the tunnel's walls. Beetles crawl up the bark; eyes glint now and then
 in a trunk's hollow. The warnings are heard as well as seen (`tools/gen_sfx.py`:
 `acorn_rustle`, `acorn_thud`, `branch_crack`, `puffball_pop`).
 
@@ -1184,6 +1219,7 @@ godot --headless --path . --script tests/test_runner.gd
 godot --headless --path . --script tests/test_butterfly.gd
 godot --headless --path . --script tests/test_shark.gd
 godot --headless --path . --script tests/test_pterodactyl.gd
+godot --headless --path . --script tests/test_spider.gd
 godot --headless --path . --script tests/test_shield_bearer.gd
 godot --headless --path . --script tests/test_snowballs.gd
 godot --headless --path . --script tests/test_hopper.gd

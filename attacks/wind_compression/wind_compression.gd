@@ -119,6 +119,11 @@ func start_compression(target: Node2D, caster_position: Vector2) -> void:
 	_enter_phase(Phase.APPROACH)
 
 
+## Closed on its target and squeezing it (a spider's web under it tears: NelvarSpiderWeb).
+func squeezing() -> bool:
+	return _phase == Phase.SQUEEZE
+
+
 func _physics_process(delta: float) -> void:
 	if _phase == Phase.IDLE:
 		return

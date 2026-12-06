@@ -205,6 +205,35 @@ class Puffball:
 		return regrow <= 0.0
 
 
+## A spider's web at the foot of a giant (NelvarSpiderWeb on the map), stretched between
+## two roots out of its trunk on the south side; the giant's spider sits in the crown over it.
+class Web:
+	## The giant's id.
+	var giant := 0
+	## Where on the bark it comes from (radians from the giant's centre).
+	var angle := 0.0
+	## a_from, a_to, b_from, b_to: the two roots, from the bark out to their ends.
+	var roots := PackedVector2Array()
+	## Its outline (world): NelvarSpiderWeb.outline(roots).
+	var polygon := PackedVector2Array()
+	var bounds := Rect2()
+	var appearance_seed := 0
+
+	## Inside, or within `margin` of its edge.
+	func touches(point: Vector2, margin: float = 0.0) -> bool:
+		if not bounds.grow(margin).has_point(point):
+			return false
+		if Geometry2D.is_point_in_polygon(point, polygon):
+			return true
+		if margin <= 0.0:
+			return false
+		for i in polygon.size():
+			var closest := Geometry2D.get_closest_point_to_segment(point, polygon[i], polygon[(i + 1) % polygon.size()])
+			if closest.distance_to(point) < margin:
+				return true
+		return false
+
+
 ## Extra things this map knows about beside the earth's: a flag for low obstacles and
 ## the footprints of the long ones.
 class Item extends NelvarEarthData.Thing:
@@ -232,6 +261,7 @@ var rafts: Array[Raft] = []
 var loops: Array[PondLoop] = []
 var fallen: Fallen
 var puffballs: Array[Puffball] = []
+var webs: Array[Web] = []
 ## Small openings in the crowns beside the clearings: (x, y, radius).
 var windows: Array[Vector3] = []
 ## The clearing with the start.
@@ -299,6 +329,23 @@ func damp_at(point: Vector2) -> float:
 		if plate < DAMP_SPOT:
 			best = maxf(best, 1.0 - smoothstep(0.0, DAMP_SPOT, plate))
 	return best
+
+
+## The web the point is in (or within `margin` of), or null.
+func web_at(point: Vector2, margin: float = 0.0) -> Web:
+	for web in webs:
+		if web.touches(point, margin):
+			return web
+	return null
+
+
+## The giants with a spider (the ones with webs), by id.
+func spider_giants() -> Array[int]:
+	var result: Array[int] = []
+	for web in webs:
+		if not result.has(web.giant):
+			result.append(web.giant)
+	return result
 
 
 func puffball_at(point: Vector2, margin: float = 0.0) -> Puffball:
@@ -467,14 +514,16 @@ func is_blocked(point: Vector2, radius: float) -> bool:
 
 
 ## Free ground for a body of `radius` (the enemy spawner's question): on the floor, out of
-## the water, clear of trunks, the fallen giant (and its tunnel), solid things and
-## the puffballs.
+## the water, clear of trunks, the fallen giant (and its tunnel), solid things, the
+## puffballs and the spiders' webs.
 func has_clearance(point: Vector2, radius: float) -> bool:
 	if not super.has_clearance(point, radius):
 		return false
 	if giant_at(point, radius) != null:
 		return false
 	if fallen != null and fallen.covers(point, radius):
+		return false
+	if web_at(point, radius) != null:
 		return false
 	return puffball_at(point, radius) == null
 

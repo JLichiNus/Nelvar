@@ -999,6 +999,103 @@ def ptero_death(variant: int) -> np.ndarray:
     return soft_edges(finish(sound, -4.0, 1.3), 0.005, 0.06)
 
 
+# --- the spider (the giant forest) ------------------------------------------------
+
+def spider_descend(variant: int) -> np.ndarray:
+    """A thread paying out from high up: a thin, rising whistle of silk with a faint
+    creak, swelling as the spider comes down (1.0 s)."""
+    rng = np.random.default_rng(68000 + variant)
+    t = seconds(1.0)
+    freq = glide(t, [(0, 1700 + 80 * variant), (0.8, 3000 + 120 * variant), (1.0, 3200)])
+    phase = 2 * np.pi * np.cumsum(freq) / RATE
+    tone = np.sin(phase) * (0.8 + 0.2 * np.sin(2 * np.pi * 9 * t))
+    hiss = bandpass(rng.standard_normal(t.size), glide(t, [(0, 3500), (1.0, 6000)]), 2.0)
+    hiss /= np.max(np.abs(hiss))
+    creak = (rng.random(t.size) < 0.002).astype(float)
+    creak = bandpass(creak, 1400, 3.0)
+    creak /= np.max(np.abs(creak)) + 1e-9
+    swell = np.minimum(1.0, t / 0.6) ** 1.5
+    sound = (0.35 * tone + 0.5 * hiss + 0.25 * creak) * swell
+    return soft_edges(finish(sound, -12.0), 0.02, 0.05)
+
+
+def spider_bite(variant: int) -> np.ndarray:
+    """Fangs snap shut: a dry double click with a wet hiss."""
+    rng = np.random.default_rng(69000 + variant)
+    t = seconds(0.2)
+    clicks = np.zeros(t.size)
+    for at in (0.0, 0.035 + 0.005 * variant):
+        x = np.maximum(t - at, 0)
+        clicks += bandpass(rng.standard_normal(t.size), 3200 + 300 * variant, 2.5) * np.exp(-x / 0.006) * (t >= at)
+    hiss = bandpass(rng.standard_normal(t.size), 5000, 1.0) * np.exp(-t / 0.05) * 0.3
+    sound = clicks + hiss
+    return soft_edges(finish(sound, -3.0, 1.2), 0.001, 0.03)
+
+
+def spider_snap(variant: int) -> np.ndarray:
+    """The thread is cut: a sharp, high twang that drops away."""
+    rng = np.random.default_rng(70000 + variant)
+    t = seconds(0.35)
+    freq = glide(t, [(0, 2600 + 200 * variant), (0.35, 900)])
+    phase = 2 * np.pi * np.cumsum(freq) / RATE
+    twang = np.sin(phase) * np.exp(-t / 0.08)
+    crack = bandpass(rng.standard_normal(t.size), 4500, 1.5) * np.exp(-t / 0.008)
+    sound = 0.6 * twang + crack
+    return soft_edges(finish(sound, -4.0, 1.3), 0.001, 0.04)
+
+
+def spider_thud(variant: int) -> np.ndarray:
+    """A small body lands on its back on the forest floor: a soft thump and leaf litter."""
+    rng = np.random.default_rng(71000 + variant)
+    t = seconds(0.3)
+    thump = np.sin(2 * np.pi * (95 + 10 * variant) * t) * np.exp(-t / 0.04)
+    litter = bandpass(rng.standard_normal(t.size), 1600, 0.8) * np.exp(-t / 0.05)
+    sound = thump + 0.6 * litter
+    return soft_edges(finish(sound, -4.0), 0.001, 0.04)
+
+
+def web_tear(variant: int) -> np.ndarray:
+    """A web torn by the wind: a dry, crackling rip of fine threads giving way one after
+    another."""
+    rng = np.random.default_rng(72000 + variant)
+    t = seconds(0.45)
+    pops = (rng.random(t.size) < glide(t, [(0, 0.004), (0.15, 0.01), (0.45, 0.0005)])).astype(float)
+    pops = bandpass(pops, 3800 + 300 * variant, 1.2)
+    pops /= np.max(np.abs(pops)) + 1e-9
+    rip = bandpass(pink_noise(t.size, rng), glide(t, [(0, 2500), (0.45, 5000)]), 1.0)
+    rip /= np.max(np.abs(rip))
+    sound = pops + 0.45 * rip * whoosh_envelope(t, 0.06)
+    return soft_edges(finish(sound, -5.0, 1.2), 0.002, 0.06)
+
+
+def spider_hurt(variant: int) -> np.ndarray:
+    """A short, dry chitter."""
+    rng = np.random.default_rng(73000 + variant)
+    t = seconds(0.16)
+    rattle = (0.5 + 0.5 * np.sign(np.sin(2 * np.pi * (60 + 8 * variant) * t)))
+    chirp = bandpass(rng.standard_normal(t.size), 2400 + 200 * variant, 2.0) * rattle
+    thud = bandpass(rng.standard_normal(t.size), 700, 1.0) * np.exp(-t / 0.012)
+    sound = chirp * whoosh_envelope(t, 0.02) + 0.7 * thud
+    return soft_edges(finish(sound, -6.0, 1.3), 0.002, 0.03)
+
+
+def spider_death(variant: int) -> np.ndarray:
+    """A failing chitter, a soft fall and the legs curling up with a dry crackle."""
+    rng = np.random.default_rng(74000 + variant)
+    t = seconds(0.8)
+    rate = glide(t, [(0, 70 + 6 * variant), (0.5, 20)])
+    rattle = 0.5 + 0.5 * np.sign(np.sin(2 * np.pi * np.cumsum(rate) / RATE))
+    chitter = bandpass(rng.standard_normal(t.size), 2200, 2.0) * rattle * np.exp(-t / 0.3)
+    thud_at = 0.35
+    x = np.maximum(t - thud_at, 0)
+    thud = np.sin(2 * np.pi * 90 * x) * np.exp(-x / 0.05) * (t >= thud_at)
+    crackle = (rng.random(t.size) < 0.004).astype(float) * (t >= thud_at)
+    crackle = bandpass(crackle, 3000, 1.0)
+    crackle /= np.max(np.abs(crackle)) + 1e-9
+    sound = 0.7 * chitter + 0.8 * thud + 0.4 * crackle * np.exp(-x / 0.25)
+    return soft_edges(finish(sound, -5.0, 1.2), 0.005, 0.06)
+
+
 # --- the snowballs (the ice cave) --------------------------------------------------
 
 def snow_crunch(t: np.ndarray, rng: np.random.Generator, density: float, centre: float) -> np.ndarray:
@@ -1407,6 +1504,14 @@ SOUNDS = {
     "ptero_step": (ptero_step, 3),
     "ptero_hurt": (ptero_hurt, 3),
     "ptero_death": (ptero_death, 2),
+
+    "spider_descend": (spider_descend, 2),
+    "spider_bite": (spider_bite, 2),
+    "spider_snap": (spider_snap, 2),
+    "spider_thud": (spider_thud, 2),
+    "web_tear": (web_tear, 2),
+    "spider_hurt": (spider_hurt, 3),
+    "spider_death": (spider_death, 2),
 
     "snow_roll": (snow_roll, 3),
     "snow_aim": (snow_aim, 2),

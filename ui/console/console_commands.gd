@@ -24,6 +24,8 @@ const ENEMIES := {
 	"ants": {"scene": "res://enemies/ants/ant.tscn", "title": "Муравьи"},
 	# Several come as one band; three of it may stick into a clump.
 	"snowballs": {"scene": "res://enemies/snowball/snowball.tscn", "title": "Снежные шарики"},
+	# Comes with a web of its own at the cursor and sits in the crown over it.
+	"spider": {"scene": "res://enemies/spider/spider.tscn", "title": "Паук-тенётник (с сетью)"},
 }
 ## Who picks a mutation, as typed in commands.
 const OWNERS := {
@@ -38,6 +40,8 @@ const MAX_SPAWN := 50
 const SPAWN_SCATTER := 70.0
 ## A Fire Shark not over lava comes up in the nearest lava this near the cursor.
 const SHARK_LAVA_REACH := 300.0
+## Several spiders: each with its own web, this far apart.
+const SPIDER_SCATTER := 260.0
 const APPEAR_DURATION := 0.3
 ## Damage that kills any ordinary enemy at once.
 const KILL_DAMAGE := 1.0e9
@@ -391,6 +395,10 @@ func _spawn_enemies(a: Dictionary) -> void:
 	var ground := spawner.get_ground() if spawner != null else null
 	var group: Array[NelvarEnemy] = []
 	var placed := 0
+	if a["enemy"] == "spider":
+		_spawn_spiders(scene, parent, center, count, ground)
+		_tree.good("Призвано: %s × %d." % [kind["title"], count])
+		return
 	for i in count:
 		var enemy := scene.instantiate() as Node2D
 		var offset := Vector2.ZERO
@@ -419,6 +427,17 @@ func _spawn_enemies(a: Dictionary) -> void:
 		_tree.error("Акуле нужна лава: подведи курсор к лаве кратера.")
 		return
 	_tree.good("Призвано: %s × %d." % [kind["title"], placed])
+
+
+## Spiders, each with a web of its own (NelvarSpider.place_with_web); under the crowns of a
+## map that has them (its ground knows sun_at) it notices the player only in the shade.
+func _spawn_spiders(scene: PackedScene, parent: Node2D, center: Vector2, count: int, ground: NelvarGround) -> void:
+	for i in count:
+		var at := center + Vector2(SPIDER_SCATTER * i, 0.0)
+		var spider := NelvarSpider.place_with_web(scene, parent, at, randi())
+		spider.ground = ground
+		if ground != null and ground.has_method("sun_at"):
+			spider.crown_cover = ground
 
 
 func _kill() -> NelvarConsoleNode:

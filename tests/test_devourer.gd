@@ -289,6 +289,7 @@ func _check_melee() -> void:
 	# The swipe stuns a foe, then only pushes it till the gap is over.
 	devourer = _devourer()
 	var foe := _hopper(Vector2(56.0, -24.0))
+	foe.set("_squeeze_left", 0.0)
 	foe.set("_hold_left", 0.0)
 	foe.health = 1000.0
 	await _wait(0.05)
