@@ -1,0 +1,50 @@
+[gd_resource type="Resource" script_class="NelvarWandererInfo" load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://core/wanderer_info.gd" id="1"]
+[ext_resource type="Script" path="res://core/ability_info.gd" id="2"]
+[ext_resource type="Resource" path="res://core/realities/air.tres" id="3"]
+[ext_resource type="Texture2D" path="res://assets/textures/ui/ability_primary.png" id="4"]
+[ext_resource type="Texture2D" path="res://assets/textures/ui/ability_wave.png" id="5"]
+[ext_resource type="Texture2D" path="res://assets/textures/ui/ability_flight.png" id="6"]
+[ext_resource type="Texture2D" path="res://assets/textures/ui/ability_compression.png" id="7"]
+
+[sub_resource type="Resource" id="Ability_primary"]
+script = ExtResource("2")
+id = &"primary"
+title = "Снаряд ветра"
+key = "ЛКМ"
+icon = ExtResource("4")
+description = "Стреляет сгустком ветра в сторону курсора — 200% урона. Зажмите, чтобы стрелять без остановки."
+
+[sub_resource type="Resource" id="Ability_wave"]
+script = ExtResource("2")
+id = &"wave"
+title = "Волна ветра"
+key = "ПКМ"
+icon = ExtResource("5")
+description = "Выпускает широкую волну ветра — 1000% урона. Отбрасывает врагов и отбивает пузыри Свистуна."
+
+[sub_resource type="Resource" id="Ability_flight"]
+script = ExtResource("2")
+id = &"flight"
+title = "Полёт"
+key = "Shift"
+icon = ExtResource("6")
+description = "Ускоряется в полтора раза на 3 секунды и поднимается в воздух — пока длится ускорение, враги не могут вас задеть."
+
+[sub_resource type="Resource" id="Ability_compression"]
+script = ExtResource("2")
+id = &"compression"
+title = "Сжатие"
+key = "R"
+icon = ExtResource("7")
+description = "Сжимает врага у курсора — 500% урона сразу и ещё по 300% 12 раз за 3 секунды."
+
+[resource]
+script = ExtResource("1")
+id = &"air"
+title = "Вихрь"
+reality = ExtResource("3")
+scene = "res://player/player.tscn"
+style = "Сражается издалека: держит врагов на расстоянии и уходит от их атак в полёт."
+abilities = Array[ExtResource("2")]([SubResource("Ability_primary"), SubResource("Ability_wave"), SubResource("Ability_flight"), SubResource("Ability_compression")])

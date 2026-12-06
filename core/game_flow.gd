@@ -88,13 +88,12 @@ func _ready() -> void:
 
 ## «Играть»: a new run (seeded from `--seed` or at random) on `start` or, if null, on the
 ## developer start or the map the run's seed picks among the random starts. The run plays
-## the developer's Wanderer (Air in public builds).
+## the Wanderer chosen on the main menu (GameSettings.wanderer).
 func start_run(start: NelvarLocationDef = null) -> bool:
 	var next_run := NelvarRunState.create(NelvarRunState.pick_seed())
-	# Public builds ignore the saved developer start and Wanderer.
-	if OS.is_debug_build():
-		next_run.wanderer = GameSettings.dev_wanderer
+	next_run.wanderer = GameSettings.wanderer
 	if start == null:
+		# Public builds ignore the saved developer start.
 		var dev_start := GameSettings.dev_start if OS.is_debug_build() else StringName()
 		start = NelvarLocations.catalog().start_location(dev_start, next_run.start_rng())
 	return _go_to(next_run, start, NelvarVisit.START)

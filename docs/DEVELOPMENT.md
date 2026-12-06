@@ -92,13 +92,16 @@ them. The exports are only the base values.
 
 ### Wanderers
 
-Every Wanderer one can play (GDD §2) is listed in `core/wanderers.gd` (`NelvarWanderers`:
-id, scene, name). Every map scene is made with the Air Wanderer at `Actors/Player`; the run
+Every Wanderer one can play (GDD §2) is listed in `core/wanderers.gd` (`NelvarWanderers`);
+what the menu tells of it — name, reality, scene, style, abilities with their keys and
+descriptions — is its `core/wanderers/<id>.tres` (`NelvarWandererInfo`). Health, armour and
+speed are not written there: the Wanderer choice reads them from the scene. Every map scene is made with the Air Wanderer at `Actors/Player`; the run
 keeps which one it plays (`NelvarRunState.wanderer`), and `NelvarLocation._enter_tree()`
 swaps that one's scene in before anything under `Actors` enters the tree (same name, place
-and order; the spawner's `player` follows). «Играть» takes the developer menu's «Странник»
-(`GameSettings.dev_wanderer`, debug builds only; public builds play Air), `/restart` keeps
-the run's. A map opened on its own (F6, a test) plays Air unless its visit says otherwise.
+and order; the spawner's `player` follows). «Играть» opens the Wanderer choice
+(`ui/main_menu/wanderer_panel.tscn`, grown out of the button by `NelvarPanelMorph` like the
+settings); «Начать» saves the choice (`GameSettings.wanderer`, `[game] wanderer`) and starts
+the run as it. `/restart` keeps the run's. A map opened on its own (F6, a test) plays Air unless its visit says otherwise.
 
 `NelvarPlayer` is both what every Wanderer shares and Air's own kit. Another Wanderer is a
 script extending it with a scene of its own, without Air's `Attacks`, `Sounds` and flight
