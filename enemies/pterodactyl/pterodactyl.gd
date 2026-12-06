@@ -165,16 +165,13 @@ const ATTACK_STATES: Array[State] = [State.STOOP, State.SWOOP, State.CARRY, Stat
 @export_category("Visual")
 @export_range(1, 8, 1) var pixel_size: int = 3
 @export var outline_color := Color("1c1220")
-@export var body_color := Color("6e5a73")
-@export var body_light := Color("8f7894")
-@export var wing_color := Color("7a6280")
-@export var wing_shade := Color("5a4660")
-@export var wing_light := Color("a88fae")
-@export var bone_color := Color("43324a")
-@export var crest_color := Color("efe4cf")
-@export var crest_shade := Color("bfae94")
-@export var eye_color := Color("ffd23c")
-@export var claw_color := Color("2a1e2e")
+## It is a bare skeleton: the bones lit and in shade, the holes in the skull dark.
+@export var bone_color := Color("e8dcc2")
+@export var bone_shade := Color("b0a088")
+@export var bone_dark := Color("3e2e36")
+## The ember deep in the eye socket.
+@export var eye_color := Color("ff8a3a")
+@export var claw_color := Color("5a4c48")
 @export var shadow_color := Color(0.05, 0.02, 0.04, 0.52)
 ## A thin light rim round the shadow, so it shows on dark rock.
 @export var shadow_rim := Color(1.0, 0.86, 0.66, 0.2)
@@ -1159,7 +1156,7 @@ func _on_death() -> void:
 
 func _crumble() -> void:
 	var in_lava := ground != null and ground.swim_depth(global_position) > 0.0
-	var colors := [ash_color, body_color, wing_shade, crest_shade] if not in_lava \
+	var colors := [ash_color, bone_color, bone_shade, bone_color] if not in_lava \
 		else [Color("ffb347"), Color("ffe08a"), Color("ff6a2a"), ash_color]
 	for i in 22:
 		var out := Vector2.from_angle(randf() * TAU)
