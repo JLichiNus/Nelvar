@@ -26,6 +26,8 @@ const ENEMIES := {
 	"snowballs": {"scene": "res://enemies/snowball/snowball.tscn", "title": "Снежные шарики"},
 	# Comes with a web of its own at the cursor and sits in the crown over it.
 	"spider": {"scene": "res://enemies/spider/spider.tscn", "title": "Паук-тенётник (с сетью)"},
+	# On the ceiling over the cursor: the dark hall's, or a circle round the cursor off one.
+	"icicler": {"scene": "res://enemies/icicler/icicler.tscn", "title": "Сосульник (на потолке)"},
 }
 ## Who picks a mutation, as typed in commands.
 const OWNERS := {

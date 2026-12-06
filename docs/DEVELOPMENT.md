@@ -534,6 +534,28 @@ Snowball clump is three, so breaking it takes nobody over `max_alive` or its kin
   floor are `NelvarHuddleMark` and `NelvarChargeMark` (top_level, z −1), the art
   `NelvarSnowballArt` (front, side and back views). The console's `/spawn snowballs N`
   brings one band.
+- **Сосульник** (`enemies/icicler/`, the ice cave only) — the first enemy the spawner puts
+  on a ceiling: a kind with `NelvarEnemyKind.ceiling` comes only where
+  `NelvarGround.ceiling_at(point)` is not -1 (-1 on every map but the cave; the cave
+  answers almost everywhere: a hall's index, or halls.size() + a passage's, `CEILING_INSET`
+  off the walls and out of the sun). Its origin is
+  the shadow on the floor, the body `_height` over it. On the ceiling (`CEILING`, `AIM`:
+  `is_hidden()`, `is_airborne()`, no collision layer or mask, `_absorb` takes nothing,
+  pushes and holds do not reach it) the shadow crawls after the player, kept to the
+  ceiling it came under (`_ceiling`; with none, a `free_leash` circle). It drops on a
+  player on foot near it over `ground.is_firm_drop` (the cave adds the walls and melting
+  ice): `AIM` (snow from `$Snow`, the shadow, heap and ring in `NelvarIciclerMark`), `FALL`,
+  the impact on the player and on every `on_ground()` enemy in the ring. `STUCK` in the
+  floor it is on World besides Enemies (an obstacle), pushes are zeroed in
+  `_on_knockback`, hits are ×`stuck_damage_scale`, compression stops its clock; `RISE`;
+  then a ground enemy for good (mask World and Edges, grip-scaled steering like the
+  Snowballs): `CHASE` keeps `lance_distance`, `WINDUP` (a ray on World must be clear; the
+  strip is `NelvarIciclerThrustMark`, top_level, z −1), `THRUST` (the hit is checked
+  against the segment its point swept, `TIP_REACH` ahead of the origin; a slide collision
+  facing it is `WALL_STUCK`, an enemy at the point ends it), `RECOVER`; a push or a hold in
+  the windup or the thrust is `STAGGER`. Art: `NelvarIciclerArt` (cones painted per pose
+  with up to three stages of cracks by lost health; side on, the Visual tilts to the
+  aim). `/spawn icicler` puts it on the ceiling over the cursor.
 
 Every enemy extends `NelvarEnemy` (`enemies/enemy.gd`): health, a hit (flash and
 cry), knockback, the hold of R compression, death and the fall into a drop. A kind
@@ -698,6 +720,11 @@ Enemies:
   (`spider_snap_*`) and it lands on its back with a soft thump (`spider_thud_*`); it
   chitters when hit (`spider_hurt_*`) and dies curling up (`spider_death_*`). A web tears
   with a dry crackle (`web_tear_*`).
+- **Icicler** cracks overhead as it aims and louder as the ring fixes (`icicler_crack_*`),
+  lands with a deep thud and a ring of ice (`icicler_impact_*`), creaks out of the floor
+  (`icicler_rise_*`), scrapes into a rising whine in the windup (`icicler_windup_*`),
+  whistles in the thrust (`icicler_thrust_*`), clinks when hit (`icicler_hurt_*`) and
+  splits with a crack and falling pieces (`icicler_death_*`).
 - **Snowballs** rustle as they roll (`snow_roll_*`, quiet, only the rolling one nearest
   the player), creak as the icicle goes up (`snow_aim_*`), whistle it away
   (`icicle_throw_*`), and the icicle tinkles apart (`icicle_break_*`); a stab is a scrape
@@ -1077,7 +1104,9 @@ Playing it (`NelvarCaveMain`; the falls, the thin ice and the holes are the ice 
 - **Snow** takes marks (`NelvarSnowMarks`, asking `is_snow()`); snow
   falls through each hole in the roof while it is near the screen.
 - **Enemies:** Ice Hoppers (weight 3), Shield Bearers (weight 1, at most 2, only in
-  halls: `spawn_room` 110) and bands of 4–6 Snowballs (weight 1.5, at most 12 heads). The spawner only puts an enemy where the way on foot from the player is
+  halls: `spawn_room` 110), bands of 4–6 Snowballs (weight 1.5, at most 12 heads) and
+  Iciclers (weight 2, at most 4) on the dark ceiling (`ceiling_at`: any hall or passage
+  `CEILING_INSET` 28 off the walls, where `sun_at` is under 0.05). The spawner only puts an enemy where the way on foot from the player is
   short (`path_distance`: `NelvarCavePaths`, a grid of 32 searched again when the player moves on), not in
   the next passage behind a wall; hoppers never jump into a drop or onto melting ice,
   and die when blown into one. A hopper landing on thin ice leaves a crack that holds
@@ -1224,6 +1253,7 @@ godot --headless --path . --script tests/test_butterfly.gd
 godot --headless --path . --script tests/test_shark.gd
 godot --headless --path . --script tests/test_pterodactyl.gd
 godot --headless --path . --script tests/test_spider.gd
+godot --headless --path . --script tests/test_icicler.gd
 godot --headless --path . --script tests/test_shield_bearer.gd
 godot --headless --path . --script tests/test_snowballs.gd
 godot --headless --path . --script tests/test_hopper.gd

@@ -2,9 +2,9 @@ class_name NelvarCaveMain
 extends NelvarLocation
 ## The ice cave (developer setting "Запускать игру на Льду"): a maze of halls and
 ## winding passages cut into blue ice with dead creatures frozen into it. Mostly dusk (an
-## overlay multiplies it in; the player carries their own soft light); under holes in the
-## roof the sun shines in slanting shafts, snow falls and lies, pines grow. The big halls
-## are cold — frost, mist, ice pillars, geysers.
+## overlay multiplies it in); under holes in the roof the sun shines in slanting shafts,
+## snow falls and lies, pines grow. The big halls are cold — frost, mist, ice pillars,
+## geysers.
 ##
 ## The walls are solid: the cave's distance field gives the collision, the logic and the
 ## floor one boundary; the flight does not pass over them (it passes over the chasms, the
@@ -49,9 +49,6 @@ const HINT_OPEN := "Открытая вода не держит. Обойди и
 ## An eruption throws hoppers this far from the mouth, this hard.
 const BLAST_REACH := 110.0
 const BLAST_PUSH := 620.0
-## The player's own light: radius (world units), strength.
-const LIGHT_RADIUS := 190.0
-const LIGHT_STRENGTH := 0.85
 const DARK := Vector3(0.46, 0.52, 0.66)
 const MAX_RIPPLES := 12
 const MAX_FLARES := 8
@@ -474,7 +471,7 @@ func _process(delta: float) -> void:
 	material.set_shader_parameter("ripple_count", ripple_count)
 	var at := player.global_position / STEP
 	material.set_shader_parameter("strain", Vector3(at.x, at.y, strain))
-	# The light: the player's own, the geysers' warmth, the eruptions' flashes.
+	# The light: the geysers' warmth, the eruptions' flashes.
 	var flares: Array[Vector4] = []
 	var heat: Array[Vector4] = []
 	var center := player.global_position
@@ -496,7 +493,6 @@ func _process(delta: float) -> void:
 		heat.append(Vector4.ZERO)
 	var dusk := shade.backdrop_material()
 	dusk.set_shader_parameter("time", time)
-	dusk.set_shader_parameter("player", Vector4(at.x, at.y - 4.0, LIGHT_RADIUS / STEP, LIGHT_STRENGTH))
 	dusk.set_shader_parameter("flares", flares)
 	dusk.set_shader_parameter("flare_count", flare_count)
 	dusk.set_shader_parameter("heat", heat)

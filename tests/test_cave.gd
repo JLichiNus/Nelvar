@@ -44,6 +44,7 @@ func _run() -> void:
 		if index < 3:
 			_check_reach(data)
 			_check_faces(data)
+			_check_ceiling(data)
 		if index == 0:
 			_check_walls(data)
 			_check_field(data)
@@ -162,6 +163,33 @@ func _check_reach(data: NelvarCaveData) -> void:
 		if not _hall_reached(data, hall, wide_seen, 16.0):
 			narrow += 1
 	_check(narrow == 0, context + "%d halls only through ways narrower than a hopper" % narrow)
+
+
+## The Icicler's dark ceiling (ceiling_at): everywhere off the walls and out of the sun
+## of the holes, a hall's own index in a hall; it covers most of the floor.
+func _check_ceiling(data: NelvarCaveData) -> void:
+	var wrong := 0
+	var dark := 0
+	var open := 0
+	var y := data.bounds.position.y
+	while y < data.bounds.end.y:
+		var x := data.bounds.position.x
+		while x < data.bounds.end.x:
+			var point := Vector2(x, y)
+			if data.wall_depth(point) < -NelvarCaveData.CEILING_INSET:
+				open += 1
+			var ceiling := data.ceiling_at(point)
+			if ceiling >= 0:
+				dark += 1
+				var h := data.hall_at(point)
+				if (h >= 0 and h != ceiling) or data.sun_at(point) >= NelvarCaveData.CEILING_SUN \
+						or data.wall_depth(point) > -NelvarCaveData.CEILING_INSET:
+					wrong += 1
+			x += 48.0
+		y += 48.0
+	_check(wrong == 0 and dark > open * 0.6,
+		"Seed %d: dark ceiling at %d of %d floor points, %d of them wrong" % [data.world_seed,
+		dark, open, wrong])
 
 
 func _flood(data: NelvarCaveData, cell: float, open: Callable) -> Dictionary:

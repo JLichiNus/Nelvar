@@ -211,10 +211,13 @@ func _pick_spawn_point(kind: NelvarEnemyKind) -> Variant:
 	return null
 
 
-## Room for one of `kind` at the point: land, or lava for a swimmer.
+## Room for one of `kind` at the point: land, or lava for a swimmer; land under a dark
+## ceiling for one that lives on it.
 func _fits(kind: NelvarEnemyKind, point: Vector2) -> bool:
 	if kind.swims:
 		return _ground.can_swim_at(point, spawn_clearance)
+	if kind.ceiling and _ground.ceiling_at(point) < 0:
+		return false
 	return _ground.can_spawn_at(point, maxf(spawn_clearance, kind.spawn_room))
 
 

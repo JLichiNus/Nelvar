@@ -20,3 +20,6 @@ extends Resource
 ## spawner's own spawn_clearance: a big one that keeps to the halls (the Shield Bearer)
 ## asks more room than any passage has. 0 — the spawner's clearance.
 @export var spawn_room := 0.0
+## Lives on a dark ceiling (the Icicler): it comes only where NelvarGround.ceiling_at is not
+## -1. Without a map it comes anywhere.
+@export var ceiling := false

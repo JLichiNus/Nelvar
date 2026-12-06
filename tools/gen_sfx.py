@@ -1096,6 +1096,109 @@ def spider_death(variant: int) -> np.ndarray:
     return soft_edges(finish(sound, -5.0, 1.2), 0.005, 0.06)
 
 
+# --- the icicler (the ice cave) ---------------------------------------------------
+
+def ice_ring(t: np.ndarray, base: float, decay: float, rng: np.random.Generator) -> np.ndarray:
+    """A few inharmonic partials of a struck piece of ice, each dying at its own rate."""
+    ring = np.zeros(t.size)
+    for k, ratio in enumerate((1.0, 2.41, 3.87, 5.3)):
+        f = base * ratio * (1.0 + 0.01 * rng.standard_normal())
+        ring += np.sin(2 * np.pi * f * t + rng.random() * 6.28) * np.exp(-t / (decay / (1 + 0.6 * k))) / (1 + k)
+    return ring
+
+
+def icicler_crack(variant: int) -> np.ndarray:
+    """Ice cracking high overhead: a dry crackle of snaps, muffled and far, with a faint
+    creak under it (0.6 s)."""
+    rng = np.random.default_rng(75000 + variant)
+    t = seconds(0.6)
+    snaps = (rng.random(t.size) < glide(t, [(0, 0.0004), (0.2, 0.003), (0.6, 0.0002)])).astype(float)
+    snaps = bandpass(snaps, 2600 + 200 * variant, 1.5)
+    snaps /= np.max(np.abs(snaps)) + 1e-9
+    creak = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 180), (0.6, 140)])) / RATE)
+    creak *= 0.5 + 0.5 * np.sign(np.sin(2 * np.pi * 35 * t))
+    creak = lowpass(creak, 900.0)
+    creak /= np.max(np.abs(creak)) + 1e-9
+    sound = lowpass(snaps + 0.35 * creak * whoosh_envelope(t, 0.2), 5000.0)
+    return soft_edges(finish(sound, -6.0, 1.2), 0.005, 0.08)
+
+
+def icicler_impact(variant: int) -> np.ndarray:
+    """A heavy icicle driven into the floor: a deep thud, a crunch of snow and a ring of
+    ice over it (0.7 s)."""
+    rng = np.random.default_rng(76000 + variant)
+    t = seconds(0.7)
+    thud = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 120 + 8 * variant), (0.2, 55)])) / RATE) * np.exp(-t / 0.09)
+    crunch = bandpass(rng.standard_normal(t.size), 1800, 0.8) * np.exp(-t / 0.05)
+    ring = ice_ring(t, 1250 + 90 * variant, 0.35, rng)
+    ring /= np.max(np.abs(ring))
+    sound = thud + 0.6 * crunch + 0.3 * ring
+    return soft_edges(finish(sound, -2.0, 1.3), 0.001, 0.1)
+
+
+def icicler_rise(variant: int) -> np.ndarray:
+    """Pulled out of the ice: a grinding creak rising in pitch, ending in a pop (0.6 s)."""
+    rng = np.random.default_rng(77000 + variant)
+    t = seconds(0.6)
+    rate = glide(t, [(0, 30 + 4 * variant), (0.5, 70), (0.6, 80)])
+    grit = 0.5 + 0.5 * np.sign(np.sin(2 * np.pi * np.cumsum(rate) / RATE))
+    grind = bandpass(rng.standard_normal(t.size), glide(t, [(0, 700), (0.55, 1800)]), 3.0) * grit
+    grind /= np.max(np.abs(grind))
+    pop_at = 0.5
+    x = np.maximum(t - pop_at, 0)
+    pop = bandpass(rng.standard_normal(t.size), 2400, 1.5) * np.exp(-x / 0.012) * (t >= pop_at)
+    sound = grind * np.minimum(1.0, t / 0.4) * (t < pop_at + 0.02) + 1.2 * pop
+    return soft_edges(finish(sound, -5.0, 1.2), 0.01, 0.05)
+
+
+def icicler_windup(variant: int) -> np.ndarray:
+    """Ice scraping into a rising, ringing whine as it aims its point (0.6 s)."""
+    rng = np.random.default_rng(78000 + variant)
+    t = seconds(0.6)
+    freq = glide(t, [(0, 1500 + 100 * variant), (0.6, 3100 + 150 * variant)])
+    whine = np.sin(2 * np.pi * np.cumsum(freq) / RATE) * (0.7 + 0.3 * np.sin(2 * np.pi * 22 * t))
+    scrape = bandpass(rng.standard_normal(t.size), glide(t, [(0, 2500), (0.6, 5000)]), 2.0)
+    scrape /= np.max(np.abs(scrape))
+    swell = np.minimum(1.0, t / 0.45) ** 1.5
+    sound = (0.45 * whine + 0.6 * scrape) * swell
+    return soft_edges(finish(sound, -7.0), 0.02, 0.04)
+
+
+def icicler_thrust(variant: int) -> np.ndarray:
+    """A short, sharp whistle of the thrust through the air (0.25 s)."""
+    rng = np.random.default_rng(79000 + variant)
+    t = seconds(0.25)
+    air = bandpass(pink_noise(t.size, rng), glide(t, [(0, 2200 + 200 * variant), (0.25, 5200)]), 2.5)
+    air /= np.max(np.abs(air))
+    sound = air * whoosh_envelope(t, 0.07)
+    return soft_edges(finish(sound, -4.0), 0.002, 0.04)
+
+
+def icicler_hurt(variant: int) -> np.ndarray:
+    """A hit on ice: a bright clink with a tiny crack (0.25 s)."""
+    rng = np.random.default_rng(80000 + variant)
+    t = seconds(0.25)
+    ring = ice_ring(t, 1900 + 260 * variant, 0.08, rng)
+    ring /= np.max(np.abs(ring))
+    tick = bandpass(rng.standard_normal(t.size), 4200, 1.5) * np.exp(-t / 0.006)
+    sound = ring + 0.8 * tick
+    return soft_edges(finish(sound, -6.0, 1.1), 0.001, 0.03)
+
+
+def icicler_death(variant: int) -> np.ndarray:
+    """The icicle splits: a loud crack, pieces falling and tinkling on the floor (0.8 s)."""
+    rng = np.random.default_rng(81000 + variant)
+    t = seconds(0.8)
+    crack = bandpass(rng.standard_normal(t.size), 3000, 0.9) * np.exp(-t / 0.02)
+    sound = 1.2 * crack
+    for k in range(7):
+        at = 0.12 + 0.6 * rng.random() ** 1.5
+        x = np.maximum(t - at, 0)
+        piece = ice_ring(x, 1500 + 1800 * rng.random(), 0.06, rng) * (t >= at)
+        sound += piece / (1.5 + k * 0.3)
+    return soft_edges(finish(sound, -3.0, 1.2), 0.001, 0.08)
+
+
 # --- the snowballs (the ice cave) --------------------------------------------------
 
 def snow_crunch(t: np.ndarray, rng: np.random.Generator, density: float, centre: float) -> np.ndarray:
@@ -1512,6 +1615,14 @@ SOUNDS = {
     "web_tear": (web_tear, 2),
     "spider_hurt": (spider_hurt, 3),
     "spider_death": (spider_death, 2),
+
+    "icicler_crack": (icicler_crack, 2),
+    "icicler_impact": (icicler_impact, 2),
+    "icicler_rise": (icicler_rise, 2),
+    "icicler_windup": (icicler_windup, 2),
+    "icicler_thrust": (icicler_thrust, 2),
+    "icicler_hurt": (icicler_hurt, 3),
+    "icicler_death": (icicler_death, 2),
 
     "snow_roll": (snow_roll, 3),
     "snow_aim": (snow_aim, 2),

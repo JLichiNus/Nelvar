@@ -33,6 +33,11 @@ const PATH_CELL := 32.0
 ## second), the flight this much.
 const LEAP_RUN := 34.0
 const LEAP_FLY := 100.0
+## A dark ceiling (ceiling_at) keeps this far off the walls: the Icicler's shadow does not
+## crawl into them (the passages are 36..95 half wide).
+const CEILING_INSET := 28.0
+## Over this much sun (a hole in the roof) the ceiling is not dark.
+const CEILING_SUN := 0.05
 ## Physics layer 9 ("Walls"): the cave's walls are on it besides World, so a sight line
 ## can tell them from the things (the player's sight_mask).
 const WALL_SIGHT_LAYER := 256
@@ -530,6 +535,25 @@ func is_open_ground(point: Vector2, margin: float = 0.0) -> bool:
 func is_safe_landing(point: Vector2) -> bool:
 	return is_open_ground(point, 22.0) and wall_depth(point) < -26.0 \
 		and hole_depth(point) < -30.0 and melt_depth(point) < -16.0
+
+
+## The dark ceiling over the point (NelvarGround): all the cave is dark but the sun of the
+## holes in the roof. A hall's ceiling is its index, a passage's halls.size() + its index;
+## -1 under the sun and within CEILING_INSET of a wall.
+func ceiling_at(point: Vector2) -> int:
+	if wall_depth(point) > -CEILING_INSET or sun_at(point) >= CEILING_SUN:
+		return -1
+	var h := hall_at(point)
+	if h >= 0:
+		return h
+	var passage := int(passage_near(point).x)
+	return halls.size() + passage if passage >= 0 else -1
+
+
+## Firm to drop on (NelvarGround): besides the drops and the things, clear of the walls
+## and the pillars and off melting ice.
+func is_firm_drop(point: Vector2, radius: float) -> bool:
+	return wall_depth(point) < -radius and melt_depth(point) < -radius and super(point, radius)
 
 
 ## Ground a fall brings the player back to: off the lakes and the arches and bridges,

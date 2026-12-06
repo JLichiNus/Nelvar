@@ -65,6 +65,13 @@ func is_firm_drop(point: Vector2, radius: float) -> bool:
 	return true
 
 
+## The dark ceiling over the point (the ice cave's dark halls): its number, or -1 where
+## there is none. An ambusher that lives on a ceiling (the Icicler, NelvarEnemyKind.ceiling)
+## comes only under one and crawls only along its own. Most maps have none.
+func ceiling_at(_point: Vector2) -> int:
+	return -1
+
+
 ## How well the feet hold: 1 on ordinary ground, less on ice, where a push dies down
 ## slower and a landing slides on.
 func grip_at(_point: Vector2) -> float:
