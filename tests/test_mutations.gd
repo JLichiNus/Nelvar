@@ -5,6 +5,7 @@ extends "res://tests/support/nelvar_test.gd"
 ## Run: godot --headless --path . --script tests/test_mutations.gd
 
 const PLAYER_SCENE := preload("res://player/player.tscn")
+const DEVOURER_SCENE := preload("res://player/soul_devourer/soul_devourer.tscn")
 const HUD_SCENE := preload("res://ui/mutations/mutation_hud.tscn")
 
 
@@ -15,11 +16,12 @@ func _initialize() -> void:
 func _run() -> void:
 	_check_catalog()
 	_check_stats()
+	await _check_wanderers()
 	await _check_director()
 	await _check_player_stats()
 	await _check_hud()
 	await _check_run()
-	_finish("%d mutation checks; catalog, meter, choice, interception, versions, stats, HUD, run." % _checks)
+	_finish("%d mutation checks; catalog, cards per Wanderer, meter, choice, interception, versions, stats, HUD, run." % _checks)
 
 
 # VISION §3: no mutation is a pure gain or a pure loss, at any stage.
@@ -49,6 +51,58 @@ func _check_catalog() -> void:
 	for mutation in mutations:
 		favored[mutation.favored_version()] = true
 	_check(favored.size() == NelvarMutation.Version.size(), "Some version favours nothing")
+
+
+# Every card does something to the Wanderer it comes to: Air never gets the Soul
+# Devourer's souls, the Devourer never gets Air's flight (GDD §3.5).
+func _check_wanderers() -> void:
+	var air := await _spawn_player()
+	var devourer: NelvarPlayer = DEVOURER_SCENE.instantiate()
+	root.add_child(devourer)
+	await process_frame
+	var kits := {}
+	for stat: StringName in NelvarPlayer.COMMON_STATS + air.kit_stats() + devourer.kit_stats():
+		_check(NelvarStats.INFO.has(stat), "A Wanderer reads unknown stat %s" % stat)
+		kits[stat] = true
+	for stat: StringName in NelvarStats.INFO:
+		_check(kits.has(stat), "No Wanderer reads stat %s" % stat)
+	_check(not air.kit_stats().any(func(stat: StringName) -> bool: return stat in devourer.kit_stats()),
+		"Air and the Devourer share a kit stat")
+	for player: NelvarPlayer in [air, devourer]:
+		var director: NelvarMutationDirector = player.get_node("Mutations")
+		var cards := director.catalog()
+		var layers := {}
+		for mutation in cards:
+			layers[mutation.layer] = layers.get(mutation.layer, 0) + 1
+			_check(player.can_mutate(mutation), "%s gets %s that does nothing to it" % [player.name, mutation.id])
+		for layer in NelvarMutation.Layer.size():
+			_check(layers.get(layer, 0) >= 2, "%s has fewer than 2 cards of layer %d" % [player.name, layer])
+		for mutation in NelvarMutationCatalog.all():
+			if not player.can_mutate(mutation):
+				_check(director.find(mutation.id) == null, "%s can be offered %s" % [player.name, mutation.id])
+		# Many ripenings of every owner: nothing outside its cards comes.
+		director.set_seed(31)
+		director.pending_duration = 0.0
+		for i in 20:
+			if director.has_pending():
+				director.choose(0)
+			director.add_adaptation(director.threshold)
+		for entry in director.owned():
+			_check(player.can_mutate(entry["mutation"]), "%s received %s" % [player.name, entry["mutation"].id])
+	for mutation in NelvarMutationCatalog.all():
+		_check(air.can_mutate(mutation) or devourer.can_mutate(mutation), "%s fits no Wanderer" % mutation.id)
+	_check(not air.can_mutate(_mutation(&"greed")) and not devourer.can_mutate(_mutation(&"hollow_vortex")),
+		"Kit cards cross between Wanderers")
+	air.queue_free()
+	devourer.queue_free()
+	await process_frame
+
+
+func _mutation(id: StringName) -> NelvarMutation:
+	for mutation in NelvarMutationCatalog.all():
+		if mutation.id == id:
+			return mutation
+	return null
 
 
 func _check_stats() -> void:

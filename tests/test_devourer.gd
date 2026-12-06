@@ -23,11 +23,12 @@ func _run() -> void:
 	await _check_dash()
 	await _check_exodus()
 	await _check_souls()
+	await _check_mutations()
 	await _check_melee()
 	await _check_look()
 	if is_instance_valid(_world):
 		_world.free()
-	_finish("%d devourer checks; swipe, brand, dash and trail, exodus, souls: feed, kill, bonus, burnout, drop; melee: armor, heal, stun, bubbles; look: wisps, light, flight, hit, death." % _checks)
+	_finish("%d devourer checks; swipe, brand, dash and trail, exodus, souls: feed, kill, bonus, burnout, drop; mutations; melee: armor, heal, stun, bubbles; look: wisps, light, flight, hit, death." % _checks)
 
 
 func _devourer() -> NelvarSoulDevourer:
@@ -218,6 +219,45 @@ func _check_souls() -> void:
 		devourer.global_position = (soul as Node2D).global_position
 	await _wait(0.6)
 	_check(is_equal_approx(devourer.souls, 3.0), "The knocked-out soul was not taken back (%s)" % devourer.souls)
+
+
+# Its own mutations (GDD §3.5) change its abilities and souls; it heals for kills by itself.
+func _check_mutations() -> void:
+	var devourer := _devourer()
+	await _wait(0.05)
+	devourer.health = 50.0
+	devourer.register_kill()
+	_check(is_equal_approx(devourer.health, 50.0 + NelvarSoulDevourer.KILL_HEAL), "No innate heal for a kill")
+	devourer.stats.set_source(&"test", [
+		{"stat": &"swipe_cooldown", "percent": -50.0}, {"stat": &"dash_distance", "percent": 100.0},
+		{"stat": &"brand_cooldown", "percent": 50.0}, {"stat": &"exodus_rays", "flat": 10.0},
+		{"stat": &"soul_power", "percent": 100.0}, {"stat": &"soul_heal", "percent": 100.0},
+		{"stat": &"souls_lost", "flat": 1.0}, {"stat": &"burnout_delay", "percent": -50.0}])
+	devourer.souls = 10.0
+	_check(is_equal_approx(devourer.attack_damage(100.0), devourer.base_damage() * 1.2),
+		"Soul power did not double the souls' damage")
+	devourer.kit.try_swipe()
+	_check(is_equal_approx(devourer.kit.get("_cooldowns")[&"swipe"], devourer.kit.swipe_cooldown * 0.5),
+		"The swipe's pause did not follow the mutation")
+	devourer.kit.try_brand(devourer.global_position + Vector2(100.0, 0.0))
+	_check(is_equal_approx(devourer.ability_cooldown_left(&"brand"), devourer.kit.brand_cooldown * 1.5),
+		"The brand's cooldown did not follow the mutation")
+	_check(is_equal_approx(devourer.kit.dash_velocity().length(),
+		devourer.kit.dash_distance * 2.0 / devourer.kit.dash_time), "The dash did not go farther")
+	_check(is_equal_approx(devourer.stats.value(&"exodus_rays"), devourer.kit.exodus_max_souls + 10.0),
+		"Exodus rays did not grow")
+	_hopper(Vector2(300.0, 0.0))
+	devourer.set("_since_hit", NelvarSoulDevourer.BURNOUT_DELAY * 0.5 + 0.1)
+	_check(devourer.is_burning_out(), "Greed did not hasten the burnout")
+	devourer.set("_since_hit", 0.0)
+	devourer.health = 50.0
+	devourer.absorb_soul(1.0, NelvarSoulDevourer.SOUL_HEAL)
+	_check(is_equal_approx(devourer.health, 50.0 + NelvarSoulDevourer.SOUL_HEAL * 2.0),
+		"Soul heal did not double (%s)" % devourer.health)
+	var souls := devourer.souls
+	devourer.take_damage(10.0, Vector2(100.0, 0.0))
+	await _wait(0.05)
+	_check(is_equal_approx(devourer.souls, souls - 2.0), "A hit knocked out %s souls, not 2" % (souls - devourer.souls))
 
 
 func _check_melee() -> void:

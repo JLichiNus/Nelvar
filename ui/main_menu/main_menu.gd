@@ -501,7 +501,7 @@ func _open_morph(morph: NelvarPanelMorph) -> void:
 			button.focus_mode = Control.FOCUS_NONE
 	_morph = morph
 	if morph == _play_morph:
-		# Opens on the Wanderer chosen last, in its reality.
+		# Opens on the Wanderer looked at last (saved, so after a restart too), in its reality.
 		wanderer_panel.choose(GameSettings.wanderer)
 	morph.open()
 
@@ -534,7 +534,9 @@ func _on_morph_closed(morph: NelvarPanelMorph) -> void:
 
 
 ## A Wanderer is chosen: the menu turns into its reality, the wave starting at its slot.
-func _on_wanderer_shown(_id: StringName, reality: NelvarMenuElement, origin: Vector2) -> void:
+## It is remembered at once, «Начать» or not: the choice and the next launch open on it.
+func _on_wanderer_shown(id: StringName, reality: NelvarMenuElement, origin: Vector2) -> void:
+	GameSettings.set_wanderer(id)
 	_request_element(reality, _screen_to_uv(origin))
 
 
@@ -608,7 +610,7 @@ static func _ease_out(x: float) -> float:
 	return 1.0 - pow(1.0 - x, 3.0)
 
 
-## «Начать» on the Wanderer choice: a run as Wanderer `id`, remembered for the next one.
+## «Начать» on the Wanderer choice: a run as Wanderer `id` (already remembered on choosing).
 func _start_run(id: StringName) -> void:
 	GameSettings.set_wanderer(id)
 	for button: Button in _button_elements:

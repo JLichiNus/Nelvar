@@ -35,6 +35,16 @@ const BURNOUT_INTERVAL := 0.5
 const BURNOUT_RANGE := 700.0
 ## Ids of the abilities, in the HUD's order (abilities()).
 const ABILITY_IDS: Array[StringName] = [&"swipe", &"brand", &"dash", &"exodus"]
+## Врождённое лечение за убийство (ОЗ), сверх души, которая прилетит в грудь.
+const KILL_HEAL := 2.0
+## Характеристики набора Пожирателя, которые меняют мутации (GDD §3.5): его способности
+## и души. Мутации Воздуха (полёт, снаряды, волна, сжатие) ему не выпадают.
+const KIT_STATS: Array[StringName] = [
+	&"swipe_cooldown", &"swipe_damage", &"brand_cooldown", &"brand_damage", &"brand_range",
+	&"dash_cooldown", &"dash_distance", &"dash_damage", &"trail_damage",
+	&"exodus_cooldown", &"ray_damage", &"exodus_rays",
+	&"soul_power", &"soul_heal", &"burnout_delay", &"souls_lost",
+]
 
 ## Halves count; always within 0..MAX_SOULS.
 var souls: float:
@@ -88,8 +98,23 @@ func _use_abilities(delta: float) -> void:
 		kit.try_exodus()
 
 
+func kit_stats() -> Array[StringName]:
+	return KIT_STATS
+
+
 func _ability_stat_bases() -> Dictionary:
-	return {}
+	return {
+		&"kill_heal": KILL_HEAL,
+		&"swipe_cooldown": kit.swipe_cooldown,
+		&"brand_cooldown": kit.brand_cooldown,
+		&"brand_range": kit.brand_range,
+		&"dash_cooldown": kit.dash_cooldown,
+		&"dash_distance": kit.dash_distance,
+		&"exodus_cooldown": kit.exodus_cooldown,
+		&"exodus_rays": kit.exodus_max_souls,
+		&"burnout_delay": BURNOUT_DELAY,
+		&"souls_lost": LOST_SOULS,
+	}
 
 
 func abilities() -> Array[StringName]:
@@ -113,17 +138,17 @@ func is_airborne() -> bool:
 	return kit.is_dashing() or super()
 
 
-## True while souls are going out (enemies near, no hits for BURNOUT_DELAY): the HUD
-## flickers the last one.
+## True while souls are going out (enemies near, no hits for burnout_delay — BURNOUT_DELAY
+## before mutations): the HUD flickers the last one.
 func is_burning_out() -> bool:
-	return souls > 0.0 and _since_hit >= BURNOUT_DELAY and _enemies_near()
+	return souls > 0.0 and _since_hit >= stats.value(&"burnout_delay") and _enemies_near()
 
 
 ## Damage of an attack doing `percent`% of the base damage: the common multiplier, the
 ## souls' bonus and the low-health mutation.
 func attack_damage(percent: float) -> float:
 	var situational := stats.value(&"low_health_damage") if is_low_health() else 0.0
-	var soul_bonus := 1.0 + DAMAGE_PER_SOUL * floorf(souls)
+	var soul_bonus := 1.0 + DAMAGE_PER_SOUL * stats.value(&"soul_power") * floorf(souls)
 	return base_damage() * percent / 100.0 * stats.value(&"damage") * soul_bonus \
 		* maxf(1.0 + situational / 100.0, 0.1)
 
@@ -157,12 +182,13 @@ func world_node() -> Node:
 	return owner if owner != null else get_parent()
 
 
-## A dropped or flying soul reached the Devourer: `value` souls more and `heal` health.
+## A dropped or flying soul reached the Devourer: `value` souls more and `heal` health
+## (times the soul_heal mutations).
 func absorb_soul(value: float, heal_amount := 0.0) -> void:
 	if is_dead():
 		return
 	souls += value
-	heal(heal_amount)
+	heal(heal_amount * stats.value(&"soul_heal"))
 
 
 func _physics_process(delta: float) -> void:
@@ -207,7 +233,7 @@ func _enemies_near() -> bool:
 
 # Удар вышибает душу: она падает в стороне от удара, её можно подобрать.
 func _on_damaged(_amount: float, from: Vector2) -> void:
-	var lost := minf(LOST_SOULS, souls)
+	var lost := minf(floorf(stats.value(&"souls_lost")), souls)
 	if lost <= 0.0 or is_dead() or _knock_left > 0.0:
 		return
 	_knock_left = KNOCK_GAP

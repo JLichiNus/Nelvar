@@ -10,7 +10,7 @@ extends CharacterBody2D
 ##
 ## Another Wanderer is a script extending this one with a scene of its own
 ## (NelvarWanderers): it overrides the kit — _ready_abilities(), _use_abilities(),
-## _update_sounds(), _ability_stat_bases(), abilities(), ability_cooldown_left(),
+## _update_sounds(), _ability_stat_bases(), kit_stats(), abilities(), ability_cooldown_left(),
 ## is_ability_active(), reset_cooldowns() — and its scene has no Attacks, Sounds or
 ## flight timers (those fields stay null).
 
@@ -38,6 +38,22 @@ const LOW_HEALTH_SHARE := 0.3
 const STILL_SPEED := 12.0
 ## Armor (percent of a hit shrugged off) stops here, however mutations add up.
 const MAX_ARMOR := 80.0
+## Stats this script reads for every Wanderer: a mutation of them fits anyone. A kit's
+## own stats are kit_stats().
+const COMMON_STATS: Array[StringName] = [
+	&"move_speed", &"acceleration", &"max_health", &"damage", &"damage_taken",
+	&"invulnerability", &"armor", &"regen", &"kill_heal", &"adaptation_gain",
+	&"still_armor", &"moving_vulnerability", &"low_health_damage", &"low_health_speed",
+]
+## Air's kit reads these (its attacks and flight).
+const AIR_STATS: Array[StringName] = [
+	&"primary_cooldown", &"primary_spread", &"primary_damage", &"primary_projectiles",
+	&"projectile_speed", &"projectile_pierce",
+	&"wave_cooldown", &"wave_damage", &"wave_range", &"wave_size",
+	&"compression_cooldown", &"compression_damage", &"compression_range",
+	&"flight_duration", &"flight_cooldown", &"flight_speed", &"flight_unprotected",
+	&"air_damage", &"ground_damage",
+]
 
 @export_category("Movement")
 @export var speed: float = 300.0
@@ -550,6 +566,21 @@ func _init_stats() -> void:
 	bases.merge(_ability_stat_bases())
 	for stat in bases:
 		stats.set_base(stat, bases[stat])
+
+
+## The stats the kit's own abilities read (mutations of them do nothing to another kit).
+func kit_stats() -> Array[StringName]:
+	return AIR_STATS
+
+
+## True when every stat `mutation` changes does something to this Wanderer: a card of
+## another kit's abilities (Air's flight for the Soul Devourer) never comes to it.
+func can_mutate(mutation: NelvarMutation) -> bool:
+	for modifier in mutation.modifiers:
+		var stat: StringName = modifier["stat"]
+		if not (stat in COMMON_STATS or stat in kit_stats()):
+			return false
+	return true
 
 
 ## Base values of the kit's own stats (mutations change them): Air's attacks and flight.

@@ -229,7 +229,7 @@ func _check_wanderer_choice() -> void:
 	panel.hint_changed.connect(func(text: String) -> void: hints.append(text))
 	panel._ability_slots[2].grab_focus()
 	_check(hints.size() > 0 and hints.back().begins_with("Волна ветра."), "A focused ability shows no hint")
-	_check(settings.wanderer == NelvarWanderers.SOUL_DEVOURER, "Only looking at a Wanderer chose it for the next run")
+	_check(settings.wanderer == NelvarWanderers.AIR, "The Wanderer looked at is not remembered")
 
 	var escape := InputEventAction.new()
 	escape.action = &"ui_cancel"
@@ -237,6 +237,11 @@ func _check_wanderer_choice() -> void:
 	Input.parse_input_event(escape)
 	_check(await _until(func() -> bool: return menu._morph == null), "Esc did not close the Wanderer choice")
 	_check(not panel.visible and get_root().gui_get_focus_owner() == menu.play_button, "Closing did not go back to «Играть»")
+	menu.play_button.pressed.emit()
+	_check(await _until(func() -> bool: return menu._play_morph.progress == 1.0), "«Играть» did not open the Wanderer choice again")
+	_check(panel.chosen == NelvarWanderers.AIR, "Reopened, the choice forgot the Wanderer looked at before «Назад»")
+	Input.parse_input_event(escape)
+	_check(await _until(func() -> bool: return menu._morph == null), "Esc did not close the reopened Wanderer choice")
 	menu.queue_free()
 	await process_frame
 	settings.wanderer = was

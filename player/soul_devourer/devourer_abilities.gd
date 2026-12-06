@@ -101,11 +101,11 @@ func try_swipe() -> void:
 	var swipe := NelvarFlameSwipe.new()
 	world.add_child(swipe)
 	swipe.strike(_devourer, _devourer.global_position, _devourer.chest_lift(), _devourer.aim_direction, _sweep,
-		_devourer.attack_damage(swipe_damage_percent))
+		_devourer.attack_damage(swipe_damage_percent * _stat(&"swipe_damage")))
 	# Замах слева направо (sweep +1) — левой лапой, справа налево — правой.
 	_devourer.on_attack(&"swipe_l" if _sweep > 0 else &"swipe_r")
 	_sweep = -_sweep
-	_cooldowns[&"swipe"] = swipe_cooldown
+	_cooldowns[&"swipe"] = _stat(&"swipe_cooldown")
 	_devourer.voice.swipe.play()
 
 
@@ -119,8 +119,8 @@ func try_brand(at := Vector2.INF) -> void:
 	if world == null:
 		return
 	var brand := NelvarBrand.new()
-	brand.cast(_devourer, world, _brand_point(at), _devourer.attack_damage(brand_damage_percent))
-	_cooldowns[&"brand"] = brand_cooldown
+	brand.cast(_devourer, world, _brand_point(at), _devourer.attack_damage(brand_damage_percent * _stat(&"brand_damage")))
+	_cooldowns[&"brand"] = _stat(&"brand_cooldown")
 	_devourer.voice.brand_cast.play()
 	_devourer.on_attack(&"brand")
 
@@ -129,7 +129,7 @@ func try_brand(at := Vector2.INF) -> void:
 func _brand_point(at: Vector2) -> Vector2:
 	var from := _devourer.global_position
 	var offset := (at if at.is_finite() else _devourer.get_global_mouse_position()) - from
-	var target := from + offset.limit_length(brand_range)
+	var target := from + offset.limit_length(_stat(&"brand_range"))
 	if _devourer.sight_mask != 0:
 		var query := PhysicsRayQueryParameters2D.create(from, target, _devourer.sight_mask)
 		var hit := _devourer.get_world_2d().direct_space_state.intersect_ray(query)
@@ -157,7 +157,7 @@ func try_dash() -> void:
 	_afterimage_clock = 0.0
 	_trail = NelvarAshTrail.new()
 	_trail.devourer = _devourer
-	_trail.damage = _devourer.attack_damage(trail_damage_percent)
+	_trail.damage = _devourer.attack_damage(trail_damage_percent * _stat(&"trail_damage"))
 	NelvarDevourerHits.lay_on_ground(world, _trail)
 	_trail.trace(_devourer.global_position)
 	_ignite(world)
@@ -170,13 +170,13 @@ func try_dash() -> void:
 	_streak.frame_coords = Vector2i(0, view)
 	NelvarDevourerHits.lay_on_ground(world, _streak)
 	_streak.global_position = _devourer.get_aim_origin()
-	_cooldowns[&"dash"] = dash_cooldown
+	_cooldowns[&"dash"] = _stat(&"dash_cooldown")
 	_devourer.voice.dash.play()
 	_devourer.on_attack(&"dash")
 
 
 func dash_velocity() -> Vector2:
-	return _dash_direction * dash_distance / dash_time
+	return _dash_direction * _stat(&"dash_distance") / dash_time
 
 
 ## The body moved one physics step of the dash: the trail, the hits, the afterimages.
@@ -185,7 +185,7 @@ func dash_moved(delta: float) -> void:
 	if _trail != null and is_instance_valid(_trail):
 		_trail.trace(_devourer.global_position)
 	var world := _devourer.get_world_2d()
-	var damage := _devourer.attack_damage(dash_damage_percent)
+	var damage := _devourer.attack_damage(dash_damage_percent * _stat(&"dash_damage"))
 	for target in NelvarDevourerHits.in_circle(world, _devourer.global_position, dash_hit_radius):
 		var id := target.get_instance_id()
 		if _dash_hit.has(id):
@@ -252,9 +252,10 @@ func try_exodus() -> void:
 	if world == null:
 		return
 	_exodus = NelvarExodus.new()
-	_exodus.begin(_devourer, world, _devourer.attack_damage(ray_damage_percent), exodus_max_souls)
+	_exodus.begin(_devourer, world, _devourer.attack_damage(ray_damage_percent * _stat(&"ray_damage")),
+		roundi(_stat(&"exodus_rays")))
 	_exodus.released.connect(_on_exodus_released)
-	_cooldowns[&"exodus"] = exodus_cooldown
+	_cooldowns[&"exodus"] = _stat(&"exodus_cooldown")
 	_devourer.voice.exodus_gather.play()
 	_devourer.on_attack(&"exodus")
 
@@ -278,6 +279,12 @@ func _exit_tree() -> void:
 		_exodus.cancel()
 		(_devourer.body_visual as NelvarSoulDevourerBody).stop_attack()
 		_devourer.voice.cancel_exodus()
+
+
+# The ability's numbers after mutations: the exports above are their bases
+# (NelvarSoulDevourer._ability_stat_bases), the damage stats multiply the percents.
+func _stat(stat: StringName) -> float:
+	return _devourer.stats.value(stat)
 
 
 # --- тряска камеры ----------------------------------------------------------------

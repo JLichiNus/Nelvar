@@ -1,9 +1,11 @@
 class_name NelvarMutationCatalog
 extends RefCounted
-## Every mutation the Wanderer can get. Each one gains something and costs
+## Every mutation a Wanderer can get. Each one gains something and costs
 ## something; which side matters more depends on the version (see
 ## NelvarMutation.VERSION_WEIGHTS), so the same card is a gift for one
-## version and a curse for another.
+## version and a curse for another. A Wanderer is offered only the cards whose
+## stats it reads (NelvarPlayer.can_mutate): Air's attacks and flight never come to
+## the Soul Devourer, its souls and abilities never come to Air.
 ##
 ## Values are for stage I; stage II doubles them.
 
@@ -52,6 +54,24 @@ static func all() -> Array[NelvarMutation]:
 		M.create(&"long_reach", "Дальняя хватка", ABILITY, [
 			_pct(&"compression_range", 60), _pct(&"compression_damage", -25)]).described("Сжатие дотягивается дальше, но слабее."),
 
+		# --- Abilities of the Soul Devourer --------------------------------
+		M.create(&"heavy_paw", "Тяжёлая лапа", ABILITY, [
+			_pct(&"swipe_damage", 40), _pct(&"swipe_cooldown", 30)]).described("Взмах сильнее, но реже."),
+		M.create(&"quick_claws", "Частые когти", ABILITY, [
+			_pct(&"swipe_cooldown", -25), _pct(&"swipe_damage", -20)]).described("Взмахи чаще, но слабее."),
+		M.create(&"far_brand", "Дальнее клеймо", ABILITY, [
+			_pct(&"brand_range", 60), _pct(&"brand_damage", -25)]).described("Клеймо встаёт дальше, но слабее."),
+		M.create(&"deep_brand", "Глубокое клеймо", ABILITY, [
+			_pct(&"brand_damage", 50), _pct(&"brand_cooldown", 40)]).described("Клеймо сильнее, но перезаряжается дольше."),
+		M.create(&"long_dash", "Долгий рывок", ABILITY, [
+			_pct(&"dash_distance", 40), _pct(&"dash_cooldown", 35)]).described("Рывок дальше, но реже."),
+		M.create(&"smoldering_trail", "Тлеющий след", ABILITY, [
+			_pct(&"trail_damage", 80), _pct(&"dash_damage", -40)]).described("След жжёт сильнее, но сам рывок бьёт слабее."),
+		M.create(&"wide_exodus", "Широкий исход", ABILITY, [
+			_flat(&"exodus_rays", 10), _pct(&"exodus_cooldown", 30)]).described("Исход выпускает больше душ, но реже."),
+		M.create(&"swift_exodus", "Скорый исход", ABILITY, [
+			_pct(&"exodus_cooldown", -35), _pct(&"ray_damage", -25)]).described("Исход чаще, но лучи слабее."),
+
 		# --- Rules: change what the player is used to ----------------------
 		M.create(&"hollow_vortex", "Полый вихрь", RULE, [
 			_pct(&"flight_cooldown", -50), _pct(&"flight_duration", 30),
@@ -68,6 +88,12 @@ static func all() -> Array[NelvarMutation]:
 			_flat(&"low_health_damage", 60), _flat(&"low_health_speed", 25),
 			_pct(&"max_health", -15)],
 			["Ниже 30% здоровья: урон +60%, скорость +25%"], [], 1).described("На грани смерти сильнее и быстрее, но здоровья меньше."),
+		M.create(&"greed", "Алчность", RULE, [
+			_pct(&"soul_power", 50), _pct(&"burnout_delay", -50)],
+			[], ["Без ударов души гаснут через 3 с, а не 6"], 1).described("Души сильнее, но быстрее гаснут без ударов."),
+		M.create(&"fragile_vessel", "Хрупкий сосуд", RULE, [
+			_pct(&"soul_heal", 100), _flat(&"souls_lost", 1)],
+			[], ["Удар по тебе вышибает 2 души, а не 1"], 1).described("Души лечат вдвое сильнее, но удар вышибает две."),
 	]
 	return list
 
