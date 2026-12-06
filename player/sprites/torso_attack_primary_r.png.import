@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dbni2ideio1bu"
-path="res://.godot/imported/torso_attack_primary.png-827acc7cda6bc5b76790d1906359c331.ctex"
+uid="uid://ctfxkiw01vxl4"
+path="res://.godot/imported/torso_attack_primary_r.png-588a3ecaca1f63dde1f513a1261dd055.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://player/sprites/torso_attack_primary.png"
-dest_files=["res://.godot/imported/torso_attack_primary.png-827acc7cda6bc5b76790d1906359c331.ctex"]
+source_file="res://player/sprites/torso_attack_primary_r.png"
+dest_files=["res://.godot/imported/torso_attack_primary_r.png-588a3ecaca1f63dde1f513a1261dd055.ctex"]
 
 [params]
 

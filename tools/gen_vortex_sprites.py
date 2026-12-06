@@ -14,8 +14,9 @@ GROUND_SQUASH раз). Ближнее закрывает дальнее по z-�
   * vortex — смерч, кольца ветра и пыль: idle; move_f / move_b / move_l / move_r (идёт
              вперёд, пятится, шагает вправо или влево от взгляда — хвост смерча тянется
              против хода) и так же fly_*;
-  * torso  — торс, голова, гребень, кулаки: idle / move / fly и атаки (attack_primary —
-             ЛКМ, attack_wave — ПКМ, attack_compression — R).
+  * torso  — торс, голова, гребень, кулаки: idle / move / fly и атаки (attack_primary_r
+             и _l — ЛКМ, тычки правым и левым по очереди; attack_wave — ПКМ;
+             attack_compression — R).
 Кадров локомоции у всех анимаций поровну (LOCO_FRAMES) — тело синхронизирует слои.
 Смерч рисуется целиком (торс над ним качается и клонится — вырез под ним просвечивал
 бы), но под торсом у него нет контура. Торс рисуется вместе с верхом смерча: тот
@@ -65,9 +66,9 @@ LIGHT = LIGHT / np.linalg.norm(LIGHT)
 LOCO_FRAMES = 8
 # Слой и анимации: кадров, кадров в секунду, зациклена ли.
 VORTEX_ANIMS = ["idle"] + ["%s_%s" % (kind, way) for kind in ("move", "fly") for way in "fblr"]
-TORSO_ANIMS = ["idle", "move", "fly", "attack_primary", "attack_wave", "attack_compression"]
-FRAMES = {"attack_primary": 3, "attack_wave": 6, "attack_compression": 7}
-FPS = {"idle": 8.0, "move": 12.0, "fly": 16.0, "attack_primary": 15.0, "attack_wave": 18.0,
+TORSO_ANIMS = ["idle", "move", "fly", "attack_primary_r", "attack_primary_l", "attack_wave", "attack_compression"]
+FRAMES = {"attack_primary_r": 4, "attack_primary_l": 4, "attack_wave": 7, "attack_compression": 8}
+FPS = {"idle": 8.0, "move": 12.0, "fly": 16.0, "attack_primary": 20.0, "attack_wave": 18.0,
        "attack_compression": 14.0}
 
 
@@ -76,7 +77,10 @@ def frames_of(name):
 
 
 def fps_of(name):
-    return FPS[name.split("_")[0] if name not in FPS else name]
+    """attack_primary_r -> attack_primary, move_f -> move."""
+    while name not in FPS:
+        name = name.rsplit("_", 1)[0]
+    return FPS[name]
 
 
 def loops(name):
@@ -88,9 +92,10 @@ def loops(name):
 RAMP = [(75, 106, 142), (110, 156, 188), (165, 207, 220), (221, 238, 230), (251, 248, 232)]
 OUTLINE = (40, 54, 82)
 
-# Материалы. HIDDEN — неподвижная часть другого слоя: закрывает, но не рисуется.
-BODY, WIND, HIDDEN = 1, 2, 3
-MATERIALS = (BODY, WIND, HIDDEN)
+# Материалы. HIDDEN — неподвижная часть другого слоя: закрывает, но не рисуется. SMEAR —
+# смаз кулака в ударе: светлый след от того места, где он был, на тон светлее тела.
+BODY, WIND, HIDDEN, SMEAR = 1, 2, 3, 4
+MATERIALS = (BODY, WIND, HIDDEN, SMEAR)
 
 _YS, _XS = np.mgrid[0:DH, 0:DW]
 _XS = _XS + 0.5
@@ -211,7 +216,9 @@ class Scene:
                 mats[y, x] = best
                 light = self.val[block].ravel()[own].mean()
                 tone = 1 if light < 0.15 else 2 if light < 0.62 else 3
-                if self.far[block].ravel()[own].mean() > 0.5:
+                if best == SMEAR:
+                    tone = max(tone, 2) + 1
+                elif self.far[block].ravel()[own].mean() > 0.5:
                     tone -= 1
                 tones[y, x] = tone
 
@@ -278,9 +285,13 @@ class Pose:
     flutter: float = 0.0            # фаза трепета гребня
     flutter_amp: float = 0.6
     links: bool = True              # ветер от плеч к кулакам
+    smear_r: tuple = ()             # путь смаза к правому кулаку (точки), пусто — нет
+    smear_l: tuple = ()
 
 
 def _mix(a, b, t):
+    if isinstance(a, tuple) and (not a or not b or isinstance(a[0], tuple)):
+        return a if t < 0.5 else b
     if isinstance(a, bool):
         return a if t < 0.5 else b
     if isinstance(a, tuple):
@@ -327,6 +338,9 @@ def torso(sc, pose, mat=BODY):
     sc.chain(pts, 2.6, 0.9, mat, steps=18)
     if mat == HIDDEN:
         return
+    for path, fist, r in ((pose.smear_r, pose.fist_r, pose.r_r), (pose.smear_l, pose.fist_l, pose.r_l)):
+        if path:
+            sc.chain(list(path) + [fist], r * 0.3, r * 0.85, SMEAR, steps=18)
     sc.sphere(pose.fist_r, pose.r_r, BODY)
     sc.sphere(pose.fist_l, pose.r_l, BODY)
     # Блик-поток по груди.
@@ -506,54 +520,117 @@ def trail(sc, pts, tone=3, steps=12):
         sc.dot(sample3(pts, k / (steps - 1)), RAMP[tone if k > steps // 3 else tone - 1])
 
 
-# ЛКМ: короткий тычок правым кулаком, с костяшек срывается порыв.
-PRIMARY = [
-    (replace(IDLE_REST, yaw=0.25, fist_r=(3.5, 21.0, 8.0), links=False), None),
-    (replace(IDLE_REST, yaw=-0.3, lean=0.1, head=(0.6, 0.0, 0.0), fist_r=(14.0, 23.0, 3.0), crest=1.15,
-             links=False), lambda sc: (puff(sc, (17.5, 23.0, 3.0), 2.6, 8, 0.0), sc.dot((20.5, 23.0, 3.0), RAMP[4]))),
-    (replace(IDLE_REST, yaw=-0.12, fist_r=(10.5, 22.0, 6.0), flutter=0.6),
-     lambda sc: puff(sc, (19.5, 23.0, 3.0), 3.6, 6, 0.1, 3)),
+def dashes(sc, start, direction, rows, length=3, tone=3):
+    """Штрихи ветра вдоль удара: из каждой точки rows (сдвиг по Y, Z) — отрезок вперёд."""
+    for dy, dz in rows:
+        for j in range(length):
+            sc.dot(_add(_add(start, (0.0, dy, dz)), direction, j * 1.7), RAMP[tone if j else tone - 1])
+
+
+def _flip(v):
+    return (v[0], v[1], -v[2])
+
+
+def mirror(pose):
+    """Та же поза зеркально: левый кулак делает то, что делал правый."""
+    return replace(pose, yaw=-pose.yaw, head=_flip(pose.head),
+                   fist_r=_flip(pose.fist_l), fist_l=_flip(pose.fist_r), r_r=pose.r_l, r_l=pose.r_r,
+                   smear_r=tuple(_flip(p) for p in pose.smear_l), smear_l=tuple(_flip(p) for p in pose.smear_r))
+
+
+# Эффекты кадров атак — функции (сцена, сторона): side -1 зеркалит их по Z.
+
+# ЛКМ: тычок. Замах — плечо назад, другой кулак прикрывает; удар — кулак выброшен вперёд
+# к линии прицела, за ним светлый смаз, с костяшек срывается кольцо порыва; потом отдача.
+# Удерживаемая ЛКМ чередует кулаки (attack_primary_r / _l).
+JAB = [
+    (replace(IDLE_REST, yaw=0.32, head=(-0.3, 0.0, 0.0), fist_r=(2.0, 22.0, 8.0), fist_l=(5.5, 23.0, -6.0),
+             links=False), None),
+    (replace(IDLE_REST, yaw=-0.35, lean=0.14, head=(0.9, -0.2, 0.0), fist_r=(15.5, 23.5, 2.0), r_r=3.4,
+             fist_l=(-3.5, 22.0, -8.5), crest=1.2, flutter=0.3, links=False,
+             smear_r=((3.0, 22.0, 7.5), (9.0, 23.0, 4.5))),
+     lambda sc, side: (puff(sc, (19.5, 23.5, 2.0 * side), 2.8, 10, 0.0),
+                       dashes(sc, (21.5, 23.5, 2.0 * side), (1.0, 0.0, 0.0), ((0.0, 0.0),), 2, 4))),
+    (replace(IDLE_REST, yaw=-0.28, lean=0.1, head=(0.7, 0.0, 0.0), fist_r=(14.0, 23.0, 2.5), r_r=3.2,
+             fist_l=(-3.0, 22.0, -8.5), crest=1.15, flutter=0.5, links=False),
+     lambda sc, side: (puff(sc, (21.0, 23.5, 2.0 * side), 3.8, 8, 0.06, 3),
+                       dashes(sc, (24.0, 23.5, 2.0 * side), (1.0, 0.0, 0.0), ((-2.0, 0.0), (2.0, 0.0)), 2, 3))),
+    (replace(blend(IDLE_REST, replace(IDLE_REST, yaw=-0.2), 0.5), fist_r=(10.0, 22.0, 6.0), flutter=0.7), None),
 ]
 
-# ПКМ: широкий мах правым кулаком сверху вниз-вперёд — волна срывается дугой.
-WAVE_UP = replace(IDLE_REST, lean=-0.12, yaw=0.3, head=(-0.4, 0.3, 0.0), fist_r=(1.5, 35.0, 7.0),
-                  fist_l=(-5.0, 20.0, -9.0), links=False)
+# ПКМ: мах сверху. Замах — кулак уходит назад и вверх, корпус откидывается, гребень
+# вздыблен; удар — кулак падает вперёд через дугу (длинный смаз), перед Вихрем
+# расходится волна; проводка уносит кулак вниз через корпус, потом он собирается.
+WAVE_STRIKE = replace(IDLE_REST, lean=0.26, yaw=-0.3, head=(1.0, -0.4, 0.0), fist_r=(14.0, 21.5, 2.0), r_r=3.5,
+                      fist_l=(-5.5, 21.0, -8.5), crest=1.35, crest_lift=0.6, flutter=0.45, links=False)
+WAVE_FOLLOW = replace(IDLE_REST, lean=0.22, yaw=-0.42, head=(0.8, -0.4, 0.0), fist_r=(10.5, 16.5, -4.0),
+                      fist_l=(-5.0, 21.5, -8.5), crest=1.25, crest_lift=0.4, flutter=0.75, links=False)
 WAVE = [
-    (WAVE_UP, None),
-    (replace(WAVE_UP, yaw=0.15, fist_r=(7.0, 33.0, 6.0), flutter=0.2),
-     lambda sc: trail(sc, [(0.0, 36.5, 7.0), (4.0, 36.0, 6.5), (7.5, 34.0, 6.0)], 4)),
-    (replace(IDLE_REST, lean=0.22, yaw=-0.25, head=(0.8, -0.3, 0.0), fist_r=(13.5, 21.0, 2.5),
-             fist_l=(-5.5, 20.5, -9.0), crest=1.3, crest_lift=0.6, flutter=0.4, links=False),
-     lambda sc: (trail(sc, [(4.0, 36.0, 6.5), (11.0, 30.0, 4.5), (14.5, 24.0, 3.0)], 3),
-                 arc(sc, (0.0, 0.0, 0.0), 15.0, -0.9, 0.9, 21.0, 4))),
-    (replace(IDLE_REST, lean=0.2, yaw=-0.2, fist_r=(13.0, 19.5, 3.0), fist_l=(-5.0, 20.5, -9.0),
-             crest=1.25, crest_lift=0.5, flutter=0.6, links=False),
-     lambda sc: arc(sc, (0.0, 0.0, 0.0), 19.0, -1.0, 1.0, 20.0, 3, steps=26)),
-    (replace(IDLE_REST, lean=0.08, fist_r=(10.0, 20.0, 5.5), flutter=0.8),
-     lambda sc: arc(sc, (0.0, 0.0, 0.0), 22.0, -0.8, 0.8, 19.0, 2, steps=12)),
-    (replace(IDLE_REST, fist_r=(8.5, 20.5, 7.5), flutter=1.0), None),
+    (replace(IDLE_REST, lean=-0.14, yaw=0.45, lift=0.3, head=(-0.6, 0.3, 0.0), fist_r=(-2.0, 30.0, 8.5),
+             fist_l=(5.0, 22.0, -7.0), crest_lift=0.9, flutter=0.05, links=False), None),
+    (replace(IDLE_REST, lean=-0.2, yaw=0.38, lift=0.5, head=(-0.6, 0.4, 0.0), fist_r=(0.5, 37.5, 6.0), r_r=3.2,
+             fist_l=(5.0, 22.5, -7.0), crest_lift=1.2, flutter=0.15, links=False, smear_r=((-2.0, 30.0, 8.5),)),
+     lambda sc, side: ring(sc, (0.5, 37.5, 6.0), 3.5, 3.5, 0.2, span=2.0, segs=1, tone=3)),
+    (replace(WAVE_STRIKE, smear_r=((0.5, 37.5, 6.0), (6.5, 35.5, 5.0), (11.5, 29.0, 3.0))),
+     lambda sc, side: (arc(sc, (0.0, 0.0, 0.0), 16.0, -0.95, 0.95, 21.0, 4, steps=26),
+                       arc(sc, (0.0, 0.0, 0.0), 13.0, -0.6, 0.6, 24.0, 3, steps=12))),
+    (replace(WAVE_STRIKE, fist_r=(14.5, 19.0, 1.0), flutter=0.6),
+     lambda sc, side: (arc(sc, (0.0, 0.0, 0.0), 20.0, -1.05, 1.05, 20.0, 4, steps=32),
+                       arc(sc, (0.0, 0.0, 0.0), 17.0, -0.8, 0.8, 22.5, 3, steps=16))),
+    (replace(WAVE_FOLLOW, smear_r=((14.5, 19.0, 1.0),)),
+     lambda sc, side: arc(sc, (0.0, 0.0, 0.0), 23.5, -1.0, 1.0, 19.5, 3, steps=22)),
+    (replace(blend(WAVE_FOLLOW, IDLE_REST, 0.55), flutter=0.9),
+     lambda sc, side: arc(sc, (0.0, 0.0, 0.0), 26.0, -0.8, 0.8, 19.0, 2, steps=10)),
+    (replace(blend(WAVE_FOLLOW, IDLE_REST, 0.85), flutter=1.0), None),
 ]
 
-# R: кулаки взмывают над головой и собирают вихрь, потом вместе сжимают его вперёд.
-COMP_UP = replace(IDLE_REST, lean=-0.15, head=(-0.3, 0.4, 0.0), fist_r=(1.5, 36.5, 4.5),
-                  fist_l=(1.0, 36.5, -4.5), links=False)
-COMP_PUSH = replace(IDLE_REST, lean=0.25, head=(0.8, -0.2, 0.0), fist_r=(14.0, 24.0, 2.6),
-                    fist_l=(13.5, 24.0, -2.6), r_r=2.9, r_l=2.8, crest=1.3, crest_lift=0.6, links=False)
+# R: сжатие. Кулаки опускаются (замах), взлетают над головой и закручивают вихрь — кольцо
+# над головой сжимается; потом оба кулака выброшены вперёд и сходятся, сдавливая сгусток
+# ветра между ними; потом собирается.
+COMP_UP = replace(IDLE_REST, lean=-0.18, lift=0.4, head=(-0.3, 0.4, 0.0), fist_r=(1.0, 40.0, 5.0),
+                  fist_l=(0.5, 40.0, -5.0), r_r=3.1, r_l=3.0, crest_lift=0.8, links=False)
+COMP_PUSH = replace(IDLE_REST, lean=0.28, head=(0.9, -0.3, 0.0), fist_r=(15.0, 25.0, 2.4),
+                    fist_l=(14.5, 25.0, -2.4), r_r=3.2, r_l=3.1, crest=1.3, crest_lift=0.6, links=False)
+
+
+def _gather(sc, y, radius, phase, tone):
+    """Вихрь над головой: два витка спирали стягиваются к центру."""
+    ring(sc, (1.2, y, 0.0), radius, radius, phase, span=1.6, segs=3, tone=tone)
+    for k in range(6):
+        a = TAU * (phase + k / 6)
+        r = radius * 0.45
+        sc.dot((1.2 + r * math.cos(a), y + 0.8, r * math.sin(a)), RAMP[tone - 1])
+
+
 COMPRESSION = [
-    (replace(IDLE_REST, fist_r=(6.5, 25.0, 8.0), fist_l=(2.0, 25.0, -8.5), links=False), None),
-    (replace(blend(IDLE_REST, COMP_UP, 0.6), flutter=0.15),
-     lambda sc: ring(sc, (1.0, 37.0, 0.0), 8.0, 8.0, 0.1, span=1.6, tone=3)),
-    (replace(COMP_UP, flutter=0.3), lambda sc: ring(sc, (1.0, 40.5, 0.0), 6.0, 6.0, 0.45, span=1.8, tone=4)),
-    (replace(blend(COMP_UP, COMP_PUSH, 0.45), flutter=0.5),
-     lambda sc: trail(sc, [(1.0, 41.0, 0.0), (7.0, 38.0, 0.0), (12.0, 31.0, 0.0)], 3)),
-    (replace(COMP_PUSH, flutter=0.7), lambda sc: (puff(sc, (18.5, 24.0, 0.0), 3.0, 10, 0.0),
-                                                  sc.dot((21.5, 24.0, 0.0), RAMP[4]))),
-    (replace(COMP_PUSH, fist_r=(13.5, 24.0, 2.4), fist_l=(13.0, 24.0, -2.4), flutter=0.85),
-     lambda sc: puff(sc, (19.0, 24.0, 0.0), 1.8, 6, 0.25)),
-    (replace(blend(COMP_PUSH, IDLE_REST, 0.7), flutter=1.0), None),
+    (replace(IDLE_REST, lift=-0.8, lean=0.1, fist_r=(5.0, 16.5, 9.5), fist_l=(3.0, 16.5, -9.5), links=False), None),
+    (replace(IDLE_REST, lean=-0.1, fist_r=(3.0, 29.0, 8.0), fist_l=(2.0, 29.0, -8.0), crest_lift=0.4,
+             flutter=0.15, links=False, smear_r=((5.0, 18.0, 9.5),), smear_l=((3.0, 18.0, -9.5),)),
+     lambda sc, side: ring(sc, (1.2, 33.0, 0.0), 10.0, 10.0, 0.1, span=1.4, segs=2, tone=3)),
+    (replace(COMP_UP, flutter=0.3), lambda sc, side: _gather(sc, 44.0, 7.5, 0.35, 4)),
+    (replace(COMP_UP, fist_r=(1.0, 41.0, 3.4), fist_l=(0.5, 41.0, -3.4), flutter=0.45),
+     lambda sc, side: (_gather(sc, 45.5, 4.5, 0.6, 4), sc.dot((1.2, 46.0, 0.0), RAMP[4]))),
+    (replace(COMP_PUSH, flutter=0.6, smear_r=((1.0, 41.0, 3.4), (9.0, 35.0, 2.8)),
+             smear_l=((0.5, 41.0, -3.4), (8.5, 35.0, -2.8))),
+     lambda sc, side: (puff(sc, (19.5, 25.0, 0.0), 3.4, 10, 0.0),
+                       dashes(sc, (21.5, 25.0, 0.0), (1.0, 0.0, 0.0), ((-2.0, 0.0), (2.0, 0.0)), 2, 4))),
+    (replace(COMP_PUSH, fist_r=(14.5, 25.0, 1.7), fist_l=(14.0, 25.0, -1.7), flutter=0.72),
+     lambda sc, side: (puff(sc, (19.0, 25.0, 0.0), 2.2, 10, 0.25), sc.dot((19.0, 25.0, 0.0), RAMP[4]))),
+    (replace(COMP_PUSH, fist_r=(14.5, 25.0, 1.5), fist_l=(14.0, 25.0, -1.5), flutter=0.85),
+     lambda sc, side: puff(sc, (18.5, 25.0, 0.0), 1.2, 6, 0.4)),
+    (replace(blend(COMP_PUSH, IDLE_REST, 0.65), flutter=1.0), None),
 ]
 
-ATTACKS = {"attack_primary": PRIMARY, "attack_wave": WAVE, "attack_compression": COMPRESSION}
+ATTACKS = {
+    "attack_primary_r": JAB,
+    # Левый: зеркало правого, а отдача — к обычной стойке (правый кулак впереди).
+    "attack_primary_l": [(mirror(pose), effect) for pose, effect in JAB[:-1]]
+    + [(replace(IDLE_REST, yaw=0.12, fist_l=(4.0, 22.0, -8.0), flutter=0.7), None)],
+    "attack_wave": WAVE,
+    "attack_compression": COMPRESSION,
+}
+# Левый тычок зеркалит и эффекты.
+MIRRORED = {"attack_primary_l"}
 LOCO = {"idle": idle_pose, "move": move_pose, "fly": fly_pose}
 
 
@@ -569,7 +646,7 @@ def torso_frame(view, name, i, hide=True):
         pose, effect = ATTACKS[name][i]
         torso(sc, pose)
         if effect is not None:
-            effect(sc)
+            effect(sc, -1 if name in MIRRORED else 1)
     return sc.render()
 
 
@@ -632,7 +709,8 @@ def composite(view, vortex_name, torso_name, i, j=None):
 PREVIEW = {
     "idle": ("idle", "idle"), "move_f": ("move_f", "move"), "move_b": ("move_b", "idle"),
     "move_r": ("move_r", "idle"), "fly_f": ("fly_f", "fly"), "fly_b": ("fly_b", "idle"),
-    "attack_primary": ("idle", "attack_primary"), "attack_wave": ("idle", "attack_wave"),
+    "attack_primary_r": ("idle", "attack_primary_r"), "attack_primary_l": ("idle", "attack_primary_l"),
+    "attack_wave": ("idle", "attack_wave"),
     "attack_compression": ("idle", "attack_compression"),
 }
 

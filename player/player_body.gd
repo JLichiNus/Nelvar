@@ -8,8 +8,8 @@ extends NelvarWandererBody
 ## move_b, move_r, move_l, в полёте fly_*) — хвост тянется против хода, так что Вихрь,
 ## который пятится и стреляет, выглядит пятящимся. Бег и Напор раскручивают смерч.
 ## Торс играет ожидание, ход вперёд (move), полёт (fly) — кадр в кадр со смерчем — или
-## атаку поверх них; доиграв её, возвращается к ним. Корпус парит над смерчем, качаясь на
-## тексель.
+## атаку поверх них; доиграв её, возвращается к ним. Тычки ЛКМ чередуют кулаки
+## (attack_primary_r, attack_primary_l). Корпус парит над смерчем, качаясь на тексель.
 
 ## Анимация атаки с большим приоритетом не прерывается меньшей.
 const ATTACK_PRIORITY := {
@@ -29,8 +29,13 @@ const RUN_SPIN := 4.0 / 3.0
 ## Shown while running or flying (the player's WindTrail).
 @export var wind_trail: CPUParticles2D
 
-# Текущая анимация атаки корпуса; пусто — корпус повторяет локомоцию.
+# Текущая анимация атаки корпуса (attack_primary_l, не attack_primary); пусто — корпус
+# повторяет локомоцию.
 var _attack_animation := &""
+# Атака, которую она играет (ключ ATTACK_PRIORITY).
+var _attack := &""
+# Следующий тычок — левым.
+var _left_jab := false
 var _hover_time := 0.0
 var _momentum := 0.0
 var _running := false
@@ -91,11 +96,14 @@ func animate(direction: Vector2, aim_direction: Vector2, airborne: bool, running
 
 
 func play_attack(animation_name: StringName) -> void:
-	if _attack_animation != &"" \
-			and ATTACK_PRIORITY[_attack_animation] > ATTACK_PRIORITY[animation_name]:
+	if _attack != &"" and ATTACK_PRIORITY[_attack] > ATTACK_PRIORITY[animation_name]:
 		return
+	_attack = animation_name
 	_attack_animation = animation_name
-	torso_sprite.play(StringName("%s_%d" % [animation_name, view]))
+	if animation_name == &"attack_primary":
+		_attack_animation = &"attack_primary_l" if _left_jab else &"attack_primary_r"
+		_left_jab = not _left_jab
+	torso_sprite.play(StringName("%s_%d" % [_attack_animation, view]))
 	# play() не перезапускает ту же анимацию, если она ещё не доиграла.
 	torso_sprite.set_frame_and_progress(0, 0.0)
 
@@ -120,6 +128,7 @@ func fall(duration: float, tint: Color) -> void:
 
 
 func die() -> void:
+	_attack = &""
 	_attack_animation = &""
 	for sprite: AnimatedSprite2D in [vortex_sprite, torso_sprite]:
 		sprite.play(StringName("idle_%d" % view))
@@ -148,4 +157,5 @@ func _play_synced(sprite: AnimatedSprite2D, base: StringName) -> void:
 
 func _on_torso_animation_finished() -> void:
 	if String(torso_sprite.animation).begins_with(String(_attack_animation) + "_"):
+		_attack = &""
 		_attack_animation = &""

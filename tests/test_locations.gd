@@ -363,7 +363,8 @@ func _check_air_body(name: String, player: NelvarPlayer) -> void:
 		return
 	var layers := {
 		body.vortex_sprite: ["idle", "move_f", "move_b", "move_l", "move_r", "fly_f", "fly_b", "fly_l", "fly_r"],
-		body.torso_sprite: ["idle", "move", "fly"] + NelvarPlayerBody.ATTACK_PRIORITY.keys().map(func(key: StringName) -> String: return String(key)),
+		body.torso_sprite: ["idle", "move", "fly", "attack_primary_r", "attack_primary_l", "attack_wave",
+			"attack_compression"],
 	}
 	for sprite: AnimatedSprite2D in layers:
 		var bases: Array = layers[sprite]
@@ -393,4 +394,15 @@ func _check_air_body(name: String, player: NelvarPlayer) -> void:
 	body.animate(Vector2.LEFT, Vector2.DOWN, false, false)
 	_check(body.torso_sprite.animation == &"attack_wave_6" and body.vortex_sprite.animation == &"move_r_6",
 		"%s: Air's wave while stepping plays %s / %s" % [name, body.torso_sprite.animation, body.vortex_sprite.animation])
+	# The wave is stronger than a jab: the jab waits. Then held LMB jabs right, left, right.
+	body.play_attack(&"attack_primary")
+	_check(body.torso_sprite.animation == &"attack_wave_6", "%s: a jab cut Air's wave short" % name)
+	var jabs: Array[StringName] = []
+	for i in 3:
+		body._on_torso_animation_finished()
+		body.torso_sprite.play(&"idle_6")
+		body.play_attack(&"attack_primary")
+		jabs.append(body.torso_sprite.animation)
+	_check(jabs == [&"attack_primary_r_6", &"attack_primary_l_6", &"attack_primary_r_6"],
+		"%s: Air's jabs go %s" % [name, jabs])
 

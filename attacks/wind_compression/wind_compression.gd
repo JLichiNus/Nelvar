@@ -18,6 +18,7 @@ const SHEET_TEXEL := NelvarPixelArt.FIGURE_TEXEL
 const ARC_RADIUS := 69.0  # = COMPRESSION_RADIUS (46) * 1.5 из gen_attack_sprites.py
 const ARC_HALF_ANGLE := deg_to_rad(64.0)  # как A в compression_frame()
 const VORTEX_SCRIPT := preload("res://attacks/wind_compression/compression_vortex.gd")
+const CURLS_SCRIPT := preload("res://fx/wind_projectile_trail.gd")
 
 @export_category("Motion")
 @export var approach_distance: float = 220.0
@@ -45,6 +46,15 @@ const VORTEX_SCRIPT := preload("res://attacks/wind_compression/compression_vorte
 @export var approach_air_rate: float = 70.0
 @export var squeeze_air_rate: float = 60.0
 @export var impact_air_burst: int = 14
+## Завитки (как шлейф ЛКМ): срываются с задней кромки серпов при сближении, разлетаются
+## при ударе и с каждым тиком, разлетаются, когда сжатие отпускает.
+@export var approach_curl_rate: float = 90.0
+@export var impact_curl_burst: int = 18
+@export var tick_curl_burst: int = 3
+@export var release_curl_burst: int = 14
+## Ударная волна при ударе: кольцо до этого радиуса за shock_time.
+@export var shock_radius: float = 96.0
+@export var shock_time: float = 0.34
 
 @export_category("Sound")
 ## The hold loop rises from the first pitch to the second over the squeeze:
@@ -64,6 +74,8 @@ var _fade_start_alpha := 1.0
 var _anim_time := 0.0
 var _air: CompressionVortex
 var _air_carry := 0.0
+var _curls: NelvarWindProjectileTrail
+var _curl_carry := 0.0
 
 @onready var axis: Node2D = $Axis
 @onready var wave_a: Node2D = $Axis/WaveA
@@ -139,6 +151,7 @@ func _update_approach() -> void:
 		lerpf(approach_start_alpha, 1.0, t)
 	)
 	_emit_air(approach_air_rate, _emit_arc_puff)
+	_emit_curls()
 	if t >= 1.0:
 		_impact()
 
@@ -146,6 +159,10 @@ func _update_approach() -> void:
 func _impact() -> void:
 	_deal_damage(impact_damage)
 	_spurt(impact_air_burst, 1.0)
+	if _air != null and is_instance_valid(_air):
+		_air.emit_ring(global_position, shock_radius, shock_time)
+	if _curls != null and is_instance_valid(_curls):
+		_curls.burst_at(global_position, impact_curl_burst, Vector2(90.0, 210.0))
 	if not _is_target_alive(_target):
 		_start_fade()
 		return
@@ -175,6 +192,8 @@ func _update_squeeze() -> void:
 			_ticks_done += 1
 			_deal_damage(tick_damage)
 			_spurt(5, 0.7)
+			if _curls != null and is_instance_valid(_curls):
+				_curls.burst_at(global_position, tick_curl_burst, Vector2(50.0, 110.0))
 			if not _is_target_alive(_target):
 				_start_fade()
 				return
@@ -192,6 +211,9 @@ func _start_fade() -> void:
 	_fade_sounds()
 	if _air != null and is_instance_valid(_air):
 		_air.release()
+	# Сжатие отпускает: сдавленный воздух разлетается завитками.
+	if _curls != null and is_instance_valid(_curls):
+		_curls.release(global_position, Vector2.ZERO, release_curl_burst)
 	_enter_phase(Phase.FADE)
 
 
@@ -259,6 +281,11 @@ func _setup_air() -> void:
 	_air.swirl = 1.0 if randf() < 0.5 else -1.0
 	parent.add_child(_air)
 	parent.move_child(_air, get_index())
+	_curls = CURLS_SCRIPT.new()
+	_curls.lifetime = Vector2(0.3, 0.6)
+	_curls.curl_radius = 3.4
+	parent.add_child(_curls)
+	parent.move_child(_curls, get_index())
 
 
 func _emit_air(rate: float, emit: Callable) -> void:
@@ -268,6 +295,22 @@ func _emit_air(rate: float, emit: Callable) -> void:
 	while _air_carry >= 1.0:
 		_air_carry -= 1.0
 		emit.call()
+
+
+# Сближение: завитки срываются с задней кромки серпов и остаются позади, закручиваясь.
+func _emit_curls() -> void:
+	if _curls == null or not is_instance_valid(_curls):
+		return
+	_curl_carry += get_physics_process_delta_time() * approach_curl_rate
+	while _curl_carry >= 1.0:
+		_curl_carry -= 1.0
+		var wave: Node2D = wave_a if randf() < 0.5 else wave_b
+		var angle := ARC_HALF_ANGLE * randf_range(-0.95, 0.95)
+		var local := Vector2.from_angle(angle) * ARC_RADIUS * randf_range(0.72, 0.85)
+		var at := wave.to_global(local - Vector2(ARC_RADIUS, 0.0))
+		var facing := wave.global_transform.x.normalized()
+		var side := wave.global_transform.y.normalized() * signf(angle)
+		_curls.emit_puff(at, -facing * randf_range(20.0, 70.0) + side * randf_range(10.0, 50.0), facing)
 
 
 # Сближение: линии скорости — штрихи срываются с задней кромки серпов

@@ -73,8 +73,9 @@ The mutation director and the player have small console-only methods
 
 ## Player
 
-`player/player.tscn` is drawn from two animated layers: legs play the
-locomotion, the torso follows it or plays an attack on top. The node origin is
+`player/player.tscn` is drawn from two animated layers of a 3D model in 24 views
+(`tools/gen_vortex_sprites.py`): the vortex plays the locomotion, the torso follows it or
+plays an attack on top. The node origin is
 at the feet, under a circular collider of `NelvarPlayer.BODY_RADIUS`; aiming
 and attacks start from the body center (`AimPivot`).
 `player.gd` keeps movement, flight, health and level; three child nodes hold
@@ -85,6 +86,15 @@ player calls them from its own `_process`/`_physics_process`. The attacks
 (`NelvarWindProjectile`, `NelvarWindWave`, `NelvarWindCompression`) take the
 player's numbers through a typed `setup()` and go into the scene the player
 was placed in (its `owner`), so they stay in the world as the player moves.
+Their air is not in the sprites: curling puffs (`fx/wind_projectile_trail.gd`) trail the
+shot, peel off the wave's back edge, run ahead of it as it slows, burst where it hits and
+where it breaks up, and trail the compression's arcs, burst on its impact and ticks and
+scatter when it lets go; `CompressionVortex` adds its speed lines, the swirl around the
+target and the shock ring of the impact. The attacks' sheets (`tools/gen_attack_sprites.py`)
+keep only the arcs' leading edges solid; behind them run streaks of wind.
+`tests/vortex_shots.gd` (not a test) saves frame strips of the three attacks; it needs a
+display, and a headless compositor keeps the window off the screen (the command is in the
+script). Run it with `--fixed-fps 60`, or the slow screenshots stretch the time between frames.
 
 The player reads its characteristics from `NelvarStats`
 (`mutations/stats.gd`) instead of its own exports, so that mutations can change
