@@ -7,7 +7,7 @@ extends NelvarMorphPanel
 ##
 ## Left, one slot per reality in the menu's order — a reality with no Wanderer yet is an
 ## empty dim frame. In the middle the chosen Wanderer itself, turning to the cursor. Right,
-## its card: the style of play in a line or two over the name in its reality's lettering,
+## its card: the name in its reality's lettering over the style of play in a line or two,
 ## health, armour and speed in numbers (read from the Wanderer's scene, never written
 ## twice), its passive (if it has one) set apart from its four abilities — pointed at or
 ## focused, an ability's description shows in the hint frame.
@@ -25,7 +25,7 @@ const REALITIES: Array[NelvarMenuElement] = [
 	preload("res://core/realities/ice.tres"),
 ]
 const STAT_NAMES: Array[String] = ["Здоровье", "Броня", "Скорость"]
-## The style of play always has room for this many lines, its text down by the name: the
+## The style of play always has room for this many lines, its text up by the name: the
 ## card does not jump from one Wanderer to another.
 const STYLE_LINES := 3
 const STAT_FONT_SIZE := 22

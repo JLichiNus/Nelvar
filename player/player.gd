@@ -543,8 +543,14 @@ func _damage_taken_multiplier() -> float:
 		situational -= stats.value(&"still_armor")
 	else:
 		situational += stats.value(&"moving_vulnerability")
-	var shield := 1.0 - clampf(stats.value(&"armor"), 0.0, MAX_ARMOR) / 100.0
+	var shield := 1.0 - clampf(current_armor(), 0.0, MAX_ARMOR) / 100.0
 	return stats.value(&"damage_taken") * maxf(1.0 + situational / 100.0, 0.1) * shield
+
+
+## The armour that counts now (percent of a hit shrugged off, before MAX_ARMOR): the stat;
+## a Wanderer may add to it by the situation (the Sculptor's Твердь).
+func current_armor() -> float:
+	return stats.value(&"armor")
 
 
 func _regenerate(delta: float) -> void:

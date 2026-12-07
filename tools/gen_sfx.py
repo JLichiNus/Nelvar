@@ -684,8 +684,77 @@ def soul_lost(variant: int) -> np.ndarray:
     return finish(soft_edges(highpass(voice, 120.0), 0.002, 0.06), -3.0)
 
 
+# --- Sculptor: stone, soil and wood ----------------------------------------
+
+def sculptor_hammer_swing(variant: int) -> np.ndarray:
+    rng = np.random.default_rng(30000 + variant)
+    t = seconds(0.35)
+    air = svf(pink_noise(t.size, rng), glide(t, [(0, 350), (0.12, 1500 + variant * 90), (0.35, 350)]), 0.8, "low")
+    air /= np.max(np.abs(air))
+    return finish(soft_edges(air * whoosh_envelope(t, 0.11), 0.005, 0.05), -4.0)
+
+
+def sculptor_hammer_hit(variant: int) -> np.ndarray:
+    rng = np.random.default_rng(31000 + variant)
+    t = seconds(0.4)
+    hit = boom(t, rng, 0.0, 0.11, 105 + 5 * variant)
+    stone = highpass(pink_noise(t.size, rng), 900) * np.exp(-t / 0.035)
+    gravel = crackle(t, rng, 65) * np.exp(-t / 0.12)
+    return finish(soft_edges(hit + 0.8 * stone + 0.45 * gravel, 0.001, 0.06), -3.0, drive=1.2)
+
+
+def sculptor_spikes(variant: int) -> np.ndarray:
+    rng = np.random.default_rng(32000 + variant)
+    t = seconds(0.6)
+    rumble = lowpass(pink_noise(t.size, rng), 180) * np.exp(-t / 0.25)
+    cracks = np.zeros_like(t)
+    for onset in np.linspace(0.015, 0.34, 7):
+        dt = np.maximum(t - onset, 0)
+        cracks += (t >= onset) * highpass(rng.standard_normal(t.size), 1200) * np.exp(-dt / 0.009) * 0.25
+    sound = 2.0 * rumble + cracks + 0.25 * crackle(t, rng, 60) * np.exp(-t / 0.25)
+    return finish(soft_edges(sound, 0.001, 0.08), -3.0, drive=1.1)
+
+
+def sculptor_roots(variant: int) -> np.ndarray:
+    rng = np.random.default_rng(33000 + variant)
+    t = seconds(0.7)
+    freq = glide(t, [(0, 145 + variant * 8), (0.3, 95), (0.7, 70)])
+    phase = 2 * np.pi * np.cumsum(freq) / RATE
+    groan = (np.sin(phase) + 0.35 * np.sin(2.03 * phase)) * whoosh_envelope(t, 0.1)
+    soil = lowpass(pink_noise(t.size, rng), 1800) * whoosh_envelope(t, 0.07)
+    sound = 0.5 * groan + soil + 0.5 * crackle(t, rng, 40) * np.exp(-t / 0.3)
+    return finish(soft_edges(sound, 0.004, 0.08), -4.0)
+
+
+def sculptor_palisade_stance(_variant: int) -> np.ndarray:
+    rng = np.random.default_rng(34000)
+    t = seconds(0.6)
+    rumble = svf(pink_noise(t.size, rng), glide(t, [(0, 100), (0.6, 320)]), 0.8, "low")
+    rumble /= np.max(np.abs(rumble))
+    phase = 2 * np.pi * np.cumsum(glide(t, [(0, 48), (0.6, 85)])) / RATE
+    sound = (rumble + 0.35 * np.sin(phase)) * (t / 0.6) ** 1.5
+    return finish(soft_edges(sound, 0.01, 0.003), -3.0)
+
+
+def sculptor_palisade(variant: int) -> np.ndarray:
+    rng = np.random.default_rng(35000 + variant)
+    t = seconds(1.2)
+    hit = boom(t, rng, 0, 0.3, 85 + variant * 4)
+    fracture = highpass(pink_noise(t.size, rng), 600) * np.exp(-t / 0.12)
+    debris = crackle(t, rng, 85) * np.exp(-t / 0.45)
+    rumble = lowpass(pink_noise(t.size, rng), 230) * np.exp(-t / 0.4)
+    return finish(soft_edges(1.4 * hit + fracture + 0.7 * debris + rumble, 0.001, 0.15), -1.0, drive=1.5)
+
+
 # name -> (builder, variants); 0 variants = a single file <name>.wav.
 SOUNDS = {
+    "sculptor_hammer_swing": (sculptor_hammer_swing, 3),
+    "sculptor_hammer_hit": (sculptor_hammer_hit, 3),
+    "sculptor_spikes": (sculptor_spikes, 2),
+    "sculptor_roots": (sculptor_roots, 2),
+    "sculptor_palisade_stance": (sculptor_palisade_stance, 0),
+    "sculptor_palisade": (sculptor_palisade, 2),
+
     "runner_step": (runner_step, 4),
     "runner_chirp": (runner_chirp, 2),
     "runner_dash": (runner_dash, 2),

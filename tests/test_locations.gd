@@ -227,11 +227,25 @@ func _check_wanderer_choice() -> void:
 	_check(ids == [&"momentum", &"primary", &"wave", &"flight", &"compression"],
 		"The card does not show Air's Напор and its four abilities: %s" % [ids])
 	await _check_hints_fit(menu, panel)
+	var earth: Button = panel._slots[NelvarWanderers.SCULPTOR]
+	earth.grab_focus()
+	_check(panel.chosen == NelvarWanderers.SCULPTOR, "Focusing the earth slot did not choose the Sculptor")
+	_check(await _until(func() -> bool: return menu._shown.id == &"earth"), "The menu did not turn into earth for the Sculptor")
+	_check(panel.stats_of(NelvarWanderers.SCULPTOR) == Vector3(160.0, 30.0, 240.0), "The Sculptor's stats are not its scene's")
+	ids.clear()
+	for ability_slot in panel._ability_slots:
+		if ability_slot.visible:
+			ids.append(ability_slot.ability.id)
+	_check(ids == [&"firmness", &"hammer", &"spikes", &"roots", &"palisade"],
+		"The card does not show the Sculptor's Твердь and its four abilities: %s" % [ids])
+	await _check_hints_fit(menu, panel)
+	slot.grab_focus()
+	await _until(func() -> bool: return menu._shown.id == &"air")
 	var empty := 0
 	for child in panel.slots.get_children():
 		if child is Button and (child as Button).disabled:
 			empty += 1
-	_check(panel.slots.get_child_count() == 4 and empty == 2, "Not one slot per reality, the two without a Wanderer empty")
+	_check(panel.slots.get_child_count() == 4 and empty == 1, "Not one slot per reality, the one without a Wanderer empty")
 	var hints: Array[String] = []
 	panel.hint_changed.connect(func(text: String) -> void: hints.append(text))
 	panel._ability_slots[2].grab_focus()

@@ -180,6 +180,44 @@ the dash's ignition, Exodus' flash and soul bursts) are `NelvarFlipbook` (`fx/fl
 The souls' HUD is `NelvarSoulBar` beside the HP bar: twenty cells of soul-fire drawn by
 `soul_bar.gdshader` in art pixels, like the intolerance capsule.
 
+The Sculptor (`player/sculptor/`, GDD §2.4) is the Earth version's Wanderer, built the same way.
+Its art is a 3D model too (`tools/gen_sculptor_sprites.py`: a stone titan — a wooden frame in
+stone armour, a helmet with glowing eyes, moss on the pauldrons, a long two-handed hammer on its
+right shoulder), every animation in 24 views. Its legs and arms are placed by two-bone inverse
+kinematics (`ik()`): a pose sets the feet and the hands, the knees and elbows find themselves, so
+the walk is a real stride. The sheets are one per animation, a row per view; no `.tres` is
+written: `NelvarSculptorBody.frames()` cuts the `SpriteFrames` from them the first time and keeps
+them for the whole game. The body plays `idle` standing and `move` walking either way; attacks
+over them with Air's priority rule: `hammer`, `spikes`, `roots`, `palisade` (the stance, holding
+its last frame) and `palisade_release`; `hurt` (priority 0) and `death`. Its flash is
+`sculptor_flash.gdshader`. `tests/sculptor_shots.gd` (not a test) saves screenshots of all of it
+in the thicket.
+
+**Твердь**: `NelvarSculptor.firmness()` is 1 standing still and 0 at its full walking speed or
+faster; `current_armor()` (a hook of `NelvarPlayer`, which every hit reads before `MAX_ARMOR`)
+adds `FIRM_ARMOR` times it. The HUD shows it beside the HP bar (`NelvarFirmnessBar`, five stone
+blocks drawn by `firmness_bar.gdshader`, where the souls and Напор are).
+
+**Abilities** (`sculptor_abilities.gd`, node `Abilities`): cooldowns, damage percentages, the
+windups of the hammer and the ridge (counted in its own `_physics_process`, so a blow lands
+even when no key is read), the slowdown they and the stance give (`speed_scale()`, applied as
+`ability_speed_scale`) and the camera shake. The attacks are in
+`attacks/sculptor/`, built in code: `NelvarHammerBlow` (a screen-space sector from the ground
+under the Sculptor, stuns once per `STUN_GAP` like the swipe, turns bubbles back with
+`deflect(direction, &"earth")`), `NelvarSpikeRidge` (spikes one after another along a line,
+each hitting what stands near it once per ridge), `NelvarRootRow` (one row at a time: every
+physics frame it roots the ground enemies inside it with `NelvarEnemy.apply_root()`, hurts them
+every `TICK` and coils `root_grip.png` round their feet; a new row withers the old one) and
+`NelvarPalisade` (the stance with its ring, then a spike under every enemy in the ground ellipse
+`radius × radius / 2`, killing it whatever its health; five spikes of `boss_damage` for the Only
+One). Things that grow out of the ground (spikes, tendrils) stand among the map's `Actors`
+(`NelvarSculptorHits.stand()`), so they sort with the enemies by their feet; flat marks are laid
+on the ground like the Devourer's. **Roots** are a rule of every enemy (`enemies/enemy.gd`):
+`apply_root(duration)` keeps it from moving and from being pushed, and `_on_root()` lets it
+break off what would carry it away — the Runner loses its dash and stops walking, the Hopper
+cannot jump (it crouches and stands again); attacks from the spot (the Whistler's bubbles)
+go on.
+
 ## The run
 
 Everything about the Wanderer that must outlive a location — health, level and
@@ -467,6 +505,18 @@ The Soul Devourer (node `Voice`, `NelvarDevourerSounds` — not `Sounds`, which
   the souls' falling wail (`devourer_exodus_release_*`).
 - **Souls**: one knocked out by a hit gives a falling whimper (`soul_lost_*`); one
   entering the chest is silent.
+
+The Sculptor (node `Voice`, `NelvarSculptorSounds`): stone and wood.
+
+- **Hammer (LMB)**: a heavy low whoosh on the windup (`sculptor_hammer_swing_*`) and a thud
+  with a stone crack and gravel when the blow lands on anything (`sculptor_hammer_hit_*`).
+- **Ridge of spikes (RMB)**: a rumble under a run of stone cracks, heard on the ridge
+  (`sculptor_spikes_*`, `NelvarSpikeRidge`).
+- **Roots (Shift)**: a wooden groan with soil crumbling, heard on the row (`sculptor_roots_*`).
+- **Palisade (R)**: a rising rumble of the ground through the stance
+  (`sculptor_palisade_stance.wav`), cut off by the spikes — a boom of cracking stone and falling
+  debris (`sculptor_palisade_*`, at the Sculptor).
+
 
 Enemies:
 
@@ -927,6 +977,8 @@ folder: it has a `.gdignore`). Install their dependencies with
 | `gen_vortex_sprites.py` | the Air Wanderer's sheets from its 3D model, two layers: `player/sprites/vortex_<animation>.png` (the vortex: idle, move and fly each way relative to the facing) and `torso_<animation>.png` (idle, move, fly and the attacks), a row per view, a column per frame, and their `SpriteFrames` `player_vortex_frames.tres`, `player_torso_frames.tres` (uids kept); `--preview FILE` also writes both layers together in six views enlarged, `--preview-only FILE` only that |
 | `gen_devourer_attacks.py` | the Soul Devourer's attack art in `attacks/soul_devourer/`: the swipe (24 angles x 2 swings), the brand's sigil, blast and scorch, the dash's flames, Exodus' flash, rays (24 angles) and bursts, the soul; `--preview DIR` also writes them enlarged |
 | `gen_devourer_sprites.py` | the Soul Devourer's sheets `player/soul_devourer/sprites/devourer_<animation>.png` (idle and the attacks; a row per view, a column per frame) and their `SpriteFrames` `devourer_frames.tres`; `--preview FILE` also writes every animation's frames in six views enlarged, `--preview-only FILE` only that |
+| `gen_sculptor_attacks.py` | the Sculptor's attack art in `attacks/sculptor/`: the hammer's shock arc (24 angles) and crack, the ridge's spike, the roots' clumps, tendrils and grip, the Palisade's spike, ring and burst; `--preview DIR` also writes them enlarged |
+| `gen_sculptor_sprites.py` | the Sculptor's sheets `player/sculptor/sprites/sculptor_<animation>.png` (a row per view, a column per frame; the game cuts its `SpriteFrames` itself); `--preview FILE` also writes six views enlarged, `--preview-only FILE --anims=…` only that |
 | `gen_attack_sprites.py` | the sheets of the three attacks `attacks/*/…_sheet.png`; `--preview FILE` also writes an enlarged preview |
 | `gen_sfx.py` | sound effects, see [Effects](#effects) |
 | `gen_boss_sfx.py` | the boss's sounds, see [Boss sounds](#boss-sounds) |
@@ -975,6 +1027,7 @@ godot --headless --path . --script tests/test_whistler.gd
 godot --headless --path . --script tests/test_runner.gd
 godot --headless --path . --script tests/test_hopper.gd
 godot --headless --path . --script tests/test_devourer.gd
+godot --headless --path . --script tests/test_sculptor.gd
 godot --headless --path . --script tests/test_momentum.gd
 godot --headless --path . --script tests/test_settings.gd
 godot --headless --path . --script tests/test_ui.gd
@@ -1077,6 +1130,15 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   nothing without souls; souls cap, add damage, burn out only near enemies, are knocked out by
   a hit (once per gap) and taken back, healing; armor cuts a hit; the swipe stuns once per gap
   and turns a bubble back, while the brand bursts one.
+- **Sculptor** — its attacks and Твердь with Hoppers: the hammer winds up slowed, hits the
+  sector ahead only and not past its reach, stuns, and pauses between blows; standing still its
+  armour is 40 points higher, at half its speed 20, at its speed or running none, never past the
+  limit, and it regenerates; the ridge waits for the Sculptor to reach the
+  ground, hits along its length once each and not beside it; the roots hold the ground enemies
+  in their row (no moving, no push), hurt them every tick, and a new row withers the old one,
+  letting go; the Palisade does nothing with no enemy around, roots the Sculptor in a
+  vulnerable stance, then kills those inside its ground ellipse at once; every animation in
+  every view, the HUD's icons and Твердь, the hit and the death.
 - **Settings** — every setting survives saving and loading (on a file of the test's
   own, `GameSettings.path`; the player's cfg is checked unchanged), a missing file
   gives the defaults, old keys carry over, bad values are clamped or ignored, a file

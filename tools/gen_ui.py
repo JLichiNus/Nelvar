@@ -16,7 +16,7 @@
 import math
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
 FONT_DIR = ROOT / "assets" / "fonts"
@@ -2098,7 +2098,102 @@ def icon_momentum():
     return px, ()
 
 
-def make_ability_icons():
+
+# Земля: камень, охра и мох, согласованные со шрифтом стихии.
+EARTH_OUTLINE = (34, 24, 20)
+BG_EARTH = [(16, 17, 12), (31, 35, 21), (49, 56, 30), (72, 80, 41), (101, 108, 55), (142, 145, 78)]
+STONE = (160, 142, 116)
+LIGHT_STONE = (214, 200, 170)
+DARK_STONE = (92, 80, 70)
+WOOD = (110, 75, 45)
+MOSS = (88, 140, 60)
+
+
+def _earth_poly(px, points, color):
+    mask = Image.new("1", (ICON_SIZE, ICON_SIZE))
+    ImageDraw.Draw(mask).polygon(points, fill=1)
+    for y in range(ICON_SIZE):
+        for x in range(ICON_SIZE):
+            if mask.getpixel((x, y)):
+                px[(x, y)] = color
+
+
+def _earth_hammer(px):
+    _stroke(px, [(18, 21), (13, 15), (10, 11)], 4, 4, [(1, WOOD)], steps=40)
+    _thin(px, [(19, 20), (14, 16), (11, 11)], [(1, (180, 135, 80))])
+    _earth_poly(px, [(3, 6), (6, 3), (15, 2), (19, 5), (17, 12), (13, 14), (4, 12)], DARK_STONE)
+    _earth_poly(px, [(4, 6), (7, 4), (15, 3), (17, 5), (15, 10), (5, 11)], STONE)
+    _earth_poly(px, [(5, 6), (7, 4), (15, 3), (14, 5)], LIGHT_STONE)
+    _earth_poly(px, [(5, 10), (8, 9), (9, 10), (14, 9), (15, 10), (13, 12), (5, 12)], (122, 106, 90))
+
+
+def icon_hammer():
+    px = {}
+    _thin(px, [(19, 3), (23, 9), (21, 16)], [(1, (190, 172, 142))])
+    _earth_hammer(px)
+    return px, ()
+
+
+def icon_spikes():
+    px = {}
+    _stroke(px, [(2, 20), (11, 17), (21, 13)], 3, 3, [(1, DARK_STONE)], steps=40)
+    for x, y, w, h in [(4, 19, 2, 4), (9, 17, 3, 7), (15, 15, 3, 10), (20, 13, 3, 12)]:
+        _earth_poly(px, [(x-w, y), (x, y-h), (x+w, y)], STONE)
+        _earth_poly(px, [(x, y-h), (x, y-1), (x-w+1, y-1)], LIGHT_STONE)
+    for x, y in [(3, 22), (8, 20), (13, 19), (19, 16)]:
+        px[(x, y)] = (190, 172, 142)
+    return px, ()
+
+
+def icon_roots():
+    px = {}
+    _stroke(px, [(3, 21), (10, 18), (17, 21), (21, 19)], 3, 2, [(1, DARK_STONE)], steps=50)
+    _stroke(px, [(7, 20), (2, 13), (5, 5), (12, 5), (20, 5), (20, 15), (13, 16), (10, 16), (9, 13)], 4, 2, [(1, WOOD)], steps=180)
+    _thin(px, [(6, 17), (3, 10), (8, 5), (14, 6)], [(1, (190, 145, 87))])
+    _stroke(px, [(16, 20), (18, 16), (21, 14), (22, 11)], 3, 1, [(1, (146, 104, 62))], steps=50)
+    px[(5, 20)] = MOSS
+    px[(18, 20)] = MOSS
+    return px, ()
+
+
+def icon_palisade():
+    px = {}
+    _earth_poly(px, [(2, 18), (4, 8), (9, 19)], DARK_STONE)
+    _earth_poly(px, [(15, 19), (20, 7), (22, 18)], STONE)
+    _earth_poly(px, [(5, 20), (8, 5), (12, 18)], STONE)
+    _earth_poly(px, [(9, 20), (13, 1), (17, 20)], DARK_STONE)
+    _earth_poly(px, [(10, 19), (13, 2), (13, 18)], LIGHT_STONE)
+    _earth_poly(px, [(13, 2), (16, 19), (13, 18)], STONE)
+    _earth_poly(px, [(3, 20), (6, 18), (9, 20), (12, 19), (15, 20), (19, 18), (22, 20), (20, 22), (4, 22)], (160, 142, 116))
+    for pt in [(2, 16), (5, 15), (19, 15), (22, 17), (7, 22), (17, 22)]:
+        px[pt] = LIGHT_STONE
+    return px, ()
+
+
+def icon_firmness():
+    px = {}
+    # Земля с трещинами.
+    _earth_poly(px, [(0, 17), (24, 17), (24, 23), (0, 23)], (72, 60, 50))
+    _thin(px, [(2, 19), (5, 18)], [(1, DARK_STONE)])
+    _thin(px, [(19, 18), (22, 20)], [(1, DARK_STONE)])
+    # Корни расходятся от вросшего острия.
+    _stroke(px, [(12, 19), (8, 20), (5, 22), (2, 23)], 2, 1, [(1, WOOD)], steps=40)
+    _stroke(px, [(12, 19), (16, 20), (19, 22), (22, 23)], 2, 1, [(1, WOOD)], steps=40)
+    _stroke(px, [(12, 19), (12, 23)], 2, 1, [(1, WOOD)], steps=20)
+    # Каменный щит, вросший остриём в землю.
+    _earth_poly(px, [(3, 3), (21, 3), (21, 11), (12, 20), (3, 11)], DARK_STONE)
+    _earth_poly(px, [(4, 4), (20, 4), (20, 10), (12, 18), (4, 10)], STONE)
+    _earth_poly(px, [(4, 4), (12, 4), (12, 18), (4, 10)], (190, 172, 142))
+    _earth_poly(px, [(4, 4), (20, 4), (20, 5), (4, 5)], LIGHT_STONE)
+    # Умбон и мох по кромке.
+    _earth_poly(px, [(10, 8), (14, 8), (14, 12), (10, 12)], DARK_STONE)
+    _earth_poly(px, [(11, 9), (13, 9), (13, 11), (11, 11)], LIGHT_STONE)
+    for pt in ((5, 3), (6, 3), (18, 3), (19, 4)):
+        px[pt] = MOSS
+    return px, ()
+
+
+def make_ability_icons(earth_only=False):
     # (имя, рисунок, обводка, фон, откуда светит фон)
     for seed, (name, draw, outline, bg, center) in enumerate((
             ("primary", icon_primary, ICON_OUTLINE, BG_AIR, (15.0, 8.0)),
@@ -2111,14 +2206,27 @@ def make_ability_icons():
             ("exodus", icon_exodus, DEVOURER_OUTLINE, BG_SOUL, (12.0, 12.0)),
             ("souls", icon_souls, DEVOURER_OUTLINE, BG_SOUL, (11.5, 16.0)),
             # Новые иконки — в конец: номер в списке задаёт искры фона остальных.
-            ("momentum", icon_momentum, ICON_OUTLINE, BG_AIR, (12.0, 12.0)))):
+            ("momentum", icon_momentum, ICON_OUTLINE, BG_AIR, (12.0, 12.0)),
+            ("hammer", icon_hammer, EARTH_OUTLINE, BG_EARTH, (12.0, 12.0)),
+            ("spikes", icon_spikes, EARTH_OUTLINE, BG_EARTH, (12.0, 15.0)),
+            ("roots", icon_roots, EARTH_OUTLINE, BG_EARTH, (12.0, 13.0)),
+            ("palisade", icon_palisade, EARTH_OUTLINE, BG_EARTH, (12.0, 14.0)),
+            ("firmness", icon_firmness, EARTH_OUTLINE, BG_EARTH, (12.0, 12.0)))):
+        if earth_only and name not in {"hammer", "spikes", "roots", "palisade", "firmness"}:
+            continue
         pixels, dark = draw()
         _icon_tile(pixels, name, dark, outline, bg, center, seed)
     print("ability icons saved")
 
 
 if __name__ == "__main__":
-    make_font()
-    make_ui()
-    make_element_ui()
-    make_ability_icons()
+    import sys
+    if sys.argv[1:] == ["--earth-icons"]:
+        make_ability_icons(earth_only=True)
+    elif not sys.argv[1:]:
+        make_font()
+        make_ui()
+        make_element_ui()
+        make_ability_icons()
+    else:
+        raise SystemExit("Usage: python3 tools/gen_ui.py [--earth-icons]")

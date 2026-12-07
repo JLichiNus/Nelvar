@@ -180,6 +180,9 @@ func _physics_process(delta: float) -> void:
 				if _state_time <= 0.0:
 					_end_pause()
 
+	# В корнях ноги не идут: только атаки с места.
+	if is_rooted():
+		_move_velocity = Vector2.ZERO
 	velocity = _move_velocity + _knockback_velocity
 	move_and_slide()
 	_check_collisions()
@@ -213,6 +216,14 @@ func _on_knockback() -> void:
 
 # R compression: held still; a windup or a dash it was in is lost.
 func _on_hold() -> void:
+	if _state in [State.WINDUP, State.DASH, State.SKID]:
+		_cancel_dash()
+		_enter(State.RECOVER, 0.3)
+	_move_velocity = Vector2.ZERO
+
+
+# The Sculptor's roots: a windup or a dash it was in is lost; it stands where it is.
+func _on_root() -> void:
 	if _state in [State.WINDUP, State.DASH, State.SKID]:
 		_cancel_dash()
 		_enter(State.RECOVER, 0.3)
@@ -289,7 +300,7 @@ func _steer(direction: Vector2) -> Vector2:
 
 
 func _can_dash() -> bool:
-	if _dash_cooldown_left > 0.0 or not _player_alive():
+	if _dash_cooldown_left > 0.0 or not _player_alive() or is_rooted():
 		return false
 	var to_player := _player.global_position - _ground()
 	var distance := to_player.length()
