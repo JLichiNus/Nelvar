@@ -1,13 +1,14 @@
 class_name NelvarRhinoBeetle
 extends NelvarMiniBoss
-## Жук-носорог: the thicket's mini-boss (GDD §4.14, ENEMIES.md «Мини-боссы»). A great slow
-## beetle, a quarter of the screen tall, armoured in front: a hit from its front arc
+## Жук-носорог: the thicket's mini-boss (GDD §4.14, ENEMIES.md «Мини-боссы»). A great
+## beetle, a quarter of the screen tall, as fast as a running player and vicious: it presses
+## in close and attacks almost without a pause. Armoured in front: a hit from its front arc
 ## (armor_arc) passes at armor_scale, with a click of chitin and white sparks off its
-## pronotum. It turns slowly (turn_rate): whoever keeps moving sees its side.
+## pronotum. It turns (turn_rate) slower than a player circling it at a run: that player sees its side.
 ##
 ## 1. In its lair (LAIR) it digs at the roots of its giant, moves on to another root and
-##    digs again; it is heard off the screen (DigSound). The player near and in sight, or a
-##    hit, begins the fight (NelvarMiniBoss). It does not come to the player on its own.
+##    digs again; it is heard off the screen (DigSound). The player near and in sight, a
+##    hit, or an ant of a trail squashed (NelvarThicketMain) begins the fight (NelvarMiniBoss).
 ## 2. In the fight (FIGHT) it keeps keep_range and picks, in this order: the ram (the player
 ##    close in front), the clods back (the player behind it too long), the flight (phase 2,
 ##    the player far), the toss (the player at range in front). attack_gap between two.
@@ -63,70 +64,70 @@ enum Pose { WALK_0, WALK_1, OPEN_0, OPEN_1, DIG_0, DIG_1, TOSS, BACK, RAM, STUCK
 @export var flipped_scale: float = 1.5
 
 @export_category("Movement")
-@export var walk_speed: float = 70.0
-@export var walk_speed_2: float = 85.0
-@export var turn_rate: float = 1.2
-@export var turn_rate_2: float = 1.4
-@export var acceleration: float = 260.0
-@export var keep_range := Vector2(200.0, 380.0)
+@export var walk_speed: float = 330.0
+@export var walk_speed_2: float = 420.0
+@export var turn_rate: float = 3.0
+@export var turn_rate_2: float = 3.5
+@export var acceleration: float = 1400.0
+@export var keep_range := Vector2(110.0, 240.0)
 ## A step ahead must be this clear (its body's width) or it goes round.
 @export var step_probe: float = 90.0
 ## No closer to the player in this long (and unhurt): it flies to them.
-@export var unreachable_time: float = 15.0
-@export var attack_gap: float = 0.6
+@export var unreachable_time: float = 6.0
+@export var attack_gap: float = 0.2
 
 @export_category("Toss")
 @export var toss_range := Vector2(220.0, 520.0)
 @export var toss_arc: float = 45.0
-@export var toss_cooldown := Vector2(3.0, 4.5)
+@export var toss_cooldown := Vector2(1.2, 1.8)
 @export var dig_time: float = 0.9
 @export var aim_lock_time: float = 0.3
 @export var toss_flight: float = 0.8
 @export var toss_height: float = 140.0
 @export var toss_lead: float = 0.3
 @export var pebble_spacing: float = 80.0
-@export var pebbles: int = 3
-@export var pebbles_2: int = 5
+@export var pebbles: int = 5
+@export var pebbles_2: int = 8
 @export var pebble_radius: float = 28.0
-@export var pebble_damage: float = 12.0
+@export var pebble_damage: float = 30.0
 @export var acorn_reach: float = 90.0
 @export var acorn_radius: float = 46.0
-@export var acorn_damage: float = 18.0
+@export var acorn_damage: float = 45.0
 @export var clod_enemy_damage: float = 20.0
 @export var toss_hold: float = 0.5
 
 @export_category("Ram")
 @export var ram_range: float = 170.0
 @export var ram_arc: float = 35.0
-@export var ram_cooldown: float = 2.5
-@export var backstep_time: float = 0.5
+@export var ram_cooldown: float = 1.0
+@export var backstep_time: float = 0.35
 @export var backstep_distance: float = 20.0
 @export var ram_lock_time: float = 0.15
 @export var ram_distance: float = 220.0
-@export var ram_speed: float = 730.0
+@export var ram_speed: float = 950.0
 @export var ram_length: float = 240.0
 @export var ram_width: float = 100.0
 ## The strip stops this short of a trunk.
 @export var ram_gap: float = 6.0
-@export var ram_damage: float = 20.0
+@export var ram_damage: float = 50.0
 @export var ram_enemy_damage: float = 30.0
 @export var ram_enemy_push: float = 420.0
-@export var recover_time: float = 0.7
+@export var recover_time: float = 0.35
 @export var stuck_time: float = 1.5
 
 @export_category("Kick")
 ## The player's angle off `facing` counted as behind (degrees), how near, how long.
 @export var behind_angle: float = 130.0
 @export var kick_reach: float = 170.0
-@export var kick_delay: float = 0.8
+@export var kick_delay: float = 0.35
 ## Degrees inside behind_angle a player already behind still counts as behind (it turns).
 @export var behind_hold: float = 30.0
-@export var kick_cooldown: float = 3.0
+@export var kick_cooldown: float = 1.2
 @export var kick_windup: float = 0.6
 @export var kick_lock_time: float = 0.2
 @export var kick_radius: float = 180.0
 @export var kick_half_angle: float = 35.0
-@export var kick_damage: float = 10.0
+@export var kick_damage: float = 25.0
 @export var kick_enemy_damage: float = 10.0
 
 @export_category("Tilt")
@@ -140,26 +141,26 @@ enum Pose { WALK_0, WALK_1, OPEN_0, OPEN_1, DIG_0, DIG_1, TOSS, BACK, RAM, STUCK
 @export var acorn_tilt: float = 40.0
 ## Degrees off `facing` that count as its side.
 @export var side_arc := Vector2(50.0, 130.0)
-@export var flipped_time: float = 3.0
+@export var flipped_time: float = 2.0
 @export var roll_time: float = 0.6
 @export var steady_time: float = 4.0
 
 @export_category("Flight")
 @export var flight_range := Vector2(250.0, 650.0)
-@export var flight_cooldown := Vector2(8.0, 11.0)
+@export var flight_cooldown := Vector2(3.5, 5.0)
 ## Since the last flight, before it flies after a player it cannot walk to.
-@export var flight_retry: float = 3.0
-@export var takeoff_time: float = 0.7
+@export var flight_retry: float = 1.5
+@export var takeoff_time: float = 0.5
 @export var flight_time_max: float = 1.2
-@export var flight_speed: float = 560.0
+@export var flight_speed: float = 750.0
 @export var flight_height: float = 90.0
 @export var landing_radius: float = 100.0
 @export var landing_follow: float = 260.0
 @export var landing_lock_time: float = 0.5
-@export var landing_damage: float = 20.0
+@export var landing_damage: float = 50.0
 @export var landing_enemy_damage: float = 30.0
 @export var landing_push: float = 380.0
-@export var landed_time: float = 1.0
+@export var landed_time: float = 0.6
 ## Dropped from the air onto its back: what the fall takes of its health.
 @export var drop_damage: float = 100.0
 @export var roar_time: float = 1.2

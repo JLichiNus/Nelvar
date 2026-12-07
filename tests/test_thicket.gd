@@ -559,6 +559,14 @@ func _check_ants(game: Node, player: NelvarPlayer) -> void:
 		await process_frame
 		player.global_position = ants.ant_position(column, index)
 	_check(column.alive[index] == 0 and ants.splats.size() > splats, "The player stood on an ant and it was not squashed")
+	# The forest takes revenge: the beetle leaves its lair, an enraged column comes.
+	var beetle: NelvarRhinoBeetle = game.beetle
+	var angry := get_nodes_in_group("enemies").filter(func(enemy: Node) -> bool:
+		return enemy is NelvarAnt and (enemy as NelvarAnt).is_enraged())
+	_check((beetle == null or beetle.fighting()) and not angry.is_empty(),
+		"A squashed ant: the beetle fighting %s, %d enraged ants" % [beetle != null and beetle.fighting(), angry.size()])
+	for ant: Node in angry:
+		ant.queue_free()
 
 
 func _check_fade(game: Node, data: NelvarThicketData, player: NelvarPlayer) -> void:

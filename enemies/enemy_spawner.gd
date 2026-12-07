@@ -108,13 +108,27 @@ func _try_spawn() -> void:
 	var count := mini(rng.randi_range(kind.group.x, maxi(kind.group.x, kind.group.y)), room)
 	if kind.max_alive > 0:
 		count = mini(count, kind.max_alive - _alive_of(kind.scene))
+	_spawn_group_at(kind, point, count)
+
+
+## A group of `kind` (its own group size) at a spawn point round the player, past the
+## caps: what a map calls in (the thicket's enraged ants). Empty when no point fitted.
+func spawn_group(kind: NelvarEnemyKind) -> Array[NelvarEnemy]:
+	var point: Variant = _pick_spawn_point(kind)
+	if point == null:
+		return []
+	return _spawn_group_at(kind, point, rng.randi_range(kind.group.x, maxi(kind.group.x, kind.group.y)))
+
+
+## Brings `count` of `kind` at `point`, gathered into one group.
+func _spawn_group_at(kind: NelvarEnemyKind, point: Vector2, count: int) -> Array[NelvarEnemy]:
 	# A group stands in a line running away from the player, the first nearest.
 	var away := Vector2.from_angle(rng.randf() * TAU)
-	if is_instance_valid(player) and (point as Vector2) != player.global_position:
+	if is_instance_valid(player) and point != player.global_position:
 		away = player.global_position.direction_to(point)
 	var group: Array[NelvarEnemy] = []
 	for i in count:
-		var at: Vector2 = point + away * kind.group_spacing * i
+		var at := point + away * kind.group_spacing * i
 		if i > 0 and _ground != null and not _fits(kind, at):
 			break
 		var enemy := _spawn_one(kind.scene, at)
@@ -123,6 +137,7 @@ func _try_spawn() -> void:
 		group.append(enemy)
 	if group.size() > 1:
 		group[0].gather(group)
+	return group
 
 
 func _spawn_one(scene: PackedScene, point: Vector2) -> NelvarEnemy:

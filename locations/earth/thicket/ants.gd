@@ -3,7 +3,7 @@ extends Node2D
 ## Columns of ants along the ant trails of the giant forest: 8–20 ants each, almost as big
 ## as the player, many carrying a scrap of leaf. The columns do not give way: an ant the
 ## player walks over (not flies over) is squashed flat and leaves a smear that fades, the
-## column walking on with a gap. A few columns keep near the player: one left far behind
+## column walking on with a gap (squashed: the map enrages the forest). A few columns keep near the player: one left far behind
 ## starts again, whole, on a trail out of sight ahead. Drawn on the floor in whole art
 ## pixels, legs moving.
 
@@ -23,6 +23,9 @@ const BODY := Color8(40, 22, 18)
 const SHINE := Color8(96, 58, 42)
 const LEG := Color8(30, 18, 16)
 const LOADS: Array[Color] = [Color8(92, 150, 64), Color8(198, 170, 64), Color8(170, 104, 48)]
+
+## The player walked over an ant at `at`.
+signal squashed(at: Vector2)
 
 
 class Column:
@@ -194,6 +197,7 @@ func _squash(column: Column, i: int, spot: Vector2) -> void:
 	splats.append(splat)
 	if splats.size() > SPLATS:
 		splats.pop_front()
+	squashed.emit(spot)
 
 
 func _draw() -> void:

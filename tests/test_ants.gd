@@ -2,7 +2,8 @@ extends "res://tests/support/enemy_test.gd"
 ## Ants: the art and its rearing silhouette, a column that walks its leader's trail round a
 ## wall in a line, the rear before a bite and the bite, a step away and compression that
 ## spare the player, a push that scatters the column and smudges the trail till the ants
-## find a trail again, a third of a kill each, and the spawner bringing a column at one spot.
+## find a trail again, a third of a kill each, the spawner bringing a column at one spot,
+## and rage: an enraged ant bites sooner and harder.
 ## Run: godot --headless --path . --script tests/test_ants.gd
 
 const ANT_SCENE := preload("res://enemies/ants/ant.tscn")
@@ -17,12 +18,13 @@ func _run() -> void:
 	await _check_column()
 	await _check_bite()
 	await _check_dodge_and_hold()
+	await _check_rage()
 	await _check_push()
 	await _check_kill_share()
 	await _check_spawner()
 	if is_instance_valid(_world):
 		_world.free()
-	_finish("%d ant checks; art, column round a wall, bite, dodge, hold, push, kill share, spawner." % _checks)
+	_finish("%d ant checks; art, column round a wall, bite, dodge, hold, rage, push, kill share, spawner." % _checks)
 
 
 func _add_ant(at: Vector2) -> NelvarAnt:
@@ -155,6 +157,17 @@ func _check_dodge_and_hold() -> void:
 	ant.apply_hold(1.0)
 	await _wait_frames(int(ant.rear_time * 60.0) + 10)
 	_check(player.health == full and not ant.is_rearing(), "Compression did not stop the bite")
+
+
+func _check_rage() -> void:
+	_fresh_world()
+	var player := _add_player(Vector2(30, 0))
+	var ant := _add_ant(Vector2.ZERO)
+	NelvarAnt.enrage_all(5.0)
+	var full := player.health
+	await _wait_frames(int(ant.rage_rear_time * 60.0) + 10)
+	_check(is_equal_approx(full - player.health, ant.bite_damage * ant.rage_damage),
+		"An enraged bite took %.1f, not %.1f" % [full - player.health, ant.bite_damage * ant.rage_damage])
 
 
 # A push scatters the column: the pushed ants run about lost, the trail is gone where they

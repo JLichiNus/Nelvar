@@ -13,6 +13,9 @@ extends NelvarEnemy
 ## - The push. A wave scatters the column and smudges the trail where it hits: the pushed
 ##   ants run about on the spot, then sniff wider and wider for a trail; one that finds
 ##   none starts its own, and those near it fall in. Compression only stops a bite.
+## - Rage. An ant of a trail squashed underfoot (NelvarAnts, NelvarThicketMain) enrages
+##   every ant on the map (enrage_all()): for a while they are redder, faster, rush the
+##   player from far off, bite sooner and harder, and a scattered one hardly stops.
 ##
 ## One ant counts as a third of a kill (kill_share in the scene).
 
@@ -68,6 +71,18 @@ enum Pose { WALK_0, WALK_1, WALK_2, WALK_3, REAR, BITE }
 ## A push rubs out the trail this far round the ant.
 @export var smudge_radius: float = 56.0
 
+@export_category("Rage")
+## Its pace and its bite's damage are multiplied by these while enraged.
+@export var rage_speed: float = 1.7
+@export var rage_damage: float = 2.5
+## Enraged, it leaves the trail for the player from this far (with nothing between).
+@export var rage_swarm_range: float = 420.0
+@export var rage_rear_time: float = 0.25
+@export var rage_bite_cooldown: float = 0.45
+## Scattered while enraged, it runs about only this long before it goes on.
+@export var rage_lost_time: float = 0.3
+@export var rage_tint := Color(1.0, 0.55, 0.5)
+
 @export_category("Visual")
 @export_range(1, 8, 1) var pixel_size: int = 3
 @export var outline_color := Color("1c0b07")
@@ -118,6 +133,8 @@ var _step_distance := 0.0
 var _walk_frame := 0
 var _anim_time := 0.0
 var _pose := -1
+## How long it stays enraged (enrage()).
+var _rage_left := 0.0
 
 @onready var shadow_sprite: Sprite2D = $Shadow/Sprite
 @onready var body: Sprite2D = $Visual/Body
@@ -206,12 +223,39 @@ func is_leading() -> bool:
 	return trail != null and trail.leader == self and _state != State.LOST
 
 
+# --- rage ------------------------------------------------------------------------------
+
+## Every living ant on the map is enraged for `time` (the longer of it and what is left).
+static func enrage_all(time: float) -> void:
+	for ant in _band:
+		ant.enrage(time)
+
+
+func enrage(time: float) -> void:
+	if is_dead():
+		return
+	_rage_left = maxf(_rage_left, time)
+
+
+func is_enraged() -> bool:
+	return _rage_left > 0.0 and not is_dead()
+
+
+func _lead_speed() -> float:
+	return lead_speed * (rage_speed if is_enraged() else 1.0)
+
+
+func _follow_speed() -> float:
+	return follow_speed * (rage_speed if is_enraged() else 1.0)
+
+
 # --- every frame ------------------------------------------------------------------
 
 func _physics_process(delta: float) -> void:
 	if is_dead():
 		return
 	_seek_player()
+	_rage_left -= delta
 	if _hold_left > 0.0:
 		_move_velocity = Vector2.ZERO
 		if _count_hold(delta):
@@ -266,6 +310,7 @@ func _process(delta: float) -> void:
 	if _hold_left > 0.0:
 		shake = 1.0 if int(_anim_time * 25.0) % 2 == 0 else -1.0
 	_set_pose(pose)
+	body.self_modulate = rage_tint if is_enraged() else Color.WHITE
 	visual.position = Vector2(shake * pixel_size, (PIVOT.y - ORIGIN.y) * pixel_size)
 	visual.scale = Vector2(_facing, 1.0) * (Vector2.ONE + _pulse) * _appear
 	shadow.scale = Vector2.ONE * _appear
@@ -287,7 +332,8 @@ func _march(delta: float) -> void:
 		return
 	var to_player := _player.global_position - global_position
 	var distance := to_player.length()
-	var near := distance < swarm_range and not test_move(global_transform, to_player * 0.9)
+	var reach := rage_swarm_range if is_enraged() else swarm_range
+	var near := distance < reach and not test_move(global_transform, to_player * 0.9)
 	if _swarming and not near:
 		# The player got away: back onto the trail near its newest point, or lost.
 		_swarming = false
@@ -310,14 +356,14 @@ func _march(delta: float) -> void:
 		var slot := _player.global_position + Vector2.from_angle(_slot_angle) * bite_reach * 0.8
 		var to_slot := slot - global_position
 		if to_slot.length() > 8.0:
-			wanted = to_slot.normalized() * (lead_speed if trail.leader == self else follow_speed)
+			wanted = to_slot.normalized() * (_lead_speed() if trail.leader == self else _follow_speed())
 	elif trail.leader == self:
-		wanted = _steer(to_player / maxf(distance, 0.01)) * lead_speed
+		wanted = _steer(to_player / maxf(distance, 0.01)) * _lead_speed()
 	else:
 		wanted = _follow()
 		if _state != State.MARCH:
 			return
-	wanted = (wanted + _separation() * follow_speed).limit_length(follow_speed)
+	wanted = (wanted + _separation() * _follow_speed()).limit_length(_follow_speed())
 	_move_velocity = _move_velocity.move_toward(wanted, acceleration * delta)
 	if absf(_move_velocity.x) > 15.0:
 		_facing = signf(_move_velocity.x)
@@ -340,7 +386,7 @@ func _follow() -> Vector2:
 			# A gap: the trail is smudged here.
 			_lose()
 		return Vector2.ZERO
-	var speed := follow_speed
+	var speed := _follow_speed()
 	var ahead := INF
 	for other in trail.members:
 		if other != self and other.trail_index > trail_index and not other._swarming:
@@ -439,7 +485,7 @@ func _lose() -> void:
 	_search = 0.0
 	_sniff_left = 0.0
 	_wander_left = 0.0
-	_enter(State.LOST, randf_range(lost_time.x, lost_time.y))
+	_enter(State.LOST, rage_lost_time if is_enraged() else randf_range(lost_time.x, lost_time.y))
 
 
 ## Running about on the spot; after a while sniffing wider and wider for a trail. None
@@ -456,6 +502,10 @@ func _wander(delta: float) -> void:
 	if absf(_move_velocity.x) > 15.0:
 		_facing = signf(_move_velocity.x)
 	if _state_time > 0.0 or not _player_alive():
+		return
+	if is_enraged():
+		# No sniffing about: it makes for the player on a trail of its own.
+		_start_trail()
 		return
 	_search += delta
 	_sniff_left -= delta
@@ -474,7 +524,7 @@ func _wander(delta: float) -> void:
 # --- the bite --------------------------------------------------------------------------
 
 func _start_rear(to_player: Vector2) -> void:
-	_enter(State.REAR, rear_time)
+	_enter(State.REAR, rage_rear_time if is_enraged() else rear_time)
 	_bite_dir = to_player.normalized()
 	if absf(_bite_dir.x) > 0.05:
 		_facing = signf(_bite_dir.x)
@@ -486,13 +536,13 @@ func _start_rear(to_player: Vector2) -> void:
 
 func _bite() -> void:
 	_enter(State.BITE, bite_time)
-	_bite_left = bite_cooldown
+	_bite_left = rage_bite_cooldown if is_enraged() else bite_cooldown
 	_kick(Vector2(0.15, -0.1))
 	NelvarOneShotSound.play(get_parent(), bite_stream, global_position, -3.0, 1.0, 0.0)
 	if _player_alive() and not _player_airborne() \
 			and _player.global_position.distance_to(global_position) <= bite_hit \
 			and _player.has_method("take_damage"):
-		_player.call("take_damage", bite_damage, global_position)
+		_player.call("take_damage", bite_damage * (rage_damage if is_enraged() else 1.0), global_position)
 
 
 func _player_airborne() -> bool:

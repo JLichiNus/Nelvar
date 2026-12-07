@@ -34,6 +34,12 @@ const RHINO_SCENE := preload("res://enemies/rhino_beetle/rhino_beetle.tscn")
 const BOSS_HUD_STYLE := preload("res://locations/earth/common/boss_hud_style.tres")
 ## The meter stopped at the cap while the Rhino Beetle lives.
 const HINT_CAP := "Чаща держится за своего хозяина"
+## An ant of a trail squashed underfoot: the enemy ants rage this long (NelvarAnt.enrage_all()),
+## a column of them comes for the player at most once in this long, and the Rhino Beetle
+## leaves its lair for the player.
+const ANT_RAGE_TIME := 15.0
+const ANT_RAGE_COLUMN_GAP := 20.0
+const ANT_SCENE := preload("res://enemies/ants/ant.tscn")
 ## A spider sits this far out from the bark of its giant.
 const PERCH_OUT := 16.0
 const DEW_SPLASH := Color(0.74, 0.9, 0.96)
@@ -66,6 +72,8 @@ var guard: NelvarFallGuard
 ## Falls into the water so far.
 var plunges := 0
 
+## A column of enraged ants may be called in (ANT_RAGE_COLUMN_GAP).
+var _rage_column_ready := true
 var _riding: NelvarThicketData.Raft
 var _hinted := {}
 
@@ -111,6 +119,7 @@ func _build() -> void:
 	falling.setup(data, player, actors, puffballs)
 	leaves.setup(data.world_seed, player)
 	ants.setup(data, player)
+	ants.squashed.connect(_on_ant_squashed)
 	_spiders()
 	_beetle()
 	_watch_cap()
@@ -185,6 +194,23 @@ func _beetle() -> void:
 		_held_beetle = true
 	else:
 		actors.add_child(beetle)
+
+
+## An ant of a trail squashed: the forest takes revenge. The Rhino Beetle comes for the
+## player wherever they are, every enemy ant rages, and a column of enraged ants comes.
+func _on_ant_squashed(_at: Vector2) -> void:
+	if visit.preview:
+		return
+	if is_instance_valid(beetle) and beetle.is_inside_tree() and not beetle.is_dead():
+		beetle.begin_fight()
+	if _rage_column_ready and enemy_spawner != null:
+		for kind in enemy_spawner.enemy_kinds:
+			if kind.scene == ANT_SCENE:
+				_rage_column_ready = false
+				enemy_spawner.spawn_group(kind)
+				get_tree().create_timer(ANT_RAGE_COLUMN_GAP, false).timeout.connect(func() -> void: _rage_column_ready = true)
+				break
+	NelvarAnt.enrage_all(ANT_RAGE_TIME)
 
 
 ## The meter stops at the cap: the map says why (once).
