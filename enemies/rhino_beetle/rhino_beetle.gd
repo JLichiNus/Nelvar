@@ -20,12 +20,13 @@ extends NelvarMiniBoss
 ##    (NelvarRamMark), locks it, dashes ram_distance; it hurts the player on the strip once and
 ##    stops at them (no push). Into a trunk: its horn sticks (STUCK).
 ## 5. Clods back (KICK_WINDUP → KICK). A cone behind it (NelvarKickMark), then a fan of earth.
-## 6. Tilt: pushes and compression into its side tilt it (`tilt`, decaying after a while); a
-##    full tilt throws it on its back (FLIPPED): no armour, hits ×flipped_scale, then it rolls
-##    back (ROLL) and is steady a while. Front and back pushes break off what it begins.
+## 6. Tilt (only when `flippable`; off on the map: it cannot be turned over): pushes and
+##    compression into its side tilt it (`tilt`, decaying after a while); a full tilt throws
+##    it on its back (FLIPPED): no armour, hits ×flipped_scale, then it rolls back (ROLL) and
+##    is steady a while. Not flippable, a push from any side breaks off what it begins.
 ## 7. Phase 2 (half its health): ROAR, then faster, five pebbles, and the flight
 ##    (TAKEOFF → FLIGHT → LANDED) onto a marked circle (NelvarLandingMark). In the air it has
-##    no armour; compression or a wave drops it onto its back.
+##    no armour; compression or a wave drops it (onto its back if `flippable`, else its feet).
 ## 8. Cannot reach the player for unreachable_time (any phase): it flies to them, no blow.
 ##
 ## Its body collides with the trunks (a circle); hits land on its capsule (NelvarEnemyHurtbox).
@@ -131,6 +132,9 @@ enum Pose { WALK_0, WALK_1, OPEN_0, OPEN_1, DIG_0, DIG_1, TOSS, BACK, RAM, STUCK
 @export var kick_enemy_damage: float = 10.0
 
 @export_category("Tilt")
+## Pushes, compression and acorns can tilt it and throw it on its back; off, they cannot,
+## and dropped out of the air it lands on its feet.
+@export var flippable: bool = false
 ## A push from its side (strength of a first-level wave) tilts it this much; compression
 ## from the side flips it at once (tilt_full).
 @export var tilt_per_wave: float = 70.0
@@ -589,7 +593,7 @@ func _pushed(from: Vector2, strength: float) -> void:
 		return
 	if is_flipped() or _state == State.LAIR:
 		return
-	if _quarter(from) == 1:
+	if flippable and _quarter(from) == 1:
 		_add_tilt(minf(tilt_per_wave * strength / maxf(wave_force, 1.0), tilt_per_wave), _tip_from(from))
 	else:
 		_disrupt()
@@ -605,7 +609,7 @@ func _on_hold() -> void:
 	if is_flipped():
 		return
 	var from := _player.global_position if _player_alive() else global_position + facing() * 100.0
-	var side := _quarter(from) == 1
+	var side := flippable and _quarter(from) == 1
 	if side and _steady_left <= 0.0:
 		_tilt_side = _tip_from(from)
 		_flip()
@@ -619,7 +623,7 @@ func _on_hold() -> void:
 
 ## An acorn from the oaks struck it (NelvarFalling): from the side it tilts it.
 func struck_from_above(center: Vector2) -> void:
-	if is_dead() or is_flipped() or _state == State.FLIGHT:
+	if is_dead() or not flippable or is_flipped() or _state == State.FLIGHT:
 		return
 	if _quarter(center) == 1:
 		_add_tilt(acorn_tilt, _tip_from(center))
@@ -711,7 +715,8 @@ func _stand_up() -> void:
 	_back_to_fight()
 
 
-## Dropped out of the air (compression, a wave): it falls where it is, onto its back.
+## Dropped out of the air (compression, a wave): it falls where it is, onto its back
+## (`flippable`) or onto its feet, a moment stunned (LANDED).
 func _knock_down() -> void:
 	var at := global_position if _fits_at(global_position) else _nearest_shore(global_position)
 	global_position = at
@@ -723,7 +728,14 @@ func _knock_down() -> void:
 	take_damage(drop_damage)
 	if is_dead():
 		return
-	_flip()
+	if flippable:
+		_flip()
+		return
+	_cancel_attack()
+	_fade_out(buzz_sound, 0.1)
+	_move_velocity = Vector2.ZERO
+	_enter(State.LANDED, landed_time)
+	_quake(6.0, 0.3)
 
 
 # --- the lair ---------------------------------------------------------------------

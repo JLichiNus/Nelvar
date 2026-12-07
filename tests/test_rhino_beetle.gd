@@ -6,10 +6,9 @@ extends "res://tests/support/enemy_test.gd"
 ## is hurt, one who stepped off is not; an acorn by its horn goes up as one big clod and
 ## lies down again); the ram (a 0.5 s step back with its strip, the player hurt and not
 ## shoved, a sidestep spares them, a trunk sticks its horn); the kick (behind 0.8 s: hurt,
-## at its side: not); the tilt (one side push does not throw it, two do, the front adds
-## none, side compression throws it, on its back the front takes ×1.5, steady after it
-## stands up); the flight (the circle locks, the player inside is hurt, one who left is not,
-## compression drops it); the dead end (it flies out); the reward (10 kills, a mutation
+## at its side: not); it cannot be turned over (side pushes and side compression leave it
+## on its feet); the flight (the circle locks, the player inside is hurt, one who left is
+## not, compression drops it onto its feet); the dead end (it flies out); the reward (10 kills, a mutation
 ## ripe, none of it to the Rejection); the cap; touching it is safe.
 ## Run: godot --headless --path . --script tests/test_rhino_beetle.gd
 
@@ -46,7 +45,6 @@ func _run() -> void:
 	await _check_kick(true)
 	await _check_kick(false)
 	await _check_tilt()
-	await _check_steady()
 	await _check_flight(false)
 	await _check_flight(true)
 	await _check_flight_hold()
@@ -284,40 +282,15 @@ func _check_kick(behind: bool) -> void:
 			"Kick: the player at its side lost %.0f (windup %.2f s in)" % [health - player.health, winding])
 
 
+## Not flippable: two side pushes and side compression leave it on its feet, untilted.
 func _check_tilt() -> void:
 	var made: Array = await _scene(Vector2(0, -130))
 	var beetle: NelvarRhinoBeetle = made[1]
-	var push := Vector2(0, beetle.wave_force)
-	beetle.apply_knockback(push)
-	_check(not beetle.is_flipped() and beetle.tilt > 0.0, "One side push: flipped %s, tilt %.0f" % [beetle.is_flipped(), beetle.tilt])
-	beetle.apply_knockback(push)
-	_check(beetle.is_flipped(), "Two side pushes did not throw it on its back (tilt %.0f)" % beetle.tilt)
-	var before := beetle.health
-	beetle.take_damage(100.0, Vector2(300, 0))
-	_check(is_equal_approx(before - beetle.health, 150.0), "On its back a shot into its front took %.0f of 100" % (before - beetle.health))
-	# The front: no tilt.
-	made = await _scene(Vector2(0, -130))
-	beetle = made[1]
-	beetle.apply_knockback(Vector2(-beetle.wave_force, 0))
-	_check(beetle.tilt == 0.0 and not beetle.is_flipped(), "A push into its front tilted it %.0f" % beetle.tilt)
-	# Compression with the player at its side.
-	beetle.apply_hold(1.0)
-	_check(beetle.is_flipped(), "Compression from its side did not throw it (state %d)" % beetle.state())
-
-
-## Back on its feet it is steady: two side pushes do not throw it.
-func _check_steady() -> void:
-	var made: Array = await _scene(Vector2(0, -130))
-	var beetle: NelvarRhinoBeetle = made[1]
-	beetle._flip()
-	beetle._state_time = 0.0
-	if not await _until(beetle, State.FIGHT, 90):
-		_check(false, "Never stood up (state %d)" % beetle.state())
-		return
-	var side := beetle.facing().orthogonal()
 	for i in 2:
-		beetle.apply_knockback(-side * beetle.wave_force)
-	_check(not beetle.is_flipped(), "Two side pushes threw it right after it stood up")
+		beetle.apply_knockback(Vector2(0, beetle.wave_force))
+	beetle.apply_hold(1.0)
+	_check(not beetle.is_flipped() and beetle.tilt == 0.0,
+		"Side pushes and compression: flipped %s, tilt %.0f" % [beetle.is_flipped(), beetle.tilt])
 
 
 ## In phase 2 it flies onto the player 400 away. `leave`: they walk out of the circle once
@@ -355,7 +328,7 @@ func _check_flight_hold() -> void:
 	await _until(beetle, State.FLIGHT, 60)
 	var before := beetle.health
 	beetle.apply_hold(1.0)
-	_check(beetle.is_flipped() and is_equal_approx(before - beetle.health, beetle.drop_damage),
+	_check(beetle.state() == State.LANDED and is_equal_approx(before - beetle.health, beetle.drop_damage),
 		"Compression in flight: state %d, it lost %.0f" % [beetle.state(), before - beetle.health])
 
 
