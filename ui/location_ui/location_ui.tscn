@@ -1,4 +1,4 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" path="res://ui/location_ui/location_ui.gd" id="location_ui"]
 [ext_resource type="Script" path="res://ui/location_ui/hud/damage_vignette.gd" id="damage_vignette"]
@@ -10,6 +10,7 @@
 [ext_resource type="PackedScene" path="res://ui/pause_menu/pause_menu.tscn" id="pause_menu"]
 [ext_resource type="Script" path="res://ui/location_ui/location_cursor.gd" id="location_cursor"]
 [ext_resource type="PackedScene" path="res://ui/mutations/mutation_hud.tscn" id="mutation_hud"]
+[ext_resource type="PackedScene" path="res://ui/location_ui/boss_hud.tscn" id="boss_hud"]
 
 [node name="Interface" type="Node"]
 script = ExtResource("location_ui")
@@ -154,3 +155,5 @@ script = ExtResource("level_line")
 script = ExtResource("location_cursor")
 
 [node name="MutationHud" parent="." instance=ExtResource("mutation_hud")]
+
+[node name="BossHud" parent="." instance=ExtResource("boss_hud")]

@@ -77,6 +77,16 @@ extends Resource
 ## Free ground between two webs of one trunk.
 @export var web_gap: float = 60.0
 
+@export_group("Mini-boss")
+## The Rhino Beetle's lair: at the roots of a giant on the edge of a clearing at least this
+## far from the start, this far from any web and the water.
+@export var lair_start_distance: float = 1400.0
+@export var lair_web_gap: float = 250.0
+@export var lair_water_gap: float = 120.0
+## Its dig spots out from the bark, and the ground before it kept clear of solid things.
+@export var lair_out: float = 70.0
+@export var lair_arena: float = 320.0
+
 @export_group("Things")
 @export var acorns: Vector2i = Vector2i(20, 35)
 @export var mushroom_groups: Vector2i = Vector2i(6, 12)

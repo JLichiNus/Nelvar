@@ -338,7 +338,7 @@ func _die() -> void:
 	_dead = true
 	_break_off()
 	remove_from_group(&"enemies")
-	get_tree().call_group(&"player", &"register_kill", kill_share)
+	_count_kill()
 	# take_damage comes from a physics signal: the collider is turned off deferred.
 	collision_shape.set_deferred("disabled", true)
 	_knockback_velocity = Vector2.ZERO
@@ -348,6 +348,12 @@ func _die() -> void:
 
 
 # --- hooks: what a concrete enemy adds ------------------------------------------
+
+## The kill goes to the player (the "player" group): kill_share of one, toward the level,
+## the adaptation meter and the Rejection. A mini-boss gives its reward its own way.
+func _count_kill() -> void:
+	get_tree().call_group(&"player", &"register_kill", kill_share)
+
 
 ## Hit and still alive or not: a jolt of its own (the flash and the cry are done).
 func _on_hurt() -> void:

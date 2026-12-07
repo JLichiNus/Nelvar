@@ -10,7 +10,8 @@ extends "res://tests/support/nelvar_test.gd"
 ## shadow, hoppers die in the water, a trunk thins out while the player is behind. The
 ## spiders: 2–3 giants with webs at their feet, the webs off the trails and the water, far
 ## from the start, in the shade and clear of things; on the map a spider and a web node
-## for each.
+## for each. The Rhino Beetle's lair: far from the start, dry, reached on foot, clear of the
+## webs and of solid things; on the map the beetle at it, the meter capped, its objective.
 ## Run: godot --headless --path . --script tests/test_thicket.gd -- --seeds=6
 
 const Kind = NelvarEarthData.Kind
@@ -36,6 +37,7 @@ func _run() -> void:
 			continue
 		_check_layout(data, config)
 		_check_webs(data, config)
+		_check_lair(data, config)
 		if index < 2:
 			_check(_fingerprint(generator.generate(config, world_seed)) == _fingerprint(data),
 				"Seed %d: the layout is not reproducible" % world_seed)
@@ -158,6 +160,27 @@ func _check_webs(data: NelvarThicketData, config: NelvarThicketConfig) -> void:
 	_check(astray == 0 and covered == 0, context + "%d webs out of place, %d things in a web" % [astray, covered])
 
 
+## The Rhino Beetle's lair: its spots far from the start, dry, free, clear of the webs; no
+## solid thing in the ground before it.
+func _check_lair(data: NelvarThicketData, config: NelvarThicketConfig) -> void:
+	var context := "Seed %d: " % data.world_seed
+	var lair := data.beetle_lair
+	_check(lair != null, context + "no lair for the Rhino Beetle")
+	if lair == null:
+		return
+	var astray := 0
+	for spot in lair.spots:
+		if spot.distance_to(data.spawn_position) < config.lair_start_distance * 0.5 \
+				or data.pond_depth(spot) > -config.lair_water_gap + 1.0 or data.is_blocked(spot, 30.0) \
+				or data.web_at(spot, config.lair_web_gap - 1.0) != null:
+			astray += 1
+	var crowded := 0
+	for thing in data.things:
+		if thing.solid and lair.covers(thing.position, thing.radius - 1.0):
+			crowded += 1
+	_check(astray == 0 and crowded == 0, context + "%d lair spots out of place, %d solid things before it" % [astray, crowded])
+
+
 func _in_middle(data: NelvarThicketData, point: Vector2, radius: float) -> bool:
 	for clearing in data.clearings:
 		if point.distance_to(clearing.center) < clearing.radius * 0.5 + radius * 0.5:
@@ -227,6 +250,9 @@ func _check_walkable(data: NelvarThicketData) -> void:
 				seen[next] = true
 				queue.append(next)
 	var cut := total - queue.size() + 1
+	if data.beetle_lair != null:
+		var lair := Vector2i(((data.beetle_lair.spots[0] - rect.position) / cell).floor())
+		_check(seen.has(lair), "Seed %d: the Rhino Beetle's lair cannot be reached on foot" % data.world_seed)
 	_check(cut <= total / 200, "Seed %d: %d of %d floor cells cannot be reached on foot from the start" % [
 		data.world_seed, cut, total])
 
@@ -328,8 +354,20 @@ func _check_scene() -> void:
 		and not game.spiders.is_empty(),
 		"Spiders on the map: %d of %d, webs: %d of %d" % [game.spiders.size(), data.spider_giants().size(),
 		game.web_nodes.size(), data.webs.size()])
+	# The Rhino Beetle at its lair, the map's mini-boss: the meter capped, its objective listed.
+	var beetle: NelvarRhinoBeetle = game.beetle
+	var ids: Array = game.objectives().map(func(line: Dictionary) -> StringName: return line.id)
+	_check(beetle != null and beetle.is_inside_tree() and data.beetle_lair != null
+		and beetle.global_position.distance_to(data.beetle_lair.spots[0]) < 40.0
+		and game.rejection_cap() == NelvarRejection.BOSS_CAP and ids == [&"rejection", &"mini_boss"],
+		"The Rhino Beetle: %s at its lair, cap %.0f, objectives %s" % [beetle != null, game.rejection_cap(), ids])
+	# It sits the other checks out (it would fight the player over the map).
+	if beetle != null:
+		beetle.process_mode = Node.PROCESS_MODE_DISABLED
 	var misplaced := 0
 	for enemy in get_nodes_in_group("enemies"):
+		if enemy == beetle:
+			continue
 		# The map puts the spiders by their giants; the spawner's enemies stand clear.
 		if not enemy is NelvarSpider and not data.has_clearance(enemy.global_position, 18.0):
 			misplaced += 1

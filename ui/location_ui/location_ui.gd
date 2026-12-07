@@ -37,6 +37,8 @@ var _message_tween: Tween
 @onready var status_label: Label = $HUD/Margin/Stack/Panel/Padding/Rows/Status
 @onready var controls_label: Label = $HUD/Margin/Stack/Panel/Padding/Rows/Controls
 @onready var message: Label = $HUD/Message
+## A mini-boss's bar and titles (NelvarMiniBoss finds it here).
+@onready var boss_hud: NelvarBossHud = get_node_or_null(^"BossHud")
 
 
 func _enter_tree() -> void:
@@ -113,12 +115,23 @@ func show_rejection(rejection: NelvarRejection, state: NelvarRejectionState) -> 
 	$HUD.add_child(bar)
 
 
+## What is left to do to leave `map` (its objectives()), left of the meter; nothing on a
+## map without the Rejection (the Void).
+func show_objectives(map: NelvarLocation) -> void:
+	if map.rejection == null or get_node_or_null(^"HUD/Objectives") != null:
+		return
+	var list := NelvarObjectives.new()
+	list.name = "Objectives"
+	list.bind(map)
+	$HUD.add_child(list)
+
+
 ## A scene takes the game over (the end of the run): over `duration` seconds everything on
 ## the HUD but the message line fades, and the mutations step aside (hidden, stopped: no
 ## choice comes up any more).
 func hide_hud(duration: float) -> void:
 	for path: NodePath in [^"HUD/DamageVignette", ^"HUD/Margin", ^"HUD/HealthBar", ^"HUD/AbilityBar", ^"HUD/SoulBar",
-			^"HUD/MomentumBar", ^"HUD/LevelLine", ^"HUD/IntoleranceBar"]:
+			^"HUD/MomentumBar", ^"HUD/LevelLine", ^"HUD/IntoleranceBar", ^"HUD/Objectives"]:
 		var item := get_node_or_null(path) as CanvasItem
 		if item != null:
 			create_tween().tween_property(item, "modulate:a", 0.0, duration)

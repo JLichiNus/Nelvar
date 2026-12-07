@@ -167,6 +167,14 @@ var level_kills: int:
 var _invulnerability_left := 0.0
 ## Shares of kills not yet making a whole one (register_kill).
 var _kill_shares := 0.0
+## False while register_kill() counts kills that do not grow the Rejection (enemy_killed
+## is emitted then: NelvarRejection reads it).
+var kills_count_rejection := true
+## The camera's shake (shake_camera()): its strength now, and the time it has left of its
+## whole time.
+var _quake := 0.0
+var _quake_left := 0.0
+var _quake_time := 0.0
 var _is_dead := false
 # Полёт кончился, но под смерчем мелкий камень: приземлимся, когда он останется позади.
 var _landing_pending := false
@@ -264,6 +272,7 @@ func _ready_abilities() -> void:
 
 func _process(delta: float) -> void:
 	_update_sounds(delta)
+	_update_quake(delta)
 	if _is_dead or _is_falling:
 		return
 	body_visual.hover(delta)
@@ -427,21 +436,42 @@ func kills_to_next_level() -> int:
 
 
 ## Called by an enemy when it dies (through the "player" group), with the share of a kill
-## it counts for (NelvarEnemy.kill_share): shares add up, and every whole one is a kill.
-func register_kill(share: float = 1.0) -> void:
+## it counts for (NelvarEnemy.kill_share): shares add up, and every whole one is a kill (a
+## mini-boss counts for ten at once). `toward_rejection` false: the kills grow the level and
+## the adaptation meter but not the Rejection (a mini-boss gives its own share of it).
+func register_kill(share: float = 1.0, toward_rejection := true) -> void:
 	if _is_dead:
 		return
 	_kill_shares += share
-	if _kill_shares < 1.0 - 0.0001:
+	kills_count_rejection = toward_rejection
+	while _kill_shares >= 1.0 - 0.0001:
+		_kill_shares = maxf(_kill_shares - 1.0, 0.0)
+		heal(stats.value(&"kill_heal"))
+		enemy_killed.emit()
+		level_kills += 1
+		while level_kills >= kills_to_next_level():
+			level_kills -= kills_to_next_level()
+			level += 1
+		level_changed.emit(level, level_kills, kills_to_next_level())
+	kills_count_rejection = true
+
+
+## The camera shakes by up to `strength` world units, settling over `time` seconds (a
+## heavy step nearby, a blow on the ground); a weaker shake does not cut a stronger one short.
+func shake_camera(strength: float, time: float) -> void:
+	if time <= 0.0 or strength < _quake * _quake_left / maxf(_quake_time, 0.001):
 		return
-	_kill_shares = maxf(_kill_shares - 1.0, 0.0)
-	heal(stats.value(&"kill_heal"))
-	enemy_killed.emit()
-	level_kills += 1
-	while level_kills >= kills_to_next_level():
-		level_kills -= kills_to_next_level()
-		level += 1
-	level_changed.emit(level, level_kills, kills_to_next_level())
+	_quake = strength
+	_quake_left = time
+	_quake_time = time
+
+
+func _update_quake(delta: float) -> void:
+	if _quake_left <= 0.0:
+		return
+	_quake_left = maxf(_quake_left - delta, 0.0)
+	var power := _quake * _quake_left / _quake_time
+	camera.offset = Vector2(randf_range(-power, power), randf_range(-power, power)).round()
 
 
 ## Slows the player to `scale` of their speed. A source (fresh lava, resin) calls it every

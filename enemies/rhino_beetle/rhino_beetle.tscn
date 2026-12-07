@@ -1,0 +1,101 @@
+[gd_scene load_steps=23 format=3]
+
+[ext_resource type="Script" path="res://enemies/rhino_beetle/rhino_beetle.gd" id="1_script"]
+[ext_resource type="Script" path="res://fx/occlusion_outline.gd" id="2_outline"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/rhino_step.tres" id="s_step"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/rhino_clack.tres" id="s_clack"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/rhino_dig.tres" id="s_dig"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/rhino_toss.tres" id="s_toss"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/pebble_thud.tres" id="s_pebble"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/acorn_thud.tres" id="s_acorn"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/rhino_scrape.tres" id="s_scrape"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/rhino_ram.tres" id="s_ram"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/rhino_thunk.tres" id="s_thunk"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/rhino_creak.tres" id="s_creak"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/rhino_flip.tres" id="s_flip"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/rhino_flail.tres" id="s_flail"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/rhino_roll.tres" id="s_roll"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/rhino_roar.tres" id="s_roar"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/rhino_buzz.wav" id="s_buzz"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/rhino_land.tres" id="s_land"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/rhino_hurt.tres" id="s_hurt"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/rhino_death.tres" id="s_death"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/mini_boss_call.wav" id="s_call"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_rhino"]
+radius = 46.0
+
+[node name="RhinoBeetle" type="CharacterBody2D" groups=["enemies"]]
+collision_layer = 0
+collision_mask = 129
+motion_mode = 1
+script = ExtResource("1_script")
+display_name = "Жук-носорог"
+objective_name = "Жука-носорога"
+title_text = "ЖУК-НОСОРОГ"
+subtitle_text = "Хозяин чащи"
+phase_names = PackedStringArray("Броня", "Расправил крылья")
+bar_colors = Array[Color]([Color(0.78, 0.62, 0.3, 1), Color(0.86, 0.4, 0.2, 1)])
+base_health = 2000.0
+health_growth = 0.35
+phase_shares = PackedFloat32Array(1, 0.5)
+notice_range = 700.0
+bar_range = 1400.0
+call_stream = ExtResource("s_call")
+step_stream = ExtResource("s_step")
+clack_stream = ExtResource("s_clack")
+dig_stream = ExtResource("s_dig")
+toss_stream = ExtResource("s_toss")
+pebble_stream = ExtResource("s_pebble")
+acorn_stream = ExtResource("s_acorn")
+scrape_stream = ExtResource("s_scrape")
+ram_stream = ExtResource("s_ram")
+thunk_stream = ExtResource("s_thunk")
+creak_stream = ExtResource("s_creak")
+flip_stream = ExtResource("s_flip")
+flail_stream = ExtResource("s_flail")
+roll_stream = ExtResource("s_roll")
+roar_stream = ExtResource("s_roar")
+buzz_stream = ExtResource("s_buzz")
+land_stream = ExtResource("s_land")
+max_health = 2000.0
+contact_damage = 0.0
+death_duration = 2.6
+kill_share = 10.0
+knockback_scale = 0.12
+hurt_stream = ExtResource("s_hurt")
+death_stream = ExtResource("s_death")
+hurt_gap = 0.12
+
+[node name="Shadow" type="Node2D" parent="."]
+
+[node name="Sprite" type="Sprite2D" parent="Shadow"]
+
+[node name="Visual" type="Node2D" parent="."]
+
+[node name="Body" type="Sprite2D" parent="Visual"]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_rhino")
+
+[node name="OcclusionOutline" type="CanvasGroup" parent="." node_paths=PackedStringArray("sources")]
+script = ExtResource("2_outline")
+sources = [NodePath("../Visual/Body")]
+outline_color = Color(1, 0.86, 0.55, 0.95)
+fill_color = Color(0.6, 0.45, 0.25, 0.2)
+
+[node name="HurtSound" type="AudioStreamPlayer2D" parent="."]
+volume_db = -4.0
+max_distance = 1600.0
+panning_strength = 0.5
+bus = &"SFX"
+
+[node name="DigSound" type="AudioStreamPlayer2D" parent="."]
+max_distance = 1100.0
+panning_strength = 0.5
+bus = &"SFX"
+
+[node name="BuzzSound" type="AudioStreamPlayer2D" parent="."]
+max_distance = 1800.0
+panning_strength = 0.5
+bus = &"SFX"

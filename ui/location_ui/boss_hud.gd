@@ -9,12 +9,21 @@ extends CanvasLayer
 ## fills it again in the phase's colour (phase_colors). A hit jolts the bar, a soft sheen
 ## glides along it. What the boss and its phases are called is the map's to say
 ## (set_phase_line(), show_title()).
+##
+## A mini-boss (NelvarMiniBoss) has one bar for all its health: track() with `refill` off,
+## a new phase then only marks its diamond and recolours the fill. It may leave and come
+## back (untrack(), track() again).
 
 ## The bar's colour in each phase (the boss's own, set on the instance).
 @export var phase_colors: Array[Color] = []
 
 var _chip_tween: Tween
 var _refill_tween: Tween
+var _bar_tween: Tween
+## A new phase empties the bar and fills it again (the One), or only recolours it.
+var _refill := true
+## The boss the bar follows now (track()).
+var _boss: Node
 var _title_tween: Tween
 var _last_health := -1.0
 ## Seconds left of a hit's jolt, and where the bar stood when it began (INF at rest).
@@ -43,23 +52,55 @@ func _ready() -> void:
 
 
 ## Shows the bar for `boss` (its name, `phases` diamonds), fading in after `delay` seconds,
-## and follows its health_changed and phase_changed.
-func track(boss: Node, boss_name: String, phases: int, delay := 1.0) -> void:
+## and follows its health_changed and phase_changed. `colors`: the phases' colours (else
+## phase_colors); `refill` off: one bar over every phase (a mini-boss).
+func track(boss: Node, boss_name: String, phases: int, delay := 1.0, colors: Array[Color] = [],
+		refill := true) -> void:
+	untrack()
+	_boss = boss
+	_refill = refill
+	if not colors.is_empty():
+		phase_colors = colors
 	boss.connect(&"health_changed", _on_health)
 	boss.connect(&"phase_changed", _on_phase)
+	_last_health = -1.0
 	name_label.text = boss_name
 	pips.count = phases
 	pips.set_phase(0)
 	if not phase_colors.is_empty():
 		fill.color = phase_colors[0]
+	if _bar_tween != null:
+		_bar_tween.kill()
 	bar.modulate.a = 0.0
 	bar.show()
-	create_tween().tween_property(bar, "modulate:a", 1.0, 1.5).set_delay(delay)
+	_bar_tween = create_tween()
+	_bar_tween.tween_property(bar, "modulate:a", 1.0, 1.5).set_delay(delay)
+
+
+## The bar lets go of the boss it followed (it fades with fade_out()).
+func untrack() -> void:
+	if is_instance_valid(_boss):
+		if _boss.is_connected(&"health_changed", _on_health):
+			_boss.disconnect(&"health_changed", _on_health)
+		if _boss.is_connected(&"phase_changed", _on_phase):
+			_boss.disconnect(&"phase_changed", _on_phase)
+	_boss = null
+
+
+## The phase the bar shows now, without the refill (a bar shown again mid-fight).
+func show_phase(phase: int) -> void:
+	pips.set_phase(phase)
+	if not phase_colors.is_empty():
+		fill.color = phase_colors[mini(phase, phase_colors.size() - 1)]
 
 
 ## The bar fades away over `duration` seconds (the fight is over).
 func fade_out(duration: float) -> void:
-	create_tween().tween_property(bar, "modulate:a", 0.0, duration)
+	if _bar_tween != null:
+		_bar_tween.kill()
+	_bar_tween = create_tween()
+	_bar_tween.tween_property(bar, "modulate:a", 0.0, duration)
+	_bar_tween.tween_callback(bar.hide)
 
 
 ## The line under the bar: which phase the fight is in.
@@ -112,6 +153,9 @@ func _on_hit(amount: float) -> void:
 ## The bar of the broken phase is empty; it fills again in the new phase's colour, the
 ## pale chip racing ahead and the glint riding the end of the fill.
 func _on_phase(phase: int) -> void:
+	if not _refill:
+		show_phase(phase)
+		return
 	pips.set_phase(phase)
 	if _chip_tween != null:
 		_chip_tween.kill()

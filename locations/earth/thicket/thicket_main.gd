@@ -29,6 +29,9 @@ const HINT_WATER := "Вода не держит. Иди по кувшинкам 
 const HINT_SINK := "Маленький лист тонет под весом. Не стой на нём"
 const HINT_WEB := "Липкая сеть. Волна её рвёт"
 const SPIDER_SCENE := preload("res://enemies/spider/spider.tscn")
+const RHINO_SCENE := preload("res://enemies/rhino_beetle/rhino_beetle.tscn")
+## The meter stopped at the cap while the Rhino Beetle lives.
+const HINT_CAP := "Чаща держится за своего хозяина"
 ## A spider sits this far out from the bark of its giant.
 const PERCH_OUT := 16.0
 const DEW_SPLASH := Color(0.74, 0.9, 0.96)
@@ -51,6 +54,11 @@ var spiders: Array[NelvarSpider] = []
 var web_nodes: Array[NelvarSpiderWeb] = []
 ## A preview's spiders, out of the tree until _let_loose().
 var _held_spiders: Array[NelvarSpider] = []
+## The map's mini-boss in its lair (null on a map where no lair fitted), and the lair's
+## dug ground; a preview's beetle is out of the tree until _let_loose().
+var beetle: NelvarRhinoBeetle
+var lair_node: NelvarThicketLair
+var _held_beetle := false
 ## Falls into the water.
 var guard: NelvarFallGuard
 ## Falls into the water so far.
@@ -102,15 +110,17 @@ func _build() -> void:
 	leaves.setup(data.world_seed, player)
 	ants.setup(data, player)
 	_spiders()
+	_beetle()
+	_watch_cap()
 	puffballs.burst.connect(_update_status.unbind(1))
 	enemy_spawner.start(data)
 	show_seed()
 	_update_status()
-	print("Nelvar giant forest seed: %d | giants: %d inside, %d in the ring | clearings: %d | trails: %d | ponds: %d (%d lily pads, %d rafts) | fallen giant: %s | puffballs: %d | spiders: %d (%d webs) | things: %d | %d ms" % [
+	print("Nelvar giant forest seed: %d | giants: %d inside, %d in the ring | clearings: %d | trails: %d | ponds: %d (%d lily pads, %d rafts) | fallen giant: %s | puffballs: %d | spiders: %d (%d webs) | beetle lair: %s | things: %d | %d ms" % [
 		data.world_seed, data.inner_giants().size(), data.giants.size() - data.inner_giants().size(),
 		data.clearings.size(), data.trails.size(), data.ponds.size(), data.lilies.size(),
 		data.rafts.size(), "yes" if data.fallen != null else "no", data.puffballs.size(), spiders.size() + _held_spiders.size(),
-		web_nodes.size(), data.things.size(),
+		web_nodes.size(), str(data.beetle_lair.spots[0].round()) if data.beetle_lair != null else "none", data.things.size(),
 		Time.get_ticks_msec() - started])
 
 
@@ -151,18 +161,59 @@ func _spiders() -> void:
 			spiders.append(spider)
 
 
+## The Rhino Beetle at its lair's first spot, digging; the map's mini-boss.
+func _beetle() -> void:
+	var lair := data.beetle_lair
+	if lair == null:
+		return
+	lair_node = NelvarThicketLair.new()
+	lair_node.name = "Lair"
+	lair_node.setup(lair)
+	add_child(lair_node)
+	beetle = RHINO_SCENE.instantiate() as NelvarRhinoBeetle
+	beetle.falling = falling
+	beetle.puffballs = puffballs
+	beetle.ground = data
+	beetle.lair_spots = lair.spots
+	beetle.lair_faces = lair.faces
+	beetle.position = actors.to_local(lair.spots[0])
+	set_mini_boss(beetle)
+	if visit.preview:
+		_held_beetle = true
+	else:
+		actors.add_child(beetle)
+
+
+## The meter stops at the cap: the map says why (once).
+func _watch_cap() -> void:
+	if rejection != null and has_mini_boss and not rejection.capped.is_connected(_on_capped):
+		rejection.capped.connect(_on_capped)
+
+
+func _on_capped() -> void:
+	if not _hinted.has(HINT_CAP):
+		_hinted[HINT_CAP] = true
+		say(HINT_CAP)
+
+
 func _let_loose() -> void:
 	for spider in _held_spiders:
 		actors.add_child(spider)
 		spiders.append(spider)
 	_held_spiders.clear()
+	if _held_beetle:
+		_held_beetle = false
+		actors.add_child(beetle)
+	_watch_cap()
 
 
-## A preview dropped before it was played: its spiders were never in the tree.
+## A preview dropped before it was played: its spiders and beetle were never in the tree.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
 		for spider in _held_spiders:
 			spider.free()
+		if _held_beetle and is_instance_valid(beetle):
+			beetle.free()
 
 
 func _on_web_stuck() -> void:

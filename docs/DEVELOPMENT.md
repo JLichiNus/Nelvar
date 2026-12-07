@@ -53,7 +53,10 @@ few seconds; the mouse wheel scrolls them back while the console is open.
   maximum); `remove` and `set` pass armor and invulnerability;
 - `/god [on|off]`, `/cooldowns reset|off|on`, `/level set|add <n>`;
 - `/spawn <enemy> [count]` (at the cursor, on the map's ground), `/kill [enemy|boss]`
-  (without an argument every enemy but the boss), `/spawner on|off`. `hopper` is the
+  (without an argument every enemy but the bosses: the One and a mini-boss), `/spawner on|off`.
+  `rhino` is the Rhino Beetle, in its fight at once with its bar and no lair (it neither
+  caps the Rejection nor joins the objectives); `/miniboss kill` kills the map's mini-boss
+  (or one called up) as if in the fight, reward and all, to try the way on without it. `hopper` is the
   red hopper without an element, which no map brings; `hopper_earth`, `hopper_air`,
   `hopper_fire` (lava only in the crater) and `hopper_ice` are the maps' own;
 - `/tp` (to the cursor) or `/tp <x> <y>`, `/timescale <scale>` (kept until
@@ -295,11 +298,28 @@ picking up from 30%. Sounds: `assets/audio/sfx/rejection_*.wav`
 sum, the next map starts with full health; everything else of the run carries as with
 `enter()`.
 
+A map's mini-boss holds the reality (GDD §1.2, §4.14): `NelvarRejection.set_level` keeps
+the level at `cap()` — the map's `rejection_cap()` (`NelvarLocation`: `BOSS_CAP` 90 while
+its mini-boss lives, else `FULL`) — unless `past_cap` (the console's `force_level`), and
+emits `capped` the first time it stops there (the meter pulses slowly while
+`is_capped()`, the map may say why). The boss's death calls `boss_defeated()`:
+`BOSS_SHARE` (10) at once; reaching `FULL` it tears `BOSS_RUPTURE_DELAY` (2 s) later. The
+boss's reward kills come with `NelvarPlayer.kills_count_rejection` off, so they do not add
+`PER_KILL`. The map is untyped here and GameFlow is asked only about the map being played
+(`foresee` takes a `NelvarLocation`), so a test can drive the class with a stand-in map.
+
 The meter is `NelvarIntoleranceBar` (`ui/location_ui/hud/intolerance_bar.gd` and its
 shader), added by `NelvarLocationUI.show_rejection()` in the top right corner, under the
 frames-per-second counter when that is on; one stripe under it per reality left. The
 received mutations' tiles sit in the top left corner, under the info panel when that is
-shown.
+shown. Left of the meter `NelvarObjectives` (`ui/location_ui/hud/objectives.gd`, made by
+`NelvarLocationUI.show_objectives()`) lists what is left to do to leave the map:
+`NelvarLocation.objectives()` gives `{id, text, done}` lines (`rejection`, and `mini_boss`
+on a map with one, named after its first fight), refreshed on `objectives_changed` and the
+Rejection's signals; a line done is ticked, struck through, flashes and chimes
+(`objective_done.wav`). On a screen too narrow for it beside the boss bar it stands below
+the bar. The boss bar (`NelvarBossHud`, `boss_hud.tscn`) is part of every map's interface
+(`NelvarLocationUI.boss_hud`), hidden until a mini-boss tracks it.
 
 ### A map on its own
 
@@ -496,6 +516,52 @@ Snowball clump is three, so breaking it takes nobody over `max_alive` or its kin
   holds it hanging. It mends a torn web (`SPIN`) when the player is far. Art:
   `NelvarSpiderArt`. `/spawn spider` brings it with a web of its own
   (`NelvarSpider.place_with_web`).
+- **Мини-боссы** (`enemies/mini_boss.gd`, `@abstract NelvarMiniBoss`; GDD §4.14) — one a
+  map, put by the map in its lair (`NelvarLocation.set_mini_boss()`, which also hands it the
+  map's number in the run, `location_number`); `head_count()` 0. Health
+  `base_health × (1 + health_growth × (n − 1))` (`boss_health()`). It lives its own life
+  until the player is within `notice_range` and `can_see` it, or hits it: `begin_fight()`
+  (the title the first time, `call_stream`, the bar: `hud.track(self, name, phases, …,
+  refill = false)` — one bar over all the health, a diamond per `phase_shares` entry,
+  `show_phase()`), `fight_started`, the hook `_on_fight_begun()`. Further than `bar_range`
+  for `bar_lost_time` the bar goes (`untrack()`, `fade_out`) and comes back near;
+  `bar_shown` sets the spawner's `limit_scale` (`spawner_scale`, the share of `max_alive`).
+  `_on_hurt` emits `health_changed`, walks the phases (`phase_changed`, `_enter_phase()`),
+  then `_on_boss_hurt()`. Its death: `_count_kill()` registers `kill_share` (10) kills with
+  `toward_rejection` off (`NelvarPlayer.register_kill` counts every whole kill of a share
+  now; the Devourer's override takes the flag too), the player's
+  `NelvarMutationDirector.ripen_now()`, the title, `defeated` (the map lifts the cap and
+  marks the objective). The HUD is found through the parents (a node with `ui`), untyped.
+  A long body is hit through `NelvarEnemyHurtbox` (`enemies/enemy_hurtbox.gd`): an Area2D on
+  the Enemies layer that hands `take_damage`, `apply_knockback`, `apply_hold`,
+  `guards_from` to its enemy, whose own body is then off the Enemies layer (layer 0), so
+  nothing hits twice; compression still picks the enemy from the `enemies` group.
+- **Жук-носорог** (`enemies/rhino_beetle/`, `NelvarRhinoBeetle`, the thicket's mini-boss)
+  — a circle of 46 for its feet and a capsule hurtbox (180 × 44) along its 16-way facing,
+  lifted with it in flight. States: `LAIR` (digs at `lair_spots`, faces `lair_faces`, walks
+  between them; its dig sound carries 1100), `FIGHT` (turns at `turn_rate`, keeps
+  `keep_range`, `_steer` probes the floor and the trunks), `DIG → TOSS` (3 pebbles, 5 in
+  phase 2, or one acorn taken from `NelvarFalling.take_acorn` by its horn:
+  `NelvarRhinoClod`, its shadow and ring follow the player and lock, it lands on its own:
+  hurts the player and enemies, bursts puffballs, an acorn `lay_acorn`s again), `BACKSTEP →
+  RAM → RECOVER` or `STUCK` (`NelvarRamMark`; the strip is raycast short of trunks; the ram
+  stops at the player), `KICK_WINDUP → KICK` (the player behind for `kick_delay`, held as
+  behind `behind_hold` degrees inside `behind_angle` as it turns; `NelvarKickMark`), `ROAR`
+  (phase 2, deferred while it is on its back or flying), `TAKEOFF → FLIGHT → LANDED`
+  (phase 2, or after `unreachable_time` out of reach in phase 1 with no blow;
+  `NelvarLandingMark` follows at `landing_follow` and locks), `FLIPPED → ROLL` (then steady
+  for `steady_time`). Armour in `_absorb`: ×`armor_scale` from the front arc (a blow with no
+  point counts from the player beside it), ×`flipped_scale` on its back, whole with its
+  elytra open; `guards_from` stops the LMB shot on the front. Pushes from the side add
+  `tilt` (a wave `tilt_per_wave`, an oak's acorn `struck_from_above`), at `tilt_full` it
+  flips; compression from the side flips it at once; in the air both drop it
+  (`drop_damage`). It tears through webs (`can_be_snared()` false); the water takes
+  `water_share` and puts it on the nearest shore. Its marks share `NelvarRhinoMark`
+  (dashed cells with a dark twin, solid when locked, a flash on the strike). Art:
+  `NelvarRhinoBeetleArt`, a small 3D rig of ellipsoids and round cones (belly, elytra on
+  hinges, wings, pronotum and its horn, head and the great horn, six legs) ray-cast into a
+  depth buffer per art texel and shaded, 24 poses × 9 painted directions (16 drawn, the
+  rest mirrored), painted lazily and warmed on one `WorkerThreadPool` task. `/spawn rhino`.
 - **Щитоносец** (`enemies/shield_bearer/`, the ice cave only) — the first enemy with a
   guard on one side: a sharp ice shield in front of its body (`facing`, turning at
   `turn_rate`), a sprite of its own painted in 16 directions with cracks as it wears
@@ -750,6 +816,16 @@ Enemies:
   (`spider_snap_*`) and it lands on its back with a soft thump (`spider_thud_*`); it
   chitters when hit (`spider_hurt_*`) and dies curling up (`spider_death_*`). A web tears
   with a dry crackle (`web_tear_*`).
+- **Rhino Beetle** (`tools/gen_sfx.py`, all chitin and earth): heavy steps
+  (`rhino_step_*`, with a small camera quake), its armour clacks when a hit glances off
+  (`rhino_clack_*`), it digs (`rhino_dig_*`, also its lair's quiet digging) and tosses
+  (`rhino_toss_*`), pebbles thud (`pebble_thud_*`), it scrapes back before the ram
+  (`rhino_scrape_*`), rams (`rhino_ram_*`) and sticks into a trunk (`rhino_thunk_*`); tilting
+  it creaks (`rhino_creak_*`), it flips (`rhino_flip_*`), flails (`rhino_flail_*`) and rolls
+  back (`rhino_roll_*`); it roars into phase 2 (`rhino_roar_*`), buzzes in flight
+  (`rhino_buzz.wav`, a seamless loop), lands (`rhino_land_*`), groans when hurt
+  (`rhino_hurt_*`) and dies (`rhino_death_*`). A mini-boss's fight opens with a low call
+  (`mini_boss_call.wav`); a done objective chimes (`objective_done.wav`).
 - **Icicler** cracks overhead as it aims and louder as the ring fixes (`icicler_crack_*`),
   lands with a deep thud and a ring of ice (`icicler_impact_*`), creaks out of the floor
   (`icicler_rise_*`), scrapes into a rising whine in the windup (`icicler_windup_*`),
@@ -912,8 +988,17 @@ earth's `NelvarEarthData`, so its things and the spawner work with it):
 - **Spiders' webs** (`_webs`, its own random stream `webs`): at the south feet of 2–3
   inner giants (not dead ones), 1–2 each, every web between two roots out of the bark,
   wholly in the shade, off the trails, the water, the puffballs and the fallen giant, far
-  from the start (`NelvarThicketData.Web`, `web_at`). Things and the spawner
-  (`has_clearance`) keep out of them.
+  from the start (`NelvarThicketData.Web`, `web_at`), not at the Rhino Beetle's giant and
+  `lair_web_gap` from its lair. Things and the spawner (`has_clearance`) keep out of them.
+- **The Rhino Beetle's lair** (`_lair`, before the webs, its own stream `lair`;
+  `NelvarThicketData.beetle_lair`, a `Lair`): three dig spots `lair_out` from the bark of a
+  giant on the rim of a clearing at least `lair_start_distance` from the start (then 3/4,
+  then half of it), on the trunk's south side (`LAIR_SOUTH`: north of its foot the trunk is
+  drawn over it), every spot reached on foot from the start (`_Reach`, a flood over a grid
+  of 40 with the water and the trunks closed), off the water and the puffballs; the ground
+  before it (`arena`, `lair_arena`) is dry floor and solid things keep off it (`_fits`).
+  With no clearing that has room, the south side of any inner giant far enough (`clearing`
+  −1); none at all (about one seed in 60): no lair and no mini-boss.
 
 Playing it (`NelvarThicketMain`):
 
@@ -940,7 +1025,12 @@ Playing it (`NelvarThicketMain`):
   trunks on their trail, and ants blown into the water drown like hoppers. The map itself
   puts the webs (`NelvarSpiderWeb`) and a spider (`NelvarSpider`) in the crown of each
   giant that has them (`_spiders`, `spiders`, `web_nodes`); the first time the player is
-  stuck in a web it says how to tear it (`HINT_WEB`).
+  stuck in a web it says how to tear it (`HINT_WEB`). It puts the Rhino Beetle at its lair
+  (`_beetle`: `beetle`, with `falling`, `puffballs`, the data as its ground) and the lair's
+  dug ground (`NelvarThicketLair`, `thicket_lair.gd`: pits by the bark and heaps of earth in
+  the floor's art pixels), and makes it the map's mini-boss; a preview holds it out of the
+  tree until `_let_loose()`. The first time the meter stops at its cap the map says
+  «Чаща держится за своего хозяина» (`HINT_CAP`).
 
 The light: the crowns' shade is multiplied over everything (`canopy_shade.gdshader`: a
 green-brown dusk, full light on the clearings, flecks of sun trembling with the wind far
@@ -1291,6 +1381,7 @@ godot --headless --path . --script tests/test_butterfly.gd
 godot --headless --path . --script tests/test_shark.gd
 godot --headless --path . --script tests/test_pterodactyl.gd
 godot --headless --path . --script tests/test_spider.gd
+godot --headless --path . --script tests/test_rhino_beetle.gd
 godot --headless --path . --script tests/test_icicler.gd
 godot --headless --path . --script tests/test_cloud_ray.gd
 godot --headless --path . --script tests/test_shield_bearer.gd

@@ -14,6 +14,8 @@ func _fits(point: Vector2, radius: float, solid: bool, trail_gap: float, spacing
 		return false
 	if point.distance_to(_data.spawn_position) < (160.0 if solid else 50.0) + radius:
 		return false
+	if solid and _data.beetle_lair != null and _data.beetle_lair.covers(point, radius):
+		return false
 	if solid:
 		for clearing in _data.clearings:
 			if point.distance_to(clearing.center) < clearing.radius * 0.55 + radius:

@@ -30,6 +30,9 @@ const ENEMIES := {
 	"icicler": {"scene": "res://enemies/icicler/icicler.tscn", "title": "Сосульник (на потолке)"},
 	# Under the clouds at the cursor; with no sky there it still comes, and comes up anywhere.
 	"cloud_ray": {"scene": "res://enemies/cloud_ray/cloud_ray.tscn", "title": "Облачный скат (за краем островов)"},
+	# The thicket's mini-boss, at once in its fight with its bar (where the map has one), with
+	# no lair: it neither caps the Rejection nor joins the objectives.
+	"rhino": {"scene": "res://enemies/rhino_beetle/rhino_beetle.tscn", "title": "Жук-носорог (мини-босс, сразу в бою)"},
 }
 ## Who picks a mutation, as typed in commands.
 const OWNERS := {
@@ -68,6 +71,7 @@ func register() -> void:
 	_tree.add(_level())
 	_tree.add(_spawn())
 	_tree.add(_kill())
+	_tree.add(_mini_boss())
 	_tree.add(_spawner())
 	_tree.add(_tp())
 	_tree.add(_timescale())
@@ -423,7 +427,9 @@ func _spawn_enemies(a: Dictionary) -> void:
 		parent.add_child(enemy)
 		if enemy.has_method("play_spawn_animation"):
 			enemy.call("play_spawn_animation", APPEAR_DURATION)
-		if enemy is NelvarEnemy:
+		if enemy is NelvarMiniBoss:
+			_ready_mini_boss(enemy as NelvarMiniBoss)
+		elif enemy is NelvarEnemy:
 			group.append(enemy)
 	if group.size() > 1:
 		group[0].gather(group)
@@ -449,13 +455,14 @@ func _kill() -> NelvarConsoleNode:
 		var result := _enemy_options()
 		result.append({"text": "boss", "hint": "Единственный: удар на всю полосу фазы"})
 		return result
-	return N.literal("kill", "убить врагов (без аргумента — всех, кроме босса)").runs(_kill_enemies).then(
+	return N.literal("kill", "убить врагов (без аргумента — всех, кроме боссов)").runs(_kill_enemies).then(
 		N.choice("enemy", options).runs(_kill_enemies))
 
 
 func _kill_enemies(a: Dictionary) -> void:
 	var which: String = a.get("enemy", "")
 	var count := 0
+	var spared := 0
 	for node in _scene_tree.get_nodes_in_group(&"enemies"):
 		if not node.has_method("take_damage"):
 			continue
@@ -465,13 +472,56 @@ func _kill_enemies(a: Dictionary) -> void:
 				boss.take_damage(maxf(boss.health, 1.0))
 				count += 1
 			continue
+		# A mini-boss only by its name (/kill rhino, /miniboss kill).
+		if node is NelvarMiniBoss and which.is_empty():
+			spared += 1
+			continue
 		if which.is_empty() or _kind_of(node) == which:
 			node.call("take_damage", KILL_DAMAGE)
 			count += 1
-	if count == 0:
+	var note := " Мини-босса убивает /miniboss kill." if spared > 0 else ""
+	if count == 0 and spared == 0:
 		_tree.error("Некого убивать.")
 	else:
-		_tree.good("Убито: %d." % count)
+		_tree.good("Убито: %d.%s" % [count, note])
+
+
+## A mini-boss from the console: in its fight at once, with the map's falling acorns and
+## puffballs where it has them (untyped: any map).
+func _ready_mini_boss(boss: NelvarMiniBoss) -> void:
+	var scene := _scene_tree.current_scene
+	if boss is NelvarRhinoBeetle and scene != null:
+		var beetle := boss as NelvarRhinoBeetle
+		beetle.falling = scene.get(&"falling") as NelvarFalling
+		beetle.puffballs = scene.get(&"puffballs") as NelvarPuffballs
+	boss.begin_fight()
+
+
+func _mini_boss() -> NelvarConsoleNode:
+	return N.literal("miniboss", "мини-босс карты").then(
+		N.literal("kill", "убить его (с наградой): проверить переходы без боя").runs(_kill_mini_boss))
+
+
+## The map's mini-boss dies as if killed (its reward, +10% Rejection, the objective); with
+## none on the map, one called from the console.
+func _kill_mini_boss(_a: Dictionary) -> void:
+	var scene := _scene_tree.current_scene
+	var found: Variant = scene.get(&"mini_boss") if scene != null else null
+	var boss: NelvarMiniBoss = found if is_instance_valid(found) and found is NelvarMiniBoss else null
+	if boss == null or boss.is_dead():
+		boss = null
+		for node in _scene_tree.get_nodes_in_group(&"enemies"):
+			if node is NelvarMiniBoss and not (node as NelvarMiniBoss).is_dead():
+				boss = node
+				break
+	if boss == null:
+		_tree.error("На карте нет живого мини-босса.")
+		return
+	if not boss.is_inside_tree():
+		_tree.error("Мини-босс ещё не выпущен на карту.")
+		return
+	boss.take_damage(KILL_DAMAGE)
+	_tree.good("Мини-босс убит: %s." % boss.display_name)
 
 
 func _spawner() -> NelvarConsoleNode:

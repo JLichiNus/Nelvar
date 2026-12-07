@@ -4,6 +4,7 @@ extends Control
 ## upright capsule the Void rises in (intolerance_bar.gdshader), no number. Under it one
 ## stripe per Rejection already gone through, in the colour of the reality left behind.
 ## When the reality tears the capsule beats, faster and faster, and its frame breaks.
+## Held at a living mini-boss's cap it glows slowly and evenly instead (CAP_GLOW).
 ##
 ## It sits under the frames-per-second counter when that is on (DisplayOverlay) and moves
 ## up to the corner when it is off. Sizes are whole art pixels (the UI is drawn at 3x).
@@ -25,6 +26,9 @@ const INSET_UNDER_COUNTER := 48.0
 const EDGE := Color(0.02, 0.03, 0.05, 0.88)
 ## Seconds the newest stripe flares on the map the Rejection brought the Wanderer to.
 const GREET_TIME := 1.6
+## At the cap: the capsule's slow glow (its strength, beats a second).
+const CAP_GLOW := 0.22
+const CAP_RATE := 0.6
 
 var rejection: NelvarRejection
 var state: NelvarRejectionState
@@ -96,8 +100,12 @@ func _update() -> void:
 	var rupture := rejection.rupture_progress() if rejection != null else 0.0
 	_material.set_shader_parameter(&"rupture", rupture)
 	_material.set_shader_parameter(&"beat", NelvarRifts.beat(rejection.rupture_time, rupture) if rupture > 0.0 else 0.0)
-	# The capsule flashes once with the stripe, as the map comes in.
-	_material.set_shader_parameter(&"flash", maxf(_greet - 0.6, 0.0) * 1.2)
+	# The capsule flashes once with the stripe, as the map comes in; at a mini-boss's cap
+	# it glows slowly.
+	var flash := maxf(_greet - 0.6, 0.0) * 1.2
+	if rejection != null and rejection.is_capped():
+		flash = maxf(flash, CAP_GLOW * (0.5 - 0.5 * cos(_time * TAU * CAP_RATE)))
+	_material.set_shader_parameter(&"flash", flash)
 
 
 func _draw() -> void:

@@ -3,6 +3,9 @@ extends NelvarThicketWaterStage
 ## The hazards stage of the giant forest's generator: puffballs on the damp ground, the
 ## spiders' webs at the giants' feet and the room rules they keep.
 
+## The lair's spots keep within these angles round their trunk (degrees, 90: straight south).
+const LAIR_SOUTH := Vector2(20.0, 160.0)
+
 
 func _hazards(rng: RandomNumberGenerator) -> void:
 	_puffballs(rng)
@@ -69,15 +72,17 @@ func _puffballs(rng: RandomNumberGenerator) -> void:
 			groups += 1
 
 
-## The spiders' webs: at the feet of 2–3 inner giants (not dead ones), 1–2 webs each on
+## The spiders' webs: at the feet of 2–3 inner giants (not dead ones, not the Rhino
+## Beetle's, and lair_web_gap from its lair), 1–2 webs each on
 ## the south side of the trunk, each between two roots out of the bark. A web lies wholly
 ## on the floor in the crowns' shade, off the trails, the water, the puffballs and the
 ## fallen giant, far from the start; two webs of a trunk keep a passage between them.
 ## (The generator gives this stage its own random stream.)
 func _webs(rng: RandomNumberGenerator) -> void:
 	var giants: Array[NelvarThicketData.Giant] = []
+	var lair := _data.beetle_lair
 	for giant in _data.inner_giants():
-		if giant.species != NelvarThicketData.Wood.DEAD:
+		if giant.species != NelvarThicketData.Wood.DEAD and (lair == null or giant.id != lair.giant):
 			giants.append(giant)
 	for i in range(giants.size() - 1, 0, -1):
 		var j := rng.randi_range(0, i)
@@ -169,6 +174,10 @@ func _web_ground(point: Vector2, giant: NelvarThicketData.Giant) -> bool:
 	for puffball in _data.puffballs:
 		if point.distance_to(puffball.center) < puffball.radius + 20.0:
 			return false
+	if _data.beetle_lair != null:
+		for spot in _data.beetle_lair.spots:
+			if point.distance_to(spot) < _config.lair_web_gap:
+				return false
 	return true
 
 
@@ -180,3 +189,165 @@ func _apart(web: NelvarThicketData.Web, others: Array[NelvarThicketData.Web]) ->
 				if other.touches(point, _config.web_gap):
 					return false
 	return true
+
+
+## The Rhino Beetle's lair (NelvarThicketData.Lair): on the edge of a clearing at least
+## lair_start_distance from the start, at the roots of a giant on its rim, three dig spots
+## round the bark toward the clearing on the trunk's south side. Every spot is reached on
+## foot from the start and keeps off the water and the puffballs (the webs come after it and
+## keep away); the ground before it (the arena) is dry floor. The clearings are tried in a
+## seeded order (nearer ones, from 3/4 and then half the distance, if no far one has room),
+## the giants nearest the clearing first; with no clearing that has room, the south side of
+## any inner giant far enough from the start will do (`clearing` -1). None fits (rarely): no
+## lair, and no mini-boss on the map.
+func _lair(rng: RandomNumberGenerator) -> void:
+	var reach := _Reach.new(_data)
+	# Nearer clearings only when none far enough has room.
+	for share: float in [1.0, 0.75, 0.5]:
+		var order: Array[int] = []
+		for i in _data.clearings.size():
+			if i != _data.start_clearing and _data.clearings[i].center.distance_to(_data.spawn_position) \
+					>= _config.lair_start_distance * share:
+				order.append(i)
+		for i in range(order.size() - 1, 0, -1):
+			var j := rng.randi_range(0, i)
+			var swap := order[i]
+			order[i] = order[j]
+			order[j] = swap
+		for index in order:
+			var lair := _lair_by(_data.clearings[index], reach)
+			if lair != null:
+				lair.clearing = index
+				lair.appearance_seed = rng.randi()
+				_data.beetle_lair = lair
+				return
+	# No clearing has room: the south side of any inner giant far enough, open ground before it.
+	var giants := _data.inner_giants()
+	for i in range(giants.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var swap := giants[i]
+		giants[i] = giants[j]
+		giants[j] = swap
+	for giant in giants:
+		if giant.center.distance_to(_data.spawn_position) < _config.lair_start_distance * 0.5 + giant.radius:
+			continue
+		var lair := _try_lair(giant, null, reach)
+		if lair != null:
+			lair.clearing = -1
+			lair.appearance_seed = rng.randi()
+			_data.beetle_lair = lair
+			return
+
+
+## A lair at the roots of a giant on the clearing's rim (the nearest first), or null.
+func _lair_by(clearing: NelvarEarthData.Clearing, reach: _Reach) -> NelvarThicketData.Lair:
+	var giants: Array[NelvarThicketData.Giant] = []
+	for giant in _data.giants:
+		var gap := giant.edge_distance(clearing.center)
+		if gap >= clearing.radius * 0.4 and gap <= clearing.radius + 320.0:
+			giants.append(giant)
+	giants.sort_custom(func(a: NelvarThicketData.Giant, b: NelvarThicketData.Giant) -> bool:
+		return a.edge_distance(clearing.center) < b.edge_distance(clearing.center))
+	for giant in giants:
+		var lair := _try_lair(giant, clearing, reach)
+		if lair != null:
+			return lair
+	return null
+
+
+## A lair round the giant toward the clearing (with none: straight south), or null.
+func _try_lair(giant: NelvarThicketData.Giant, clearing: NelvarEarthData.Clearing, reach: _Reach) -> NelvarThicketData.Lair:
+	var toward := (clearing.center - giant.center).angle() if clearing != null else PI * 0.5
+	var out := giant.radius + _config.lair_out
+	# 110 apart along the bark: a walk of 60–120 between two spots.
+	var spread := 110.0 / out
+	# On the trunk's south side, as the webs (north of its foot the trunk is drawn over it):
+	# toward the clearing as near as that allows.
+	var low := deg_to_rad(LAIR_SOUTH.x) + spread
+	var high := deg_to_rad(LAIR_SOUTH.y) - spread
+	var facing := clampf(wrapf(toward, -PI * 0.5, PI * 1.5), low, high)
+	for turn: float in [0.0, 0.25, -0.25, 0.5, -0.5]:
+		var middle := facing + turn
+		if middle < low or middle > high:
+			continue
+		var lair := NelvarThicketData.Lair.new()
+		lair.giant = giant.id
+		lair.arena_radius = _config.lair_arena
+		for k: float in [0.0, -1.0, 1.0]:
+			var angle := middle + spread * k
+			lair.spots.append(giant.center + Vector2.from_angle(angle) * out)
+			lair.faces.append(-Vector2.from_angle(angle))
+		lair.arena = lair.spots[0] + Vector2.from_angle(middle) * (lair.arena_radius - 60.0)
+		var fits := (clearing == null or lair.arena.distance_to(clearing.center) <= clearing.radius + lair.arena_radius * 0.6) \
+			and _data.valley.signed_distance(lair.arena) > lair.arena_radius * 0.5 \
+			and _data.pond_depth(lair.arena) < -lair.arena_radius * 0.5 \
+			and _data.giant_at(lair.arena, lair.arena_radius * 0.5) == null
+		for spot in lair.spots:
+			fits = fits and _lair_ground(spot, giant) and reach.reaches(spot)
+		if fits:
+			return lair
+	return null
+
+
+## A dig spot: on the floor, off the water and the puffballs, no other trunk or the fallen giant
+## in the way of its body.
+func _lair_ground(point: Vector2, giant: NelvarThicketData.Giant) -> bool:
+	if _data.valley.signed_distance(point) < 70.0 or _data.pond_depth(point) > -_config.lair_water_gap:
+		return false
+	var other := _data.giant_at(point, 60.0)
+	if other != null and other != giant:
+		return false
+	for puffball in _data.puffballs:
+		if point.distance_to(puffball.center) < puffball.radius + 50.0:
+			return false
+	var fallen := _data.fallen
+	return fallen == null or not (fallen.covers(point, 80.0) or fallen.plate_blocks(point, 80.0))
+
+
+## The floor reached on foot from the start: a flood over a coarse grid, the water and
+## the trunks closed.
+class _Reach:
+	const CELL := 40.0
+	const BODY := 24.0
+	var origin := Vector2.ZERO
+	var size := Vector2i.ZERO
+	var seen := PackedByteArray()
+
+	func _init(data: NelvarThicketData) -> void:
+		origin = data.valley.center - data.valley.axes * 1.15
+		size = Vector2i((data.valley.axes * 2.3 / CELL).ceil())
+		seen.resize(size.x * size.y)
+		var free := PackedByteArray()
+		free.resize(size.x * size.y)
+		for y in size.y:
+			for x in size.x:
+				var point := origin + (Vector2(x, y) + Vector2(0.5, 0.5)) * CELL
+				if data.pond_depth(point) < -BODY and not data.is_blocked(point, BODY):
+					free[y * size.x + x] = 1
+		var start := _cell(data.spawn_position)
+		if not _inside(start):
+			return
+		var queue: Array[Vector2i] = [start]
+		seen[start.y * size.x + start.x] = 1
+		var head := 0
+		while head < queue.size():
+			var at := queue[head]
+			head += 1
+			for move: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var next := at + move
+				if not _inside(next):
+					continue
+				var i := next.y * size.x + next.x
+				if seen[i] == 0 and free[i] == 1:
+					seen[i] = 1
+					queue.append(next)
+
+	func reaches(point: Vector2) -> bool:
+		var cell := _cell(point)
+		return _inside(cell) and seen[cell.y * size.x + cell.x] == 1
+
+	func _cell(point: Vector2) -> Vector2i:
+		return Vector2i(((point - origin) / CELL).floor())
+
+	func _inside(cell: Vector2i) -> bool:
+		return cell.x >= 0 and cell.y >= 0 and cell.x < size.x and cell.y < size.y

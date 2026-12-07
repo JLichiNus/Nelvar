@@ -37,6 +37,8 @@ var _held_ground: NelvarGround
 @export_category("Visual")
 @export var appear_duration: float = 0.3
 
+## The share of max_alive allowed at once: a mini-boss's fight halves the crowd round it.
+var limit_scale := 1.0
 ## Where and what appears. The map seeds it from its visit (NelvarLocation), random otherwise.
 var rng := RandomNumberGenerator.new()
 var _spawn_time_left := 0.0
@@ -94,7 +96,7 @@ func _process(delta: float) -> void:
 
 
 func _try_spawn() -> void:
-	var room := max_alive - _alive_count()
+	var room := roundi(max_alive * limit_scale) - _alive_count()
 	if room <= 0:
 		return
 	var kind := _pick_kind(room)

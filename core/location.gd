@@ -23,11 +23,24 @@ extends Node2D
 ## _build() takes it instead of generating. Opened any other way, a map generates in
 ## _build() as before.
 ##
+## A map may have a mini-boss (NelvarMiniBoss, GDD §4.14): it puts it in itself and hands it
+## to set_mini_boss(). While it lives the Rejection stops at BOSS_CAP (rejection_cap()); its
+## death gives the last share and the map's objectives() say what is left to leave the map.
+##
 ## A map that moves keeps two clocks here: `time` for its look (its _process advances it:
 ## shaders, the wind its plants lean in, `sway`) and `clock` for what it does (its
 ## _physics_process advances it: floes, rafts, geysers).
 
 const ZOOM_STEP := 1.15
+## Below FULL the reality holds while the mini-boss lives (NelvarRejection.BOSS_CAP).
+const BOSS_CAP := NelvarRejection.BOSS_CAP
+## The meter's first line and the mini-boss's (objectives()).
+const OBJECTIVE_REJECTION := "Заполнить шкалу Отторжения до 100%"
+const OBJECTIVE_BOSS := "Убить мини-босса"
+const OBJECTIVE_BOSS_NAMED := "Убить %s"
+
+## What objectives() says changed (the mini-boss was met, killed or lost).
+signal objectives_changed
 const INTERFACE := "res://ui/location_ui/location_ui.tscn"
 
 ## This map in the catalog (locations/): its reality and title come from there.
@@ -72,6 +85,13 @@ var relocating := false
 ## A preview's: the layers it hid and each node's groups it left, given back by awaken().
 var _hidden_layers: Array[CanvasLayer] = []
 var _groups := {}
+## The map's mini-boss (set_mini_boss()), null on a map without one or once it is gone.
+var mini_boss: NelvarMiniBoss
+## The map has (or had) a mini-boss: the objective stays on the list after its death.
+var has_mini_boss := false
+## Its death was counted, or it went missing (the cap is lifted either way).
+var mini_boss_down := false
+var _mini_boss_name := ""
 ## The interface's message line (the tests read it) and the info panel's status line.
 var message: Label:
 	get:
@@ -117,6 +137,7 @@ func _ready() -> void:
 	NelvarPaintQueue.patient = visit.preview
 	_build()
 	NelvarPaintQueue.patient = false
+	ui.show_objectives(self)
 	if visit.preview:
 		_forget_groups(self)
 	# F6: the map is the scene being played, with no GameFlow change that made it.
@@ -200,6 +221,7 @@ func awaken(real: NelvarVisit) -> void:
 		add_child(rejection)
 	ui.show_rejection(rejection, real.run.rejection)
 	_let_loose()
+	ui.show_objectives(self)
 	if enemy_spawner != null:
 		enemy_spawner.release()
 
@@ -208,6 +230,60 @@ func awaken(real: NelvarVisit) -> void:
 ## spawner, it keeps out of the tree and adds here, when the preview becomes the map played.
 func _let_loose() -> void:
 	pass
+
+
+## The map's mini-boss (put in the map by the map itself, before the Rejection reads the
+## cap): the cap holds while it lives, its fight names it in the objectives, its death
+## lifts the cap and gives the Rejection its share, its bar thins the spawner's crowd.
+func set_mini_boss(boss: NelvarMiniBoss) -> void:
+	mini_boss = boss
+	has_mini_boss = true
+	mini_boss_down = false
+	_mini_boss_name = ""
+	boss.location_number = visit.number + 1 if visit != null else 0
+	boss.fight_started.connect(func() -> void:
+		_mini_boss_name = boss.objective_name
+		objectives_changed.emit())
+	boss.defeated.connect(_on_mini_boss_defeated)
+	boss.bar_shown.connect(func(shown: bool) -> void:
+		if enemy_spawner != null:
+			enemy_spawner.limit_scale = boss.spawner_scale if shown else 1.0)
+
+
+## The Rejection's cap (NelvarRejection.cap()): BOSS_CAP while the mini-boss lives, else
+## FULL. A mini-boss gone without its death (freed, out of the world) lifts it, with an
+## error: the map must never be left with no way out.
+func rejection_cap() -> float:
+	if not has_mini_boss or mini_boss_down:
+		return NelvarRejectionState.FULL
+	if not is_instance_valid(mini_boss):
+		push_error("Мини-босс карты пропал без смерти: потолок Отторжения снят.")
+		mini_boss_down = true
+		mini_boss = null
+		objectives_changed.emit()
+		return NelvarRejectionState.FULL
+	return BOSS_CAP
+
+
+## What is left to do to leave the map: [{id, text, done}]. The meter to the full; with a
+## mini-boss, its death (named once its fight has begun).
+func objectives() -> Array[Dictionary]:
+	var list: Array[Dictionary] = []
+	var full := rejection != null and rejection.is_full()
+	list.append({id = &"rejection", text = OBJECTIVE_REJECTION, done = full})
+	if has_mini_boss:
+		var text := OBJECTIVE_BOSS_NAMED % _mini_boss_name if not _mini_boss_name.is_empty() else OBJECTIVE_BOSS
+		list.append({id = &"mini_boss", text = text, done = mini_boss_down})
+	return list
+
+
+func _on_mini_boss_defeated() -> void:
+	mini_boss_down = true
+	if enemy_spawner != null:
+		enemy_spawner.limit_scale = 1.0
+	if rejection != null:
+		rejection.boss_defeated()
+	objectives_changed.emit()
 
 
 ## The preview's interface was bound to a player with no run: a new one, as the scene had it.

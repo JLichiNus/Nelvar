@@ -158,6 +158,15 @@ func _check_enemies(_player: NelvarPlayer) -> void:
 	_run_ok("kill")
 	await process_frame
 	_check(get_nodes_in_group(&"enemies").is_empty(), "kill left enemies")
+	# A mini-boss: in its fight at once, spared by a bare /kill, killed by /miniboss kill.
+	_run_ok("spawn rhino")
+	_run_ok("kill")
+	await process_frame
+	var bosses := get_nodes_in_group(&"enemies").filter(func(e: Node) -> bool: return e is NelvarMiniBoss)
+	_check(bosses.size() == 1 and bosses[0].fighting() and not bosses[0].is_dead(),
+		"/spawn rhino then /kill: %d mini-bosses, not in its fight or dead" % bosses.size())
+	_run_ok("miniboss kill")
+	_check(bosses.size() == 1 and bosses[0].is_dead(), "/miniboss kill did not kill it")
 
 
 func _run_ok(line: String) -> void:

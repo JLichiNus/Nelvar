@@ -236,6 +236,25 @@ class Web:
 
 ## Extra things this map knows about beside the earth's: a flag for low obstacles and
 ## the footprints of the long ones.
+## The Rhino Beetle's lair (the map's mini-boss): by the roots of an inner giant on the edge
+## of a clearing far from the start, the ground before it clear for the fight.
+class Lair:
+	var giant := 0
+	## The clearing before it (-1: open ground away from the clearings).
+	var clearing := 0
+	## Where it digs, out from the bark (the first: where it starts), and the way each faces
+	## (into the bark).
+	var spots := PackedVector2Array()
+	var faces := PackedVector2Array()
+	## The ground before it, kept clear of solid things.
+	var arena := Vector2.ZERO
+	var arena_radius := 320.0
+	var appearance_seed := 0
+
+	func covers(point: Vector2, margin: float = 0.0) -> bool:
+		return point.distance_to(arena) < arena_radius + margin
+
+
 class Item extends NelvarEarthData.Thing:
 	## Stands on layer 6 (low obstacles): the flight and the dash pass over it.
 	var low := false
@@ -262,6 +281,8 @@ var loops: Array[PondLoop] = []
 var fallen: Fallen
 var puffballs: Array[Puffball] = []
 var webs: Array[Web] = []
+## The Rhino Beetle's lair; null when none fitted.
+var beetle_lair: Lair
 ## Small openings in the crowns beside the clearings: (x, y, radius).
 var windows: Array[Vector3] = []
 ## The clearing with the start.

@@ -254,12 +254,44 @@ func _strike(drop: Drop) -> void:
 	for enemy in NelvarEnemy.on_ground(get_tree()):
 		if drop.hits(enemy.global_position, 10.0):
 			enemy.take_damage(ENEMY_DAMAGE)
+			# A big one is rocked by a blow from its side (the Rhino Beetle).
+			if enemy.has_method(&"struck_from_above"):
+				enemy.call(&"struck_from_above", drop.center)
 	if puffballs != null:
 		puffballs.burst_near(drop.center, HIT_RADIUS if drop.what == What.ACORN else drop.size)
 	_dust(drop.center, 10 if drop.what == What.ACORN else 18)
 	NelvarOneShotSound.play(self, THUD, drop.center, 0.0 if drop.what == What.ACORN else 3.0, 1.0 if drop.what == What.ACORN else 0.8)
 	_lie(drop)
 	struck.emit(drop)
+
+
+## An acorn lies down at `center` as if it fell there (the Rhino Beetle tossed it).
+func lay_acorn(center: Vector2) -> void:
+	var drop := Drop.new()
+	drop.center = center
+	_lie(drop)
+
+
+## Takes up the lying acorn nearest `point` within `reach` (the Rhino Beetle tosses it);
+## false when there is none.
+func take_acorn(point: Vector2, reach: float) -> bool:
+	var best: Lying
+	var best_distance := reach
+	for item in lying:
+		var distance := item.position.distance_to(point)
+		if item.life == LIE and distance < best_distance:
+			best = item
+			best_distance = distance
+	if best == null:
+		return false
+	lying.erase(best)
+	best.queue_free()
+	return true
+
+
+## The acorn's look (what is tossed is drawn with it), null before setup().
+func acorn_art() -> NelvarSpriteArt:
+	return _acorn_art
 
 
 func _lie(drop: Drop) -> void:
