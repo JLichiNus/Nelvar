@@ -8,7 +8,8 @@ extends NelvarMiniBoss
 ##
 ## 1. In its lair (LAIR) it digs at the roots of its giant, moves on to another root and
 ##    digs again; it is heard off the screen (DigSound). The player near and in sight, a
-##    hit, or an ant of a trail squashed (NelvarThicketMain) begins the fight (NelvarMiniBoss).
+##    hit begins the fight (NelvarMiniBoss); an ant of a trail squashed (NelvarThicketMain)
+##    calls it only once the player has met it.
 ## 2. In the fight (FIGHT) it keeps keep_range and picks, in this order: the ram (the player
 ##    close in front), the clods back (the player behind it too long), the flight (phase 2,
 ##    the player far), the toss (the player at range in front). attack_gap between two.

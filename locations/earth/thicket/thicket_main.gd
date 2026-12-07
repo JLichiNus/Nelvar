@@ -196,12 +196,13 @@ func _beetle() -> void:
 		actors.add_child(beetle)
 
 
-## An ant of a trail squashed: the forest takes revenge. The Rhino Beetle comes for the
-## player wherever they are, every enemy ant rages, and a column of enraged ants comes.
+## An ant of a trail squashed: the forest takes revenge. Every enemy ant rages and a column
+## of enraged ants comes; the Rhino Beetle comes for the player wherever they are, but only
+## once the player has met it (came to its lair or hit it): before that it keeps digging.
 func _on_ant_squashed(_at: Vector2) -> void:
 	if visit.preview:
 		return
-	if is_instance_valid(beetle) and beetle.is_inside_tree() and not beetle.is_dead():
+	if is_instance_valid(beetle) and beetle.is_inside_tree() and not beetle.is_dead() and beetle.met():
 		beetle.begin_fight()
 	if _rage_column_ready and enemy_spawner != null:
 		for kind in enemy_spawner.enemy_kinds:

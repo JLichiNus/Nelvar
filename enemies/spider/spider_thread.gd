@@ -50,6 +50,7 @@ func take_damage(_amount: float, _from: Vector2 = Vector2.INF) -> void:
 		spider.cut()
 
 
-## The wave passes it by (NelvarWindWave calls only this on what has it).
-func deflect(_direction: Vector2) -> void:
+## The wave and the Devourer's swipe pass it by (both call only this on what has it;
+## the swipe adds its style, like on the Whistler's bubble).
+func deflect(_direction: Vector2, _style := &"wind") -> void:
 	pass

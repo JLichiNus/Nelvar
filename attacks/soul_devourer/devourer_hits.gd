@@ -61,6 +61,13 @@ static func is_enemy(target: Node) -> bool:
 		and target.get_parent().is_in_group(&"enemies"))
 
 
+## A mini-boss or its hurtbox: the Devourer neither stuns nor pushes it.
+static func is_mini_boss(target: Node) -> bool:
+	if target is NelvarEnemyHurtbox:
+		return (target as NelvarEnemyHurtbox).enemy is NelvarMiniBoss
+	return target is NelvarMiniBoss
+
+
 ## Where a mark on the ground goes: in the map, right before its actors — over the
 ## ground, under everyone standing on it.
 static func lay_on_ground(world: Node, mark: Node) -> void:

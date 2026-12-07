@@ -384,6 +384,7 @@ func _check_scene() -> void:
 	await _check_hoppers(game, data, player)
 	await _check_ants(game, player)
 	await _check_fade(game, data, player)
+	await _check_swipe_on_beetle(game, beetle)
 	var key := InputEventKey.new()
 	key.keycode = KEY_F3
 	key.pressed = true
@@ -391,6 +392,26 @@ func _check_scene() -> void:
 	_check(game.outlines.visible, "F3 does not show the outlines")
 	game.queue_free()
 	await process_frame
+
+
+## The Devourer's swipe only hurts the beetle: in the air it is not dropped (a push would
+## knock it down, stunned, and break off what it began on the ground).
+func _check_swipe_on_beetle(game: Node, beetle: NelvarRhinoBeetle) -> void:
+	if beetle == null:
+		return
+	beetle.process_mode = Node.PROCESS_MODE_INHERIT
+	await physics_frame
+	beetle.begin_fight()
+	beetle._enter(NelvarRhinoBeetle.State.FLIGHT, 5.0)
+	var side := beetle.facing().orthogonal()
+	var swipe := NelvarFlameSwipe.new()
+	game.add_child(swipe)
+	swipe.strike(null, beetle.global_position - side * 60.0, 14.0, side, 1, 1.0)
+	swipe.queue_free()
+	_check(beetle.health < beetle.max_health and beetle.state() == NelvarRhinoBeetle.State.FLIGHT,
+		"The Devourer's swipe on the flying beetle: hurt %s, state %s" % [beetle.health < beetle.max_health,
+		beetle.state()])
+	beetle.process_mode = Node.PROCESS_MODE_DISABLED
 
 
 ## The water drops the player; a lily pad holds; a big raft carries exactly its shift; a
@@ -559,12 +580,12 @@ func _check_ants(game: Node, player: NelvarPlayer) -> void:
 		await process_frame
 		player.global_position = ants.ant_position(column, index)
 	_check(column.alive[index] == 0 and ants.splats.size() > splats, "The player stood on an ant and it was not squashed")
-	# The forest takes revenge: the beetle leaves its lair, an enraged column comes.
+	# The forest takes revenge: an enraged column comes; the beetle, not met yet, stays in its lair.
 	var beetle: NelvarRhinoBeetle = game.beetle
 	var angry := get_nodes_in_group("enemies").filter(func(enemy: Node) -> bool:
 		return enemy is NelvarAnt and (enemy as NelvarAnt).is_enraged())
-	_check((beetle == null or beetle.fighting()) and not angry.is_empty(),
-		"A squashed ant: the beetle fighting %s, %d enraged ants" % [beetle != null and beetle.fighting(), angry.size()])
+	_check((beetle == null or not beetle.fighting()) and not angry.is_empty(),
+		"A squashed ant before the beetle was met: the beetle fighting %s, %d enraged ants" % [beetle != null and beetle.fighting(), angry.size()])
 	for ant: Node in angry:
 		ant.queue_free()
 

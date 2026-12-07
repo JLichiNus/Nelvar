@@ -110,6 +110,11 @@ func fighting() -> bool:
 	return _fighting
 
 
+## Its fight has begun once on this map (the player has come to it or hit it).
+func met() -> bool:
+	return _met
+
+
 ## The fight begins (the player came or hit it): the title the first time, the bar.
 func begin_fight() -> void:
 	if _fighting or is_dead():
