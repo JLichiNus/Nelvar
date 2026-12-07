@@ -45,6 +45,8 @@ const DEFEAT_TITLE := "ПОВЕРЖЕН"
 @export var phase_names: PackedStringArray = []
 ## The bar's colour in each phase.
 @export var bar_colors: Array[Color] = []
+## The colours of its bar's frame, name, diamonds and titles (its map's); null: the bar's own.
+@export var hud_style: NelvarBossHudStyle
 ## Its health on the run's first map; every next map adds health_growth of it.
 @export var base_health: float = 2000.0
 @export var health_growth: float = 0.35
@@ -117,6 +119,7 @@ func begin_fight() -> void:
 	if not _met:
 		_met = true
 		if hud != null:
+			hud.set_style(hud_style)
 			hud.show_title(title_text, subtitle_text, 1.2)
 		NelvarOneShotSound.play(get_parent(), call_stream, global_position, 0.0, 1.0, 0.0)
 	_show_bar()
@@ -157,6 +160,7 @@ func _show_bar() -> void:
 	bar_shown.emit(true)
 	if hud == null:
 		return
+	hud.set_style(hud_style)
 	hud.track(self, display_name, phase_shares.size(), 0.6, bar_colors, false)
 	hud.show_phase(phase)
 	hud.set_phase_line(_phase_name())

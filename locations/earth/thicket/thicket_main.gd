@@ -30,6 +30,8 @@ const HINT_SINK := "Маленький лист тонет под весом. Н
 const HINT_WEB := "Липкая сеть. Волна её рвёт"
 const SPIDER_SCENE := preload("res://enemies/spider/spider.tscn")
 const RHINO_SCENE := preload("res://enemies/rhino_beetle/rhino_beetle.tscn")
+## The boss bar's colours on the earth maps (not the Void's).
+const BOSS_HUD_STYLE := preload("res://locations/earth/common/boss_hud_style.tres")
 ## The meter stopped at the cap while the Rhino Beetle lives.
 const HINT_CAP := "Чаща держится за своего хозяина"
 ## A spider sits this far out from the bark of its giant.
@@ -176,6 +178,7 @@ func _beetle() -> void:
 	beetle.ground = data
 	beetle.lair_spots = lair.spots
 	beetle.lair_faces = lair.faces
+	beetle.hud_style = BOSS_HUD_STYLE
 	beetle.position = actors.to_local(lair.spots[0])
 	set_mini_boss(beetle)
 	if visit.preview:

@@ -13,6 +13,9 @@ extends CanvasLayer
 ## A mini-boss (NelvarMiniBoss) has one bar for all its health: track() with `refill` off,
 ## a new phase then only marks its diamond and recolours the fill. It may leave and come
 ## back (untrack(), track() again).
+##
+## Its colours are those of the scene (the Void's) until set_style() gives others (a map's
+## own, NelvarMiniBoss.hud_style).
 
 ## The bar's colour in each phase (the boss's own, set on the instance).
 @export var phase_colors: Array[Color] = []
@@ -31,6 +34,9 @@ var _shake := 0.0
 var _bar_home := Vector2.INF
 var _time := 0.0
 var _edge_color: Color
+var _hit_color := Color(0.95, 0.9, 1.0)
+## The scene's own colours (set_style(null) brings them back).
+var _scene_style: NelvarBossHudStyle
 
 @onready var bar: Control = $BossBar
 @onready var name_label: Label = $BossBar/Name
@@ -49,6 +55,51 @@ var _edge_color: Color
 
 func _ready() -> void:
 	_edge_color = edge.border_color
+	_scene_style = _read_style()
+
+
+## The bar's and titles' colours from `style`; null: the scene's own.
+func set_style(style: NelvarBossHudStyle) -> void:
+	if style == null:
+		style = _scene_style
+	name_label.add_theme_color_override(&"font_color", style.name_color)
+	phase_line.add_theme_color_override(&"font_color", style.hint_color)
+	_edge_color = style.edge_color
+	edge.border_color = _edge_color
+	_hit_color = style.hit_color
+	(edge.get_parent() as ColorRect).color = style.track_color
+	chip.color = style.chip_color
+	sheen.color = style.sheen_color
+	glint.color = style.glint_color
+	pips.dim = style.pip_dim
+	pips.lit = style.pip_lit
+	pips.burn = style.pip_burn
+	pips.dark = style.pip_dark
+	pips.queue_redraw()
+	title_label.add_theme_color_override(&"font_color", style.title_color)
+	title_label.add_theme_color_override(&"font_shadow_color", style.title_shadow)
+	subtitle_label.add_theme_color_override(&"font_color", style.subtitle_color)
+
+
+## The colours the scene was made with.
+func _read_style() -> NelvarBossHudStyle:
+	var style := NelvarBossHudStyle.new()
+	style.name_color = name_label.get_theme_color(&"font_color")
+	style.hint_color = phase_line.get_theme_color(&"font_color")
+	style.edge_color = edge.border_color
+	style.hit_color = _hit_color
+	style.track_color = (edge.get_parent() as ColorRect).color
+	style.chip_color = chip.color
+	style.sheen_color = sheen.color
+	style.glint_color = glint.color
+	style.pip_dim = pips.dim
+	style.pip_lit = pips.lit
+	style.pip_burn = pips.burn
+	style.pip_dark = pips.dark
+	style.title_color = title_label.get_theme_color(&"font_color")
+	style.title_shadow = title_label.get_theme_color(&"font_shadow_color")
+	style.subtitle_color = subtitle_label.get_theme_color(&"font_color")
+	return style
 
 
 ## Shows the bar for `boss` (its name, `phases` diamonds), fading in after `delay` seconds,
@@ -146,7 +197,7 @@ func _on_health(current: float, maximum: float) -> void:
 ## A hit: the bar jolts and its frame flashes pale, more for bigger hits.
 func _on_hit(amount: float) -> void:
 	_shake = clampf(0.08 + amount / 400.0, 0.08, 0.3)
-	edge.border_color = Color(0.95, 0.9, 1.0)
+	edge.border_color = _hit_color
 	edge.create_tween().tween_property(edge, "border_color", _edge_color, 0.25)
 
 
