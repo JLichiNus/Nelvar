@@ -890,7 +890,7 @@ func _cancel_attack() -> void:
 	for clod in _clods:
 		if is_instance_valid(clod) and not clod.is_flying():
 			clod.queue_free()
-	_clods = _clods.filter(func(clod: NelvarRhinoClod) -> bool: return is_instance_valid(clod) and clod.is_flying())
+	_clods.assign(_clods.filter(func(clod: Object) -> bool: return is_instance_valid(clod) and (clod as NelvarRhinoClod).is_flying()))
 	_ram_mark.clear()
 	_kick_mark.clear()
 	if _state != State.FLIGHT:

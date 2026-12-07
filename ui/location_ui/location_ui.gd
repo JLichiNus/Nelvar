@@ -115,8 +115,8 @@ func show_rejection(rejection: NelvarRejection, state: NelvarRejectionState) -> 
 	$HUD.add_child(bar)
 
 
-## What is left to do to leave `map` (its objectives()), left of the meter; nothing on a
-## map without the Rejection (the Void).
+## What is left to do to leave `map` (its objectives()), in the bottom right corner over
+## the ability bar; nothing on a map without the Rejection (the Void).
 func show_objectives(map: NelvarLocation) -> void:
 	if map.rejection == null or get_node_or_null(^"HUD/Objectives") != null:
 		return
