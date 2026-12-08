@@ -576,11 +576,18 @@ Snowball clump is three, so breaking it takes nobody over `max_alive` or its kin
   `steady_time` (6 s) steady. In phase 1 a giant lost in the lava wades (`_wading_out`)
   until it is on firm ground again. States also `HEAP`/`SCOOP`/`WAKE` (the lair;
   the first hit on the heap ×`sleeper_scale`), `FIGHT` (`_update_fight` picks fists, wave,
-  throw, pull, leap), `FISTS_UP → FISTS_STUCK` (`NelvarFistMark`, two circles),
+  volley, throw, pull, leap), `FISTS_UP → FISTS_STUCK` (`NelvarFistMark`, two circles of
+  `fist_hot_radius` while hot; hot, a row of `fist_combo` blows: `_slam` sets `_fist_again`,
+  `FISTS_STUCK` lasts `fist_recover` and `_fists_again` raises them anew; only the last
+  blow sticks, spends heat and opens cracks),
+  `VOLLEY_WINDUP → VOLLEY` (`_volley`: a fan of `NelvarGiantShard`, `giant_shard.gd`, plain
+  Node2Ds with a fixed `NelvarLandingMark`; landing they hurt and leave blots in the group
+  `giant_shards`),
   `WAVE_SETUP → WAVE_WINDUP → WAVE` (it stands so that the drop is behind the player;
   `NelvarWaveMark`, a `NelvarRamMark` with a thread mode; `NelvarPlayer.shove` along it),
   `THROW_WINDUP → THROW`, `PULL`, `ERUPT` (phase 2: it wades, `_wades()`, and its fists open
-  cracks with `NelvarLavaSplashes.add_crack`, `NelvarCrackMark` before them),
+  cracks with `NelvarLavaSplashes.add_crack`, `NelvarCrackMark` before them, and a ring of
+  shock, `_start_ring`/`_update_ring`, drawn by `NelvarShockMark`),
   `LEAP_CROUCH → LEAP → LEAP_LAND` (after `unreachable_time`, a ringed `NelvarLandingMark`,
   only onto firm ground, `is_firm_drop`). `fall()` never hurts it: off the edge it is put
   on the nearest shore, in lava it wades out. Its walk leaves blots (`_update_steps`, the
