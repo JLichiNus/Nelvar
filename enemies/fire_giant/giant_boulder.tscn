@@ -1,0 +1,29 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://enemies/fire_giant/giant_boulder.gd" id="1_script"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_boulder"]
+radius = 30.0
+
+[node name="GiantBoulder" type="CharacterBody2D" groups=["enemies"]]
+collision_layer = 0
+collision_mask = 129
+motion_mode = 1
+script = ExtResource("1_script")
+max_health = 300.0
+contact_damage = 0.0
+death_duration = 0.3
+kill_share = 0.0
+knockback_scale = 0.7
+knockback_friction = 900.0
+
+[node name="Shadow" type="Node2D" parent="."]
+
+[node name="Sprite" type="Sprite2D" parent="Shadow"]
+
+[node name="Visual" type="Node2D" parent="."]
+
+[node name="Body" type="Sprite2D" parent="Visual"]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_boulder")

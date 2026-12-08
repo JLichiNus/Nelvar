@@ -14,6 +14,7 @@ extends NelvarLocation
 ## Geysers erupt and throw whoever stands in them up and along their run-up. Lava
 ## splashes over the shores: the fresh lava burns and slows, then sets into a safe crust.
 ## Hoppers burn in the lava and die off the edge, the wind can blow them either way.
+## The Fire Giant, the map's mini-boss, lies in its lair on a far cape (_giant()).
 ##
 ## Loading builds the ground map and paints what lies near the start on several cores
 ## (NelvarPaintQueue): the things and the floes' masks; the rest is painted while the game
@@ -56,6 +57,11 @@ const HINT_SINK := "Эта плита уходит под лаву: когда �
 const HINT_FAR := "Лава не держит. Иди по плитам магмы, разбегись (Ctrl) или взлети (Shift)"
 const MAX_GEYSERS := 10
 const MAX_FLARES := 8
+const GIANT_SCENE := preload("res://enemies/fire_giant/fire_giant.tscn")
+## The boss bar's colours on the fire maps.
+const BOSS_HUD_STYLE := preload("res://locations/fire/common/boss_hud_style.tres")
+## The meter stopped at the cap while the Fire Giant lives.
+const HINT_CAP := "Вулкан не отпустит, пока жив его великан"
 
 @export var config: NelvarCraterConfig = preload("res://locations/fire/crater/crater_config.tres")
 
@@ -83,6 +89,12 @@ var _geyser_stage := PackedInt32Array()
 ## Per geyser: who its eruption has already thrown (one eruption, one hit each).
 var _geyser_thrown: Array[Dictionary] = []
 var _fresh_timer := 0.0
+## The map's mini-boss in its lair (null where no lair fitted) and the lair's crust; a
+## preview's giant is out of the tree until _let_loose().
+var giant: NelvarFireGiant
+var lair_node: NelvarCraterLair
+var _held_giant := false
+var _hinted := {}
 
 @onready var below: NelvarCloudSea = $Below
 @onready var ground: NelvarCloudSea = $Ground
@@ -134,12 +146,15 @@ func _build() -> void:
 	for _i in data.geysers.size():
 		_geyser_thrown.append({})
 	splashes.struck.connect(_on_splash)
+	_giant()
+	_watch_cap()
 	enemy_spawner.start(data)
 	show_seed()
 	_update_status()
-	print("Nelvar volcano seed: %d | floes: %d (%d sink) | capes: %d | geysers: %d | boils: %d | things: %d | %d ms" % [
+	print("Nelvar volcano seed: %d | floes: %d (%d sink) | capes: %d | geysers: %d | boils: %d | giant's lair: %s | things: %d | %d ms" % [
 		data.world_seed, data.floes.size(), data.floes.filter(func(floe: NelvarCraterData.Isle) -> bool: return floe.sinks()).size(),
-		data.capes.size(), data.geysers.size(), data.boils.size(), data.things.size(), Time.get_ticks_msec() - started])
+		data.capes.size(), data.geysers.size(), data.boils.size(),
+		str(data.giant_lair.rest.round()) if data.giant_lair != null else "none", data.things.size(), Time.get_ticks_msec() - started])
 
 
 func _exit_tree() -> void:
@@ -147,6 +162,58 @@ func _exit_tree() -> void:
 		return
 	if _queue != null:
 		_queue.stop()
+
+
+## The Fire Giant lying in its lair by the lava, a column of steam over it; the map's
+## mini-boss.
+func _giant() -> void:
+	var lair := data.giant_lair
+	if lair == null:
+		return
+	lair_node = NelvarCraterLair.new()
+	lair_node.name = "Lair"
+	lair_node.setup(lair)
+	world_layer.add_child(lair_node)
+	world_layer.move_child(lair_node, 0)
+	for i in 3:
+		smoke.add_wisp(lair.rest + Vector2(-20.0 + 20.0 * i, -30.0 - 10.0 * i))
+	giant = GIANT_SCENE.instantiate() as NelvarFireGiant
+	giant.ground = data
+	giant.splashes = splashes
+	giant.lair_rest = lair.rest
+	giant.lair_face = lair.face
+	giant.hud_style = BOSS_HUD_STYLE
+	giant.position = actors.to_local(lair.rest)
+	set_mini_boss(giant)
+	if visit.preview:
+		_held_giant = true
+	else:
+		actors.add_child(giant)
+
+
+## The meter stops at the cap: the map says why (once).
+func _watch_cap() -> void:
+	if rejection != null and has_mini_boss and not rejection.capped.is_connected(_on_capped):
+		rejection.capped.connect(_on_capped)
+
+
+func _on_capped() -> void:
+	if not _hinted.has(HINT_CAP):
+		_hinted[HINT_CAP] = true
+		say(HINT_CAP)
+
+
+func _let_loose() -> void:
+	if _held_giant:
+		_held_giant = false
+		actors.add_child(giant)
+	_watch_cap()
+
+
+## A preview dropped before it was played: its giant was never in the tree.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and _held_giant and is_instance_valid(giant):
+		giant.free()
 
 
 func _update_status() -> void:
@@ -187,6 +254,9 @@ func _draw_outlines(on: NelvarDebugOutlines) -> void:
 			Color.YELLOW if geyser.stage_at(clock) == 2 else Color.KHAKI, 2.0)
 	for splash in splashes.splashes:
 		var origin := splash.world_origin(clock)
+		if splash.crack:
+			on.draw_polyline(PackedVector2Array([origin, origin + splash.to]), Color.RED, splash.width)
+			continue
 		if splash.round:
 			on.draw_arc(origin, splash.radius, 0.0, TAU, 24, Color.RED, 2.0)
 			continue
@@ -408,8 +478,8 @@ func _process(delta: float) -> void:
 			flares.append(Vector4(at.x / STEP, at.y / STEP, splash.extent() / STEP, splash.age(clock) / splash.warn_time * 0.7))
 		elif stage == NelvarLavaSplashes.Stage.FRESH:
 			flares.append(Vector4(at.x / STEP, at.y / STEP, splash.extent() / STEP * 1.2, 1.0))
-	# Lava boiling round a Fire Shark before it strikes.
-	for flare in NelvarShark.flares():
+	# Lava boiling round a Fire Shark before it strikes; the Fire Giant's seams and steam.
+	for flare in NelvarShark.flares() + NelvarFireGiant.flares():
 		flares.append(Vector4(flare.x / STEP, flare.y / STEP, flare.z / STEP, flare.w))
 	while states.size() < MAX_GEYSERS:
 		states.append(Vector4.ZERO)
@@ -581,7 +651,7 @@ func _geysers() -> void:
 func _on_splash(splash: NelvarLavaSplashes.Splash) -> void:
 	_update_status()
 	var origin := splash.world_origin(clock)
-	if splash.round:
+	if splash.round or splash.crack:
 		_on_blot(splash)
 		return
 	for i in 10:
@@ -597,17 +667,19 @@ func _on_splash(splash: NelvarLavaSplashes.Splash) -> void:
 
 
 ## A hopper's blot breaks open: a lighter blow, no push; the hopper that made it is spared.
-## A Fire Shark's spit hits harder (its own damage).
+## A Fire Shark's spit hits harder (its own damage). A Fire Giant's crack hurts enemies as
+## much as the player.
 func _on_blot(splash: NelvarLavaSplashes.Splash) -> void:
-	var center := splash.world_origin(clock)
+	var center := splash.center_at(clock)
 	for i in 5:
 		embers.burst(splash.random_point(clock, 0.8), 2, 0.9)
 	embers.flame(center, 4, splash.radius * 0.5)
 	if not player.is_airborne() and not player.is_falling() and splash.covers(player.global_position, clock):
 		player.take_damage(splash.damage if splash.damage >= 0.0 else BLOT_DAMAGE, center)
+	var enemy_damage := splash.damage if splash.crack and splash.damage >= 0.0 else BLOT_DAMAGE
 	for enemy in NelvarEnemy.on_ground(get_tree()):
 		if enemy != splash.hopper and splash.covers(enemy.global_position, clock, 10.0):
-			enemy.take_damage(minf(BLOT_DAMAGE, enemy.max_health * BLOT_ENEMY_SHARE))
+			enemy.take_damage(minf(enemy_damage, enemy.max_health * BLOT_ENEMY_SHARE))
 
 
 ## Where lava is about to come over, sparks rise from the rock and the lava bubbles up.
@@ -637,11 +709,16 @@ func _fresh_lava(delta: float) -> void:
 		embers.flame(player.global_position, 2, 8.0)
 
 
-## Hoppers in the lava burn up (floes hold them); off the edge they are gone.
+## Hoppers in the lava burn up (floes hold them); off the edge they are gone. The Fire Giant
+## neither burns nor drowns (its fall() decides; no sparks for it every frame).
 func _enemies(_delta: float) -> void:
 	for enemy in NelvarEnemy.on_ground(get_tree()):
 		var point := enemy.global_position
 		var under := data.fall_at(point)
+		if enemy is NelvarFireGiant:
+			if under != NelvarCraterData.Fall.NONE:
+				enemy.fall()
+			continue
 		if under == NelvarCraterData.Fall.EDGE:
 			smoke.puff(point, 3)
 			enemy.fall()

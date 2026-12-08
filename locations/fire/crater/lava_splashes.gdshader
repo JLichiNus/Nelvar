@@ -6,7 +6,9 @@ render_mode unshaded;
 // of fresh lava lies on the rock, churning; it sets into a dark crust whose seams glow
 // and dim; the crust fades away. Drawn over the floor (or a floe), discarded elsewhere.
 // A fire hopper's blot (round_px > 0) is a disc instead: while it warns, glowing cracks
-// spread over the rock from its middle; then the same lava, crust and fading.
+// spread over the rock from its middle; then the same lava, crust and fading. A Fire Giant's
+// crack (crack_width_px > 0) is a strip along crack_px: while it warns a thin glowing crack
+// runs along it from its start; then the lava comes out along the whole strip.
 
 uniform float time = 0.0;
 uniform float age = 0.0;
@@ -22,6 +24,9 @@ uniform float round_px = 0.0;
 // How long the crust cools and fades (a blot's are shorter).
 uniform float cool_time = 8.0;
 uniform float fade_time = 20.0;
+// A crack: its end from the origin and its width, art pixels (0: not a crack).
+uniform vec2 crack_px = vec2(0.0);
+uniform float crack_width_px = 0.0;
 
 #include "res://locations/fire/common/fire_common.gdshaderinc"
 
@@ -44,7 +49,32 @@ void fragment() {
 		shape = d * d + rag * 0.8;
 		u = 0.0;
 	}
-	if (round_blot && age < warn_time) {
+	bool crack = crack_width_px > 0.0;
+	float crack_t = 0.0;
+	float crack_line = 0.0;
+	if (crack) {
+		float len2 = max(dot(crack_px, crack_px), 0.0001);
+		crack_t = clamp(dot(p, crack_px) / len2, 0.0, 1.0);
+		vec2 off = p - crack_px * crack_t;
+		vec2 normal = normalize(vec2(-crack_px.y, crack_px.x));
+		float jag = (value_noise(vec2(crack_t * sqrt(len2) * 0.35, 7.0)) - 0.5) * 2.2;
+		crack_line = abs(dot(off, normal) - jag);
+		float d = crack_line / (crack_width_px * 0.5);
+		if (crack_t <= 0.0 || crack_t >= 1.0) {
+			d = max(d, length(off) / (crack_width_px * 0.5));
+		}
+		shape = d * d + rag * 0.5;
+		u = 0.0;
+	}
+	if (crack && age < warn_time) {
+		// A thin crack glows along the line, running out from its start.
+		float swell = age / warn_time;
+		if (crack_line > 0.9 || crack_t > swell * 1.15 + 0.04) {
+			discard;
+		}
+		float flicker = hash12(cell + floor(time * 9.0) * 5.3);
+		COLOR = vec4(flicker < 0.3 + swell * 0.4 ? PAL[LAVA + 5] : PAL[LAVA + 3], 1.0);
+	} else if (round_blot && age < warn_time) {
 		// The rock cracks from the middle out; the seams glow brighter as it comes.
 		float swell = age / warn_time;
 		float d = length(p) / round_px + (value_noise(np * 0.5) - 0.5) * 0.2;

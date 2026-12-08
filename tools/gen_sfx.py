@@ -1826,6 +1826,288 @@ def rhino_death(variant: int) -> np.ndarray:
     return soft_edges(finish(sound, -2.0, 1.2), 0.01, 0.3)
 
 
+# --- the Fire Giant ----------------------------------------------------------
+
+def gravel(t: np.ndarray, rng: np.random.Generator, density: float, centre: float, decay: float = 0.004) -> np.ndarray:
+    """Stony clicks scattered over the sound: `density` a second, each a short knock."""
+    out = np.zeros_like(t)
+    for at in rng.uniform(0.0, t[-1], int(density * t[-1]) + 1):
+        n = int(at * RATE)
+        k = np.arange(min(t.size - n, int(0.05 * RATE))) / RATE
+        f = centre * rng.uniform(0.6, 1.5)
+        out[n:n + k.size] += np.sin(2 * np.pi * f * k) * np.exp(-k / decay) * rng.uniform(0.3, 1.0)
+    return out
+
+
+def grind(t: np.ndarray, rng: np.random.Generator, centre, q: float = 1.5) -> np.ndarray:
+    """Stone grinding on stone: a rough band of noise, chattering."""
+    band = bandpass(rng.standard_normal(t.size), centre, q)
+    band /= np.max(np.abs(band))
+    chatter = 0.5 + 0.5 * np.abs(wander(t, rng, 25.0))
+    return band * chatter
+
+
+def hiss(t: np.ndarray, rng: np.random.Generator, centre: float = 5000.0) -> np.ndarray:
+    """Lava on stone: a bright hiss with bubbles popping in it."""
+    air = svf(rng.standard_normal(t.size), centre, 0.7, "high")
+    air /= np.max(np.abs(air))
+    pops = gravel(t, rng, 30.0, 900.0, 0.01)
+    return air + 0.5 * pops / max(np.max(np.abs(pops)), 1e-9)
+
+
+def giant_step(variant: int) -> np.ndarray:
+    """A giant's step on rock: a deep thud and a crunch of stone underfoot."""
+    rng = np.random.default_rng(80000 + variant)
+    t = seconds(0.5)
+    thud = boom(t, rng, 0.0, 0.12, 60.0 + 6 * variant)
+    crunch = gravel(t, rng, 60.0, 1400.0) * np.exp(-t / 0.08)
+    sound = thud + 0.4 * crunch / np.max(np.abs(crunch))
+    return soft_edges(finish(sound, -4.0, 1.3), 0.001, 0.1)
+
+
+def giant_rumble(_variant: int) -> np.ndarray:
+    """Its lair's rumble (a loop): a deep groan of hot stone, heard more than listened to."""
+    rng = np.random.default_rng(80100)
+    t = seconds(4.6)
+    bed = svf(pink_noise(t.size, rng), 140.0 * 1.3 ** wander(t, rng, 0.4), 0.8, "low")
+    bed /= np.max(np.abs(bed))
+    sub = np.sin(2 * np.pi * np.cumsum(42.0 * (1.0 + 0.06 * wander(t, rng, 0.3))) / RATE)
+    crackle = gravel(t, rng, 3.0, 700.0, 0.01)
+    sound = bed + 0.6 * sub + 0.15 * crackle / max(np.max(np.abs(crackle)), 1e-9)
+    sound *= 0.85 + 0.15 * wander(t, rng, 0.5)
+    return seamless(finish(sound, -6.0, 1.1), 0.6)
+
+
+def giant_rise(variant: int) -> np.ndarray:
+    """The heap stands up (1.5 s): boulders roll together grinding, a groan swells."""
+    rng = np.random.default_rng(80200 + variant)
+    t = seconds(1.5)
+    groan = svf(pink_noise(t.size, rng), glide(t, [(0, 90), (1.0, 220), (1.5, 120)]), 1.2, "low")
+    groan /= np.max(np.abs(groan))
+    knocks = gravel(t, rng, 14.0, 300.0, 0.03)
+    sound = groan * whoosh_envelope(t, 1.0) + 0.5 * grind(t, rng, 700.0) * whoosh_envelope(t, 0.8) \
+        + 0.6 * knocks / np.max(np.abs(knocks))
+    return soft_edges(finish(sound, -2.0, 1.3), 0.02, 0.2)
+
+
+def giant_hiss(variant: int) -> np.ndarray:
+    """Lava poured over hot stone: a loud hiss and bubbling (0.9 s)."""
+    rng = np.random.default_rng(80300 + variant)
+    t = seconds(0.9)
+    sound = hiss(t, rng, 4200.0 + 500 * variant) * whoosh_envelope(t, 0.12)
+    return soft_edges(finish(sound, -5.0), 0.01, 0.15)
+
+
+def giant_steam(variant: int) -> np.ndarray:
+    """The burst of steam: a roaring blast of vapour (1.1 s)."""
+    rng = np.random.default_rng(80400 + variant)
+    t = seconds(1.1)
+    blast = svf(rng.standard_normal(t.size), glide(t, [(0, 900), (0.1, 3500), (1.1, 1500)]), 0.6, "low")
+    blast /= np.max(np.abs(blast))
+    low = boom(t, rng, 0.0, 0.2, 80.0)
+    sound = blast * whoosh_envelope(t, 0.06) + 0.5 * low + 0.3 * hiss(t, rng) * whoosh_envelope(t, 0.3)
+    return soft_edges(finish(sound, -1.5, 1.1), 0.002, 0.2)
+
+
+def giant_cool(variant: int) -> np.ndarray:
+    """It cools: a falling hiss and stone ticking as it contracts (0.9 s)."""
+    rng = np.random.default_rng(80500 + variant)
+    t = seconds(0.9)
+    fall = svf(rng.standard_normal(t.size), glide(t, [(0, 5000), (0.9, 1200)]), 0.8, "band")
+    fall /= np.max(np.abs(fall))
+    ticks = gravel(t, rng, 20.0, 2200.0, 0.003)
+    sound = fall * np.exp(-t / 0.35) + 0.7 * ticks / np.max(np.abs(ticks))
+    return soft_edges(finish(sound, -5.0), 0.005, 0.15)
+
+
+def giant_raise(variant: int) -> np.ndarray:
+    """Both fists go up: stone creaks and a low hum swells (0.8 s)."""
+    rng = np.random.default_rng(80600 + variant)
+    t = seconds(0.8)
+    hum = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 50), (0.8, 85)])) / RATE)
+    hum = svf(np.sign(hum) * 0.5 + hum, 400, 0.8, "low")
+    hum /= np.max(np.abs(hum))
+    sound = hum * (t / t[-1]) ** 1.5 + 0.4 * grind(t, rng, 900.0) * whoosh_envelope(t, 0.3)
+    return soft_edges(finish(sound, -3.0, 1.3), 0.01, 0.05)
+
+
+def giant_slam(variant: int) -> np.ndarray:
+    """The fists come down: a huge blow, rock breaking under it."""
+    rng = np.random.default_rng(80700 + variant)
+    t = seconds(1.0)
+    hit = boom(t, rng, 0.0, 0.32, 70.0)
+    crunch = gravel(t, rng, 160.0, 1100.0, 0.006) * np.exp(-t / 0.15)
+    sound = hit + 0.5 * crunch / np.max(np.abs(crunch))
+    return soft_edges(finish(sound, -0.5, 1.6), 0.001, 0.2)
+
+
+def giant_crack(variant: int) -> np.ndarray:
+    """Stone splits: sharp snaps over a dull thud (its seams crack, the cracks open)."""
+    rng = np.random.default_rng(80800 + variant)
+    t = seconds(0.6)
+    snaps = gravel(t[: int(0.25 * RATE)], rng, 60.0, 2600.0, 0.002)
+    snaps = np.concatenate([snaps, np.zeros(t.size - snaps.size)])
+    sound = snaps / np.max(np.abs(snaps)) + 0.7 * boom(t, rng, 0.02, 0.12, 110.0)
+    return soft_edges(finish(sound, -2.0, 1.4), 0.001, 0.1)
+
+
+def giant_wave_windup(variant: int) -> np.ndarray:
+    """It draws its arm back: grinding and a roar of heat rising (1.0 s)."""
+    rng = np.random.default_rng(80900 + variant)
+    t = seconds(1.0)
+    roar = svf(pink_noise(t.size, rng), glide(t, [(0, 250), (1.0, 900)]), 1.0, "low")
+    roar /= np.max(np.abs(roar))
+    sound = roar * (t / t[-1]) ** 1.2 + 0.5 * grind(t, rng, 600.0) * whoosh_envelope(t, 0.5)
+    return soft_edges(finish(sound, -3.0, 1.2), 0.02, 0.04)
+
+
+def giant_wave(variant: int) -> np.ndarray:
+    """The roll of red-hot rubble: a rushing roar full of rattling stones (0.9 s)."""
+    rng = np.random.default_rng(81000 + variant)
+    t = seconds(0.9)
+    rush = svf(pink_noise(t.size, rng), glide(t, [(0, 300), (0.2, 1600), (0.9, 500)]), 0.8, "low")
+    rush /= np.max(np.abs(rush))
+    stones = gravel(t, rng, 200.0, 1200.0, 0.005)
+    sound = (rush + 0.6 * stones / np.max(np.abs(stones))) * whoosh_envelope(t, 0.12) + 0.5 * boom(t, rng, 0.0, 0.15, 80.0)
+    return soft_edges(finish(sound, -1.0, 1.4), 0.002, 0.12)
+
+
+def giant_tear(variant: int) -> np.ndarray:
+    """A boulder torn off its shoulder: a grinding crack and grit falling."""
+    rng = np.random.default_rng(81100 + variant)
+    t = seconds(0.7)
+    tear = grind(t, rng, glide(t, [(0, 500), (0.4, 1200)]), 2.0) * whoosh_envelope(t, 0.25)
+    grit = gravel(t, rng, 50.0, 2500.0, 0.003) * np.clip((t - 0.2) * 4.0, 0.0, 1.0)
+    sound = tear + 0.5 * grit / np.max(np.abs(grit)) + 0.5 * boom(t, rng, 0.25, 0.08, 120.0)
+    return soft_edges(finish(sound, -3.0, 1.3), 0.005, 0.1)
+
+
+def giant_throw(variant: int) -> np.ndarray:
+    """The throw: a heavy whoosh of a boulder going up."""
+    rng = np.random.default_rng(81200 + variant)
+    t = seconds(0.55)
+    whoosh = bandpass(pink_noise(t.size, rng), glide(t, [(0, 250), (0.55, 900)]), 1.0)
+    whoosh /= np.max(np.abs(whoosh))
+    sound = whoosh * whoosh_envelope(t, 0.15) + 0.4 * boom(t, rng, 0.0, 0.06, 100.0)
+    return soft_edges(finish(sound, -3.0), 0.003, 0.08)
+
+
+def boulder_land(variant: int) -> np.ndarray:
+    """A thrown boulder lands: a heavy thud and a crunch."""
+    rng = np.random.default_rng(81300 + variant)
+    t = seconds(0.7)
+    hit = boom(t, rng, 0.0, 0.2, 85.0 + 8 * variant)
+    crunch = gravel(t, rng, 120.0, 1300.0, 0.005) * np.exp(-t / 0.1)
+    sound = hit + 0.5 * crunch / np.max(np.abs(crunch))
+    return soft_edges(finish(sound, -1.0, 1.5), 0.001, 0.12)
+
+
+def boulder_hum(variant: int) -> np.ndarray:
+    """The thread of magma glows: a low, bubbling hum (0.8 s)."""
+    rng = np.random.default_rng(81400 + variant)
+    t = seconds(0.8)
+    tone = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 65 + 5 * variant), (0.8, 95)])) / RATE)
+    bubbles = gravel(t, rng, 25.0, 500.0, 0.012)
+    sound = tone * whoosh_envelope(t, 0.5) + 0.4 * bubbles / np.max(np.abs(bubbles))
+    return soft_edges(finish(sound, -5.0, 1.4), 0.02, 0.08)
+
+
+def boulder_roll(variant: int) -> np.ndarray:
+    """A boulder rolls back: a heavy tumbling rumble (1.0 s)."""
+    rng = np.random.default_rng(81500 + variant)
+    t = seconds(1.0)
+    rumble = svf(pink_noise(t.size, rng), 300.0, 0.9, "low")
+    rumble /= np.max(np.abs(rumble))
+    tumble = 0.6 + 0.4 * np.maximum(0, np.sin(2 * np.pi * 7.0 * t)) ** 2
+    stones = gravel(t, rng, 40.0, 900.0, 0.006)
+    sound = rumble * tumble * whoosh_envelope(t, 0.2) + 0.4 * stones / np.max(np.abs(stones))
+    return soft_edges(finish(sound, -3.0, 1.3), 0.02, 0.15)
+
+
+def boulder_break(variant: int) -> np.ndarray:
+    """A boulder shatters: a crack and a shower of stone."""
+    rng = np.random.default_rng(81600 + variant)
+    t = seconds(0.8)
+    crack = boom(t, rng, 0.0, 0.1, 140.0)
+    shower = gravel(t, rng, 260.0, 1800.0, 0.004) * np.exp(-t / 0.2)
+    sound = crack + 0.8 * shower / np.max(np.abs(shower))
+    return soft_edges(finish(sound, -1.5, 1.5), 0.001, 0.12)
+
+
+def boulder_sink(variant: int) -> np.ndarray:
+    """A boulder sinks in the lava: a gloop and a long hiss."""
+    rng = np.random.default_rng(81700 + variant)
+    t = seconds(1.0)
+    gloop = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 180), (0.15, 70), (1.0, 60)])) / RATE) * np.exp(-t / 0.12)
+    sound = gloop + 0.5 * hiss(t, rng, 3800.0) * whoosh_envelope(t, 0.1)
+    return soft_edges(finish(sound, -3.0, 1.2), 0.002, 0.2)
+
+
+def giant_kneel(variant: int) -> np.ndarray:
+    """It goes down on a knee: a thud and stone settling."""
+    rng = np.random.default_rng(81800 + variant)
+    t = seconds(0.6)
+    sound = boom(t, rng, 0.0, 0.14, 75.0) + 0.4 * grind(t, rng, 500.0) * np.exp(-t / 0.2)
+    return soft_edges(finish(sound, -3.0, 1.3), 0.001, 0.1)
+
+
+def giant_roar(variant: int) -> np.ndarray:
+    """The eruption: a deep roar of the giant and its chest splitting (1.6 s)."""
+    rng = np.random.default_rng(81900 + variant)
+    t = seconds(1.6)
+    phase = 2 * np.pi * np.cumsum(glide(t, [(0, 48), (0.5, 72), (1.6, 40)])) / RATE
+    voice = np.sign(np.sin(phase)) * 0.5 + np.sin(2 * phase) * 0.4 + np.sin(3 * phase) * 0.2
+    voice = svf(voice, 700, 0.9, "low")
+    voice /= np.max(np.abs(voice))
+    fire = svf(pink_noise(t.size, rng), 1200, 0.7, "low")
+    fire /= np.max(np.abs(fire))
+    snaps = gravel(t, rng, 30.0, 2000.0, 0.003)
+    sound = voice * whoosh_envelope(t, 0.5) + 0.5 * fire * whoosh_envelope(t, 0.7) \
+        + 0.4 * snaps / np.max(np.abs(snaps)) + 0.6 * boom(t, rng, 0.0, 0.3, 60.0)
+    return soft_edges(finish(sound, -0.5, 1.5), 0.01, 0.2)
+
+
+def giant_crouch(variant: int) -> np.ndarray:
+    """It crouches for the leap: boulders grind against each other (0.8 s)."""
+    rng = np.random.default_rng(82000 + variant)
+    t = seconds(0.8)
+    sound = grind(t, rng, glide(t, [(0, 400), (0.8, 260)]), 2.5) * whoosh_envelope(t, 0.6)
+    return soft_edges(finish(sound, -4.0, 1.2), 0.02, 0.05)
+
+
+def giant_land(variant: int) -> np.ndarray:
+    """It lands from its leap: the heaviest blow of all, and stones bouncing."""
+    rng = np.random.default_rng(82100 + variant)
+    t = seconds(1.2)
+    hit = boom(t, rng, 0.0, 0.4, 55.0)
+    bounce = gravel(t, rng, 50.0, 900.0, 0.01) * np.exp(-t / 0.3)
+    sound = hit + 0.4 * bounce / np.max(np.abs(bounce))
+    return soft_edges(finish(sound, 0.0, 1.6), 0.001, 0.25)
+
+
+def giant_hurt(variant: int) -> np.ndarray:
+    """A hit gets through: a dull knock of stone and a spit of sparks."""
+    rng = np.random.default_rng(82200 + variant)
+    t = seconds(0.35)
+    knock = boom(t, rng, 0.0, 0.06, 130.0 + 15 * variant)
+    spit = svf(rng.standard_normal(t.size), 4500, 0.8, "high") * np.exp(-t / 0.05)
+    sound = knock + 0.35 * spit / np.max(np.abs(spit))
+    return soft_edges(finish(sound, -4.0, 1.3), 0.001, 0.06)
+
+
+def giant_death(variant: int) -> np.ndarray:
+    """It dies: a last groan, its seams hissing out, and the whole of it falling apart."""
+    rng = np.random.default_rng(82300 + variant)
+    t = seconds(2.8)
+    phase = 2 * np.pi * np.cumsum(glide(t, [(0, 60), (1.5, 30)])) / RATE
+    groan = svf(np.sign(np.sin(phase)), 500, 0.9, "low")
+    groan = groan / np.max(np.abs(groan)) * np.exp(-t / 0.8)
+    fizz = hiss(t, rng, 3500.0) * np.exp(-t / 1.0)
+    fall = gravel(t, rng, 80.0, 700.0, 0.02) * whoosh_envelope(t, 1.6)
+    sound = groan + 0.3 * fizz + 0.8 * fall / np.max(np.abs(fall)) + 0.7 * boom(t, rng, 1.5, 0.4, 60.0)
+    return soft_edges(finish(sound, -1.0, 1.3), 0.01, 0.4)
+
+
 def mini_boss_call(_variant: int) -> np.ndarray:
     """A mini-boss's fight begins: a low swelling horn of the earth, felt more than heard."""
     rng = np.random.default_rng(78000)
@@ -1987,6 +2269,30 @@ SOUNDS = {
     "rhino_land": (rhino_land, 2),
     "rhino_hurt": (rhino_hurt, 3),
     "rhino_death": (rhino_death, 2),
+    "giant_step": (giant_step, 3),
+    "giant_rumble": (giant_rumble, 0),
+    "giant_rise": (giant_rise, 2),
+    "giant_hiss": (giant_hiss, 3),
+    "giant_steam": (giant_steam, 2),
+    "giant_cool": (giant_cool, 2),
+    "giant_raise": (giant_raise, 2),
+    "giant_slam": (giant_slam, 2),
+    "giant_crack": (giant_crack, 2),
+    "giant_wave_windup": (giant_wave_windup, 2),
+    "giant_wave": (giant_wave, 2),
+    "giant_tear": (giant_tear, 2),
+    "giant_throw": (giant_throw, 2),
+    "boulder_land": (boulder_land, 2),
+    "boulder_hum": (boulder_hum, 2),
+    "boulder_roll": (boulder_roll, 2),
+    "boulder_break": (boulder_break, 2),
+    "boulder_sink": (boulder_sink, 2),
+    "giant_kneel": (giant_kneel, 2),
+    "giant_roar": (giant_roar, 2),
+    "giant_crouch": (giant_crouch, 2),
+    "giant_land": (giant_land, 2),
+    "giant_hurt": (giant_hurt, 3),
+    "giant_death": (giant_death, 2),
     "mini_boss_call": (mini_boss_call, 0),
     "objective_done": (objective_done, 0),
 }

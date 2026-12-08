@@ -47,7 +47,7 @@ func _run() -> void:
 	print("Volcano: %d seeds in %.2f s · %.1f floes each" % [count,
 		float(Time.get_ticks_msec() - started) / 1000.0, float(floes) / count])
 	await _check_scene()
-	_finish("%d checks; volcano layout, floes, maps, art, falls, rides, geysers, splashes and the scene behave" % _checks)
+	_finish("%d checks; volcano layout, floes, maps, art, falls, rides, geysers, splashes, the giant's lair and cracks and the scene behave" % _checks)
 
 
 # --- Layout --------------------------------------------------------------------
@@ -141,6 +141,17 @@ func _check_layout(data: NelvarCraterData, config: NelvarCraterConfig) -> void:
 			_check(distance >= first.spread() + second.spread() + NelvarPlayer.BODY_RADIUS * 2.0,
 				context + "no passage between %s %d and %s %d" % [Kind.keys()[first.kind], first.id,
 					Kind.keys()[second.kind], second.id])
+	# The giant's lair: far from the start, on rock, its cape without geysers; lava near it,
+	# none deep in the rim.
+	var lair := data.giant_lair
+	_check(lair != null, context + "no lair")
+	if lair != null:
+		_check(lair.rest.distance_to(data.spawn_position) > 1400.0 and data.lava_depth(lair.rest) < -40.0
+			and data.rim_depth(lair.rest) > 60.0, context + "the lair at %s is near the start or off the rock" % lair.rest.round())
+		for geyser in data.geysers:
+			_check(lair.cape < 0 or geyser.cape != lair.cape, context + "a geyser on the lair's cape")
+		_check(data.nearest_drop(lair.rest, 300.0) != Vector2.INF, context + "no lava near the lair")
+	_check(data.nearest_drop(_rim(data, _plain_angle(data), 0.5), 40.0) == Vector2.INF, context + "lava deep in the rim")
 	# The ring road goes all the way round on rock: the way round is never blocked.
 	var ring := data.flows[0]
 	_check(ring.points[0].is_equal_approx(ring.points[ring.points.size() - 1]), context + "the ring road is not closed")
@@ -335,8 +346,20 @@ func _check_scene() -> void:
 	if data == null:
 		game.queue_free()
 		return
+	# The Fire Giant on its lair, the map's mini-boss: the meter capped, its objective listed.
+	var giant: NelvarFireGiant = game.giant
+	var ids: Array = game.objectives().map(func(line: Dictionary) -> StringName: return line.id)
+	_check(giant != null and giant.is_inside_tree() and data.giant_lair != null
+		and giant.global_position.distance_to(data.giant_lair.rest) < 2.0 and giant.state() == NelvarFireGiant.State.HEAP
+		and game.rejection_cap() == NelvarRejection.BOSS_CAP and ids == [&"rejection", &"mini_boss"],
+		"The Fire Giant: %s on its lair, cap %.0f, objectives %s" % [giant != null, game.rejection_cap(), ids])
+	# It sits the other checks out (it would fight the player over the map).
+	if giant != null:
+		giant.process_mode = Node.PROCESS_MODE_DISABLED
 	var on_floes := 0
 	for enemy in get_nodes_in_group("enemies"):
+		if enemy == giant:
+			continue
 		if enemy is NelvarShark:
 			_check(data.can_swim_at(enemy.global_position, 20.0), "A Fire Shark appeared out of the lava")
 			enemy.queue_free()
@@ -360,6 +383,7 @@ func _check_scene() -> void:
 	await _check_geyser(game, data, player)
 	await _check_splash(game, data, player)
 	await _check_blot(game, data, player)
+	await _check_crack(game, data, player)
 	await _check_hoppers(game, data)
 	# Things in the air; F3 shows the outlines.
 	_check(game.embers.get("_motes").size() > 0, "No ash or sparks in the air")
@@ -623,6 +647,33 @@ func _check_blot(game: Node, data: NelvarCraterData, player: NelvarPlayer) -> vo
 	await _wait_frames(3)
 	_check(is_equal_approx(player.move_scale, 1.0) and data.is_safe_landing(point), "A blot's crust slows or keeps hoppers off")
 	hopper.queue_free()
+
+
+## The giant's crack: a strip along the rim that burns with its own damage once the warning
+## is over, beside it nothing.
+func _check_crack(game: Node, data: NelvarCraterData, player: NelvarPlayer) -> void:
+	var splashes: NelvarLavaSplashes = game.splashes
+	var angle := _plain_angle(data)
+	var from := _rim(data, angle - 0.04, 0.5)
+	var to := _rim(data, angle + 0.04, 0.5)
+	var node := splashes.add_crack(from, to, 24.0, 0.3, null, 15.0)
+	var crack: NelvarLavaSplashes.Splash = null
+	for splash in splashes.splashes:
+		if splash.node == node:
+			crack = splash
+	_check(crack != null and crack.crack, "No crack was added")
+	if crack == null:
+		return
+	var middle := (from + to) * 0.5
+	var aside := middle + (to - from).orthogonal().normalized() * 40.0
+	_check(crack.covers(middle, game.clock) and not crack.covers(aside, game.clock), "A crack covers the wrong ground")
+	_reset(player, middle)
+	var health := player.health
+	await create_timer(0.3 + 0.15).timeout
+	_check(is_equal_approx(health - player.health, 15.0) and crack.stage_at(game.clock) == NelvarLavaSplashes.Stage.FRESH,
+		"A crack took %.1f, stage %d" % [health - player.health, crack.stage_at(game.clock)])
+	crack.start = game.clock - crack.warn_time - NelvarLavaSplashes.FRESH_TIME - 1.0
+	await _wait_frames(3)
 
 
 ## Hoppers blown into the lava burn, off the edge they die, on a sinking floe they burn.

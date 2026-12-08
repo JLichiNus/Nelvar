@@ -33,6 +33,9 @@ const ENEMIES := {
 	# The thicket's mini-boss, at once in its fight with its bar (where the map has one), with
 	# no lair: it neither caps the Rejection nor joins the objectives.
 	"rhino": {"scene": "res://enemies/rhino_beetle/rhino_beetle.tscn", "title": "Жук-носорог (мини-босс, сразу в бою)"},
+	# The volcano's mini-boss, the same way: it stands up and fights. Off the volcano there is no
+	# lava: it refuels where it walks to.
+	"giant": {"scene": "res://enemies/fire_giant/fire_giant.tscn", "title": "Огненный гигант (мини-босс, сразу в бою)"},
 }
 ## Who picks a mutation, as typed in commands.
 const OWNERS := {

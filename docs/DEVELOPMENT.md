@@ -54,8 +54,8 @@ few seconds; the mouse wheel scrolls them back while the console is open.
 - `/god [on|off]`, `/cooldowns reset|off|on`, `/level set|add <n>`;
 - `/spawn <enemy> [count]` (at the cursor, on the map's ground), `/kill [enemy|boss]`
   (without an argument every enemy but the bosses: the One and a mini-boss), `/spawner on|off`.
-  `rhino` is the Rhino Beetle, in its fight at once with its bar and no lair (it neither
-  caps the Rejection nor joins the objectives); `/miniboss kill` kills the map's mini-boss
+  `rhino` is the Rhino Beetle and `giant` the Fire Giant, in its fight at once with its bar
+  and no lair (it neither caps the Rejection nor joins the objectives); `/miniboss kill` kills the map's mini-boss
   (or one called up) as if in the fight, reward and all, to try the way on without it. `hopper` is the
   red hopper without an element, which no map brings; `hopper_earth`, `hopper_air`,
   `hopper_fire` (lava only in the crater) and `hopper_ice` are the maps' own;
@@ -562,6 +562,41 @@ Snowball clump is three, so breaking it takes nobody over `max_alive` or its kin
   hinges, wings, pronotum and its horn, head and the great horn, six legs) ray-cast into a
   depth buffer per art texel and shaded, 24 poses × 9 painted directions (16 drawn, the
   rest mirrored), painted lazily and warmed on one `WorkerThreadPool` task. `/spawn rhino`.
+- **Огненный гигант** (`enemies/fire_giant/`, `NelvarFireGiant`, the volcano's mini-boss) — a
+  circle of 56 on the World and Edges mask (layer 0) and a round hurtbox of 80 lifted
+  `HURTBOX_LIFT`. `heat` (0–`heat_max`) is spent by its attacks (`wave_heat`, `fist_heat`,
+  `throw_heat`) and by damage (`hurt_heat` per `hurt_share` of its health, in
+  `_on_boss_hurt`); at 0 it goes `COOLING → COOLED` (×`cooled_scale` in `_absorb`, fists
+  only, `cooled_speed`) and walks to the lava `_lava_near` finds (rings over
+  `NelvarGround.nearest_drop`; on a map with none, `dry_refuel_distance` from where it
+  cooled), then `KNEEL → REFUEL → STEAM` (heat back to the full, one lost boulder slot
+  back, the steam ring). A push breaks the refuel with a `STAGGER` and leaves it
+  `steady_time` steady, the hold and `refuel_break` of its health taken during it break
+  it too, it begins again after `refuel_retry`. States also `HEAP`/`SCOOP`/`WAKE` (the lair;
+  the first hit on the heap ×`sleeper_scale`), `FIGHT` (`_update_fight` picks fists, wave,
+  throw, pull, leap), `FISTS_UP → FISTS_STUCK` (`NelvarFistMark`, two circles),
+  `WAVE_SETUP → WAVE_WINDUP → WAVE` (it stands so that the drop is behind the player;
+  `NelvarWaveMark`, a `NelvarRamMark` with a thread mode; `NelvarPlayer.shove` along it),
+  `THROW_WINDUP → THROW`, `PULL`, `ERUPT` (phase 2: it wades, `_wades()`, and its fists open
+  cracks with `NelvarLavaSplashes.add_crack`, `NelvarCrackMark` before them),
+  `LEAP_CROUCH → LEAP → LEAP_LAND` (after `unreachable_time`, a ringed `NelvarLandingMark`,
+  only onto firm ground, `is_firm_drop`). `fall()` never hurts it: off the edge it is put
+  on the nearest shore, in lava it wades out. Its walk leaves blots (`_update_steps`, the
+  group `giant_trail`, at most `MAX_TRAIL_BLOTS`); its fists leave one. Lava comes through
+  `lava_host()`: its own `splashes` or `ground.landing_host`. `flares()` lights it in the
+  crater's glow. Thrown boulders are `NelvarGiantBoulder` (`giant_boulder.gd`, an enemy of
+  300 HP that does not count as a kill): `prepare`/`launch` (its ring follows the player and
+  locks), `REST` (on the World layer, an obstacle; a push rolls it, `fall()` within
+  `PUSH_MEMORY` of a push costs the giant `boulder_share`, so does breaking it; sinking on
+  its own costs nothing), `pull()` → `THREAD → ROLL` home (`boulder_home`), `crumble()` after
+  `boulder_crumble`. Art: `NelvarFireGiantArt`, a 3D rig of ellipsoids and round cones like
+  the beetle's (`LOOKS`: pose → drop, pitch, legs, arms, heap, held), 29 poses × 9 painted
+  directions on a 112×128 canvas, with a mask beside each image (R seam, G height, B the
+  chest's core, A the boulder slot) that `fire_giant.gdshader` reads: seams glow up to
+  `fill` (the heat, the refuel) at `glow`, flash white before the steam, a missing slot is
+  a dark hollow, below `wade_line` the body is cut off at the lava. Seams are where two
+  parts meet or one sits a little in front of the other (`SEAM_DEPTH`), and where a wave
+  over each boulder (or a limb's stack of stones) changes sign. `/spawn giant`.
 - **Щитоносец** (`enemies/shield_bearer/`, the ice cave only) — the first enemy with a
   guard on one side: a sharp ice shield in front of its body (`facing`, turning at
   `turn_rate`), a sprite of its own painted in 16 directions with cracks as it wears
@@ -826,6 +861,18 @@ Enemies:
   (`rhino_buzz.wav`, a seamless loop), lands (`rhino_land_*`), groans when hurt
   (`rhino_hurt_*`) and dies (`rhino_death_*`). A mini-boss's fight opens with a low call
   (`mini_boss_call.wav`); a done objective chimes (`objective_done.wav`).
+- **Fire Giant** (`tools/gen_sfx.py`, stone and magma): heavy grinding steps
+  (`giant_step_*`, with a camera quake within `shake_range`), a low rumble that carries
+  1000 from its lair (`giant_rumble.wav`, a seamless loop), it rises from the heap
+  (`giant_rise_*`), hisses as it pours lava on itself (`giant_hiss_*`), cools with a
+  crackle (`giant_cool_*`), kneels (`giant_kneel_*`), bursts with steam (`giant_steam_*`),
+  raises its fists (`giant_raise_*`), slams (`giant_slam_*`), opens cracks
+  (`giant_crack_*`), winds up the wave (`giant_wave_windup_*`), rolls it (`giant_wave_*`),
+  tears a boulder off (`giant_tear_*`) and throws it (`giant_throw_*`); a boulder lands
+  (`boulder_land_*`), hums on its thread (`boulder_hum_*`), rolls (`boulder_roll_*`),
+  breaks (`boulder_break_*`) and sinks (`boulder_sink_*`); the giant roars into phase 2
+  (`giant_roar_*`), crouches to leap (`giant_crouch_*`), lands (`giant_land_*`), grunts
+  when hurt (`giant_hurt_*`) and crumbles (`giant_death_*`).
 - **Icicler** cracks overhead as it aims and louder as the ring fixes (`icicler_crack_*`),
   lands with a deep thud and a ring of ice (`icicler_impact_*`), creaks out of the floor
   (`icicler_rise_*`), scrapes into a rising whine in the windup (`icicler_windup_*`),
@@ -1106,6 +1153,14 @@ by side.
   thrown back.
 - Stones, crystals, snags (a charred tree or two at most), vents over sulfur under smoke
   banks, ember grass by the lava, ash flowers and shrubs.
+- **The Fire Giant's lair** (`_lair` in `NelvarCraterThingStage`, before the geysers, its
+  own stream `lair`; `NelvarCraterData.giant_lair`, a `Lair`): on the cape furthest from
+  the start beyond `LAIR_DISTANCE` (1400), its `rest` 90 in from the cape's tip facing the
+  lava, the `arena` (r 220) before it; with no such cape, a shore of the rim at least
+  `LAIR_RIM` wide. No geyser on its cape and none in it, solid things keep out of it
+  (`crater_layout._fits`). 6–9 patches of black crust with ember seams (`NelvarCraterLair`,
+  z −1) and three smoke wisps mark it. `NelvarCraterData.nearest_drop(point, reach)` finds
+  the nearest lava (rings of 16), for the giant's wave and its way to the lava.
 
 Nothing is a wall here: **the lava and the edge are falls**. A
 step over either holds for 0.12 s (sparks hiss under the player over the lava), then the
@@ -1126,7 +1181,11 @@ geyser or fresh lava. A fire hopper's landing jump cracks the rock under its mar
 windup and jump, then a round **blot** of the same lava (r 34) comes out where it lands
 (`NelvarLavaSplashes.add_blot`): 6 HP and no shove, a third of their health at most for
 other enemies, nothing for its own hopper; it burns and slows like a splash, its crust
-cools for 4 s and fades in 4. At most 6 blots, within the 16 splashes. A Fire Shark's
+cools for 4 s and fades in 4. At most 6 blots (`can_blot`/`add_blot` take a group and its
+cap: the Fire Giant's trail has its own), within the 28 splashes. A **crack**
+(`add_crack(from, to, width, warn, owner, damage)`) is a strip of the same lava that
+warns with a glowing line growing along it, on the rim or cut short where it leaves a
+steady floe (the Fire Giant's eruption). A Fire Shark's
 magma spit makes the same blot (`add_blot(..., damage)`: 10 to the player) where it can
 land on firm ground or a steady floe. The spawner brings fire hoppers (weight 3) and Fire
 Sharks (weight 1, at most 2) and Pterodactyls (weight 1.5, at most 2) through

@@ -4,7 +4,8 @@ extends NelvarCraterThingStage
 ## into it, the broad rim with its terraces, the spawn on the southern terrace, boiling
 ## patches, broad floes of magma crust sharing out the lake and stones of crust in the
 ## open lava (some of the stones sink now and then and come up again), roads of cooled
-## lava (a ring along the rim, spurs to the capes and terraces), geysers, fumaroles under
+## lava (a ring along the rim, spurs to the capes and terraces), the Fire Giant's lair on a
+## far cape, geysers, fumaroles under
 ## smoke banks, and the rocks, snags and few plants of the top.
 ##
 ## Every stage draws from its own seeded generator, so changing one leaves the others.
@@ -32,6 +33,7 @@ func generate(config: NelvarCraterConfig, world_seed: int) -> NelvarCraterData:
 	_data.index_floes()
 	_flows(_rng("flows"))
 	_data.index_flows()
+	_lair(_rng("lair"))
 	_geysers(_rng("geysers"))
 	_vents(_rng("vents"))
 	_rocks(_rng("rocks"))

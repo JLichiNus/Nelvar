@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="NelvarBossHudStyle" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://ui/location_ui/boss_hud_style.gd" id="1_style"]
+
+[resource]
+script = ExtResource("1_style")
+name_color = Color(0.98, 0.82, 0.6, 1)
+hint_color = Color(0.74, 0.56, 0.4, 1)
+edge_color = Color(0.86, 0.4, 0.14, 1)
+hit_color = Color(1, 0.92, 0.7, 1)
+track_color = Color(0.07, 0.03, 0.02, 0.9)
+chip_color = Color(1, 0.86, 0.6, 0.85)
+sheen_color = Color(1, 0.9, 0.7, 0.22)
+glint_color = Color(1, 0.95, 0.8, 1)
+pip_dim = Color(0.44, 0.22, 0.1, 0.9)
+pip_lit = Color(1, 0.84, 0.5, 1)
+pip_burn = Color(0.9, 0.42, 0.12, 1)
+pip_dark = Color(0.1, 0.04, 0.02, 0.9)
+title_color = Color(1, 0.84, 0.58, 1)
+title_shadow = Color(0.4, 0.1, 0.02, 1)
+subtitle_color = Color(0.8, 0.6, 0.42, 1)

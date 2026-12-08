@@ -1,0 +1,576 @@
+class_name NelvarFireGiantArt
+extends RefCounted
+## The Fire Giant's pixel art (NelvarFireGiant): every pose in DIRECTIONS directions, seen
+## from above and in front (ELEVATION, lower than the beetle's: it is tall). Two images a pose
+## and direction: the rock (texture()) and its seams' mask (mask(): R seam, G height up the
+## body, B the core in its chest, A the boulder slot), which fire_giant.gdshader lights by its
+## heat, so nothing is painted again when the heat changes. Its colours are the scene's
+## exports, taken into a Look. Images are NelvarFireGiant.CANVAS texels, its feet at PIVOT.
+##
+## The giant is a small 3D model in its own coords (x forward, y to its right, z up, in
+## texels, scaled by SCALE): boulders (ellipsoids) for the chest, belly, pelvis, head,
+## shoulders, fists and feet, round cones for the arms and legs, four boulders on its
+## shoulders and back (the slots it throws). A pose moves the joints; `heap` lets the whole
+## body fall apart into a pile on the ground (its lair, waking, its death). Each texel is the
+## nearest part under it (a ray per texel), lit by its normal; where two boulders meet the
+## texel is a seam (also where one sits a little in front of the other: only a big step in
+## depth is outlined), and thin cracks run over each boulder: a crack is where a wave over
+## the boulder changes its sign between neighbouring texels, so it is an unbroken line.
+##
+## Nine directions are painted, from straight up the screen through right to straight down;
+## the other seven are their mirrors (direction_of()). warm() paints the whole set on one
+## worker thread while the giant lies in its lair; a texture asked for before it is painted
+## is painted then.
+
+const Pose := NelvarFireGiant.Pose
+const PAINTED := 9
+const ELEVATION := 0.55
+const LIGHT := Vector3(-0.45, -0.6, 0.66)
+const EDGE_DEPTH := 3.0
+## A step in depth up to this between two parts (not the eyes) is a glowing seam, not an outline.
+const SEAM_DEPTH := 9.0
+## Model texels to art texels.
+const SCALE := 1.2
+## The model's height (unscaled), for the mask's height.
+const HEIGHT := 66.0
+const BOULDER_CANVAS := Vector2i(28, 28)
+
+enum Kind { NONE, ROCK, EYE, BOULDER, CHEST }
+
+## Per pose: [drop, pitch, legs, arms, heap, held boulder]. legs: 0 stand, 1/2 step, 3 kneel,
+## 4 crouch, 5 tucked (air), 6 wide (landed). arms: see _arms().
+const LOOKS := {
+	Pose.HEAP_0: [0.0, 0.0, 0, 0, 1.0, false],
+	Pose.HEAP_1: [0.0, 0.0, 0, 0, 0.94, false],
+	Pose.RISE_HALF: [10.0, 0.25, 3, 6, 0.45, false],
+	Pose.SCOOP: [10.0, 0.3, 3, 7, 0.35, false],
+	Pose.WAKE_0: [0.0, 0.0, 0, 0, 0.72, false],
+	Pose.WAKE_1: [4.0, 0.2, 4, 11, 0.42, false],
+	Pose.WAKE_2: [2.0, 0.1, 0, 0, 0.14, false],
+	Pose.STAND: [0.0, 0.05, 0, 0, 0.0, false],
+	Pose.WALK_0: [0.0, 0.08, 1, 1, 0.0, false],
+	Pose.WALK_1: [0.0, 0.08, 2, 2, 0.0, false],
+	Pose.FISTS_UP: [-1.0, -0.1, 0, 3, 0.0, false],
+	Pose.FISTS_DOWN_0: [6.0, 0.45, 6, 4, 0.0, false],
+	Pose.FISTS_DOWN_1: [7.0, 0.5, 6, 5, 0.0, false],
+	Pose.WAVE_BACK: [2.0, -0.05, 0, 8, 0.0, false],
+	Pose.WAVE_SWEEP: [5.0, 0.35, 6, 9, 0.0, false],
+	Pose.THROW_UP: [0.0, -0.12, 0, 10, 0.0, true],
+	Pose.THROW: [2.0, 0.25, 1, 12, 0.0, false],
+	Pose.PULL: [1.0, -0.1, 0, 13, 0.0, false],
+	Pose.KNEEL: [9.0, 0.15, 3, 6, 0.0, false],
+	Pose.REFUEL_0: [9.0, 0.3, 3, 7, 0.0, false],
+	Pose.REFUEL_1: [9.0, -0.05, 3, 14, 0.0, false],
+	Pose.STAGGER: [1.0, -0.25, 6, 11, 0.0, false],
+	Pose.ERUPT: [6.0, 0.4, 6, 4, 0.0, false],
+	Pose.CROUCH: [8.0, 0.3, 4, 15, 0.0, false],
+	Pose.AIR: [0.0, 0.0, 5, 16, 0.0, false],
+	Pose.LAND: [7.0, 0.35, 6, 17, 0.0, false],
+	Pose.DEATH_0: [9.0, 0.35, 3, 6, 0.0, false],
+	Pose.DEATH_1: [8.0, 0.5, 3, 6, 0.55, false],
+	Pose.DEATH_2: [0.0, 0.0, 0, 0, 1.15, false],
+}
+
+static var _images := {}
+static var _masks := {}
+static var _textures := {}
+static var _mask_textures := {}
+static var _mutex := Mutex.new()
+static var _warm_task := -1
+static var _stop := false
+
+
+class Look:
+	var outline := Color.BLACK
+	var rock := PackedColorArray()
+	var seam_hot := Color.ORANGE
+	var seam_bright := Color.YELLOW
+	var seam_cool := Color.GRAY
+	var key := ""
+
+
+class Rig:
+	var centers := PackedVector3Array()
+	var axes: Array[Basis] = []
+	var ids := PackedInt32Array()
+	var kinds := PackedInt32Array()
+	var slots := PackedInt32Array()
+	var from := PackedVector3Array()
+	var to := PackedVector3Array()
+	var radius_from := PackedFloat32Array()
+	var radius_to := PackedFloat32Array()
+	var cone_ids := PackedInt32Array()
+	var next_id := 1
+
+	func ellipsoid(center: Vector3, radii: Vector3, kind := Kind.ROCK, slot := -1, turn := Basis.IDENTITY) -> int:
+		centers.append(center)
+		axes.append(turn * Basis.from_scale(radii))
+		ids.append(next_id)
+		kinds.append(kind)
+		slots.append(slot)
+		next_id += 1
+		return next_id - 1
+
+	func cone(a: Vector3, b: Vector3, ra: float, rb: float) -> void:
+		from.append(a)
+		to.append(b)
+		radius_from.append(ra)
+		radius_to.append(rb)
+		cone_ids.append(next_id)
+		next_id += 1
+
+
+static func look_of(g: NelvarFireGiant) -> Look:
+	var look := Look.new()
+	look.outline = g.outline_color
+	look.rock = PackedColorArray([g.rock_dark, g.rock_color, g.rock_light, g.rock_ash])
+	look.seam_hot = g.seam_hot
+	look.seam_bright = g.seam_bright
+	look.seam_cool = g.seam_cool
+	look.key = "%s" % [[look.outline, look.rock, look.seam_hot, look.seam_bright, look.seam_cool]]
+	return look
+
+
+## The rock of `pose` in painted direction `painted` (0..PAINTED-1).
+static func texture(look: Look, pose: int, painted: int) -> ImageTexture:
+	var key := "%s|%d|%d" % [look.key, pose, painted]
+	if not _textures.has(key):
+		_ensure(look, pose, painted)
+		_mutex.lock()
+		var image: Image = _images[key]
+		_mutex.unlock()
+		_textures[key] = ImageTexture.create_from_image(image)
+	return _textures[key]
+
+
+## The seams' mask of the same.
+static func mask(look: Look, pose: int, painted: int) -> ImageTexture:
+	var key := "%s|%d|%d" % [look.key, pose, painted]
+	if not _mask_textures.has(key):
+		_ensure(look, pose, painted)
+		_mutex.lock()
+		var image: Image = _masks[key]
+		_mutex.unlock()
+		_mask_textures[key] = ImageTexture.create_from_image(image)
+	return _mask_textures[key]
+
+
+## A thrown boulder, its seams burning (`hot`) or grey.
+static func boulder_texture(look: Look, hot: bool) -> ImageTexture:
+	var key := "%s|boulder|%s" % [look.key, hot]
+	if not _textures.has(key):
+		_textures[key] = ImageTexture.create_from_image(paint_boulder(look, hot))
+	return _textures[key]
+
+
+static func _ensure(look: Look, pose: int, painted: int) -> void:
+	var key := "%s|%d|%d" % [look.key, pose, painted]
+	_mutex.lock()
+	var done := _images.has(key)
+	_mutex.unlock()
+	if done:
+		return
+	var made := paint(look, pose, painted)
+	_mutex.lock()
+	_images[key] = made[0]
+	_masks[key] = made[1]
+	_mutex.unlock()
+
+
+## Paints every pose in every direction on one worker thread (once a look).
+static func warm(look: Look) -> void:
+	if _warm_task >= 0 and not WorkerThreadPool.is_task_completed(_warm_task):
+		return
+	if _warm_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_warm_task)
+	_stop = false
+	_warm_task = WorkerThreadPool.add_task(_warm_all.bind(look), false, "Fire giant art")
+
+
+static func stop_warming() -> void:
+	if _warm_task < 0:
+		return
+	_stop = true
+	WorkerThreadPool.wait_for_task_completion(_warm_task)
+	_warm_task = -1
+
+
+static func _warm_all(look: Look) -> void:
+	# The lair's and the fight's first poses first.
+	var order: Array[int] = [Pose.HEAP_0, Pose.HEAP_1, Pose.RISE_HALF, Pose.SCOOP, Pose.WAKE_0, Pose.WAKE_1,
+		Pose.WAKE_2, Pose.STAND, Pose.WALK_0, Pose.WALK_1]
+	for pose: int in LOOKS:
+		if not order.has(pose):
+			order.append(pose)
+	for pose in order:
+		for painted in PAINTED:
+			if _stop:
+				return
+			_ensure(look, pose, painted)
+
+
+## [painted, flipped] for a giant looking `angle` (screen radians, 0 right, + down).
+static func direction_of(angle: float, directions: int) -> Array:
+	var step := posmod(roundi(angle / (TAU / directions)), directions)
+	var quarter := directions / 4
+	var from_up := posmod(step + quarter, directions)
+	if from_up <= directions / 2:
+		return [from_up, false]
+	return [directions - from_up, true]
+
+
+static func heading_of(angle: float) -> float:
+	return atan2(sin(angle) / sin(ELEVATION), cos(angle))
+
+
+## [rock, mask] of a pose in a painted direction.
+static func paint(look: Look, pose: int, painted: int) -> Array:
+	var rig := Rig.new()
+	_build(rig, LOOKS[pose])
+	var screen := -PI * 0.5 + PI * painted / (PAINTED - 1)
+	var turn := heading_of(screen)
+	var basis := Basis(Vector3(cos(turn), sin(turn), 0.0), Vector3(-sin(turn), cos(turn), 0.0), Vector3(0.0, 0.0, 1.0))
+	return _render(look, rig, basis, NelvarFireGiant.CANVAS, NelvarFireGiant.PIVOT)
+
+
+static func paint_boulder(look: Look, hot: bool) -> Image:
+	var rig := Rig.new()
+	rig.ellipsoid(Vector3(0.0, 0.0, 0.0), Vector3(9.0, 9.5, 8.5))
+	rig.ellipsoid(Vector3(3.0, -4.0, 4.0), Vector3(5.0, 5.0, 4.5))
+	var made := _render(look, rig, Basis.IDENTITY, BOULDER_CANVAS, Vector2(BOULDER_CANVAS) * 0.5, 1.0)
+	var image: Image = made[0]
+	var seams: Image = made[1]
+	for y in image.get_height():
+		for x in image.get_width():
+			var s := seams.get_pixel(x, y).r
+			if s > 0.05 and image.get_pixel(x, y).a > 0.0:
+				var c := look.seam_cool
+				if hot:
+					c = look.seam_bright if s > 0.9 and (x + y) % 3 == 0 else look.seam_hot
+				image.set_pixel(x, y, c)
+	return image
+
+
+# --- the model --------------------------------------------------------------------
+
+static func _pitch(angle: float) -> Basis:
+	return Basis(Vector3(cos(angle), 0.0, sin(angle)), Vector3(0.0, 1.0, 0.0), Vector3(-sin(angle), 0.0, cos(angle)))
+
+
+## A small stable jitter per part (the heap's spread).
+static func _jitter(i: int, k: float) -> float:
+	return sin(i * 12.9898 + k * 78.233) * 0.5
+
+
+static func _build(rig: Rig, p: Array) -> void:
+	var drop: float = p[0]
+	var pitch: float = p[1]
+	var legs: int = p[2]
+	var arms: int = p[3]
+	var heap: float = p[4]
+	var held: bool = p[5]
+	var pelvis := Vector3(0.0, 0.0, 21.0 - drop)
+	# The upper body leans round the pelvis.
+	var lean := _pitch(-pitch)
+	var up := func(point: Vector3) -> Vector3: return pelvis + lean * (point - Vector3(0.0, 0.0, 21.0))
+	_legs(rig, legs, pelvis)
+	rig.ellipsoid(pelvis + Vector3(0.0, 0.0, 1.0), Vector3(10.0, 13.0, 7.0))
+	rig.ellipsoid(up.call(Vector3(4.0, 0.0, 29.0)), Vector3(8.5, 12.0, 7.0))
+	rig.ellipsoid(up.call(Vector3(1.0, 0.0, 41.0)), Vector3(12.5, 18.5, 13.5), Kind.CHEST, -1, lean)
+	rig.ellipsoid(up.call(Vector3(9.0, 0.0, 54.0)), Vector3(5.0, 6.0, 5.0))
+	for side in [-1.0, 1.0]:
+		rig.ellipsoid(up.call(Vector3(10.6, side * 2.6, 54.5)), Vector3(1.2, 1.6, 0.8), Kind.EYE)
+		rig.ellipsoid(up.call(Vector3(0.0, side * 21.0, 48.0)), Vector3(8.5, 8.0, 7.5))
+	# The boulders it throws: on its shoulders and its back.
+	var slots := [Vector3(-3.0, -13.0, 57.0), Vector3(-3.0, 13.0, 57.0), Vector3(-11.0, -7.0, 49.0), Vector3(-11.0, 7.0, 44.0)]
+	var sizes := [Vector3(6.5, 6.5, 6.0), Vector3(6.5, 6.5, 6.0), Vector3(6.0, 6.5, 6.5), Vector3(5.5, 6.0, 6.0)]
+	for k in 4:
+		rig.ellipsoid(up.call(slots[k]), sizes[k], Kind.BOULDER, k)
+	_arms(rig, arms, up, held)
+	if heap > 0.0:
+		_fall_apart(rig, heap)
+
+
+## Two short thick legs on round feet.
+static func _legs(rig: Rig, legs: int, pelvis: Vector3) -> void:
+	for side in [-1.0, 1.0]:
+		var hip := pelvis + Vector3(0.0, side * 10.0, -3.0)
+		var foot := Vector3(0.0, side * 12.0, 0.0)
+		var knee := Vector3(2.0, side * 11.5, 0.0)
+		var forward := 1.0 if (legs == 1) == (side > 0.0) else -1.0
+		match legs:
+			1, 2:
+				foot.x = forward * 5.0
+			3:
+				# The right knee on the ground, the left foot planted ahead.
+				if side > 0.0:
+					foot = Vector3(-11.0, side * 11.0, 1.0)
+					knee = Vector3(5.0, side * 11.5, 2.0)
+				else:
+					foot = Vector3(11.0, side * 13.0, 0.0)
+					knee = Vector3(11.0, side * 13.0, 12.0)
+			4:
+				foot = Vector3(-1.0, side * 14.0, 0.0)
+				knee = Vector3(9.0, side * 14.0, 9.0)
+			5:
+				foot = Vector3(-1.0, side * 11.0, 5.0)
+				knee = Vector3(8.0, side * 12.0, 12.0)
+			6:
+				foot = Vector3(1.0, side * 16.0, 0.0)
+				knee = Vector3(6.0, side * 15.0, 8.0)
+		if legs != 3 and legs != 4 and legs != 5 and legs != 6:
+			knee = (hip + foot) * 0.5 + Vector3(2.0, 0.0, 0.0)
+		rig.cone(hip, knee, 6.5, 6.0)
+		rig.cone(knee, foot + Vector3(0.0, 0.0, 3.0), 6.0, 5.0)
+		rig.ellipsoid(foot + Vector3(2.5, 0.0, 3.0), Vector3(7.5, 5.5, 3.5))
+
+
+## The arms: [elbow, fist] of the right arm (y > 0) and of the left one, by `arms`.
+static func _arms(rig: Rig, arms: int, up: Callable, held: bool) -> void:
+	var down_r := [Vector3(2.0, 27.0, 34.0), Vector3(5.0, 28.0, 20.0)]
+	var sets := {
+		0: [down_r, down_r],
+		1: [[Vector3(5.0, 27.0, 34.0), Vector3(9.0, 28.0, 21.0)], [Vector3(-1.0, 27.0, 34.0), Vector3(-2.0, 28.0, 21.0)]],
+		2: [[Vector3(-1.0, 27.0, 34.0), Vector3(-2.0, 28.0, 21.0)], [Vector3(5.0, 27.0, 34.0), Vector3(9.0, 28.0, 21.0)]],
+		3: [[Vector3(2.0, 22.0, 62.0), Vector3(5.0, 11.0, 77.0)], [Vector3(2.0, 22.0, 62.0), Vector3(5.0, 11.0, 77.0)]],
+		4: [[Vector3(13.0, 24.0, 26.0), Vector3(25.0, 14.0, 6.0)], [Vector3(13.0, 24.0, 26.0), Vector3(25.0, 14.0, 6.0)]],
+		5: [[Vector3(13.0, 25.0, 25.0), Vector3(24.0, 15.0, 5.0)], [Vector3(12.0, 23.0, 27.0), Vector3(25.0, 13.0, 7.0)]],
+		6: [[Vector3(8.0, 26.0, 26.0), Vector3(14.0, 22.0, 13.0)], [Vector3(7.0, 26.0, 28.0), Vector3(13.0, 22.0, 15.0)]],
+		7: [[Vector3(13.0, 25.0, 20.0), Vector3(23.0, 22.0, 4.0)], [Vector3(7.0, 26.0, 28.0), Vector3(13.0, 22.0, 15.0)]],
+		8: [[Vector3(-10.0, 27.0, 44.0), Vector3(-21.0, 26.0, 50.0)], [Vector3(6.0, 26.0, 34.0), Vector3(12.0, 24.0, 24.0)]],
+		9: [[Vector3(12.0, 26.0, 24.0), Vector3(27.0, 16.0, 7.0)], [Vector3(-6.0, 27.0, 36.0), Vector3(-14.0, 30.0, 30.0)]],
+		10: [[Vector3(-4.0, 25.0, 62.0), Vector3(-11.0, 18.0, 74.0)], [Vector3(10.0, 25.0, 38.0), Vector3(18.0, 22.0, 32.0)]],
+		11: [[Vector3(-4.0, 30.0, 44.0), Vector3(-6.0, 37.0, 53.0)], [Vector3(-4.0, 30.0, 44.0), Vector3(-6.0, 37.0, 53.0)]],
+		12: [[Vector3(15.0, 23.0, 48.0), Vector3(28.0, 17.0, 44.0)], [Vector3(-4.0, 27.0, 36.0), Vector3(-10.0, 29.0, 26.0)]],
+		13: [[Vector3(14.0, 25.0, 40.0), Vector3(25.0, 18.0, 38.0)], [Vector3(14.0, 25.0, 40.0), Vector3(25.0, 18.0, 38.0)]],
+		14: [[Vector3(5.0, 19.0, 54.0), Vector3(6.0, 7.0, 66.0)], [Vector3(7.0, 26.0, 28.0), Vector3(13.0, 22.0, 15.0)]],
+		15: [[Vector3(-8.0, 26.0, 28.0), Vector3(-15.0, 26.0, 17.0)], [Vector3(-8.0, 26.0, 28.0), Vector3(-15.0, 26.0, 17.0)]],
+		16: [[Vector3(0.0, 29.0, 53.0), Vector3(3.0, 33.0, 66.0)], [Vector3(0.0, 29.0, 53.0), Vector3(3.0, 33.0, 66.0)]],
+		17: [[Vector3(7.0, 28.0, 21.0), Vector3(11.0, 30.0, 4.0)], [Vector3(7.0, 28.0, 21.0), Vector3(11.0, 30.0, 4.0)]],
+	}
+	var pair: Array = sets.get(arms, sets[0])
+	for side in [1.0, -1.0]:
+		var joints: Array = pair[0] if side > 0.0 else pair[1]
+		var flip := Vector3(1.0, side, 1.0)
+		var shoulder: Vector3 = up.call(Vector3(0.0, side * 23.0, 46.0))
+		var elbow: Vector3 = (joints[0] as Vector3) * flip
+		var fist: Vector3 = (joints[1] as Vector3) * flip
+		# Raised joints lean with the body; fists on the ground stay where they are put.
+		if elbow.z > 30.0:
+			elbow = up.call(elbow)
+		if fist.z > 12.0:
+			fist = up.call(fist)
+		rig.cone(shoulder, elbow, 6.0, 5.0)
+		rig.cone(elbow, fist, 5.0, 5.5)
+		rig.ellipsoid(fist, Vector3(8.0, 7.5, 8.0))
+		if held and side > 0.0:
+			rig.ellipsoid(fist + Vector3(0.0, -4.0, 7.0), Vector3(6.5, 6.5, 6.0))
+
+
+## The body falls apart into a pile (`heap` 1; 0 standing): every part sinks toward the
+## ground and spreads out, the big ones on top of the small.
+static func _fall_apart(rig: Rig, heap: float) -> void:
+	for i in rig.centers.size():
+		var c := rig.centers[i]
+		var radius_z := rig.axes[i].z.length()
+		var pile := Vector3(c.x * 0.8 + _jitter(i, 1.0) * 6.0, c.y * 1.25 + _jitter(i, 2.0) * 5.0,
+			radius_z * 0.85 + c.z * 0.16)
+		rig.centers[i] = c.lerp(pile, heap)
+	for i in rig.from.size():
+		var a := rig.from[i]
+		var b := rig.to[i]
+		rig.from[i] = a.lerp(Vector3(a.x * 0.8, a.y * 1.3, rig.radius_from[i] + a.z * 0.12), heap)
+		rig.to[i] = b.lerp(Vector3(b.x * 0.8 + _jitter(i, 3.0) * 4.0, b.y * 1.3, rig.radius_to[i] + b.z * 0.12), heap)
+
+
+# --- drawing ----------------------------------------------------------------------
+
+static func _render(look: Look, rig: Rig, turn: Basis, size: Vector2i, pivot: Vector2, scale := SCALE) -> Array:
+	var count := size.x * size.y
+	var depth := PackedFloat32Array()
+	depth.resize(count)
+	depth.fill(-INF)
+	var ids := PackedInt32Array()
+	ids.resize(count)
+	var kinds := PackedInt32Array()
+	kinds.resize(count)
+	var slots := PackedInt32Array()
+	slots.resize(count)
+	slots.fill(-1)
+	var lights := PackedFloat32Array()
+	lights.resize(count)
+	var ups := PackedFloat32Array()
+	ups.resize(count)
+	var heights := PackedFloat32Array()
+	heights.resize(count)
+	## The side of the crack wave (boulders) or the stone of the stack (limbs); a crack runs
+	## between neighbours of one part that differ; -1: none.
+	var cells := PackedInt32Array()
+	cells.resize(count)
+	cells.fill(-1)
+	var cores := PackedByteArray()
+	cores.resize(count)
+	var light := LIGHT.normalized()
+	var half := (light + Vector3(0.0, 0.0, 1.0)).normalized()
+	var s := sin(ELEVATION)
+	var c := cos(ELEVATION)
+	var view := Basis(Vector3(1.0, 0.0, 0.0), Vector3(0.0, s, c), Vector3(0.0, -c, s)) * turn * Basis.from_scale(Vector3.ONE * scale)
+	var back := view.inverse()
+	var to_model := (Basis(Vector3(1.0, 0.0, 0.0), Vector3(0.0, s, c), Vector3(0.0, -c, s)) * turn).inverse()
+	for i in rig.ids.size():
+		var center := view * rig.centers[i]
+		var m := view * rig.axes[i]
+		var inv := m.inverse()
+		var along := inv * Vector3(0.0, 0.0, 1.0)
+		var qa := along.dot(along)
+		var reach := maxf(m.x.length(), maxf(m.y.length(), m.z.length()))
+		var lo := (Vector2(center.x, center.y) - Vector2.ONE * reach + pivot).floor()
+		var hi := (Vector2(center.x, center.y) + Vector2.ONE * reach + pivot).ceil()
+		var id := rig.ids[i]
+		var kind := rig.kinds[i]
+		var slot := rig.slots[i]
+		var tr := inv.transposed()
+		var chest := kind == Kind.CHEST
+		for y in range(maxi(0, int(lo.y)), mini(size.y, int(hi.y) + 1)):
+			for x in range(maxi(0, int(lo.x)), mini(size.x, int(hi.x) + 1)):
+				var at := Vector3(x + 0.5 - pivot.x, y + 0.5 - pivot.y, 0.0) - center
+				var u0 := inv * at
+				var qb := 2.0 * u0.dot(along)
+				var qc := u0.dot(u0) - 1.0
+				var disc := qb * qb - 4.0 * qa * qc
+				if disc < 0.0:
+					continue
+				var t := (-qb + sqrt(disc)) / (2.0 * qa)
+				var z := center.z + t
+				var k := y * size.x + x
+				if z <= depth[k]:
+					continue
+				var u := u0 + along * t
+				var normal := (tr * u).normalized()
+				depth[k] = z
+				ids[k] = id
+				kinds[k] = kind
+				slots[k] = slot
+				var lit := normal.dot(light)
+				lights[k] = lit + (0.5 if pow(maxf(normal.dot(half), 0.0), 16.0) > 0.5 else 0.0)
+				ups[k] = (to_model * normal).normalized().z
+				var model := back * Vector3(x + 0.5 - pivot.x, y + 0.5 - pivot.y, z)
+				heights[k] = clampf(model.z / HEIGHT, 0.0, 1.0)
+				# Thin cracks over the boulder, glowing like the seams.
+				var wave := sin(u.x * 5.3 + u.y * 3.1 + id * 1.7) * 0.6 + sin(u.y * 4.7 - u.z * 5.9 + id * 2.3) * 0.4
+				cells[k] = (1 if wave > 0.0 else 0) if kind != Kind.EYE else -1
+				# The chest's split, where the core shows in the second phase.
+				var core := 0
+				if chest:
+					var local := rig.axes[i].inverse() * (back * Vector3(x + 0.5 - pivot.x, y + 0.5 - pivot.y, z) - rig.centers[i])
+					if local.x > 0.45 and absf(local.y) < 0.24 and local.z > -0.55 and local.z < 0.6:
+						core = 2 if absf(local.y) < 0.07 + 0.05 * sin(local.z * 9.0) else 1
+				cores[k] = core
+	for i in rig.cone_ids.size():
+		var a3 := view * rig.from[i]
+		var b3 := view * rig.to[i]
+		var a := Vector2(a3.x, a3.y)
+		var b := Vector2(b3.x, b3.y)
+		var ra := rig.radius_from[i] * scale
+		var rb := rig.radius_to[i] * scale
+		var reach := maxf(ra, rb)
+		var lo := (a.min(b) - Vector2.ONE * reach + pivot).floor()
+		var hi := (a.max(b) + Vector2.ONE * reach + pivot).ceil()
+		var axis := b - a
+		var axis_length := axis.length_squared()
+		var id := rig.cone_ids[i]
+		for y in range(maxi(0, int(lo.y)), mini(size.y, int(hi.y) + 1)):
+			for x in range(maxi(0, int(lo.x)), mini(size.x, int(hi.x) + 1)):
+				var at := Vector2(x + 0.5, y + 0.5) - pivot
+				var t := 0.0
+				if axis_length > 0.0001:
+					t = clampf((at - a).dot(axis) / axis_length, 0.0, 1.0)
+				var off := at - (a + axis * t)
+				var r := lerpf(ra, rb, t)
+				var d2 := off.length_squared()
+				if d2 > r * r:
+					continue
+				var rise := sqrt(r * r - d2)
+				var z := lerpf(a3.z, b3.z, t) + rise
+				var k := y * size.x + x
+				if z <= depth[k]:
+					continue
+				depth[k] = z
+				ids[k] = id
+				kinds[k] = Kind.ROCK
+				slots[k] = -1
+				var normal := Vector3(off.x, off.y, rise) / maxf(r, 0.001)
+				lights[k] = normal.dot(light) + (0.5 if pow(maxf(normal.dot(half), 0.0), 14.0) > 0.5 else 0.0)
+				ups[k] = (to_model * normal).normalized().z
+				var model := back * Vector3(at.x, at.y, z)
+				heights[k] = clampf(model.z / HEIGHT, 0.0, 1.0)
+				# Bands of seams round the limb, as if built of stacked stones.
+				cells[k] = int(t * 3.0 + 0.15)
+				cores[k] = 0
+	return _colour(look, size, depth, ids, kinds, slots, lights, ups, heights, cells, cores)
+
+
+static func _colour(look: Look, size: Vector2i, depth: PackedFloat32Array, ids: PackedInt32Array,
+		kinds: PackedInt32Array, slots: PackedInt32Array, lights: PackedFloat32Array, ups: PackedFloat32Array,
+		heights: PackedFloat32Array, cells: PackedInt32Array, cores: PackedByteArray) -> Array:
+	var image := Image.create(size.x, size.y, false, Image.FORMAT_RGBA8)
+	var seams := Image.create(size.x, size.y, false, Image.FORMAT_RGBA8)
+	for y in size.y:
+		for x in size.x:
+			var k := y * size.x + x
+			var id := ids[k]
+			var line := false
+			var seam := false
+			var crack := false
+			for step: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				var n := Vector2i(x, y) + step
+				if n.x < 0 or n.y < 0 or n.x >= size.x or n.y >= size.y:
+					continue
+				var j := n.y * size.x + n.x
+				if ids[j] == 0:
+					continue
+				var step_up := depth[j] - depth[k]
+				if id == 0 or step_up > SEAM_DEPTH or (step_up > EDGE_DEPTH and (kinds[j] == Kind.EYE or kinds[k] == Kind.EYE)):
+					line = true
+					break
+				if ids[j] != id and (step_up > EDGE_DEPTH or (ids[j] < id and absf(step_up) <= EDGE_DEPTH)):
+					seam = true
+				elif ids[j] == id and cells[j] >= 0 and cells[k] > cells[j]:
+					crack = true
+			if line:
+				image.set_pixel(x, y, look.outline)
+				seams.set_pixel(x, y, Color(0.0, heights[k] if id != 0 else 0.0, 0.0, 1.0))
+				continue
+			if id == 0:
+				continue
+			var slot_alpha := 1.0 if slots[k] < 0 else (slots[k] + 1) / 8.0
+			var kind := kinds[k]
+			var lit := lights[k]
+			var color: Color
+			if ups[k] > 0.8 and lit > 0.35:
+				color = look.rock[3]
+			elif lit > 0.8:
+				color = look.rock[2]
+			elif lit > 0.1:
+				color = look.rock[1]
+			else:
+				color = look.rock[0]
+			var glow := 0.0
+			if kind == Kind.EYE:
+				color = look.rock[0].darkened(0.4)
+				glow = 1.0
+			elif seam:
+				color = look.rock[0].darkened(0.3)
+				glow = 1.0
+			elif crack:
+				color = look.rock[0]
+				glow = 0.7
+			var core := 0.0
+			if cores[k] > 0:
+				core = 1.0
+				if cores[k] == 2:
+					color = look.rock[0].darkened(0.4)
+					glow = maxf(glow, 0.9)
+			image.set_pixel(x, y, color)
+			seams.set_pixel(x, y, Color(glow, heights[k], core, slot_alpha))
+	return [image, seams]

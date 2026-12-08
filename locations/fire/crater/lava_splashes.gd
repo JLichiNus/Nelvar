@@ -13,7 +13,9 @@ extends Node2D
 ## A fire hopper's landing makes a round blot of the same lava (add_blot, through
 ## NelvarGround.landing_host): the rock cracks under the mark for as long as the hopper's
 ## windup and jump take, then the lava comes out where it lands. Blots are counted among
-## MAX_SPLASHES, and there are never more than MAX_BLOTS of them.
+## MAX_SPLASHES, and there are never more than MAX_BLOTS of them. The Fire Giant's blots
+## (its trail, its fists) have their own group and cap, and its cracks (add_crack) are
+## strips of the same lava along a line.
 
 signal struck(splash: Splash)
 
@@ -25,7 +27,7 @@ const WARN_TIME := 1.3
 const FRESH_TIME := 3.0
 const COOL_TIME := 8.0
 const FADE_TIME := 20.0
-const MAX_SPLASHES := 16
+const MAX_SPLASHES := 28
 const WIDTH := Vector2(80.0, 160.0)
 const REACH := Vector2(50.0, 110.0)
 ## Splashes come over floes at least this broad (their smallest radius).
@@ -64,6 +66,9 @@ class Splash:
 	var hopper: Node
 	## A blot's blow to the player; below 0, the crater's own (NelvarCraterMain.BLOT_DAMAGE).
 	var damage := -1.0
+	## A crack (add_crack): a strip `width` wide from the origin to origin + `to`.
+	var crack := false
+	var to := Vector2.ZERO
 
 	func age(time: float) -> float:
 		return time - start
@@ -88,16 +93,22 @@ class Splash:
 
 	## The middle of its lava, in the world.
 	func center_at(time: float) -> Vector2:
+		if crack:
+			return world_origin(time) + to * 0.5
 		if round:
 			return world_origin(time)
 		return world_origin(time) + direction * reach * 0.4
 
 	## How far its lava spreads from center_at(), roughly (lights, flames).
 	func extent() -> float:
+		if crack:
+			return to.length() * 0.5
 		return radius if round else width * 0.5
 
 	## A random point in its lava (sparks, flames).
 	func random_point(time: float, spread: float) -> Vector2:
+		if crack:
+			return world_origin(time) + to * randf() + to.orthogonal().normalized() * randf_range(-0.5, 0.5) * width * spread
 		if round:
 			return world_origin(time) + Vector2.from_angle(randf() * TAU) * radius * spread * sqrt(randf())
 		var across := direction.orthogonal() * randf_range(-0.5, 0.5) * spread * width
@@ -106,6 +117,8 @@ class Splash:
 	## True when `point` lies in its tongue of lava (`margin` beyond it).
 	func covers(point: Vector2, time: float, margin: float = 0.0) -> bool:
 		var local := point - world_origin(time)
+		if crack:
+			return local.distance_to(Geometry2D.get_closest_point_to_segment(local, Vector2.ZERO, to)) < width * 0.5 + margin
 		if round:
 			return local.length_squared() < (radius + margin) * (radius + margin)
 		var u := local.dot(direction)
@@ -180,6 +193,12 @@ func rim_hazards(time: float) -> Array[Vector3]:
 	for splash in splashes:
 		var stage := splash.stage_at(time)
 		if splash.isle == null and (stage == Stage.WARN or stage == Stage.FRESH):
+			if splash.crack:
+				var parts := maxi(1, ceili(splash.to.length() / 40.0))
+				for i in parts:
+					var at := splash.origin + splash.to * (i + 0.5) / parts
+					result.append(Vector3(at.x, at.y, maxf(splash.width * 0.5, 20.0)))
+				continue
 			if splash.round:
 				result.append(Vector3(splash.origin.x, splash.origin.y, splash.radius))
 				continue
@@ -188,17 +207,21 @@ func rim_hazards(time: float) -> Array[Vector3]:
 	return result
 
 
-## Room for one more hopper's blot.
-func can_add_blot() -> bool:
-	return splashes.size() < MAX_SPLASHES and get_tree().get_node_count_in_group(BLOT_GROUP) < MAX_BLOTS
+## Room for one more blot of `group` (at most `limit` of it; an empty group: no cap of its own).
+func can_add_blot(group: StringName = BLOT_GROUP, limit: int = MAX_BLOTS) -> bool:
+	if splashes.size() >= MAX_SPLASHES:
+		return false
+	return group.is_empty() or get_tree().get_node_count_in_group(group) < limit
 
 
 ## A hopper's blot of `radius` at `point` (on the rim, or on the steady floe under it):
 ## the rock cracks for `warn` seconds, then the lava comes out. Its decal (cancel_blot()
 ## takes it back), or null when there is no room or no ground for it. A Fire Shark's
-## magma spit makes one too, with its own `damage` (below 0: the crater's blot damage).
-func add_blot(point: Vector2, radius: float, warn: float, hopper: Node, damage: float = -1.0) -> Node2D:
-	if not can_add_blot():
+## magma spit makes one too, with its own `damage` (below 0: the crater's blot damage), and the
+## Fire Giant, in a `group` of its own with its own `limit`.
+func add_blot(point: Vector2, radius: float, warn: float, hopper: Node, damage: float = -1.0,
+		group: StringName = BLOT_GROUP, limit: int = MAX_BLOTS) -> Node2D:
+	if not can_add_blot(group, limit):
 		return null
 	var splash := Splash.new()
 	splash.round = true
@@ -217,7 +240,45 @@ func add_blot(point: Vector2, radius: float, warn: float, hopper: Node, damage: 
 		splash.isle = floe
 		splash.origin = point - floe.position_at(_time)
 	add(splash)
-	splash.node.add_to_group(BLOT_GROUP)
+	if not group.is_empty():
+		splash.node.add_to_group(group)
+	return splash.node
+
+
+## A crack of lava from `from` to `to`, `width` wide (the Fire Giant's fists in its second
+## phase): glowing cracks run along it for `warn` seconds, then the lava comes out, burns
+## and slows, and sets into crust. On the rim, or on the steady floe under `from` (cut where
+## it leaves it). Its decal, or null when there is no room.
+func add_crack(from: Vector2, to: Vector2, width: float, warn: float, owner: Node, damage: float = -1.0) -> Node2D:
+	if splashes.size() >= MAX_SPLASHES or from.distance_to(to) < 8.0:
+		return null
+	var splash := Splash.new()
+	splash.crack = true
+	splash.round = false
+	splash.width = width
+	splash.radius = width * 0.5
+	splash.warn_time = maxf(warn, 0.05)
+	splash.cool_time = BLOT_COOL_TIME
+	splash.fade_time = BLOT_FADE_TIME
+	splash.hopper = owner
+	splash.damage = damage
+	splash.start = _time
+	splash.origin = from
+	splash.to = to - from
+	var floe := data.steady_floe_at(from)
+	if floe != null:
+		if not isle_nodes.has(floe.id):
+			return null
+		var way := splash.to.normalized()
+		var length := 0.0
+		while length + 8.0 <= splash.to.length() and floe.depth_at(from + way * (length + 8.0), _time) > 0.0:
+			length += 8.0
+		if length < 8.0:
+			return null
+		splash.to = way * length
+		splash.isle = floe
+		splash.origin = from - floe.position_at(_time)
+	add(splash)
 	return splash.node
 
 
@@ -300,7 +361,10 @@ func _on_floe(time: float, around: Vector2) -> Splash:
 ## Puts a splash in play (its decal, on the floe's node when it is on a floe).
 func add(splash: Splash) -> void:
 	count += 1
-	var size := ceili((splash.radius if splash.round else maxf(splash.reach, splash.width * 0.5)) / STEP) + 8
+	var extent := splash.radius if splash.round else maxf(splash.reach, splash.width * 0.5)
+	if splash.crack:
+		extent = splash.to.length() + splash.width
+	var size := ceili(extent / STEP) + 8
 	var decal := SplashDecal.new()
 	decal.half = size
 	splash.material = ShaderMaterial.new()
@@ -313,6 +377,8 @@ func add(splash: Splash) -> void:
 	splash.material.set_shader_parameter("cool_time", splash.cool_time)
 	splash.material.set_shader_parameter("fade_time", splash.fade_time)
 	splash.material.set_shader_parameter("round_px", splash.radius / STEP if splash.round else 0.0)
+	splash.material.set_shader_parameter("crack_px", splash.to / STEP if splash.crack else Vector2.ZERO)
+	splash.material.set_shader_parameter("crack_width_px", splash.width / STEP if splash.crack else 0.0)
 	splash.material.set_shader_parameter("seed_offset", Vector2(_rng.randi_range(-4096, 4096), _rng.randi_range(-4096, 4096)))
 	decal.material = splash.material
 	decal.position = (splash.origin / STEP).round() * STEP
@@ -328,7 +394,8 @@ func _remove(splash: Splash) -> void:
 	splashes.erase(splash)
 	if is_instance_valid(splash.node):
 		# Out of the count at once (queue_free keeps it in its group till the frame ends).
-		splash.node.remove_from_group(BLOT_GROUP)
+		for group in splash.node.get_groups():
+			splash.node.remove_from_group(group)
 		splash.node.queue_free()
 
 

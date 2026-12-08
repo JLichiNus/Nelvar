@@ -4,7 +4,7 @@ extends Node2D
 ## landing circle): dashed lines of whole texels, each cell with a dark twin under it so it
 ## reads in the crowns' shade and on a sunny clearing, a faint fill, light while it follows
 ## and white once it is locked. On the strike it flashes white and goes. World positions
-## (top_level), z -1 under everything that stands.
+## (top_level), z -1 under everything that stands. The Fire Giant's marks share it too.
 
 const TEXEL := NelvarPixelArt.FIGURE_TEXEL
 const DASH_PERIOD := 15.0
@@ -23,10 +23,11 @@ var _progress := 0.0
 var _striking := 0.0
 
 
-func setup(beetle: NelvarRhinoBeetle) -> void:
-	color = beetle.mark_color
-	lock_color = beetle.mark_lock_color
-	dark = beetle.mark_dark
+## Its colours from the boss's exports (mark_color, mark_lock_color, mark_dark).
+func setup(boss: Object) -> void:
+	color = boss.get(&"mark_color")
+	lock_color = boss.get(&"mark_lock_color")
+	dark = boss.get(&"mark_dark")
 
 
 func _ready() -> void:

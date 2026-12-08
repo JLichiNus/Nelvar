@@ -230,6 +230,25 @@ class Geyser:
 		return c / (period - BURST_TIME - WARN_TIME)
 
 
+## The Fire Giant's lair (the map's mini-boss): at the tip of a cape far from the start, or on
+## the rim's shore; it lies there as a heap by the lava.
+class Lair:
+	## Where it lies, and the way it faces (into the lava).
+	var rest := Vector2.ZERO
+	var face := Vector2.RIGHT
+	## The cape it lies on, -1 on the rim's shore.
+	var cape := -1
+	## The ground before it, kept clear of solid things for the fight.
+	var arena := Vector2.ZERO
+	var arena_radius := 220.0
+	## Patches of black crust round it: centre and radius (z).
+	var spots: Array[Vector3] = []
+	var appearance_seed := 0
+
+	func covers(point: Vector2, margin: float = 0.0) -> bool:
+		return point.distance_to(arena) < arena_radius + margin or point.distance_to(rest) < 90.0 + margin
+
+
 ## The summit's outer edge (the same object as `basin`) and the crater lake (`lakes[0]`).
 var summit: Profile
 var lake: NelvarRadial
@@ -239,6 +258,8 @@ var capes: Array[Cape] = []
 var geysers: Array[Geyser] = []
 ## Patches of boiling lava: centre and radius (z).
 var boils: Array[Vector3] = []
+## The Fire Giant's lair; null when none fitted.
+var giant_lair: Lair
 ## Floes of magma crust.
 var floes: Array[Isle] = []
 ## Floes by cell (index_floes).
@@ -302,6 +323,27 @@ func fall_at(point: Vector2) -> int:
 	if lava_depth_at(point, now) > DROP_MARGIN:
 		return Fall.LAVA
 	return Fall.NONE
+
+
+## The nearest point of the lava (as it is now, round the floes) within `reach` of the point,
+## or Vector2.INF (NelvarGround: a pusher stands so that the lava is behind the player). The
+## summit's edge holds the player, so it is no drop here.
+func nearest_drop(point: Vector2, reach: float) -> Vector2:
+	if lava_depth_at(point, now) > DROP_MARGIN:
+		return point
+	var radius := 16.0
+	while radius <= reach:
+		var count := maxi(12, ceili(TAU * radius / 24.0))
+		var best := Vector2.INF
+		for i in count:
+			var at := point + Vector2.from_angle(TAU * i / count) * radius
+			if lava_depth_at(at, now) > DROP_MARGIN:
+				best = at
+				break
+		if best.is_finite():
+			return best
+		radius += 16.0
+	return Vector2.INF
 
 
 ## The floe under the point at `time` (it carries whoever stands on it), or null. Ground

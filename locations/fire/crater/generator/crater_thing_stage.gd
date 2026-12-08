@@ -1,8 +1,8 @@
 class_name NelvarCraterThingStage
 extends NelvarCraterRimStage
-## The volcano's generator, stages of what stands on the rock: geysers (a few on the
-## capes), fumarole fields under smoke banks, rocks, crystals, snags and charred trees,
-## and the few plants of the top.
+## The volcano's generator, stages of what stands on the rock: the Fire Giant's lair (a cape
+## far from the start), geysers (a few on the capes), fumarole fields under smoke banks,
+## rocks, crystals, snags and charred trees, and the few plants of the top.
 
 const Kind = NelvarFireData.Kind
 const Species = NelvarFireData.Species
@@ -11,6 +11,57 @@ const Stone = NelvarFireData.Stone
 const TRUNK := Vector2(11.0, 15.0)
 const CROWN := Vector2(34.0, 50.0)
 const HEIGHT := Vector2(150.0, 200.0)
+## The Fire Giant's lair: this far from the start at least; the giant's body (it lies this far
+## in from a cape's tip); a rim shore that serves must be this wide.
+const LAIR_DISTANCE := 1400.0
+const LAIR_BODY := 56.0
+const LAIR_RIM := 400.0
+
+
+# --- The Fire Giant's lair ------------------------------------------------------------
+
+## The tip of the cape furthest from the start (past LAIR_DISTANCE), the giant facing the
+## lava, the cape behind it clear for the fight; with no such cape, the rim's shore at the
+## furthest broad enough place. Black patches of old lava lie round it.
+func _lair(rng: RandomNumberGenerator) -> void:
+	var lair := NelvarCraterData.Lair.new()
+	lair.appearance_seed = rng.randi()
+	var far := LAIR_DISTANCE
+	for i in _data.capes.size():
+		var cape := _data.capes[i]
+		var distance := cape.apex().distance_to(_data.spawn_position)
+		if distance > far:
+			far = distance
+			lair.cape = i
+	if lair.cape >= 0:
+		var cape := _data.capes[lair.cape]
+		var axis := cape.base.direction_to(cape.tip)
+		lair.face = axis
+		lair.rest = cape.apex() - axis * (LAIR_BODY + 34.0)
+		lair.arena = lair.rest - axis * 170.0
+	else:
+		var best := -1.0
+		for i in 128:
+			var angle := TAU * i / 128.0
+			var out := Vector2.from_angle(angle)
+			var rest := _data.vent + out * (_data.lake.radius_at(angle) + LAIR_BODY + 40.0)
+			var distance := rest.distance_to(_data.spawn_position)
+			if distance > LAIR_DISTANCE and distance > best and _data.rim_width_at(angle) > LAIR_RIM \
+					and _data.lava_depth(rest) < -(LAIR_BODY + 20.0):
+				best = distance
+				lair.rest = rest
+				lair.face = -out
+				lair.arena = rest + out * 170.0
+		if best < 0.0:
+			return
+	for k in rng.randi_range(6, 9):
+		var radius := rng.randf_range(18.0, 36.0)
+		for attempt in 12:
+			var at := lair.rest + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(30.0, 210.0)
+			if _data.lava_depth(at) < -radius * 0.6 and _data.rim_depth(at) > radius:
+				lair.spots.append(Vector3(at.x, at.y, radius))
+				break
+	_data.giant_lair = lair
 
 
 # --- Geysers and fumaroles ------------------------------------------------------------
@@ -30,6 +81,9 @@ func _geysers(rng: RandomNumberGenerator) -> void:
 	for c in order:
 		if _data.geysers.size() >= mini(_config.cape_geysers, wanted):
 			break
+		# Not on the giant's cape: it is moved to the rim (the loop after this one).
+		if _data.giant_lair != null and _data.giant_lair.cape == c:
+			continue
 		var cape := _data.capes[c]
 		var shore := _data.vent + Vector2.from_angle(cape.angle) * _data.lake.radius_at(cape.angle)
 		var radius := rng.randf_range(_config.geyser_radius.x, _config.geyser_radius.y)
@@ -48,6 +102,8 @@ func _geysers(rng: RandomNumberGenerator) -> void:
 
 func _geyser_fits(point: Vector2, radius: float, lava_gap: float) -> bool:
 	if not _data.is_open_ground(point, radius + 24.0) or _data.lava_depth(point) > -(radius + lava_gap):
+		return false
+	if _data.giant_lair != null and _data.giant_lair.covers(point, radius + 30.0):
 		return false
 	if point.distance_to(_data.spawn_position) < _config.geyser_spacing:
 		return false

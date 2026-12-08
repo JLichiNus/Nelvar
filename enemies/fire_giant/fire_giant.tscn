@@ -1,0 +1,109 @@
+[gd_scene load_steps=29 format=3]
+
+[ext_resource type="Script" path="res://enemies/fire_giant/fire_giant.gd" id="1_script"]
+[ext_resource type="Script" path="res://fx/occlusion_outline.gd" id="2_outline"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/giant_step.tres" id="s_step"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/giant_rumble.wav" id="s_rumble"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/giant_rise.tres" id="s_rise"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/giant_hiss.tres" id="s_hiss"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/giant_steam.tres" id="s_steam"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/giant_cool.tres" id="s_cool"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/giant_raise.tres" id="s_raise"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/giant_slam.tres" id="s_slam"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/giant_crack.tres" id="s_crack"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/giant_wave_windup.tres" id="s_wave_windup"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/giant_wave.tres" id="s_wave"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/giant_tear.tres" id="s_tear"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/giant_throw.tres" id="s_throw"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/boulder_land.tres" id="s_boulder_land"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/boulder_hum.tres" id="s_boulder_hum"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/boulder_roll.tres" id="s_boulder_roll"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/boulder_break.tres" id="s_boulder_break"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/boulder_sink.tres" id="s_boulder_sink"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/giant_kneel.tres" id="s_kneel"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/giant_roar.tres" id="s_roar"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/giant_crouch.tres" id="s_crouch"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/giant_land.tres" id="s_land"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/giant_hurt.tres" id="s_hurt"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/giant_death.tres" id="s_death"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/mini_boss_call.wav" id="s_call"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_giant"]
+radius = 56.0
+
+[node name="FireGiant" type="CharacterBody2D" groups=["enemies"]]
+collision_layer = 0
+collision_mask = 129
+motion_mode = 1
+script = ExtResource("1_script")
+display_name = "Огненный гигант"
+objective_name = "Огненного гиганта"
+title_text = "ОГНЕННЫЙ ГИГАНТ"
+subtitle_text = "Сердце вулкана"
+phase_names = PackedStringArray("Жар", "Извержение")
+bar_colors = Array[Color]([Color(0.92, 0.46, 0.14, 1), Color(1, 0.78, 0.3, 1)])
+base_health = 9000.0
+health_growth = 0.35
+phase_shares = PackedFloat32Array(1, 0.5)
+notice_range = 550.0
+bar_range = 1400.0
+call_stream = ExtResource("s_call")
+step_stream = ExtResource("s_step")
+rumble_stream = ExtResource("s_rumble")
+rise_stream = ExtResource("s_rise")
+hiss_stream = ExtResource("s_hiss")
+steam_stream = ExtResource("s_steam")
+cool_stream = ExtResource("s_cool")
+raise_stream = ExtResource("s_raise")
+slam_stream = ExtResource("s_slam")
+crack_stream = ExtResource("s_crack")
+wave_windup_stream = ExtResource("s_wave_windup")
+wave_stream = ExtResource("s_wave")
+tear_stream = ExtResource("s_tear")
+throw_stream = ExtResource("s_throw")
+boulder_land_stream = ExtResource("s_boulder_land")
+boulder_hum_stream = ExtResource("s_boulder_hum")
+boulder_roll_stream = ExtResource("s_boulder_roll")
+boulder_break_stream = ExtResource("s_boulder_break")
+boulder_sink_stream = ExtResource("s_boulder_sink")
+kneel_stream = ExtResource("s_kneel")
+roar_stream = ExtResource("s_roar")
+crouch_stream = ExtResource("s_crouch")
+land_stream = ExtResource("s_land")
+max_health = 9000.0
+contact_damage = 0.0
+death_duration = 3.0
+kill_share = 10.0
+knockback_scale = 0.08
+hurt_stream = ExtResource("s_hurt")
+death_stream = ExtResource("s_death")
+hurt_gap = 0.14
+
+[node name="Shadow" type="Node2D" parent="."]
+
+[node name="Sprite" type="Sprite2D" parent="Shadow"]
+
+[node name="Visual" type="Node2D" parent="."]
+
+[node name="Body" type="Sprite2D" parent="Visual"]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_giant")
+
+[node name="OcclusionOutline" type="CanvasGroup" parent="." node_paths=PackedStringArray("sources")]
+script = ExtResource("2_outline")
+sources = [NodePath("../Visual/Body")]
+outline_color = Color(1, 0.7, 0.4, 0.95)
+fill_color = Color(0.6, 0.3, 0.15, 0.2)
+
+[node name="HurtSound" type="AudioStreamPlayer2D" parent="."]
+volume_db = -4.0
+max_distance = 1600.0
+panning_strength = 0.5
+bus = &"SFX"
+
+[node name="RumbleSound" type="AudioStreamPlayer2D" parent="."]
+volume_db = -6.0
+max_distance = 1000.0
+panning_strength = 0.5
+bus = &"SFX"
