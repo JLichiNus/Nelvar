@@ -25,8 +25,8 @@ extends NelvarMiniBoss
 ## 5. Wave (WAVE_SETUP → WAVE_WINDUP → WAVE). It steps where the lava is behind the player
 ##    (NelvarGround.nearest_drop), winds up with a strip on the floor (NelvarWaveMark) and
 ##    sends a roll of red-hot rubble along it: whoever is in it is hurt and shoved.
-## 6. Throw (THROW_WINDUP → THROW). It tears a boulder off its shoulders (boulder slots, 4) and
-##    throws it at a circle following the player (NelvarGiantBoulder). The boulder lies hot,
+## 6. Throw (THROW_WINDUP → THROW). It has 4 boulders to throw (slots; none drawn on its
+##    body: one shows in its fist as it winds up) and throws one at a circle following the player (NelvarGiantBoulder). The boulder lies hot,
 ##    and later rolls back to it along a thread of magma (PULL), hurting whoever is in the
 ##    way. A boulder broken or pushed into the lava is lost and hurts the giant; every burst
 ##    of steam after cooling bakes a lost one anew.
@@ -211,8 +211,6 @@ enum Pose { HEAP_0, HEAP_1, RISE_HALF, SCOOP, WAKE_0, WAKE_1, WAKE_2, STAND, WAL
 @export var seam_cool := Color8(96, 90, 86)
 @export var seam_flash := Color(1.0, 1.0, 0.94)
 @export var core_color := Color8(255, 246, 176)
-@export var eye_color := Color8(255, 196, 64)
-@export var hollow_color := Color8(18, 10, 8)
 @export var lava_color := Color8(255, 140, 30)
 @export var shadow_color := Color(0.0, 0.0, 0.0, 0.34)
 @export var dust_color := Color(0.33, 0.28, 0.26)
@@ -350,8 +348,8 @@ func _ready() -> void:
 	_look = NelvarFireGiantArt.look_of(self)
 	_material = ShaderMaterial.new()
 	_material.shader = SHADER
-	for key: String in ["seam_hot", "seam_bright", "seam_cool", "seam_flash", "core_color", "eye_color",
-			"hollow_color", "lava_color"]:
+	for key: String in ["seam_hot", "seam_bright", "seam_cool", "seam_flash", "core_color",
+			"lava_color"]:
 		_material.set_shader_parameter(key, get(key))
 	body.material = _material
 	body.scale = Vector2.ONE * pixel_size
@@ -1603,7 +1601,6 @@ func _show_seams(seams: Vector3) -> void:
 	_material.set_shader_parameter("flash", seams.z)
 	_material.set_shader_parameter("core", 1.0 if phase >= 1 else 0.0)
 	_material.set_shader_parameter("time", _anim_time)
-	_material.set_shader_parameter("slots", Vector4(float(_slots[0]), float(_slots[1]), float(_slots[2]), float(_slots[3])))
 
 
 func _update_steps(delta: float) -> void:
