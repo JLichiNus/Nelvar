@@ -8,14 +8,11 @@ extends NelvarMiniBoss
 ## 1. Heat (`heat`, 0..heat_max) is the fight. Its big attacks spend it (the wave, the fists,
 ##    the throw), and every hurt_share of its health lost takes hurt_heat. Hot, its seams
 ##    burn, it leaves blots of lava behind (every second step) and has every attack. At 0 it
-##    cools (COOLING): its seams go grey from the top down, it takes cooled_scale, walks
-##    slower, strikes with its fists only and walks to the nearest lava (COOLED). There it
-##    kneels (KNEEL) and pours lava over itself (REFUEL, its seams lighting from the feet up);
-##    compression, a push or refuel_break of its health lost breaks it off (STAGGER), and it
-##    begins again refuel_retry later; broken off refuel_breaks times since it cooled, the
-##    next break bursts with steam at once and leaves it break_heat hot. A whole refuel ends
-##    in a burst of steam (STEAM: its seams flash white over steam_warn, a ring shows) and it
-##    is hot again.
+##    cools (COOLING): its seams go grey from the top down. Cooled (COOLED, cooled_time) it
+##    takes cooled_scale, stands where it is and strikes with its fists only, its seams
+##    lighting again from the feet up; compression holds the time. Then it bursts with steam
+##    (STEAM: its seams flash white over steam_warn, a ring shows), bakes a lost boulder anew
+##    and is hot again.
 ## 2. In its lair (HEAP) it lies as a heap of glowing boulders by the lava, now and then rising
 ##    half up to pour lava over itself (SCOOP); its rumble is heard off the screen. The player
 ##    near and in sight, or a hit, wakes it (WAKE); the first hit on the heap is doubled.
@@ -31,11 +28,11 @@ extends NelvarMiniBoss
 ## 6. Throw (THROW_WINDUP → THROW). It tears a boulder off its shoulders (boulder slots, 4) and
 ##    throws it at a circle following the player (NelvarGiantBoulder). The boulder lies hot,
 ##    and later rolls back to it along a thread of magma (PULL), hurting whoever is in the
-##    way. A boulder broken or pushed into the lava is lost and hurts the giant; every whole
-##    refuel bakes a lost one anew.
+##    way. A boulder broken or pushed into the lava is lost and hurts the giant; every burst
+##    of steam after cooling bakes a lost one anew.
 ## 7. Phase 2 «Извержение» (half its health): ERUPT, then it wades the lava as shallows, its
 ##    fists send three cracks of lava ahead (NelvarLavaSplashes.add_crack), it throws two
-##    boulders, it refuels longer.
+##    boulders.
 ## 8. Cannot reach the player for unreachable_time: a heavy leap to them (LEAP), no blow.
 ## 9. Lava does not burn it nor drown it (fall()): in phase 1 it walks out to the shore.
 ##
@@ -59,11 +56,11 @@ const TRAIL_GROUP := &"giant_trail"
 const MAX_TRAIL_BLOTS := 6
 
 enum State { HEAP, SCOOP, WAKE, FIGHT, FISTS_UP, FISTS_STUCK, WAVE_SETUP, WAVE_WINDUP, WAVE,
-	THROW_WINDUP, THROW, PULL, COOLING, COOLED, KNEEL, REFUEL, STEAM, STAGGER, ERUPT,
+	THROW_WINDUP, THROW, PULL, COOLING, COOLED, STEAM, STAGGER, ERUPT,
 	LEAP_CROUCH, LEAP, LEAP_LAND }
 enum Pose { HEAP_0, HEAP_1, RISE_HALF, SCOOP, WAKE_0, WAKE_1, WAKE_2, STAND, WALK_0, WALK_1,
-	FISTS_UP, FISTS_DOWN_0, FISTS_DOWN_1, WAVE_BACK, WAVE_SWEEP, THROW_UP, THROW, PULL, KNEEL,
-	REFUEL_0, REFUEL_1, STAGGER, ERUPT, CROUCH, AIR, LAND, DEATH_0, DEATH_1, DEATH_2 }
+	FISTS_UP, FISTS_DOWN_0, FISTS_DOWN_1, WAVE_BACK, WAVE_SWEEP, THROW_UP, THROW, PULL,
+	STAGGER, ERUPT, CROUCH, AIR, LAND, DEATH_0, DEATH_1, DEATH_2 }
 
 @export_category("Body")
 @export var body_radius: float = 56.0
@@ -82,21 +79,8 @@ enum Pose { HEAP_0, HEAP_1, RISE_HALF, SCOOP, WAKE_0, WAKE_1, WAKE_2, STAND, WAL
 @export var hurt_share: float = 0.05
 @export var cooling_time: float = 0.8
 @export var cooled_scale: float = 1.5
-@export var cooled_speed: float = 60.0
-## How far it looks for lava once cooled.
-@export var lava_search: float = 1600.0
-## Off a map's lava (an arena), it refuels this far from where it cooled.
-@export var dry_refuel_distance: float = 300.0
-@export var kneel_time: float = 0.5
-@export var refuel_time: float = 2.5
-@export var refuel_time_2: float = 3.5
-## Lost in one refuel, this share of its health breaks it off; it begins again this later.
-@export var refuel_break: float = 0.03
-@export var refuel_retry: float = 1.5
-## Broken off this many times since it cooled, the next break bursts with steam (STEAM) and
-## leaves it this share of heat_max hot.
-@export var refuel_breaks: int = 1
-@export var break_heat: float = 0.5
+## Cooled this long (after cooling_time), then it bursts with steam and is hot again.
+@export var cooled_time: float = 5.0
 @export var stagger_time: float = 1.0
 ## After a push broke something off, pushes break nothing for this long.
 @export var steady_time: float = 6.0
@@ -258,7 +242,6 @@ enum Pose { HEAP_0, HEAP_1, RISE_HALF, SCOOP, WAKE_0, WAKE_1, WAKE_2, STAND, WAL
 @export var boulder_roll_stream: AudioStream
 @export var boulder_break_stream: AudioStream
 @export var boulder_sink_stream: AudioStream
-@export var kneel_stream: AudioStream
 @export var roar_stream: AudioStream
 @export var crouch_stream: AudioStream
 @export var land_stream: AudioStream
@@ -293,18 +276,9 @@ var _scoop_left := 0.0
 var _last_health := 0.0
 ## The heap's first hit has been taken (doubled).
 var _sleeper_hit := false
-## It has cooled and is cooled until a whole refuel.
+## It has cooled and is cooled for _cooled_left more.
 var _cooled := false
-var _cool_spot := Vector2.ZERO
-## Where it means to refuel: the lava it kneels to and where it stands (INF: not looked yet).
-var _shore_lava := Vector2.INF
-var _shore_stand := Vector2.INF
-var _shore_best := INF
-var _shore_stall := 0.0
-var _refuel_retry_left := 0.0
-var _refuel_taken := 0.0
-## Refuels broken off since it cooled (refuel_breaks).
-var _refuel_broken := 0
+var _cooled_left := 0.0
 var _scoops_done := 0
 ## Phase 2 came while it could not erupt (held, in the air).
 var _erupt_pending := false
@@ -451,8 +425,6 @@ static func flares() -> Array[Vector4]:
 		var at := giant.global_position
 		if giant._state == State.STEAM:
 			result.append(Vector4(at.x, at.y, giant.steam_radius * 1.3, 0.6 + giant._progress() * 0.9))
-		elif giant._state == State.REFUEL:
-			result.append(Vector4(at.x, at.y, 110.0, 0.2 + giant._progress() * 0.6))
 		elif giant.is_hot():
 			result.append(Vector4(at.x, at.y, 120.0, 0.25 + 0.55 * giant.heat / maxf(giant.heat_max, 1.0)))
 		if giant.phase >= 1:
@@ -477,6 +449,8 @@ func _physics_process(delta: float) -> void:
 			_start_erupt()
 	else:
 		_state_time -= delta
+		if _cooled:
+			_cooled_left -= delta
 		match _state:
 			State.HEAP:
 				_update_heap(delta)
@@ -508,10 +482,6 @@ func _physics_process(delta: float) -> void:
 				_update_pull(delta)
 			State.COOLED:
 				_update_cooled(delta)
-			State.KNEEL:
-				_update_kneel(delta)
-			State.REFUEL:
-				_update_refuel(delta)
 			State.STEAM:
 				_update_steam(delta)
 			State.LEAP_CROUCH:
@@ -525,6 +495,10 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	_settle_knockback(delta)
 	_place_hurtbox()
+	# Lost in the lava in phase 1, it wades only until it is out on firm ground.
+	if _wading_out and phase < 1 and _lava_depth(global_position) <= 0.0 \
+			and (ground == null or ground.is_walkable(global_position)):
+		_wading_out = false
 
 
 func _process(delta: float) -> void:
@@ -545,12 +519,12 @@ func state() -> State:
 	return _state
 
 
-## Hot: it has heat and is not refueling (its seams burn, it leaves lava behind).
+## Hot: it has heat and is not cooled (its seams burn, it leaves lava behind).
 func is_hot() -> bool:
 	return heat > 0.0 and not _cooled and _state != State.COOLING
 
 
-## Cooled: it takes cooled_scale (from its cooling until its refuel is done).
+## Cooled: it takes cooled_scale (from its cooling until its burst of steam).
 func is_cool() -> bool:
 	return not is_hot() and _state != State.STEAM
 
@@ -617,15 +591,9 @@ func _progress() -> float:
 
 
 func _speed() -> float:
-	if is_cool():
-		return cooled_speed
 	if phase >= 1:
 		return lava_speed if _lava_depth(global_position) > 8.0 else walk_speed_2
 	return walk_speed
-
-
-func _refuel_length() -> float:
-	return refuel_time_2 if phase >= 1 else refuel_time
 
 
 # --- the ground under it --------------------------------------------------------------
@@ -701,30 +669,6 @@ func _nearest_shore(from: Vector2) -> Vector2:
 	return found
 
 
-## The nearest lava within `reach` (Vector2.INF: none, or no lava on this ground).
-func _lava_near(from: Vector2, reach: float) -> Vector2:
-	if ground == null or _lava_depth(from) == -INF:
-		return Vector2.INF
-	if _lava_depth(from) > 0.0:
-		return from
-	var radius := 40.0
-	while radius <= reach:
-		var count := maxi(12, ceili(TAU * radius / 48.0))
-		var best := Vector2.INF
-		for i in count:
-			var at := from + Vector2.from_angle(TAU * i / count) * radius
-			if _lava_depth(at) > 0.0 and (best == Vector2.INF or at.distance_squared_to(from) < best.distance_squared_to(from)):
-				best = at
-		if best != Vector2.INF:
-			# Back along the ray to the lava's very edge.
-			var way := (best - from).normalized()
-			while _lava_depth(best - way * 6.0) > 0.0 and best.distance_to(from) > 6.0:
-				best -= way * 6.0
-			return best
-		radius += 40.0
-	return Vector2.INF
-
-
 # --- what attacks do to it -----------------------------------------------------------
 
 func _absorb(amount: float, _from: Vector2) -> float:
@@ -744,19 +688,12 @@ func _on_boss_hurt() -> void:
 	_best_distance = INF
 	if is_dead():
 		return
-	if _state == State.KNEEL or _state == State.REFUEL:
-		_refuel_taken += lost
-		if _refuel_taken >= max_health * refuel_break:
-			_sound(crack_stream, 0.0)
-			_sparks(global_position + Vector2(0.0, -90.0), 10, 160.0)
-			_refuel_struck(true)
-		return
 	if is_hot():
 		_spend_heat(lost * hurt_heat / maxf(hurt_share * max_health, 1.0))
 
 
 ## A push: it hardly moves (knockback_scale), but what it winds up is broken off (not the
-## fists), and a refuel; then it is steady a while.
+## fists); then it is steady a while.
 func apply_knockback(force: Vector2) -> void:
 	if is_dead():
 		return
@@ -778,14 +715,12 @@ func _pushed() -> void:
 			_throw_cooldown_left = randf_range(throw_cooldown.x, throw_cooldown.y)
 			_cancel_attack()
 			_stagger()
-		State.KNEEL, State.REFUEL:
-			_refuel_struck(true)
 		_:
 			return
 	_steady_left = steady_time
 
 
-## Compression: it holds it and breaks off whatever it winds up (the fists too) and a refuel.
+## Compression: it holds it and breaks off whatever it winds up (the fists too).
 func _on_hold() -> void:
 	begin_fight()
 	match _state:
@@ -795,9 +730,6 @@ func _on_hold() -> void:
 			_wave_cooldown_left = randf_range(wave_cooldown.x, wave_cooldown.y)
 		State.THROW_WINDUP:
 			_throw_cooldown_left = randf_range(throw_cooldown.x, throw_cooldown.y)
-		State.KNEEL, State.REFUEL:
-			_refuel_struck(false)
-			return
 		_:
 			return
 	_cancel_attack()
@@ -805,8 +737,8 @@ func _on_hold() -> void:
 
 
 ## Into the lava (NelvarCraterMain) or past the brink. Lava neither burns nor drowns it: in
-## phase 2 it wades on; in phase 1 it walks out to the shore, or refuels where it is when
-## cooled. Past the brink it is put back on the ground.
+## phase 2 it wades on; in phase 1 it walks out to the shore (cooled, once hot again). Past
+## the brink it is put back on the ground.
 func fall() -> void:
 	if is_dead() or _state == State.LEAP:
 		return
@@ -817,9 +749,6 @@ func fall() -> void:
 	if _wades() or _firm(global_position):
 		return
 	_wading_out = true
-	if _state == State.COOLED:
-		_shore_lava = global_position
-		_shore_stand = global_position
 
 
 # --- the lair ---------------------------------------------------------------------
@@ -867,16 +796,14 @@ func _end_pause() -> void:
 	match _state:
 		State.COOLING:
 			_cooled = true
-			_shore_lava = Vector2.INF
-			_shore_stand = Vector2.INF
-			_refuel_retry_left = 0.0
+			_cooled_left = cooled_time
 			_enter(State.COOLED)
 		_:
 			_back_to_fight()
 
 
 ## Back to the fight after an attack: a phase that came meanwhile erupts now; out of heat it
-## cools, cooled it goes on to the lava.
+## cools, cooled it stays cooled until its time is out.
 func _back_to_fight() -> void:
 	_gap_left = maxf(_gap_left, attack_gap)
 	if _erupt_pending and _hold_left <= 0.0:
@@ -1016,117 +943,43 @@ func _spend_heat(amount: float) -> void:
 		_start_cooling()
 
 
-## Out of heat: its seams go grey from the top down; then it goes for the lava.
+## Out of heat: its seams go grey from the top down; then it stands cooled.
 func _start_cooling() -> void:
 	heat = 0.0
-	_refuel_broken = 0
 	_enter(State.COOLING, cooling_time)
 	_move_velocity = Vector2.ZERO
-	_cool_spot = global_position
 	_sound(cool_stream, 0.0)
 	_steam(global_position + Vector2(0.0, -110.0), 8)
 
 
+## Cooled: it stands, turns to the player and strikes with its fists only; its time out, it
+## bursts with steam.
 func _update_cooled(delta: float) -> void:
-	_refuel_retry_left -= delta
-	if _player_alive():
-		var player := _player as NelvarPlayer
-		var to := _player.global_position - global_position
-		var grounded := player == null or (not player.is_airborne() and not player.is_falling())
-		var off := rad_to_deg(absf(facing().angle_to(to)))
-		if _gap_left <= 0.0 and _fist_cooldown_left <= 0.0 and grounded and to.length() < fist_range and off < fist_arc:
-			_start_fists()
-			return
-	if _shore_stand == Vector2.INF:
-		_find_shore()
-	var to_stand := _shore_stand - global_position
-	var there := to_stand.length() < 30.0 or _shore_stall > 4.0
-	if there:
-		_brake(delta)
-		var at_lava := _shore_lava if _shore_lava.is_finite() else global_position + facing() * 100.0
-		if at_lava.distance_to(global_position) > 1.0:
-			_turn_toward((at_lava - global_position).angle(), turn_rate, delta)
-		if _refuel_retry_left <= 0.0:
-			_start_kneel()
-		return
-	if to_stand.length() < _shore_best - 20.0:
-		_shore_best = to_stand.length()
-		_shore_stall = 0.0
-	else:
-		_shore_stall += delta
-	var way := to_stand.normalized()
-	_turn_toward(way.angle(), turn_rate, delta)
-	_walk(way, _speed(), delta, false)
-
-
-## The lava it goes to: the nearest, its stand a body's width back toward land. With no lava
-## on the ground, a spot dry_refuel_distance from where it cooled (away from the player).
-func _find_shore() -> void:
-	_shore_best = INF
-	_shore_stall = 0.0
-	var lava := _lava_near(global_position, lava_search)
-	if lava.is_finite():
-		_shore_lava = lava
-		var back := global_position - lava
-		_shore_stand = lava + back.normalized() * body_radius if back.length() > body_radius else global_position
-		return
-	_shore_lava = Vector2.INF
-	var away := Vector2.from_angle(randf() * TAU)
-	if _player_alive() and _player.global_position.distance_to(_cool_spot) > 1.0:
-		away = (_cool_spot - _player.global_position).normalized()
-	for turn: float in [0.0, 0.6, -0.6, 1.2, -1.2, PI]:
-		var at := _cool_spot + away.rotated(turn) * dry_refuel_distance
-		if _fits_at(at):
-			_shore_stand = at
-			return
-	_shore_stand = global_position
-
-
-func _start_kneel() -> void:
-	_enter(State.KNEEL, kneel_time)
-	_move_velocity = Vector2.ZERO
-	_refuel_taken = 0.0
-	_wading_out = false
-	_sound(kneel_stream, -2.0)
-	_quake(2.0, 0.2)
-	_rubble(global_position + facing() * 30.0, 6, 50.0)
-
-
-func _update_kneel(delta: float) -> void:
 	_brake(delta)
-	if _state_time <= 0.0:
-		_enter(State.REFUEL, _refuel_length())
-		_scoops_done = 0
+	if _cooled_left <= 0.0:
+		_rekindle()
+		return
+	if not _player_alive():
+		return
+	var player := _player as NelvarPlayer
+	var to := _player.global_position - global_position
+	var grounded := player == null or (not player.is_airborne() and not player.is_falling())
+	_turn_toward(to.angle(), turn_rate, delta)
+	var off := rad_to_deg(absf(facing().angle_to(to)))
+	if _gap_left <= 0.0 and _fist_cooldown_left <= 0.0 and grounded and to.length() < fist_range and off < fist_arc:
+		_start_fists()
 
 
-## Pours lava over itself (2 scoops in refuel_time, 3 in phase 2's): its seams light from the
-## feet up; done, it bakes a lost boulder anew and bursts with steam.
-func _update_refuel(delta: float) -> void:
-	_brake(delta)
-	var scoops := 3 if phase >= 1 else 2
-	var due := int(_progress() * scoops + 0.15)
-	if due > _scoops_done and _scoops_done < scoops:
-		_scoops_done += 1
-		_pour()
-	if _state_time <= 0.0:
-		_finish_refuel()
-
-
-func _finish_refuel() -> void:
-	# The lava bakes one lost boulder anew (an empty slot whose boulder is gone for good).
+## Hot again: the lava in it bakes one lost boulder anew (an empty slot whose boulder is gone
+## for good); its seams flash white, the ring shows, then the burst.
+func _rekindle() -> void:
 	for i in SLOTS:
 		if not _slots[i] and not _slot_out(i):
 			_slots[i] = true
 			break
-	_heat_up(heat_max)
-
-
-## Hot again with `amount` of heat: the seams flash white, the ring shows, then the burst.
-func _heat_up(amount: float) -> void:
-	heat = amount
+	heat = heat_max
 	_cooled = false
-	_wading_out = false
-	_refuel_broken = 0
+	_cooled_left = 0.0
 	_enter(State.STEAM, steam_warn)
 	_move_velocity = Vector2.ZERO
 	_steam_mark.aim(global_position, 0.0)
@@ -1162,30 +1015,6 @@ func _burst_steam() -> void:
 		enemy.take_damage(steam_enemy_damage, global_position)
 		enemy.apply_knockback(_away(global_position, enemy.global_position) * steam_push)
 	_back_to_fight()
-
-
-## The player broke the refuel off (a push, compression, damage): refuel_breaks times since it
-## cooled it staggers (or stands, `stagger` false) and begins again; the next time the lava
-## in it boils over: a burst of steam at once, and it is break_heat hot.
-func _refuel_struck(stagger: bool) -> void:
-	if _refuel_broken >= refuel_breaks:
-		_heat_up(heat_max * break_heat)
-		return
-	_refuel_broken += 1
-	_break_refuel(stagger)
-
-
-## The refuel is broken off: what it gained is lost; it begins again refuel_retry later.
-func _break_refuel(stagger: bool) -> void:
-	heat = 0.0
-	_cooled = true
-	_refuel_retry_left = refuel_retry
-	if stagger:
-		_enter(State.STAGGER, stagger_time)
-		_kick(Vector2(0.06, -0.06))
-	else:
-		_enter(State.COOLED)
-	_move_velocity = Vector2.ZERO
 
 
 ## One scoop of lava poured over itself: a hiss and a puff of steam.
@@ -1473,7 +1302,7 @@ func boulder_home(boulder: NelvarGiantBoulder) -> void:
 
 
 ## A boulder broken or pushed into the lava: a piece of itself lost (it hurts), the slot
-## stays empty until a refuel.
+## stays empty until its next burst of steam after cooling.
 func boulder_lost(boulder: NelvarGiantBoulder, hurts: bool) -> void:
 	_boulders.erase(boulder)
 	_throwing.erase(boulder)
@@ -1495,8 +1324,6 @@ func _enter_phase(index: int) -> void:
 
 ## Its fists into the ground, its chest splits and the core shows; then it wades the lava.
 func _start_erupt() -> void:
-	if _state == State.KNEEL or _state == State.REFUEL:
-		_break_refuel(false)
 	_cancel_attack()
 	_height = 0.0
 	_enter(State.ERUPT, erupt_time)
@@ -1706,12 +1533,6 @@ func _pose_now() -> int:
 			return Pose.PULL
 		State.COOLING, State.STAGGER:
 			return Pose.STAGGER
-		State.KNEEL:
-			return Pose.KNEEL
-		State.REFUEL:
-			return Pose.REFUEL_0 + int(_anim_time * 2.0) % 2
-		State.STEAM:
-			return Pose.KNEEL if t < 0.6 else Pose.STAND
 		State.ERUPT:
 			return Pose.FISTS_UP if t < 0.3 else Pose.ERUPT
 		State.LEAP_CROUCH:
@@ -1735,13 +1556,12 @@ func _seams() -> Vector3:
 			return Vector3(0.35 + 0.55 * sin(PI * _progress()), 1.0, 0.0)
 		State.COOLING:
 			return Vector3(hot, _state_time / maxf(cooling_time, 0.01), 0.0)
-		State.KNEEL:
-			return Vector3(1.0, 0.0, 0.0)
-		State.REFUEL:
-			return Vector3(1.0, _progress(), 0.0)
 		State.STEAM:
 			return Vector3(1.0, 1.0, _progress())
-	if _cooled or heat <= 0.0:
+	if _cooled:
+		# Lighting again from the feet up as its cooled time runs out.
+		return Vector3(1.0, 1.0 - _cooled_left / maxf(cooled_time, 0.01), 0.0)
+	if heat <= 0.0:
 		return Vector3(0.0, 0.0, 0.0)
 	return Vector3(hot, 1.0, 0.0)
 

@@ -6,7 +6,7 @@ shader_type canvas_item;
 // to (1: the body itself, (k + 1) / 8: slot k). The heat is drawn here, so the poses are
 // never painted again when it changes:
 // - seams lit below `fill` burn with `glow` (a flicker through them); above it they are grey
-//   crust (it cools from the top down, refuels from the feet up);
+//   crust (it cools from the top down, lights again from the feet up);
 // - `flash` turns them white before the steam;
 // - `core` lights the core of its second phase;
 // - a slot whose boulder is gone (`slots`) is a dark hollow, its seams still burning;

@@ -2043,14 +2043,6 @@ def boulder_sink(variant: int) -> np.ndarray:
     return soft_edges(finish(sound, -3.0, 1.2), 0.002, 0.2)
 
 
-def giant_kneel(variant: int) -> np.ndarray:
-    """It goes down on a knee: a thud and stone settling."""
-    rng = np.random.default_rng(81800 + variant)
-    t = seconds(0.6)
-    sound = boom(t, rng, 0.0, 0.14, 75.0) + 0.4 * grind(t, rng, 500.0) * np.exp(-t / 0.2)
-    return soft_edges(finish(sound, -3.0, 1.3), 0.001, 0.1)
-
-
 def giant_roar(variant: int) -> np.ndarray:
     """The eruption: a deep roar of the giant and its chest splitting (1.6 s)."""
     rng = np.random.default_rng(81900 + variant)
@@ -2287,7 +2279,6 @@ SOUNDS = {
     "boulder_roll": (boulder_roll, 2),
     "boulder_break": (boulder_break, 2),
     "boulder_sink": (boulder_sink, 2),
-    "giant_kneel": (giant_kneel, 2),
     "giant_roar": (giant_roar, 2),
     "giant_crouch": (giant_crouch, 2),
     "giant_land": (giant_land, 2),

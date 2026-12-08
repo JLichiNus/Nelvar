@@ -569,15 +569,12 @@ Snowball clump is three, so breaking it takes nobody over `max_alive` or its kin
   circle of 56 on the World and Edges mask (layer 0) and a round hurtbox of 80 lifted
   `HURTBOX_LIFT`. `heat` (0–`heat_max`) is spent by its attacks (`wave_heat`, `fist_heat`,
   `throw_heat`) and by damage (`hurt_heat` per `hurt_share` of its health, in
-  `_on_boss_hurt`); at 0 it goes `COOLING → COOLED` (×`cooled_scale` in `_absorb`, fists
-  only, `cooled_speed`) and walks to the lava `_lava_near` finds (rings over
-  `NelvarGround.nearest_drop`; on a map with none, `dry_refuel_distance` from where it
-  cooled), then `KNEEL → REFUEL → STEAM` (heat back to the full, one lost boulder slot
-  back, the steam ring). A push breaks the refuel with a `STAGGER` and leaves it
-  `steady_time` (6 s) steady, the hold and `refuel_break` of its health taken during it
-  break it too, it begins again after `refuel_retry`; past `refuel_breaks` (1) breaks
-  since it cooled, the next break (`_refuel_struck`) goes straight to `STEAM` with
-  `break_heat` (half) of its heat (`_heat_up`). States also `HEAP`/`SCOOP`/`WAKE` (the lair;
+  `_on_boss_hurt`); at 0 it goes `COOLING → COOLED` (×`cooled_scale` in `_absorb`) and
+  stands where it is for `cooled_time` (`_cooled_left`, held by the hold), turning to the
+  player, fists only; then `_rekindle` → `STEAM` (heat back to the full, one lost boulder
+  slot back, the steam ring). A push breaks a wind-up with a `STAGGER` and leaves it
+  `steady_time` (6 s) steady. In phase 1 a giant lost in the lava wades (`_wading_out`)
+  until it is on firm ground again. States also `HEAP`/`SCOOP`/`WAKE` (the lair;
   the first hit on the heap ×`sleeper_scale`), `FIGHT` (`_update_fight` picks fists, wave,
   throw, pull, leap), `FISTS_UP → FISTS_STUCK` (`NelvarFistMark`, two circles),
   `WAVE_SETUP → WAVE_WINDUP → WAVE` (it stands so that the drop is behind the player;
@@ -595,10 +592,10 @@ Snowball clump is three, so breaking it takes nobody over `max_alive` or its kin
   `PUSH_MEMORY` of a push costs the giant `boulder_share`, so does breaking it; sinking on
   its own costs nothing), `pull()` → `THREAD → ROLL` home (`boulder_home`), `crumble()` after
   `boulder_crumble`. Art: `NelvarFireGiantArt`, a 3D rig of ellipsoids and round cones like
-  the beetle's (`LOOKS`: pose → drop, pitch, legs, arms, heap, held), 29 poses × 9 painted
+  the beetle's (`LOOKS`: pose → drop, pitch, legs, arms, heap, held), 26 poses × 9 painted
   directions on a 112×128 canvas, with a mask beside each image (R seam, G height, B the
   chest's core, A the boulder slot) that `fire_giant.gdshader` reads: seams glow up to
-  `fill` (the heat, the refuel) at `glow`, flash white before the steam, a missing slot is
+  `fill` (the heat, the cooled time running out) at `glow`, flash white before the steam, a missing slot is
   a dark hollow, below `wade_line` the body is cut off at the lava. Seams are where two
   parts meet or one sits a little in front of the other (`SEAM_DEPTH`), and where a wave
   over each boulder (or a limb's stack of stones) changes sign. `/spawn giant`.
@@ -870,7 +867,7 @@ Enemies:
   (`giant_step_*`, with a camera quake within `shake_range`), a low rumble that carries
   1000 from its lair (`giant_rumble.wav`, a seamless loop), it rises from the heap
   (`giant_rise_*`), hisses as it pours lava on itself (`giant_hiss_*`), cools with a
-  crackle (`giant_cool_*`), kneels (`giant_kneel_*`), bursts with steam (`giant_steam_*`),
+  crackle (`giant_cool_*`), bursts with steam (`giant_steam_*`),
   raises its fists (`giant_raise_*`), slams (`giant_slam_*`), opens cracks
   (`giant_crack_*`), winds up the wave (`giant_wave_windup_*`), rolls it (`giant_wave_*`),
   tears a boulder off (`giant_tear_*`) and throws it (`giant_throw_*`); a boulder lands

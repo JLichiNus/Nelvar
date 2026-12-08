@@ -3,9 +3,9 @@ extends "res://tests/support/enemy_test.gd"
 ## to the right of a line): its art; touching it is safe; its health; the heap (the first hit
 ## doubled, it wakes); the fists (the player on a locked circle is hurt, one who stepped off
 ## is not, the fists stick a second); heat (the wave spends it, damage spends it, at 0 it
-## cools and takes ×1.5); the cooled giant walks to the lava, kneels, refuels and bursts with
-## steam (hurt in the ring, not out of it); the refuel broken by a push (then steady), broken
-## again by damage it bursts with steam half hot; compression in a row holds it ever less;
+## cools and takes ×1.5); the cooled giant stands for cooled_time and bursts with steam, hot
+## again with a lost boulder back (hurt in the ring, not out of it); compression in a row
+## holds it ever less;
 ## the wave (the player shoved ~110 and not shoved again at once, a sidestep spares
 ## them, an enemy on the strip is hit); the throw (the circle follows the player and hurts
 ## them, at most two boulders off it); the boulders (broken or pushed into the lava: the giant
@@ -58,9 +58,8 @@ func _run() -> void:
 	await _check_fists(false)
 	await _check_fists(true)
 	await _check_heat()
-	await _check_refuel()
+	await _check_rekindle()
 	await _check_steam_ring()
-	await _check_refuel_break()
 	await _check_hold_fade()
 	await _check_wave(false)
 	await _check_wave(true)
@@ -72,7 +71,7 @@ func _run() -> void:
 	if is_instance_valid(_world):
 		_world.free()
 	NelvarFireGiantArt.stop_warming()
-	_finish("%d fire giant checks; art, touch, health, heap, fists, heat, refuel, steam, wave, throw, boulders, phase, dead end." % _checks)
+	_finish("%d fire giant checks; art, touch, health, heap, fists, heat, cooled, steam, wave, throw, boulders, phase, dead end." % _checks)
 
 
 ## A giant at `at` looking along `angle`, in its fight with every attack waiting.
@@ -118,7 +117,7 @@ func _check_art() -> void:
 	var seen := {}
 	var empty := 0
 	var poses := [NelvarFireGiant.Pose.HEAP_0, NelvarFireGiant.Pose.STAND, NelvarFireGiant.Pose.FISTS_UP,
-		NelvarFireGiant.Pose.KNEEL, NelvarFireGiant.Pose.THROW_UP, NelvarFireGiant.Pose.DEATH_2]
+		NelvarFireGiant.Pose.SCOOP, NelvarFireGiant.Pose.THROW_UP, NelvarFireGiant.Pose.DEATH_2]
 	var seams := 0
 	for pose: int in poses:
 		for painted in [0, 4, 8]:
@@ -225,23 +224,25 @@ func _check_heat() -> void:
 		after_wave, after_hit, cooling, giant.state(), before - giant.health])
 
 
-## Cooled, it walks to the lava (300 to its right), kneels, refuels, and is hot again.
-func _check_refuel() -> void:
-	var lava := LavaGround.new()
-	lava.lava_x = 300.0
-	var made: Array = await _scene(Vector2(-1500, 0), lava)
+## Cooled, it stands where it is for cooled_time, then bursts with steam: hot again, a lost
+## boulder back on its body.
+func _check_rekindle() -> void:
+	var made: Array = await _scene(Vector2(-1500, 0))
 	var giant: NelvarFireGiant = made[1]
+	giant.cooled_time = 1.0
+	giant._slots[0] = false
+	var from := giant.global_position
 	giant._start_cooling()
-	var knelt := false
-	for i in 900:
+	var frames := 0
+	while giant.state() != State.STEAM and frames < 300:
 		await _wait_frames(1)
-		if giant.state() == State.KNEEL:
-			knelt = true
-		if giant.state() == State.STEAM:
-			break
-	_check(knelt and giant.state() == State.STEAM and is_equal_approx(giant.heat, giant.heat_max)
-		and giant.global_position.x > 150.0 and giant.global_position.x < 300.0,
-		"Refuel: knelt %s, state %d, heat %.0f, at x %.0f" % [knelt, giant.state(), giant.heat, giant.global_position.x])
+		frames += 1
+	var took := frames / _ticks
+	var expected := giant.cooling_time + giant.cooled_time
+	_check(giant.state() == State.STEAM and absf(took - expected) < 0.1 and is_equal_approx(giant.heat, giant.heat_max)
+		and giant.slots_left() == NelvarFireGiant.SLOTS and giant.global_position.distance_to(from) < 5.0,
+		"Cooled: state %d after %.2f s (%.2f), heat %.0f, slots %d, moved %.0f" % [giant.state(), took, expected,
+		giant.heat, giant.slots_left(), giant.global_position.distance_to(from)])
 
 
 ## The burst of steam hurts in its ring, not out of it.
@@ -252,36 +253,12 @@ func _check_steam_ring() -> void:
 		var giant: NelvarFireGiant = made[1]
 		giant._cooled = true
 		giant.heat = 0.0
-		giant._finish_refuel()
+		giant._rekindle()
 		var health := player.health
 		await _until(giant, State.FIGHT, 60)
 		var lost := health - player.health
 		_check(is_equal_approx(lost, giant.steam_damage if inside else 0.0),
 			"Steam with the player %s the ring: they lost %.0f" % ["in" if inside else "out of", lost])
-
-
-## A push breaks the refuel (it staggers, then kneels again); a push within steady_time
-## does not; 3% of its health, the second break, bursts with steam and leaves it half hot.
-func _check_refuel_break() -> void:
-	var made: Array = await _scene(Vector2(-2000, 0))
-	var giant: NelvarFireGiant = made[1]
-	giant.heat = 0.0
-	giant._cooled = true
-	giant._enter(State.COOLED)
-	giant._shore_stand = giant.global_position
-	giant._shore_lava = giant.global_position + Vector2(100, 0)
-	await _until(giant, State.REFUEL, 60)
-	giant.apply_knockback(Vector2(500, 0))
-	var staggered := giant.state() == State.STAGGER
-	var again := await _until(giant, State.KNEEL, 240)
-	giant.apply_knockback(Vector2(500, 0))
-	var steady := giant.state() == State.KNEEL
-	await _until(giant, State.REFUEL, 60)
-	giant.take_damage(giant.max_health * giant.refuel_break / giant.cooled_scale + 1.0)
-	_check(staggered and again and steady and giant.state() == State.STEAM
-		and is_equal_approx(giant.heat, giant.heat_max * giant.break_heat),
-		"Refuel broken: by a push %s, began again %s, steady after %s, burst by damage %s (heat %.0f)" % [
-		staggered, again, steady, giant.state() == State.STEAM, giant.heat])
 
 
 ## Compression in a row: 3 s, 1.5 s, 0.75 s, then not at all.

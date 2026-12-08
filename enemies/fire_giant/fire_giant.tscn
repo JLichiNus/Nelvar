@@ -1,4 +1,4 @@
-[gd_scene load_steps=29 format=3]
+[gd_scene load_steps=28 format=3]
 
 [ext_resource type="Script" path="res://enemies/fire_giant/fire_giant.gd" id="1_script"]
 [ext_resource type="Script" path="res://fx/occlusion_outline.gd" id="2_outline"]
@@ -20,7 +20,6 @@
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/boulder_roll.tres" id="s_boulder_roll"]
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/boulder_break.tres" id="s_boulder_break"]
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/boulder_sink.tres" id="s_boulder_sink"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/giant_kneel.tres" id="s_kneel"]
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/giant_roar.tres" id="s_roar"]
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/giant_crouch.tres" id="s_crouch"]
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/giant_land.tres" id="s_land"]
@@ -66,7 +65,6 @@ boulder_hum_stream = ExtResource("s_boulder_hum")
 boulder_roll_stream = ExtResource("s_boulder_roll")
 boulder_break_stream = ExtResource("s_boulder_break")
 boulder_sink_stream = ExtResource("s_boulder_sink")
-kneel_stream = ExtResource("s_kneel")
 roar_stream = ExtResource("s_roar")
 crouch_stream = ExtResource("s_crouch")
 land_stream = ExtResource("s_land")
