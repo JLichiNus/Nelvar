@@ -22,7 +22,7 @@ id = &"hammer"
 title = "Молот"
 key = "ЛКМ"
 icon = ExtResource("4")
-description = "Тяжёлый удар молотом перед собой — 600% урона. Оглушает врагов. Зажмите, чтобы бить без остановки."
+description = "Тяжёлый удар сцепленными кулаками перед собой — 600% урона. Оглушает врагов. Зажмите, чтобы бить без остановки."
 
 [sub_resource type="Resource" id="Ability_spikes"]
 script = ExtResource("2")
@@ -55,5 +55,5 @@ title = "Ваятель"
 reality = ExtResource("3")
 scene = "res://player/sculptor/sculptor.tscn"
 passive = SubResource("Passive_firmness")
-style = "Медленный каменный титан. Держит врагов корнями, бьёт молотом тех, кто дошёл, и тем крепче, чем твёрже стоит."
+style = "Медленный элементаль земли. Держит врагов корнями, бьёт кулаками тех, кто дошёл, и тем крепче, чем твёрже стоит."
 abilities = Array[ExtResource("2")]([SubResource("Ability_hammer"), SubResource("Ability_spikes"), SubResource("Ability_roots"), SubResource("Ability_palisade")])

@@ -1,6 +1,6 @@
 class_name NelvarHammerBlow
 extends Node2D
-## Удар Молота (ЛКМ, GDD §2.4.3): боёк падает перед Ваятелем, по земле расходится
+## Удар Молота (ЛКМ, GDD §2.4.3): сцепленные кулаки падают перед Ваятелем, по земле расходится
 ## ударная волна пыли и каменной крошки.
 ##
 ## Бьёт сразу, в момент удара (замах — NelvarSculptorAbilities): всех в секторе
@@ -10,7 +10,7 @@ extends Node2D
 ##
 ## Картинка — лист hammer_arc.png (tools/gen_sculptor_attacks.py): строка — угол (24
 ## ракурса по экрану), столбец — кадр; волна нарисована на радиус ARC_REACH, длиннее
-## молот (мутации) — лист растягивается. В точке удара остаётся трещина в земле.
+## удар (мутации) — лист растягивается. В точке удара остаётся трещина в земле.
 
 const SHEET := preload("res://attacks/sculptor/hammer/hammer_arc.png")
 const CRACK := preload("res://attacks/sculptor/hammer/hammer_crack.png")

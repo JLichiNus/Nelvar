@@ -181,11 +181,16 @@ The souls' HUD is `NelvarSoulBar` beside the HP bar: twenty cells of soul-fire d
 `soul_bar.gdshader` in art pixels, like the intolerance capsule.
 
 The Sculptor (`player/sculptor/`, GDD §2.4) is the Earth version's Wanderer, built the same way.
-Its art is a 3D model too (`tools/gen_sculptor_sprites.py`: a stone titan — a wooden frame in
-stone armour, a helmet with glowing eyes, moss on the pauldrons, a long two-handed hammer on its
-right shoulder), every animation in 24 views. Its legs and arms are placed by two-bone inverse
-kinematics (`ik()`): a pose sets the feet and the hands, the knees and elbows find themselves, so
-the walk is a real stride. The sheets are one per animation, a row per view; no `.tres` is
+Its art is a 3D model too (`tools/gen_sculptor_sprites.py`: an earth elemental with no legs —
+sandstone boulders held together by roots, hovering over its own shadow (baked into the sheets
+at a low alpha, which the flash shader and the occlusion outline leave alone), big
+fists, a small head sunk between the shoulders, a green-gold glow in the cracks and the root
+bands; the Hammer is the two fists clasped), every animation in 24 views. The arms are placed by
+two-bone inverse kinematics (`ik()`): a pose sets the fists, the elbows find themselves, and a
+fist beyond the arm's reach leaves it on a stretched root. Every boulder is a group of its own
+(`Figure`): a «loose» pose (the walk, a hit — Твердь lost) moves each group away from the body
+and bobs it on its own, a standing pose keeps them pressed together, and the death drops every
+group onto the heap; dark seams are drawn where one boulder lies in front of another. The sheets are one per animation, a row per view; no `.tres` is
 written: `NelvarSculptorBody.frames()` cuts the `SpriteFrames` from them the first time and keeps
 them for the whole game. The body plays `idle` standing and `move` walking either way; attacks
 over them with Air's priority rule: `hammer`, `spikes`, `roots`, `palisade` (the stance, holding
