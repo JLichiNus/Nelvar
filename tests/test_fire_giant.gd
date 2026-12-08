@@ -4,8 +4,9 @@ extends "res://tests/support/enemy_test.gd"
 ## doubled, it wakes); the fists (the player on a locked circle is hurt, one who stepped off
 ## is not, the fists stick a second); heat (the wave spends it, damage spends it, at 0 it
 ## cools and takes ×1.5); the cooled giant walks to the lava, kneels, refuels and bursts with
-## steam (hurt in the ring, not out of it); the refuel broken by a push (then steady), by
-## damage; the wave (the player shoved ~110 and not shoved again at once, a sidestep spares
+## steam (hurt in the ring, not out of it); the refuel broken by a push (then steady), broken
+## again by damage it bursts with steam half hot; compression in a row holds it ever less;
+## the wave (the player shoved ~110 and not shoved again at once, a sidestep spares
 ## them, an enemy on the strip is hit); the throw (the circle follows the player and hurts
 ## them, at most two boulders off it); the boulders (broken or pushed into the lava: the giant
 ## loses 3%; sunk by itself: nothing; pulled back: it hurts the player on its way); phase 2
@@ -60,6 +61,7 @@ func _run() -> void:
 	await _check_refuel()
 	await _check_steam_ring()
 	await _check_refuel_break()
+	await _check_hold_fade()
 	await _check_wave(false)
 	await _check_wave(true)
 	await _check_throw()
@@ -259,7 +261,7 @@ func _check_steam_ring() -> void:
 
 
 ## A push breaks the refuel (it staggers, then kneels again); a push within steady_time
-## does not; 3% of its health does.
+## does not; 3% of its health, the second break, bursts with steam and leaves it half hot.
 func _check_refuel_break() -> void:
 	var made: Array = await _scene(Vector2(-2000, 0))
 	var giant: NelvarFireGiant = made[1]
@@ -276,9 +278,23 @@ func _check_refuel_break() -> void:
 	var steady := giant.state() == State.KNEEL
 	await _until(giant, State.REFUEL, 60)
 	giant.take_damage(giant.max_health * giant.refuel_break / giant.cooled_scale + 1.0)
-	_check(staggered and again and steady and giant.state() == State.STAGGER and giant.heat == 0.0,
-		"Refuel broken: by a push %s, began again %s, steady after %s, by damage %s (heat %.0f)" % [
-		staggered, again, steady, giant.state() == State.STAGGER, giant.heat])
+	_check(staggered and again and steady and giant.state() == State.STEAM
+		and is_equal_approx(giant.heat, giant.heat_max * giant.break_heat),
+		"Refuel broken: by a push %s, began again %s, steady after %s, burst by damage %s (heat %.0f)" % [
+		staggered, again, steady, giant.state() == State.STEAM, giant.heat])
+
+
+## Compression in a row: 3 s, 1.5 s, 0.75 s, then not at all.
+func _check_hold_fade() -> void:
+	var made: Array = await _scene(Vector2(-2000, 0))
+	var giant: NelvarFireGiant = made[1]
+	var held: Array[float] = []
+	for i in 4:
+		giant._squeeze_left = 0.0
+		giant._hold_left = 0.0
+		giant.apply_hold(3.0)
+		held.append(giant._hold_left)
+	_check(held == [3.0, 1.5, 0.75, 0.0], "Compression in a row held it %s" % [held])
 
 
 ## The player 300 ahead, lava 400 to the right: it stands with the lava behind them and the

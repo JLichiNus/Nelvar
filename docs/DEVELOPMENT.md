@@ -532,6 +532,9 @@ Snowball clump is three, so breaking it takes nobody over `max_alive` or its kin
   now; the Devourer's override takes the flag too), the player's
   `NelvarMutationDirector.ripen_now()`, the title, `defeated` (the map lifts the cap and
   marks the objective). The HUD is found through the parents (a node with `ui`), untyped.
+  `apply_hold` fades in a row: a hold within `hold_memory` (10 s) of the last one's end lasts
+  `hold_fade` (×0.5) of that one, and after `hold_stacks` (3) none (no `_on_hold` either)
+  until the memory passes.
   A long body is hit through `NelvarEnemyHurtbox` (`enemies/enemy_hurtbox.gd`): an Area2D on
   the Enemies layer that hands `take_damage`, `apply_knockback`, `apply_hold`,
   `guards_from` to its enemy, whose own body is then off the Enemies layer (layer 0), so
@@ -571,8 +574,10 @@ Snowball clump is three, so breaking it takes nobody over `max_alive` or its kin
   `NelvarGround.nearest_drop`; on a map with none, `dry_refuel_distance` from where it
   cooled), then `KNEEL → REFUEL → STEAM` (heat back to the full, one lost boulder slot
   back, the steam ring). A push breaks the refuel with a `STAGGER` and leaves it
-  `steady_time` steady, the hold and `refuel_break` of its health taken during it break
-  it too, it begins again after `refuel_retry`. States also `HEAP`/`SCOOP`/`WAKE` (the lair;
+  `steady_time` (6 s) steady, the hold and `refuel_break` of its health taken during it
+  break it too, it begins again after `refuel_retry`; past `refuel_breaks` (1) breaks
+  since it cooled, the next break (`_refuel_struck`) goes straight to `STEAM` with
+  `break_heat` (half) of its heat (`_heat_up`). States also `HEAP`/`SCOOP`/`WAKE` (the lair;
   the first hit on the heap ×`sleeper_scale`), `FIGHT` (`_update_fight` picks fists, wave,
   throw, pull, leap), `FISTS_UP → FISTS_STUCK` (`NelvarFistMark`, two circles),
   `WAVE_SETUP → WAVE_WINDUP → WAVE` (it stands so that the drop is behind the player;

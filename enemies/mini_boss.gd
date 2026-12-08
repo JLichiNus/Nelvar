@@ -61,6 +61,12 @@ const DEFEAT_TITLE := "ПОВЕРЖЕН"
 @export var spawner_scale: float = 0.5
 ## Its call when the fight first begins (heard over the map).
 @export var call_stream: AudioStream
+## Compression holds it ever less: a hold within hold_memory of the last one's end lasts
+## hold_fade of that one; after hold_stacks of them it is neither held nor broken off until
+## hold_memory has passed (a mini-boss is not kept still all fight).
+@export var hold_memory: float = 10.0
+@export var hold_fade: float = 0.5
+@export var hold_stacks: int = 3
 
 ## The map's number in the run, from 1 (the map sets it); 0: the player's run counts it.
 var location_number := 0
@@ -74,6 +80,9 @@ var _fighting := false
 var _met := false
 var _bar_up := false
 var _far_time := 0.0
+## Holds in a row (apply_hold) and when their memory ends, in seconds of physics time.
+var _holds := 0
+var _hold_memory_until := -INF
 
 
 func _ready() -> void:
@@ -197,6 +206,21 @@ func _find_hud() -> NelvarBossHud:
 
 
 # --- NelvarEnemy ---------------------------------------------------------------------
+
+## R compression, ever shorter in a row (hold_fade), none after hold_stacks (hold_memory).
+func apply_hold(duration: float) -> void:
+	if is_dead() or duration <= 0.0:
+		return
+	var now := float(Engine.get_physics_frames()) / Engine.physics_ticks_per_second
+	if now >= _hold_memory_until:
+		_holds = 0
+	if _holds >= hold_stacks:
+		return
+	var held := duration * pow(hold_fade, _holds)
+	_holds += 1
+	_hold_memory_until = now + held + hold_memory
+	super(held)
+
 
 func _on_hurt() -> void:
 	health_changed.emit(maxf(health, 0.0), max_health)

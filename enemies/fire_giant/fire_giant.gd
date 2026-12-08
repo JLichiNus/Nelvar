@@ -12,8 +12,10 @@ extends NelvarMiniBoss
 ##    slower, strikes with its fists only and walks to the nearest lava (COOLED). There it
 ##    kneels (KNEEL) and pours lava over itself (REFUEL, its seams lighting from the feet up);
 ##    compression, a push or refuel_break of its health lost breaks it off (STAGGER), and it
-##    begins again refuel_retry later. A whole refuel ends in a burst of steam (STEAM: its
-##    seams flash white over steam_warn, a ring shows) and it is hot again.
+##    begins again refuel_retry later; broken off refuel_breaks times since it cooled, the
+##    next break bursts with steam at once and leaves it break_heat hot. A whole refuel ends
+##    in a burst of steam (STEAM: its seams flash white over steam_warn, a ring shows) and it
+##    is hot again.
 ## 2. In its lair (HEAP) it lies as a heap of glowing boulders by the lava, now and then rising
 ##    half up to pour lava over itself (SCOOP); its rumble is heard off the screen. The player
 ##    near and in sight, or a hit, wakes it (WAKE); the first hit on the heap is doubled.
@@ -91,9 +93,13 @@ enum Pose { HEAP_0, HEAP_1, RISE_HALF, SCOOP, WAKE_0, WAKE_1, WAKE_2, STAND, WAL
 ## Lost in one refuel, this share of its health breaks it off; it begins again this later.
 @export var refuel_break: float = 0.03
 @export var refuel_retry: float = 1.5
+## Broken off this many times since it cooled, the next break bursts with steam (STEAM) and
+## leaves it this share of heat_max hot.
+@export var refuel_breaks: int = 1
+@export var break_heat: float = 0.5
 @export var stagger_time: float = 1.0
 ## After a push broke something off, pushes break nothing for this long.
-@export var steady_time: float = 3.0
+@export var steady_time: float = 6.0
 @export var steam_warn: float = 0.6
 @export var steam_radius: float = 130.0
 @export var steam_damage: float = 6.0
@@ -297,6 +303,8 @@ var _shore_best := INF
 var _shore_stall := 0.0
 var _refuel_retry_left := 0.0
 var _refuel_taken := 0.0
+## Refuels broken off since it cooled (refuel_breaks).
+var _refuel_broken := 0
 var _scoops_done := 0
 ## Phase 2 came while it could not erupt (held, in the air).
 var _erupt_pending := false
@@ -741,7 +749,7 @@ func _on_boss_hurt() -> void:
 		if _refuel_taken >= max_health * refuel_break:
 			_sound(crack_stream, 0.0)
 			_sparks(global_position + Vector2(0.0, -90.0), 10, 160.0)
-			_break_refuel(true)
+			_refuel_struck(true)
 		return
 	if is_hot():
 		_spend_heat(lost * hurt_heat / maxf(hurt_share * max_health, 1.0))
@@ -771,7 +779,7 @@ func _pushed() -> void:
 			_cancel_attack()
 			_stagger()
 		State.KNEEL, State.REFUEL:
-			_break_refuel(true)
+			_refuel_struck(true)
 		_:
 			return
 	_steady_left = steady_time
@@ -788,7 +796,7 @@ func _on_hold() -> void:
 		State.THROW_WINDUP:
 			_throw_cooldown_left = randf_range(throw_cooldown.x, throw_cooldown.y)
 		State.KNEEL, State.REFUEL:
-			_break_refuel(false)
+			_refuel_struck(false)
 			return
 		_:
 			return
@@ -1011,6 +1019,7 @@ func _spend_heat(amount: float) -> void:
 ## Out of heat: its seams go grey from the top down; then it goes for the lava.
 func _start_cooling() -> void:
 	heat = 0.0
+	_refuel_broken = 0
 	_enter(State.COOLING, cooling_time)
 	_move_velocity = Vector2.ZERO
 	_cool_spot = global_position
@@ -1104,15 +1113,22 @@ func _update_refuel(delta: float) -> void:
 
 
 func _finish_refuel() -> void:
-	heat = heat_max
-	_cooled = false
-	_wading_out = false
 	# The lava bakes one lost boulder anew (an empty slot whose boulder is gone for good).
 	for i in SLOTS:
 		if not _slots[i] and not _slot_out(i):
 			_slots[i] = true
 			break
+	_heat_up(heat_max)
+
+
+## Hot again with `amount` of heat: the seams flash white, the ring shows, then the burst.
+func _heat_up(amount: float) -> void:
+	heat = amount
+	_cooled = false
+	_wading_out = false
+	_refuel_broken = 0
 	_enter(State.STEAM, steam_warn)
+	_move_velocity = Vector2.ZERO
 	_steam_mark.aim(global_position, 0.0)
 	_sound(hiss_stream, 2.0)
 
@@ -1146,6 +1162,17 @@ func _burst_steam() -> void:
 		enemy.take_damage(steam_enemy_damage, global_position)
 		enemy.apply_knockback(_away(global_position, enemy.global_position) * steam_push)
 	_back_to_fight()
+
+
+## The player broke the refuel off (a push, compression, damage): refuel_breaks times since it
+## cooled it staggers (or stands, `stagger` false) and begins again; the next time the lava
+## in it boils over: a burst of steam at once, and it is break_heat hot.
+func _refuel_struck(stagger: bool) -> void:
+	if _refuel_broken >= refuel_breaks:
+		_heat_up(heat_max * break_heat)
+		return
+	_refuel_broken += 1
+	_break_refuel(stagger)
 
 
 ## The refuel is broken off: what it gained is lost; it begins again refuel_retry later.
