@@ -188,7 +188,7 @@ fists, a small head sunk between the shoulders, a green-gold glow in the cracks 
 bands; the Hammer is the two fists clasped), every animation in 24 views. The arms are placed by
 two-bone inverse kinematics (`ik()`): a pose sets the fists, the elbows find themselves, and a
 fist beyond the arm's reach leaves it on a stretched root. Every boulder is a group of its own
-(`Figure`): a «loose» pose (the walk, a hit — Твердь lost) moves each group away from the body
+(`Figure`): a «loose» pose (the walk, a hit) moves each group away from the body
 and bobs it on its own, a standing pose keeps them pressed together, and the death drops every
 group onto the heap; dark seams are drawn where one boulder lies in front of another. The sheets are one per animation, a row per view; no `.tres` is
 written: `NelvarSculptorBody.frames()` cuts the `SpriteFrames` from them the first time and keeps
@@ -198,10 +198,20 @@ its last frame) and `palisade_release`; `hurt` (priority 0) and `death`. Its fla
 `sculptor_flash.gdshader`. `tests/sculptor_shots.gd` (not a test) saves screenshots of all of it
 in the thicket.
 
-**Твердь**: `NelvarSculptor.firmness()` is 1 standing still and 0 at its full walking speed or
-faster; `current_armor()` (a hook of `NelvarPlayer`, which every hit reads before `MAX_ARMOR`)
-adds `FIRM_ARMOR` times it. The HUD shows it beside the HP bar (`NelvarFirmnessBar`, five stone
-blocks drawn by `firmness_bar.gdshader`, where the souls and Напор are).
+**Разлом** (GDD §2.4.2) has no HUD: the cracks are on the ground. `NelvarSculptorAbilities` keeps
+them (`faults()`, oldest first, at most `fault_limit`; `lay_fault()` cuts a path where a wall hides
+it from the blow). A crack is `NelvarFault` (`attacks/sculptor/fault/fault.gd`): points no farther
+than `STEP` apart, wandering sideways, drawn in `_draw()` on the texel grid — a glowing core, a
+dark rim and twigs — redrawn only while it opens and when it bursts. Every ability first calls
+`detonate(touch, kind)`: the cracks its shape touches (`touched_at()`) and, breadth first, every
+crack crossing them (`meets()`) burst; from where each was touched the blast runs both ways
+(`runs_from()`, round both halves of a ring), each step of the network `fault_step_delay` later,
+and one `hit` dictionary is shared by the whole blast. Spikes (the ridge and the Palisade) are a
+`NelvarSpikeRidge` run along the path (`erupt()`; the ridge itself is a two-point path now), the
+hammer's is a `NelvarFaultWave` (`fault_wave.gd`: a pulse of debris and a hit band every `STEP`,
+stunning by the hammer's rule), the roots `NelvarRootRow.spread()` the row along the crack (its
+`distance_to()` counts those paths too). Only then the ability lays its own crack: an arc for the
+hammer, the ridge's line, the Palisade's ring.
 
 **Abilities** (`sculptor_abilities.gd`, node `Abilities`): cooldowns, damage percentages, the
 windups of the hammer and the ridge (counted in its own `_physics_process`, so a blow lands
@@ -982,7 +992,7 @@ folder: it has a `.gdignore`). Install their dependencies with
 | `gen_vortex_sprites.py` | the Air Wanderer's sheets from its 3D model, two layers: `player/sprites/vortex_<animation>.png` (the vortex: idle, move and fly each way relative to the facing) and `torso_<animation>.png` (idle, move, fly and the attacks), a row per view, a column per frame, and their `SpriteFrames` `player_vortex_frames.tres`, `player_torso_frames.tres` (uids kept); `--preview FILE` also writes both layers together in six views enlarged, `--preview-only FILE` only that |
 | `gen_devourer_attacks.py` | the Soul Devourer's attack art in `attacks/soul_devourer/`: the swipe (24 angles x 2 swings), the brand's sigil, blast and scorch, the dash's flames, Exodus' flash, rays (24 angles) and bursts, the soul; `--preview DIR` also writes them enlarged |
 | `gen_devourer_sprites.py` | the Soul Devourer's sheets `player/soul_devourer/sprites/devourer_<animation>.png` (idle and the attacks; a row per view, a column per frame) and their `SpriteFrames` `devourer_frames.tres`; `--preview FILE` also writes every animation's frames in six views enlarged, `--preview-only FILE` only that |
-| `gen_sculptor_attacks.py` | the Sculptor's attack art in `attacks/sculptor/`: the hammer's shock arc (24 angles) and crack, the ridge's spike, the roots' clumps, tendrils and grip, the Palisade's spike, ring and burst; `--preview DIR` also writes them enlarged |
+| `gen_sculptor_attacks.py` | the Sculptor's attack art in `attacks/sculptor/`: the hammer's crack, the ridge's spike, the roots' clumps, tendrils and grip, the Palisade's spike, ring and burst; `--preview DIR` also writes them enlarged |
 | `gen_sculptor_sprites.py` | the Sculptor's sheets `player/sculptor/sprites/sculptor_<animation>.png` (a row per view, a column per frame; the game cuts its `SpriteFrames` itself); `--preview FILE` also writes six views enlarged, `--preview-only FILE --anims=…` only that |
 | `gen_attack_sprites.py` | the sheets of the three attacks `attacks/*/…_sheet.png`; `--preview FILE` also writes an enlarged preview |
 | `gen_sfx.py` | sound effects, see [Effects](#effects) |
@@ -1135,15 +1145,18 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   nothing without souls; souls cap, add damage, burn out only near enemies, are knocked out by
   a hit (once per gap) and taken back, healing; armor cuts a hit; the swipe stuns once per gap
   and turns a bubble back, while the brand bursts one.
-- **Sculptor** — its attacks and Твердь with Hoppers: the hammer winds up slowed, hits the
-  sector ahead only and not past its reach, stuns, and pauses between blows; standing still its
-  armour is 40 points higher, at half its speed 20, at its speed or running none, never past the
-  limit, and it regenerates; the ridge waits for the Sculptor to reach the
+- **Sculptor** — its attacks and Разлом with Hoppers: the hammer winds up slowed, hits the
+  sector ahead only and not past its reach, stuns, and pauses between blows; it regenerates; the
+  hammer, the ridge and the Palisade lay their cracks (an arc, a line, a ring), the roots none,
+  and the cracks fade in time, no more than the limit at once; a ridge crossing a crack bursts
+  it and every crack crossing that one, with spikes hitting along them once each far from the
+  ridge's own line; a hammer blow on a crack runs a wave along it; roots crossing a crack hold
+  the enemies along it; the ridge waits for the Sculptor to reach the
   ground, hits along its length once each and not beside it; the roots hold the ground enemies
   in their row (no moving, no push), hurt them every tick, and a new row withers the old one,
   letting go; the Palisade does nothing with no enemy around, roots the Sculptor in a
   vulnerable stance, then kills those inside its ground ellipse at once; every animation in
-  every view, the HUD's icons and Твердь, the hit and the death.
+  every view, the HUD's icons, the hit and the death.
 - **Settings** — every setting survives saving and loading (on a file of the test's
   own, `GameSettings.path`; the player's cfg is checked unchanged), a missing file
   gives the defaults, old keys carry over, bad values are clamped or ignored, a file

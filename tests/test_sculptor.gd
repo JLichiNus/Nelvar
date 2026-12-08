@@ -1,8 +1,10 @@
 extends "res://tests/support/enemy_test.gd"
-## The Sculptor's attacks and Твердь (GDD §2.4) in a bare world with Hoppers: the hammer
-## winds up slowed, then hits the sector ahead (not behind, not past its reach); standing
-## still its armour is 40 points higher, at its walking speed not at all, never past the
-## limit; it regenerates. The
+## The Sculptor's attacks and Разлом (GDD §2.4) in a bare world with Hoppers: the hammer
+## winds up slowed, then hits the sector ahead (not behind, not past its reach); it
+## regenerates. The hammer, the ridge and the Palisade lay cracks (the roots none), which
+## fade in time, no more than the limit; a ridge crossing a crack bursts it and the cracks
+## crossing that one with spikes along them, a hammer blow runs a wave along a crack, roots
+## crossing a crack hold the enemies along it. The
 ## ridge of spikes hits along its line, once each, and not past its length; the roots hold
 ## the enemies in the row (no moving, no push), hurt them every tick, and a new row withers
 ## the old one. The Palisade does nothing with no enemy around, stands still and vulnerable,
@@ -20,7 +22,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	await _check_hammer()
-	await _check_firmness()
+	await _check_fault()
 	await _check_spikes()
 	await _check_roots()
 	await _check_palisade()
@@ -28,7 +30,7 @@ func _run() -> void:
 	await _check_look()
 	if is_instance_valid(_world):
 		_world.free()
-	_finish("%d sculptor checks; hammer: windup, sector, reach, stun; firmness: armour by speed, limit, regen; spikes; roots: hold, push, tick, wither; palisade; mutations; look." % _checks)
+	_finish("%d sculptor checks; hammer: windup, sector, reach, stun; fault: lay, fade, limit, spikes through a network, wave, roots; regen; spikes; roots: hold, push, tick, wither; palisade; mutations; look." % _checks)
 
 
 func _sculptor() -> NelvarSculptor:
@@ -102,44 +104,79 @@ func _check_hammer() -> void:
 	_check(_count(NelvarHammerBlow) == 0, "A hammer blow stayed in the world")
 
 
-func _check_firmness() -> void:
+func _check_fault() -> void:
 	var sculptor := _sculptor()
+	var kit := sculptor.kit
 	await _wait(0.05)
-	_check(is_equal_approx(sculptor.firmness(), 1.0), "Standing still, the Sculptor is not fully firm")
-	# Стоя: 30% своей брони и 40% Тверди.
+	# Своя броня, без надбавки стоя.
 	var health := sculptor.health
 	sculptor.take_damage(10.0)
-	_check(is_equal_approx(health - sculptor.health, 10.0 * 0.3),
-		"Standing, a hit of 10 took %s, not 3" % (health - sculptor.health))
-	# На полной скорости шага Тверди нет; на половине — половина.
-	for share: float in [1.0, 0.5, 1.5]:
-		sculptor.set("_invulnerability_left", 0.0)
-		sculptor.velocity = Vector2.RIGHT * sculptor.stats.value(&"move_speed") * share
-		health = sculptor.health
-		sculptor.take_damage(10.0)
-		var armor := 30.0 + NelvarSculptor.FIRM_ARMOR * clampf(1.0 - share, 0.0, 1.0)
-		_check(is_equal_approx(health - sculptor.health, 10.0 * (1.0 - armor / 100.0)),
-			"At %s of its speed a hit of 10 took %s" % [share, health - sculptor.health])
-	sculptor.velocity = Vector2.ZERO
-	# Броня всё равно не выше предела.
-	sculptor.stats.set_source(&"test", [{"stat": &"armor", "flat": 60.0}])
-	_check(is_equal_approx(sculptor.current_armor(), 130.0), "Твердь does not add to the armour stat")
-	sculptor.set("_invulnerability_left", 0.0)
-	health = sculptor.health
-	sculptor.take_damage(10.0)
-	_check(is_equal_approx(health - sculptor.health, 10.0 * (1.0 - NelvarPlayer.MAX_ARMOR / 100.0)),
-		"The armour went past its limit")
-	sculptor.stats.set_source(&"test", [])
+	_check(is_equal_approx(health - sculptor.health, 10.0 * 0.7),
+		"Standing, a hit of 10 took %s, not 7" % (health - sculptor.health))
 	health = sculptor.health
 	await _wait(1.0)
 	_check(sculptor.health > health + 0.4, "The Sculptor does not regenerate")
-	# Молот без Тверди и слоёв: урон и размах всегда одни.
-	var hopper := _hopper(Vector2(100.0, 0.0))
-	await _wait(0.05)
-	hopper.health = 1.0
-	sculptor.kit.try_hammer()
+	# Молот кладёт дугу перед собой.
+	kit.try_hammer()
 	await _wait(0.45)
-	_check(_dead(hopper), "The hammer did not kill a Hopper with 1 HP")
+	var faults := kit.faults()
+	_check(faults.size() == 1 and not faults[0].closed, "The hammer left %d cracks, not one arc" % faults.size())
+	if faults.is_empty():
+		return
+	var arc := faults[0]
+	var tip := arc.points[0]
+	_check(tip.distance_to(Vector2.ZERO) > kit.hammer_reach * 0.4 and tip.y < -30.0,
+		"The hammer's arc does not bend round in front of it (%s)" % tip)
+	# Корни трещин не кладут, а пересекая дугу, прорастают вдоль неё.
+	var along := _hopper(tip, false)
+	await _wait(0.05)
+	kit.try_roots(Vector2(400.0, 0.0))
+	await _wait(0.4)
+	_check(kit.faults().is_empty(), "The roots left a crack or did not burst the one they crossed")
+	_check(along.is_rooted(), "The roots did not grow along the crack they crossed")
+	_check(kit.root_row().distance_to(tip) < 10.0, "The row does not count the crack it spread along")
+	along.queue_free()
+
+	# Сеть: Гряда пересекает дугу, дуга — трещину, уходящую вверх; шипы бегут по обеим.
+	sculptor = _sculptor()
+	kit = sculptor.kit
+	kit.lay_fault(PackedVector2Array([Vector2(100.0, 60.0), Vector2(100.0, -60.0)]), false, Vector2.ZERO)
+	kit.lay_fault(PackedVector2Array([Vector2(100.0, -60.0), Vector2(100.0, -300.0)]), false, Vector2.ZERO)
+	var far := _hopper(Vector2(110.0, -260.0))
+	var beside := _hopper(Vector2(-200.0, -260.0))
+	await _wait(0.05)
+	far.health = 1000.0
+	beside.health = 1000.0
+	kit.try_spikes(Vector2(400.0, 0.0))
+	await _wait(1.2)
+	var spike := sculptor.attack_damage(kit.fault_spike_percent)
+	_check(is_equal_approx(far.health, 1000.0 - spike),
+		"Spikes along the network did %s far from the ridge, not %s" % [1000.0 - far.health, spike])
+	_check(is_equal_approx(beside.health, 1000.0), "The blast hit away from every crack")
+	faults = kit.faults()
+	_check(faults.size() == 1 and faults[0].points[0].x > 0.0,
+		"After the blast %d cracks lie, not the ridge's own" % faults.size())
+
+	# Молот по трещине: волна бежит по ней дальше его размаха.
+	sculptor = _sculptor()
+	kit = sculptor.kit
+	kit.lay_fault(PackedVector2Array([Vector2(60.0, 0.0), Vector2(60.0, -320.0)]), false, Vector2.ZERO)
+	var wave_hit := _hopper(Vector2(70.0, -290.0))
+	await _wait(0.05)
+	wave_hit.health = 1000.0
+	kit.try_hammer()
+	await _wait(1.0)
+	var wave := sculptor.attack_damage(kit.fault_wave_percent)
+	_check(is_equal_approx(wave_hit.health, 1000.0 - wave),
+		"The wave along the crack did %s, not %s" % [1000.0 - wave_hit.health, wave])
+
+	# Трещины гаснут, и их не больше предела.
+	for i in kit.fault_limit + 3:
+		var x := 800.0 + i * 100.0
+		kit.lay_fault(PackedVector2Array([Vector2(x, 0.0), Vector2(x, 60.0)]), false, Vector2.ZERO)
+	_check(kit.faults().size() == kit.fault_limit, "%d cracks lie, past the limit" % kit.faults().size())
+	await _wait(NelvarFault.LIFETIME + 0.3)
+	_check(kit.faults().is_empty() and _count(NelvarFault) == 0, "The cracks did not fade")
 
 
 func _check_spikes() -> void:
@@ -219,6 +256,8 @@ func _check_palisade() -> void:
 	_check(_dead(inside), "The Palisade did not kill the enemy inside")
 	_check(not _dead(outside), "The Palisade killed past its ring (the ground is squashed)")
 	_check(sculptor.ability_cooldown_left(&"palisade") > 12.0, "The Palisade has no cooldown")
+	var ring := sculptor.kit.faults()
+	_check(ring.size() == 1 and ring[0].closed, "The Palisade did not lay its ring of crack")
 	var body := sculptor.body_visual as NelvarSculptorBody
 	_check(body.attack == &"palisade_release", "The body does not slam the hammer down (%s)" % body.attack)
 	await _wait(1.2)
@@ -247,10 +286,6 @@ func _check_look() -> void:
 	bar.player = sculptor
 	_world.add_child(bar)
 	_check(bar.visible, "The HUD has no icons for the Sculptor's abilities")
-	var firm := NelvarFirmnessBar.new()
-	firm.player = sculptor
-	_world.add_child(firm)
-	_check(firm.visible, "The HUD hides the Sculptor's Твердь")
 	var body := sculptor.body_visual as NelvarSculptorBody
 	await _wait(0.05)
 	var frames := body.sprite.sprite_frames

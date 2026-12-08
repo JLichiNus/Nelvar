@@ -7,14 +7,14 @@
 [ext_resource type="Texture2D" path="res://assets/textures/ui/ability_spikes.png" id="5"]
 [ext_resource type="Texture2D" path="res://assets/textures/ui/ability_roots.png" id="6"]
 [ext_resource type="Texture2D" path="res://assets/textures/ui/ability_palisade.png" id="7"]
-[ext_resource type="Texture2D" path="res://assets/textures/ui/ability_firmness.png" id="8"]
+[ext_resource type="Texture2D" path="res://assets/textures/ui/ability_fault.png" id="8"]
 
-[sub_resource type="Resource" id="Passive_firmness"]
+[sub_resource type="Resource" id="Passive_fault"]
 script = ExtResource("2")
-id = &"firmness"
-title = "Твердь"
+id = &"fault"
+title = "Разлом"
 icon = ExtResource("8")
-description = "Чем медленнее вы идёте, тем крепче броня: стоя на месте — +40%, на полной скорости шага — ничего."
+description = "Удары оставляют трещины на 6 с. Задели трещину — взорвали всю сеть: шипы (400%), волна Молота (300%) или корни вдоль трещин."
 
 [sub_resource type="Resource" id="Ability_hammer"]
 script = ExtResource("2")
@@ -54,6 +54,6 @@ id = &"sculptor"
 title = "Ваятель"
 reality = ExtResource("3")
 scene = "res://player/sculptor/sculptor.tscn"
-passive = SubResource("Passive_firmness")
-style = "Медленный элементаль земли. Держит врагов корнями, бьёт кулаками тех, кто дошёл, и тем крепче, чем твёрже стоит."
+passive = SubResource("Passive_fault")
+style = "Медленный элементаль земли. Держит врагов корнями, бьёт кулаками тех, кто дошёл, и взрывает трещины, которые сам оставил в земле."
 abilities = Array[ExtResource("2")]([SubResource("Ability_hammer"), SubResource("Ability_spikes"), SubResource("Ability_roots"), SubResource("Ability_palisade")])

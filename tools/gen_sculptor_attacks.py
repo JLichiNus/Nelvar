@@ -1,8 +1,6 @@
 """Генератор текстур атак Ваятеля (GDD §2.4). Один тексель — 3 единицы мира.
 
 Листы в attacks/sculptor/ (столбцы — кадры, строки — углы или варианты):
-  hammer/hammer_arc.png          7 × 24, ячейка 120 × 120, экранная дуга; углы по 15°
-                                 по часовой стрелке, первая строка направлена вправо.
   hammer/hammer_crack.png        1 × 1, 44 × 24, след удара на земле.
   spikes/spike.png               8 × 3, 16 × 34, основание на строке 31.
   roots/root_clump.png           6 × 4, 22 × 14, корни на земле.
@@ -12,7 +10,7 @@
   palisade/stance_ring.png       6 × 1, 264 × 136, радиус стойки.
   palisade/release_burst.png     7 × 1, 96 × 56, ударная волна Частокола.
 
-Наземная геометрия сплющена по вертикали вдвое, кроме экранной дуги молота.
+Наземная геометрия сплющена по вертикали вдвое.
 Пиксели непрозрачные или пустые. Шум задаёт форму пыли, решётка Байера — границы тонов.
 Запуск: /usr/bin/python3 tools/gen_sculptor_attacks.py [--preview DIR]
 """
@@ -136,71 +134,23 @@ def chip(draw, x, y, size, tilt=0, warm=False):
     line(draw, p + p[:1], INK)
 
 
-def dust_wave(img, center, radius, squash, width, strength, phase, aim=None):
+def dust_wave(img, center, radius, squash, width, strength, phase):
     x, y = grid(img.size)
     dx, dy = x + 0.5 - center[0], (y + 0.5 - center[1]) / squash
     r, a = np.hypot(dx, dy), np.arctan2(dy, dx)
-    angle = a if aim is None else (a - aim + math.pi) % TAU - math.pi
+    angle = a
     u, v = np.cos(angle), np.sin(angle)
     coarse = fbm(u * 5 + 7, v * 5 - phase * 0.15, 18)
     lobes = fbm(u * 13, v * 13, 37)
     crest = radius + 8 * (coarse - 0.5) + 2 * np.cos(angle * 11)
-    taper = 1.0 if aim is None else np.clip((math.radians(80) - abs(angle)) * 5, 0, 1)
     # Кромка плотная, пологий внутренний склон разбит на клубы.
     delta = r - crest
     profile = 1 - np.abs(delta) / (width * np.where(delta > 0, 0.48, 1.0))
     texture = fbm(dx * 0.23, dy * 0.23 + phase * 0.3, 44)
     body = profile * 0.86 + (lobes - 0.42) * 0.8 + (texture - 0.5) * 0.48
-    body = body * taper - (1 - strength) * 0.82
-    mask = (body > 0.18) & (taper > 0)
-    if aim is not None:
-        mask &= r <= 57
+    body = body - (1 - strength) * 0.82
+    mask = body > 0.18
     paint(img, body * (5.8 + strength * 1.2) - 0.8, DUST, mask)
-
-
-def hammer_frame(row, f):
-    img = blank(120, 120)
-    draw = ImageDraw.Draw(img)
-    aim = TAU * row / 24
-    g = np.random.default_rng(37)
-    if f == 0:
-        x, y = point(59.5, 59.5, aim, 31)
-        star(draw, x, y, 21, 13, OCHRE[2], count=8, squash=1)
-        for k in range(8):
-            a = aim + TAU * k / 8 + g.uniform(-0.18, 0.18)
-            polygon(draw, [point(x, y, a - 0.55, 3), point(x, y, a, g.uniform(7, 15)),
-                           point(x, y, a + 0.42, 4), (x, y)], OCHRE[3], INK)
-        polygon(draw, [point(x, y, k * TAU / 6, 4 + k % 2) for k in range(6)], OCHRE[4])
-        for k in range(12):
-            a = aim + TAU * k / 12
-            chip(draw, *point(x, y, a, g.uniform(7, 16)), g.uniform(1, 2.3), a, k % 3 == 0)
-        return img
-
-    radius = (0, 17, 29, 41, 53, 55, 56)[f]
-    if f <= 4:
-        for k in range(9):
-            a = aim + math.radians(-70 + 17.5 * k + g.uniform(-5, 5))
-            start = g.uniform(6, 13)
-            path = ray(g, *point(59.5, 59.5, a, start), a, radius - start, 1)
-            fissure(draw, path, OCHRE[1])
-            a += g.choice((-0.5, 0.5))
-            fissure(draw, ray(g, *path[2], a, (radius - start) * 0.36, 1), OCHRE[2])
-    dust_wave(img, (60, 60), radius, 1, (0, 7, 10, 12, 13, 10, 7)[f],
-              (0, 0.92, 1, 1, 0.93, 0.53, 0.25)[f], f, aim)
-    g = np.random.default_rng(260)
-    for k in range(25):
-        a = aim + math.radians(-77 + 154 * (k + g.random()) / 25)
-        r = min(55, radius + g.uniform(-9, 2))
-        size = g.uniform(1, 2.9) * (1 if f < 5 else 0.65)
-        if f < 5 or k % (3 if f == 5 else 6) == 0:
-            chip(draw, *point(59.5, 59.5, a, r), size, a + f * 0.55, k % 4 == 0)
-    # Обломки и кончики трещин тоже ограничены сектором попадания.
-    x, y = grid(img.size)
-    angle = (np.arctan2(y - 59.5, x - 59.5) - aim + math.pi) % TAU - math.pi
-    outside = (abs(angle) > math.radians(80)) | (np.hypot(x - 59.5, y - 59.5) > 57)
-    data = np.asarray(img).copy()
-    data[outside] = 0
-    return Image.fromarray(data)
 
 
 def hammer_crack():
@@ -489,7 +439,6 @@ def main():
     parser.add_argument("--preview", type=Path, metavar="DIR")
     args = parser.parse_args()
     outputs = {
-        "hammer/hammer_arc.png": sheet(hammer_frame, 7, 24),
         "hammer/hammer_crack.png": hammer_crack(),
         "spikes/spike.png": sheet(spike_frame, 8, 3),
         "roots/root_clump.png": sheet(root_clump, 6, 4),

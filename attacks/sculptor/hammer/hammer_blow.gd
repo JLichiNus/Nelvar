@@ -1,24 +1,18 @@
 class_name NelvarHammerBlow
 extends Node2D
-## Удар Молота (ЛКМ, GDD §2.4.3): сцепленные кулаки падают перед Ваятелем, по земле расходится
-## ударная волна пыли и каменной крошки.
+## Удар Молота (ЛКМ, GDD §2.4.3): сцепленные кулаки падают перед Ваятелем, в точке удара —
+## трещина, каменная крошка и пыль.
 ##
 ## Бьёт сразу, в момент удара (замах — NelvarSculptorAbilities): всех в секторе
 ## reach x ±HALF_ANGLE от точки на земле под Ваятелем, каждого раз. Удар оглушает (apply_hold на STUN: рывок Бегуна,
 ## вдох Свистуна, прыжок Попрыгуна обрываются), но одного врага — не чаще раза в STUN_GAP;
 ## в остальное время он лишь отталкивает. Пузыри Свистуна в секторе летят обратно.
 ##
-## Картинка — лист hammer_arc.png (tools/gen_sculptor_attacks.py): строка — угол (24
-## ракурса по экрану), столбец — кадр; волна нарисована на радиус ARC_REACH, длиннее
-## удар (мутации) — лист растягивается. В точке удара остаётся трещина в земле.
+## В точке удара остаётся след в земле (hammer_crack.png, tools/gen_sculptor_attacks.py).
 
-const SHEET := preload("res://attacks/sculptor/hammer/hammer_arc.png")
 const CRACK := preload("res://attacks/sculptor/hammer/hammer_crack.png")
 const TEXEL := NelvarPixelArt.FIGURE_TEXEL
-const VIEWS := 24
-const FRAMES := 7
-## Радиус волны на листе (57 пикселей) и полуугол сектора.
-const ARC_REACH := 170.0
+## Полуугол сектора.
 const HALF_ANGLE := deg_to_rad(80.0)
 ## Боёк падает на эту долю радиуса перед Ваятелем.
 const IMPACT := 0.55
@@ -26,11 +20,9 @@ const IMPACT := 0.55
 const STUN := 0.6
 const STUN_GAP := 1.5
 
-@export var duration := 0.42
 @export var knockback := 220.0
 @export var crack_time := 1.6
 
-var _sprite: Sprite2D
 var _crack: Sprite2D
 var _age := 0.0
 
@@ -39,14 +31,6 @@ var _age := 0.0
 func strike(sculptor: NelvarSculptor, origin: Vector2, aim: Vector2, reach: float, damage: float) -> void:
 	global_position = origin
 	aim = aim.normalized()
-	z_index = 9
-	_sprite = Sprite2D.new()
-	_sprite.texture = SHEET
-	_sprite.hframes = FRAMES
-	_sprite.vframes = VIEWS
-	_sprite.scale = Vector2.ONE * TEXEL * reach / ARC_REACH
-	_sprite.frame_coords = Vector2i(0, posmod(roundi(aim.angle() / TAU * VIEWS), VIEWS))
-	add_child(_sprite)
 	var world := get_parent()
 	var impact := origin + aim * reach * IMPACT
 	_crack = Sprite2D.new()
@@ -101,13 +85,6 @@ static func _may_stun(target: Node) -> bool:
 
 func _process(delta: float) -> void:
 	_age += delta
-	if _sprite != null:
-		var column := int(_age / duration * FRAMES)
-		if column >= FRAMES:
-			_sprite.queue_free()
-			_sprite = null
-		else:
-			_sprite.frame_coords = Vector2i(column, _sprite.frame_coords.y)
 	# Трещина держится, потом тает.
 	if is_instance_valid(_crack):
 		_crack.modulate.a = clampf((crack_time - _age) / (crack_time * 0.4), 0.0, 1.0)

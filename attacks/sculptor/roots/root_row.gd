@@ -7,6 +7,9 @@ extends Node2D
 ## заменяет старый (wither()); с картой уходит и он. Единственного корни не держат и не
 ## ранят.
 ##
+## Корни, задевшие трещину Разлома (GDD §2.4.2), прорастают и вдоль неё (spread()): эти
+## побеги — часть ряда, держат и ранят так же и увядают вместе с ним.
+##
 ## Картинка (tools/gen_sculptor_attacks.py): по ряду на земле — клубки корней
 ## (root_clump.png: 4 формы, 0–3 вырастают, 4–5 шевелятся), кое-где над землёй торчат
 ## побеги (root_tendril.png, среди персонажей карты), на ногах схваченного — кольца
@@ -39,6 +42,8 @@ var damage_percent := 100.0
 var _sculptor: NelvarSculptor
 var _from := Vector2.ZERO
 var _to := Vector2.ZERO
+## Побеги вдоль трещин: пути по земле.
+var _spreads: Array[PackedVector2Array] = []
 var _width := 70.0
 var _age := 0.0
 var _tick := 0.0
@@ -85,6 +90,40 @@ func grow(sculptor: NelvarSculptor, world: Node, from: Vector2, direction: Vecto
 	NelvarSculptorHits.dust(world, from.lerp(_to, 0.5), 18, length * 0.45)
 
 
+## Roots grow along a crack of the Fault too: `path` from where the row touched it,
+## `speed` units a second, after `delay` seconds.
+func spread(path: PackedVector2Array, speed: float, delay: float) -> void:
+	if _withering >= 0.0 or path.size() < 2:
+		return
+	var world := get_parent()
+	if world == null:
+		return
+	_spreads.append(path)
+	var along := 0.0
+	var last := -INF
+	for i in path.size():
+		if i > 0:
+			along += path[i - 1].distance_to(path[i])
+		if along - last < CLUMP_STEP:
+			continue
+		last = along
+		var clump := _sprite(CLUMP, CLUMP_SHAPES, -1.0)
+		NelvarDevourerHits.lay_on_ground(world, clump)
+		clump.global_position = path[i] + Vector2(randf_range(-6.0, 6.0), randf_range(-3.0, 3.0))
+		_parts.append([clump, _age + delay + along / speed])
+		if int(along / CLUMP_STEP) % 3 == 1:
+			var tendril := _sprite(TENDRIL, TENDRIL_SHAPES, TENDRIL_FOOT)
+			NelvarSculptorHits.stand(world, tendril, path[i])
+			_parts.append([tendril, _age + delay + along / speed])
+
+
+## The paths the row covers: its own line and the cracks it spread along.
+func paths() -> Array[PackedVector2Array]:
+	var all: Array[PackedVector2Array] = [PackedVector2Array([_from, _to])]
+	all.append_array(_spreads)
+	return all
+
+
 func _sprite(sheet: Texture2D, rows: int, foot: float) -> Sprite2D:
 	var sprite := Sprite2D.new()
 	sprite.texture = sheet
@@ -99,9 +138,18 @@ func _sprite(sheet: Texture2D, rows: int, foot: float) -> Sprite2D:
 	return sprite
 
 
-## The ground point on the row nearest to `point` and how far `point` is from it.
+## How far `point` is from the row (its line or a crack it spread along).
 func distance_to(point: Vector2) -> float:
-	return point.distance_to(Geometry2D.get_closest_point_to_segment(point, _from, _to))
+	var best := point.distance_to(Geometry2D.get_closest_point_to_segment(point, _from, _to))
+	for path in _spreads:
+		for i in range(1, path.size()):
+			best = minf(best, point.distance_to(Geometry2D.get_closest_point_to_segment(point, path[i - 1], path[i])))
+	return best
+
+
+## Where the row starts and ends (cut at a wall).
+func ends() -> PackedVector2Array:
+	return PackedVector2Array([_from, _to])
 
 
 ## True if `point` is within the row.

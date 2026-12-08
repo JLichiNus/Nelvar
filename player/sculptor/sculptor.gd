@@ -5,17 +5,13 @@ extends NelvarPlayer
 ## тех, кто дошёл, и прокалывает всех вокруг
 ## Частоколом.
 ##
-## Твердь (GDD §2.4.2): чем медленнее он идёт, тем крепче стоит — к броне прибавляется до
-## FIRM_ARMOR: всё стоя на месте, ничего на полной скорости шага и быстрее, между ними —
-## поровну (firmness()). Замедление от замахов и стойки тоже считается: в стойке
-## Частокола он неподвижен и крепок.
+## Разлом (GDD §2.4.2): удары по земле оставляют трещины, а способность, задевшая трещину,
+## взрывает всю связанную с ней сеть — это часть набора (NelvarSculptorAbilities).
 ##
 ## Способности — узел Abilities (NelvarSculptorAbilities): Молот, Гряда шипов, Корни,
 ## Частокол. Его сцена (sculptor.tscn) без узлов Air-набора: нет Attacks, Sounds и
 ## таймеров полёта, поэтому всё, что NelvarPlayer делает с ними, здесь переопределено.
 
-## Брони прибавляется стоя на месте (проценты, как у брони).
-const FIRM_ARMOR := 40.0
 ## Врождённое восстановление (ОЗ/с): земля держит его на ногах.
 const REGEN := 0.5
 ## Ids of the abilities, in the HUD's order (abilities()).
@@ -88,21 +84,6 @@ func is_ability_active(ability: StringName) -> bool:
 
 func reset_cooldowns() -> void:
 	kit.reset_cooldowns()
-
-
-## How firmly it stands, 0..1: 1 standing still, 0 at its full walking speed or faster.
-func firmness() -> float:
-	if is_dead():
-		return 0.0
-	var top := stats.value(&"move_speed") * move_scale
-	if top <= 0.0:
-		return 1.0
-	return clampf(1.0 - velocity.length() / top, 0.0, 1.0)
-
-
-## Its armour now: Твердь adds up to FIRM_ARMOR the slower it goes.
-func current_armor() -> float:
-	return super() + FIRM_ARMOR * firmness()
 
 
 ## Damage of an attack doing `percent`% of the base damage: the common multiplier and the

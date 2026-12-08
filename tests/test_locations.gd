@@ -236,8 +236,8 @@ func _check_wanderer_choice() -> void:
 	for ability_slot in panel._ability_slots:
 		if ability_slot.visible:
 			ids.append(ability_slot.ability.id)
-	_check(ids == [&"firmness", &"hammer", &"spikes", &"roots", &"palisade"],
-		"The card does not show the Sculptor's Твердь and its four abilities: %s" % [ids])
+	_check(ids == [&"fault", &"hammer", &"spikes", &"roots", &"palisade"],
+		"The card does not show the Sculptor's Разлом and its four abilities: %s" % [ids])
 	await _check_hints_fit(menu, panel)
 	slot.grab_focus()
 	await _until(func() -> bool: return menu._shown.id == &"air")

@@ -2118,20 +2118,51 @@ def _earth_poly(px, points, color):
                 px[(x, y)] = color
 
 
-def _earth_hammer(px):
-    _stroke(px, [(18, 21), (13, 15), (10, 11)], 4, 4, [(1, WOOD)], steps=40)
-    _thin(px, [(19, 20), (14, 16), (11, 11)], [(1, (180, 135, 80))])
-    _earth_poly(px, [(3, 6), (6, 3), (15, 2), (19, 5), (17, 12), (13, 14), (4, 12)], DARK_STONE)
-    _earth_poly(px, [(4, 6), (7, 4), (15, 3), (17, 5), (15, 10), (5, 11)], STONE)
-    _earth_poly(px, [(5, 6), (7, 4), (15, 3), (14, 5)], LIGHT_STONE)
-    _earth_poly(px, [(5, 10), (8, 9), (9, 10), (14, 9), (15, 10), (13, 12), (5, 12)], (122, 106, 90))
+HAMMER_ICON = [
+    "........................",
+    "..l.....SSSS..DDDD....l.",
+    "..l.....SLSS..DSDD....l.",
+    ".l......WwWW..WwWW.....l",
+    ".l......SLSS..DSDD.....l",
+    ".......SLLSSS.DSSDDD....",
+    ".....SLLLLLLL#SSSSSDD...",
+    "....SLL#######g######D..",
+    "....LLSSSSSSS#SSDDDDDD..",
+    "....LSSSSSSSSGSDDDDDDD..",
+    "....LSSSSSSSSgSDDDDDDD..",
+    "....SSSSSSSSSGDDDDDDDD..",
+    "....SS#SS#SSS#DD#DD#DD..",
+    "....SS#SS#SSS#DD#DD#DD..",
+    "....SS#SS#SS##DD#DD#DD..",
+    ".....S.SS.SS..DD.DD.D...",
+    "........................",
+    "..L...................L.",
+    ".L....L.....L.....L....L",
+    "........................",
+    "...cccccccc....cccccc...",
+    "........................",
+    "........................",
+    "........................",
+]
+HAMMER_COLORS = {
+    "L": LIGHT_STONE, "S": STONE, "D": (122, 106, 90), "W": WOOD, "w": (190, 145, 87),
+    "G": (170, 222, 92), "g": (236, 255, 170), "M": MOSS, "c": (122, 106, 90), "l": (190, 172, 142),
+}
 
 
 def icon_hammer():
-    px = {}
-    _thin(px, [(19, 3), (23, 9), (21, 16)], [(1, (190, 172, 142))])
-    _earth_hammer(px)
-    return px, ()
+    """ЛКМ Ваятеля: два каменных кулака, сцепленные бок о бок, бьют вниз костяшками;
+    сверху — предплечья в корневых обмотках и след взмаха, большие пальцы сцеплены
+    поверх, в шве между кулаками — свет воли; внизу — трещина в земле и осколки."""
+    px, dark = {}, set()
+    for y, row in enumerate(HAMMER_ICON):
+        for x, ch in enumerate(row):
+            if ch == "#":
+                px[(x, y)] = STONE
+                dark.add((x, y))
+            elif ch in HAMMER_COLORS:
+                px[(x, y)] = HAMMER_COLORS[ch]
+    return px, dark
 
 
 def icon_spikes():
@@ -2170,27 +2201,51 @@ def icon_palisade():
     return px, ()
 
 
-def icon_firmness():
-    px = {}
-    # Земля с трещинами.
-    _earth_poly(px, [(0, 17), (24, 17), (24, 23), (0, 23)], (72, 60, 50))
-    _thin(px, [(2, 19), (5, 18)], [(1, DARK_STONE)])
-    _thin(px, [(19, 18), (22, 20)], [(1, DARK_STONE)])
-    # Корни расходятся от вросшего острия.
-    _stroke(px, [(12, 19), (8, 20), (5, 22), (2, 23)], 2, 1, [(1, WOOD)], steps=40)
-    _stroke(px, [(12, 19), (16, 20), (19, 22), (22, 23)], 2, 1, [(1, WOOD)], steps=40)
-    _stroke(px, [(12, 19), (12, 23)], 2, 1, [(1, WOOD)], steps=20)
-    # Каменный щит, вросший остриём в землю.
-    _earth_poly(px, [(3, 3), (21, 3), (21, 11), (12, 20), (3, 11)], DARK_STONE)
-    _earth_poly(px, [(4, 4), (20, 4), (20, 10), (12, 18), (4, 10)], STONE)
-    _earth_poly(px, [(4, 4), (12, 4), (12, 18), (4, 10)], (190, 172, 142))
-    _earth_poly(px, [(4, 4), (20, 4), (20, 5), (4, 5)], LIGHT_STONE)
-    # Умбон и мох по кромке.
-    _earth_poly(px, [(10, 8), (14, 8), (14, 12), (10, 12)], DARK_STONE)
-    _earth_poly(px, [(11, 9), (13, 9), (13, 11), (11, 11)], LIGHT_STONE)
-    for pt in ((5, 3), (6, 3), (18, 3), (19, 4)):
-        px[pt] = MOSS
-    return px, ()
+FAULT_ICON = [
+    "........................",
+    "........................",
+    "........................",
+    "...........L............",
+    "..........LS......L.....",
+    "..........LSD....LS.....",
+    "....L....LLSD....LSD....",
+    "...LS....LSSD...LLSD....",
+    "...LSD...LSSD...LSSD....",
+    "..LLSD..LLSSDD..LSSDD...",
+    "..LSSD..LSSSDD.LLSSDD...",
+    "EEEEEEEEEEEEEEEEEEEEEEEE",
+    "EEEggEEEEEEEEEEEEEEEEEEE",
+    "EEEE#gEEEEEEEEEEEEEEEEEE",
+    "EEEEE#gGEEEEEEEEEgEEEEEE",
+    "EEEEEEE#gEEEEEEEgG#EEEEE",
+    "EEEEEEEEE#ggGEEgG#EEEEEE",
+    "EEEEEEEEEEEE#gGg#EEEEEEE",
+    "EEEEEEEEEEEEE##EEEEEEEEE",
+    "EEEEEEEEEEEEEEEEEEEEEEEE",
+    "eeeeeeeeeeeeeeeeeeeeeeee",
+    "........................",
+    "........................",
+    "........................",
+]
+FAULT_COLORS = {
+    "L": LIGHT_STONE, "S": STONE, "D": DARK_STONE, "E": (112, 96, 80), "e": (82, 70, 60),
+    "G": (170, 222, 92), "g": (236, 255, 170),
+}
+
+
+def icon_fault():
+    """Пассивка Ваятеля: светящаяся трещина в земле, вдоль неё вырываются шипы."""
+    px, dark = {}, set()
+    for y, row in enumerate(FAULT_ICON):
+        for x, ch in enumerate(row):
+            if ch == "#":
+                px[(x, y)] = (112, 96, 80)
+                dark.add((x, y))
+            elif ch in FAULT_COLORS:
+                px[(x, y)] = FAULT_COLORS[ch]
+    for pt in ((1, 13), (22, 12), (8, 19), (20, 18)):
+        dark.add(pt)
+    return px, dark
 
 
 def make_ability_icons(earth_only=False):
@@ -2211,8 +2266,8 @@ def make_ability_icons(earth_only=False):
             ("spikes", icon_spikes, EARTH_OUTLINE, BG_EARTH, (12.0, 15.0)),
             ("roots", icon_roots, EARTH_OUTLINE, BG_EARTH, (12.0, 13.0)),
             ("palisade", icon_palisade, EARTH_OUTLINE, BG_EARTH, (12.0, 14.0)),
-            ("firmness", icon_firmness, EARTH_OUTLINE, BG_EARTH, (12.0, 12.0)))):
-        if earth_only and name not in {"hammer", "spikes", "roots", "palisade", "firmness"}:
+            ("fault", icon_fault, EARTH_OUTLINE, BG_EARTH, (12.0, 15.0)))):
+        if earth_only and name not in {"hammer", "spikes", "roots", "palisade", "fault"}:
             continue
         pixels, dark = draw()
         _icon_tile(pixels, name, dark, outline, bg, center, seed)

@@ -548,7 +548,7 @@ func _damage_taken_multiplier() -> float:
 
 
 ## The armour that counts now (percent of a hit shrugged off, before MAX_ARMOR): the stat;
-## a Wanderer may add to it by the situation (the Sculptor's Твердь).
+## a Wanderer may add to it by the situation.
 func current_armor() -> float:
 	return stats.value(&"armor")
 
