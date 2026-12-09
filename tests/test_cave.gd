@@ -8,7 +8,9 @@ extends "res://tests/support/nelvar_test.gd"
 ## walker and not under a runner, a stander goes through at once; thin ice, open water and
 ## chasms drop the player and bring them back hurt; an icy passage slides; snow takes marks
 ## and stone does not; hoppers blown into a drop die; the wave stops at a wall; an eruption
-## throws a hopper and leaves the player be; the spawner keeps to short ways on foot.
+## throws a hopper and leaves the player be; the spawner keeps to short ways on foot; the
+## Frozen Beast's lair (in a far cold hall, thin ice near, nothing crowding it) and the beast
+## asleep in it.
 ## Run: godot --headless --path . --script tests/test_cave.gd -- --seeds=6
 
 const Kind = NelvarIceData.Kind
@@ -126,6 +128,38 @@ func _check_layout(data: NelvarCaveData, config: NelvarCaveConfig) -> void:
 		context + "lakes: %d frozen, %d melting, %d open" % [data.pool_count(Pool.FROZEN), data.pool_count(Pool.MELT),
 		data.pool_count(Pool.OPEN)])
 	_check(not data.chasms.is_empty() and data.arch_count() >= 1, context + "no chasm with an arch")
+	_check_lair(data)
+
+
+## The Frozen Beast's lair: in a cold hall far from the start (at worst half as far), on a face
+## with floor before it, thin ice near where it fights, no creature in the walls or part
+## sticking out of a face near it, nothing standing in its cone.
+func _check_lair(data: NelvarCaveData) -> void:
+	var lair := data.beast_lair
+	if lair == null:
+		print("Seed %d: no lair for the Frozen Beast" % data.world_seed)
+		return
+	var context := "Seed %d: the lair " % data.world_seed
+	var hall := data.halls[lair.hall]
+	var far := hall.shape.center.distance_to(data.spawn_position)
+	var fight := lair.rest + lair.face * NelvarCaveLairStage.LAIR_FLOOR_AHEAD
+	var thin := false
+	for l in data.lakes.size():
+		for patch in data.lakes[l].thin:
+			thin = thin or (data.pools[l] == Pool.FROZEN and patch.signed_distance(fight) > -NelvarCaveLairStage.LAIR_LAKE)
+	var crowded := 0
+	for creature in data.frozen:
+		if creature.lake >= data.lakes.size() and creature.position.distance_to(lair.wall) < NelvarCaveWaterStage.LAIR_CLEAR:
+			crowded += 1
+	for thing in data.things:
+		if thing.kind == Kind.EMBEDDED and thing.position.distance_to(lair.wall) < NelvarCaveWaterStage.LAIR_CLEAR:
+			crowded += 1
+		elif thing.kind != Kind.EMBEDDED and lair.covers(thing.position, 0.0):
+			crowded += 1
+	_check(hall.zone == Zone.COLD and (far > NelvarCaveLairStage.LAIR_FAR or lair.rest.distance_to(data.spawn_position) >= NelvarCaveLairStage.LAIR_FAR * 0.5)
+		and data.wall_depth(lair.wall) > 20.0 and data.wall_depth(lair.rest) < -40.0 and thin and crowded == 0,
+		context + "hall zone %d %.0f from the start, wall depth %.0f, rest depth %.0f, thin ice near %s, %d crowding it" % [
+		hall.zone, far, data.wall_depth(lair.wall), data.wall_depth(lair.rest), thin, crowded])
 
 
 func _fingerprint(data: NelvarCaveData) -> int:
@@ -388,8 +422,15 @@ func _check_scene() -> void:
 	_check(data != null, "The cave scene did not generate")
 	if data == null:
 		return
+	var beast: NelvarFrozenBeast = game.beast
+	var lair := data.beast_lair
+	_check(lair == null or (beast != null and beast.is_inside_tree() and beast.state() == NelvarFrozenBeast.State.FROZEN
+		and beast.global_position.distance_to(lair.wall) < 2.0 and beast.hazards == game.hazards),
+		"The Frozen Beast is not asleep in its wall (lair %s)" % [lair != null])
 	var misplaced := 0
 	for enemy in get_nodes_in_group("enemies"):
+		if enemy == beast:
+			continue
 		if not data.has_clearance(enemy.global_position, 20.0) or enemy.get("ground") != data:
 			misplaced += 1
 		enemy.queue_free()

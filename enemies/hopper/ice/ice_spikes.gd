@@ -6,6 +6,9 @@ extends Node2D
 ## A shard that meets a player on foot hurts them and shatters; in the air nothing touches
 ## them, and enemies are left alone. Walls and rocks (the world layer, not brinks) shatter
 ## it too. The node goes once every shard has shattered. Pixels on the world grid.
+##
+## The rays go all round by default; `spread` under TAU fans them over that arc round
+## `heading` (the Frozen Beast's ice thrown out of its wall).
 
 const TEXEL := NelvarPixelArt.FIGURE_TEXEL
 ## The shards fly along the mark's rays: TAU * i / count + RAY_TURN.
@@ -30,6 +33,12 @@ var damage := 8.0
 var count := 8
 var speed := 260.0
 var reach := 300.0
+## The arc the rays fan over (TAU: all round, turned by `turn`) and its middle way.
+var spread := TAU
+var heading := 0.0
+var turn := RAY_TURN
+## Where the shards start, out from the node.
+var start := START
 
 var _age := 0.0
 ## Per shard: where it is (from the node), how far it has gone, and when it shattered
@@ -41,14 +50,17 @@ var _shattered_at: PackedFloat32Array = []
 
 func _ready() -> void:
 	for i in count:
-		_positions.append(direction(i) * START)
+		_positions.append(direction(i) * start)
 		_travelled.append(0.0)
 		_shattered_at.append(-1.0)
 
 
 ## The way shard `i` flies.
 func direction(i: int) -> Vector2:
-	return Vector2.from_angle(TAU * i / count + RAY_TURN)
+	if spread >= TAU - 0.001:
+		return Vector2.from_angle(TAU * i / count + turn)
+	var share := 0.5 if count < 2 else float(i) / (count - 1)
+	return Vector2.from_angle(heading + spread * (share - 0.5))
 
 
 ## Shard `i` is still in flight.
@@ -119,7 +131,7 @@ func _draw_burst() -> void:
 	var t := _age / BURST_TIME
 	if t >= 1.0:
 		return
-	var r := (START + t * 22.0) / TEXEL
+	var r := (start + t * 22.0) / TEXEL
 	var cells := 20
 	for k in cells:
 		var at := Vector2.from_angle(TAU * k / cells + k * 0.37) * r * (0.8 + 0.2 * (k % 3))

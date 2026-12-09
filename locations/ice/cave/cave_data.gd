@@ -195,6 +195,32 @@ class Floater:
 		return position + Vector2(cos(angle), sin(angle) * 0.7) * drift.x
 
 
+## The Frozen Beast's lair (NelvarCaveMain's mini-boss): its shape in the ice behind a face of
+## its hall, the face's point and the way out of it (to the floor), where it lands on
+## the floor.
+class BeastLair:
+	## The cone of ice it bursts out with (apex on the face): length, half angle (radians).
+	const CONE := 320.0
+	const CONE_HALF := 0.61
+	var hall := -1
+	var wall := Vector2.ZERO
+	var edge := Vector2.ZERO
+	var face := Vector2.DOWN
+	var rest := Vector2.ZERO
+	var appearance_seed := 0
+
+	## Whether a thing of `radius` at the point would stand in the cone or where it lands.
+	func covers(point: Vector2, radius: float) -> bool:
+		if point.distance_to(rest) < 110.0 + radius:
+			return true
+		var rel := point - edge
+		var along := rel.dot(face)
+		if along < -radius or along > CONE + radius:
+			return false
+		return absf(rel.angle_to(face)) < CONE_HALF + asin(clampf(radius / maxf(rel.length(), 1.0), 0.0, 1.0)) \
+			or rel.length() < radius + 40.0
+
+
 ## The cave's rectangle; solid ice all round.
 var bounds := Rect2()
 var halls: Array[Hall] = []
@@ -204,6 +230,8 @@ var tongues: Array[Tongue] = []
 var geysers: Array[Geyser] = []
 var chasms: Array[Chasm] = []
 var floaters: Array[Floater] = []
+## The Frozen Beast's lair; null where none fitted (no mini-boss on the map).
+var beast_lair: BeastLair
 ## Per lake: its kind (Pool) and, for open water, the band of melting ice round it.
 var pools := PackedInt32Array()
 var rims := PackedFloat32Array()

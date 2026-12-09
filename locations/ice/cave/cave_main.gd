@@ -18,7 +18,9 @@ extends NelvarLocation
 ## the blast throws hoppers back from the mouth; the player is never hurt or thrown, so a
 ## geyser is a good place to fight. Hoppers blown into a drop or the water die, never jump
 ## into them, and the spawner only puts them where the way on foot is short; the wind
-## wave does not reach through the walls.
+## wave does not reach through the walls. The mini-boss, the Frozen Beast, sleeps in a face
+## of the biggest cold hall (NelvarCaveData.beast_lair); its heartbeat and the old cracks on
+## the floor (NelvarCaveLair) give it away, an eruption under it tosses it.
 ##
 ## Loading builds the floor's maps first, then paints what stands near the start on several
 ## cores (NelvarPaintQueue); the rest is painted while the game runs. The
@@ -46,6 +48,11 @@ const STILL_SPEED := 60.0
 const HINT_MELT := "Подтаявший лёд: не задерживайся на нём даже на ходу"
 const HINT_CHASM := "Пропасть. Ищи ледяную арку, разбегись (Ctrl) или взлети (Shift)"
 const HINT_OPEN := "Открытая вода не держит. Обойди или перелети (Shift)"
+const BEAST_SCENE := preload("res://enemies/frozen_beast/frozen_beast.tscn")
+## The boss bar's colours on the ice maps.
+const BOSS_HUD_STYLE := preload("res://locations/ice/common/boss_hud_style.tres")
+## The meter stopped at the cap while the Frozen Beast lives.
+const HINT_CAP := "Пещера не отпустит, пока во льду бьётся сердце"
 ## An eruption throws hoppers this far from the mouth, this hard.
 const BLAST_REACH := 110.0
 const BLAST_PUSH := 620.0
@@ -96,6 +103,11 @@ var _blasted: Array[Dictionary] = []
 var _snowfalls: Array[CPUParticles2D] = []
 var _hinted := {}
 var _wall_lines := {}
+## The map's mini-boss in its wall (null where no lair fitted) and the lair's cracks; a
+## preview's beast is out of the tree until _let_loose().
+var beast: NelvarFrozenBeast
+var lair_node: NelvarCaveLair
+var _held_beast := false
 
 @onready var abyss: NelvarCloudSea = $Abyss
 @onready var depths: NelvarIceDepths = $Depths
@@ -152,16 +164,19 @@ func _build() -> void:
 	for _i in data.geysers.size():
 		_blasted.append({})
 	geysers.setup(data)
+	_beast()
+	_watch_cap()
 	enemy_spawner.start(data)
 	show_seed()
 	_update_status()
 	var zones := NelvarCaveData.Zone
 	var pools := NelvarCaveData.Pool
-	print("Nelvar ice cave seed: %d | halls: %d (cold %d, sunny %d, dark %d, grottos %d) | passages: %d | geysers: %d | lakes: %d frozen, %d melting, %d open | chasms: %d (%d arches) | crevasses: %d | creatures: %d | floaters: %d | things: %d | %d ms" % [
+	print("Nelvar ice cave seed: %d | halls: %d (cold %d, sunny %d, dark %d, grottos %d) | passages: %d | geysers: %d | lakes: %d frozen, %d melting, %d open | chasms: %d (%d arches) | crevasses: %d | creatures: %d | floaters: %d | beast's lair: %s | things: %d | %d ms" % [
 		data.world_seed, data.halls.size(), data.zone_count(zones.COLD), data.zone_count(zones.SUNNY),
 		data.zone_count(zones.DARK), data.zone_count(zones.GROTTO), data.passages.size(), data.geysers.size(),
 		data.pool_count(pools.FROZEN), data.pool_count(pools.MELT), data.pool_count(pools.OPEN), data.chasms.size(),
-		data.arch_count(), data.crevasses.size(), data.frozen.size(), data.floaters.size(), data.things.size(),
+		data.arch_count(), data.crevasses.size(), data.frozen.size(), data.floaters.size(),
+		str(data.beast_lair.rest.round()) if data.beast_lair != null else "none", data.things.size(),
 		Time.get_ticks_msec() - started])
 
 
@@ -170,6 +185,61 @@ func _exit_tree() -> void:
 		return
 	if _queue != null:
 		_queue.stop()
+
+
+## The Frozen Beast asleep in the face of its hall, its heartbeat through the ice; the map's
+## mini-boss.
+func _beast() -> void:
+	var lair := data.beast_lair
+	if lair == null:
+		return
+	lair_node = NelvarCaveLair.new()
+	lair_node.name = "Lair"
+	lair_node.setup(lair, data)
+	world_layer.add_child(lair_node)
+	world_layer.move_child(lair_node, 0)
+	beast = BEAST_SCENE.instantiate() as NelvarFrozenBeast
+	beast.ground = data
+	beast.hazards = hazards
+	beast.marks = snow_marks
+	beast.lair_wall = lair.wall
+	beast.lair_rest = lair.rest
+	beast.lair_face = lair.face
+	beast.lair_hall = lair.hall
+	beast.hud_style = BOSS_HUD_STYLE
+	beast.position = actors.to_local(lair.wall)
+	beast.stirred.connect(lair_node.stir)
+	beast.broke_out.connect(lair_node.breach)
+	set_mini_boss(beast)
+	if visit.preview:
+		_held_beast = true
+	else:
+		actors.add_child(beast)
+
+
+## The meter stops at the cap: the map says why (once).
+func _watch_cap() -> void:
+	if rejection != null and has_mini_boss and not rejection.capped.is_connected(_on_capped):
+		rejection.capped.connect(_on_capped)
+
+
+func _on_capped() -> void:
+	if not _hinted.has(HINT_CAP):
+		_hinted[HINT_CAP] = true
+		say(HINT_CAP)
+
+
+func _let_loose() -> void:
+	if _held_beast:
+		_held_beast = false
+		actors.add_child(beast)
+	_watch_cap()
+
+
+## A preview dropped before it was played: its beast was never in the tree.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and _held_beast and is_instance_valid(beast):
+		beast.free()
 
 
 func _update_status() -> void:
@@ -575,7 +645,7 @@ func _melting(delta: float) -> void:
 
 
 ## Geysers: the eruption (drawn by NelvarCaveGeysers, steam thrown up) throws the hoppers
-## near the mouth back; the player is left alone.
+## near the mouth back and tosses the Frozen Beast; the player is left alone.
 func _geysers() -> void:
 	for i in data.geysers.size():
 		var geyser := data.geysers[i]
@@ -592,6 +662,10 @@ func _geysers() -> void:
 				var offset := enemy.global_position - geyser.position
 				if offset.length() < BLAST_REACH:
 					_blasted[i][enemy] = true
+					if enemy is NelvarFrozenBeast:
+						# Too heavy to push: the eruption tosses it (a slab off, stunned).
+						(enemy as NelvarFrozenBeast).toss(geyser.position)
+						continue
 					var away := offset.normalized() if offset.length() > 0.1 else Vector2.from_angle(randf() * TAU)
 					enemy.apply_knockback(away * BLAST_PUSH)
 		_geyser_stage[i] = stage

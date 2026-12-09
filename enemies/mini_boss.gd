@@ -52,6 +52,8 @@ const DEFEAT_TITLE := "ПОВЕРЖЕН"
 @export var health_growth: float = 0.35
 ## The share of health each phase starts at, the first 1.0.
 @export var phase_shares := PackedFloat32Array([1.0])
+## The first hit on it while it sleeps in its lair (_asleep()) passes this many times.
+@export var sleeper_scale: float = 2.0
 ## The fight begins with the player this near and in sight.
 @export var notice_range: float = 700.0
 ## The bar goes once the player has been further than this for bar_lost_time.
@@ -83,6 +85,8 @@ var _far_time := 0.0
 ## Holds in a row (apply_hold) and when their memory ends, in seconds of physics time.
 var _holds := 0
 var _hold_memory_until := -INF
+## The first hit on it asleep has been taken (×sleeper_scale).
+var _sleeper_hit := false
 
 
 func _ready() -> void:
@@ -207,6 +211,14 @@ func _find_hud() -> NelvarBossHud:
 
 # --- NelvarEnemy ---------------------------------------------------------------------
 
+## The first hit on it asleep in its lair passes ×sleeper_scale (before its own guard).
+func take_damage(amount: float, from: Vector2 = Vector2.INF) -> void:
+	if not is_dead() and not _sleeper_hit and amount > 0.0 and _asleep():
+		_sleeper_hit = true
+		amount *= sleeper_scale
+	super(amount, from)
+
+
 ## R compression, ever shorter in a row (hold_fade), none after hold_stacks (hold_memory).
 func apply_hold(duration: float) -> void:
 	if is_dead() or duration <= 0.0:
@@ -253,6 +265,11 @@ func _die() -> void:
 
 
 # --- hooks: what a concrete mini-boss adds ---------------------------------------------
+
+## Asleep in its lair: the first hit on it is doubled (sleeper_scale).
+func _asleep() -> bool:
+	return false
+
 
 ## Its fight began (out of the lair).
 func _on_fight_begun() -> void:

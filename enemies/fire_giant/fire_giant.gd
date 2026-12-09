@@ -72,8 +72,6 @@ enum Pose { HEAP_0, HEAP_1, RISE_HALF, SCOOP, WAKE_0, WAKE_1, WAKE_2, STAND, WAL
 @export_category("Body")
 @export var body_radius: float = 56.0
 @export var hurtbox_radius: float = 80.0
-## A first hit on the heap passes this many times.
-@export var sleeper_scale: float = 2.0
 @export var wake_time: float = 1.5
 
 @export_category("Heat")
@@ -323,8 +321,6 @@ var _steady_left := 0.0
 var _scoop_left := 0.0
 ## Its health a hit ago (what the hit took).
 var _last_health := 0.0
-## The heap's first hit has been taken (doubled).
-var _sleeper_hit := false
 ## It has cooled and is cooled for _cooled_left more.
 var _cooled := false
 var _cooled_left := 0.0
@@ -752,10 +748,12 @@ func _nearest_shore(from: Vector2) -> Vector2:
 
 # --- what attacks do to it -----------------------------------------------------------
 
+## Lying in its lair: the first hit on the heap is doubled (NelvarMiniBoss.sleeper_scale).
+func _asleep() -> bool:
+	return _state == State.HEAP or _state == State.SCOOP
+
+
 func _absorb(amount: float, _from: Vector2) -> float:
-	if (_state == State.HEAP or _state == State.SCOOP) and not _sleeper_hit:
-		_sleeper_hit = true
-		return amount * sleeper_scale
 	if is_cool():
 		return amount * cooled_scale
 	return amount

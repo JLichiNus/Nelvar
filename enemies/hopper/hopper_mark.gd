@@ -15,6 +15,9 @@ var radius := 36.0
 var color := Color.WHITE
 ## Seconds until the landing: the mark is whole by then.
 var lead := 0.75
+## FROST: how many cracks and the turn of the first (they match NelvarIceSpikes' rays).
+var rays := 8
+var ray_turn := 0.2
 
 var _age := 0.0
 var _fading := false
@@ -115,14 +118,14 @@ func _draw_spiral(r: float, grow: float, alpha: float) -> void:
 				_cell(x, y, faint)
 
 
-# Eight cracks of frost run out from the middle and reach the edge as it comes.
+# Cracks of frost (eight by default) run out from the middle and reach the edge as it comes.
 func _draw_frost(r: float, grow: float, alpha: float) -> void:
 	var line := Color(color, alpha)
 	var tip := Color(color.lightened(0.5), alpha)
 	var shade := Color(color.darkened(0.6), alpha * 0.8)
 	var length := r * (0.3 + 0.7 * grow)
-	for i in 8:
-		var way := Vector2.from_angle(TAU * i / 8.0 + 0.2)
+	for i in rays:
+		var way := Vector2.from_angle(TAU * i / rays + ray_turn)
 		var side := way.orthogonal()
 		var steps := ceili(length)
 		for s in steps:

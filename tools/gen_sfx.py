@@ -2100,6 +2100,293 @@ def giant_death(variant: int) -> np.ndarray:
     return soft_edges(finish(sound, -1.0, 1.3), 0.01, 0.4)
 
 
+def ice_snaps(t: np.ndarray, rng: np.random.Generator, rate: float, centre: float, until: float) -> np.ndarray:
+    """Dry snaps of splitting ice, scattered over the first `until` seconds."""
+    n = min(int(until * RATE), t.size)
+    snaps = gravel(t[:n], rng, rate, centre, 0.0018)
+    snaps = np.concatenate([snaps, np.zeros(t.size - n)])
+    return snaps / max(np.max(np.abs(snaps)), 1e-9)
+
+
+def beast_heartbeat(_variant: int) -> np.ndarray:
+    """A heart beating in the ice (a loop): two dull, slow thumps muffled by the wall."""
+    rng = np.random.default_rng(83000)
+    t = seconds(2.4)
+    sound = np.zeros_like(t)
+    for start in (0.0, 1.2):
+        sound += boom(t, rng, start + 0.05, 0.11, 45.0) + 0.6 * boom(t, rng, start + 0.33, 0.09, 50.0)
+    sound = svf(sound, 260.0, 0.7, "low")
+    return seamless(finish(sound, -6.0, 1.2), 0.05)
+
+
+def beast_groan(variant: int) -> np.ndarray:
+    """The beast stirs in its wall: a long, muffled groan and creaking ice (1.4 s)."""
+    rng = np.random.default_rng(83100 + variant)
+    t = seconds(1.4)
+    phase = 2 * np.pi * np.cumsum(glide(t, [(0, 55 + 4 * variant), (0.7, 75), (1.4, 48)])) / RATE
+    voice = svf(np.sign(np.sin(phase)) * 0.5 + np.sin(2 * phase) * 0.5, 420, 0.9, "low")
+    voice /= np.max(np.abs(voice))
+    creak = ice_snaps(t, rng, 12.0, 1900.0, 1.3)
+    sound = voice * whoosh_envelope(t, 0.6) + 0.3 * creak
+    return soft_edges(finish(sound, -3.0, 1.3), 0.03, 0.2)
+
+
+def beast_crack(variant: int) -> np.ndarray:
+    """The ice wall splits: loud snaps and a glassy ring over a dull thud."""
+    rng = np.random.default_rng(83200 + variant)
+    t = seconds(0.8)
+    snaps = ice_snaps(t, rng, 70.0, 2800.0, 0.3)
+    ring = ice_ring(t, 900.0 + 120 * variant, 0.25, rng)
+    sound = snaps + 0.35 * ring / np.max(np.abs(ring)) + 0.6 * boom(t, rng, 0.01, 0.12, 100.0)
+    return soft_edges(finish(sound, -1.5, 1.4), 0.001, 0.15)
+
+
+def beast_burst(variant: int) -> np.ndarray:
+    """It bursts out of the wall: a huge blast of breaking ice and a shower of shards."""
+    rng = np.random.default_rng(83300 + variant)
+    t = seconds(1.6)
+    blast = boom(t, rng, 0.0, 0.4, 55.0)
+    shards = gravel(t, rng, 300.0, 3000.0, 0.003) * np.exp(-t / 0.4)
+    ring = ice_ring(t, 1300.0, 0.6, rng)
+    roar_ = svf(pink_noise(t.size, rng), 900, 0.8, "low") * whoosh_envelope(t, 0.15)
+    sound = blast + 0.7 * shards / np.max(np.abs(shards)) + 0.25 * ring / np.max(np.abs(ring)) \
+        + 0.4 * roar_ / np.max(np.abs(roar_))
+    return soft_edges(finish(sound, 0.0, 1.6), 0.001, 0.3)
+
+
+def beast_step(variant: int) -> np.ndarray:
+    """A heavy padded step: a soft thud and a crunch of snow."""
+    rng = np.random.default_rng(83400 + variant)
+    t = seconds(0.4)
+    thud = boom(t, rng, 0.0, 0.08, 75.0 + 6 * variant)
+    crunch = svf(rng.standard_normal(t.size), 2500, 1.0, "band") * np.exp(-t / 0.06)
+    sound = thud + 0.3 * crunch / np.max(np.abs(crunch))
+    return soft_edges(finish(sound, -6.0, 1.2), 0.001, 0.08)
+
+
+def beast_scrape(variant: int) -> np.ndarray:
+    """Claws scraping on ice: a harsh rising screech (0.6 s)."""
+    rng = np.random.default_rng(83500 + variant)
+    t = seconds(0.6)
+    screech = grind(t, rng, glide(t, [(0, 1800 + 200 * variant), (0.6, 3200)]), 4.0)
+    sound = screech * whoosh_envelope(t, 0.3) + 0.3 * ice_snaps(t, rng, 30.0, 3500.0, 0.6)
+    return soft_edges(finish(sound, -5.0, 1.2), 0.01, 0.1)
+
+
+def beast_snort(variant: int) -> np.ndarray:
+    """A snort before the charge: a hard puff of breath through the nose."""
+    rng = np.random.default_rng(83600 + variant)
+    t = seconds(0.45)
+    puff = svf(rng.standard_normal(t.size), glide(t, [(0, 1600), (0.45, 700)]), 1.2, "band")
+    puff /= np.max(np.abs(puff))
+    rasp = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 110), (0.45, 80)])) / RATE)
+    sound = (puff + 0.25 * np.sign(rasp) * 0.5) * whoosh_envelope(t, 0.05)
+    return soft_edges(finish(sound, -4.0, 1.2), 0.002, 0.1)
+
+
+def beast_paw(variant: int) -> np.ndarray:
+    """It paws the ground: two scrapes of claws over snow and ice."""
+    rng = np.random.default_rng(83700 + variant)
+    t = seconds(0.7)
+    sound = np.zeros_like(t)
+    for at in (0.0, 0.33):
+        k = np.clip((t - at) / 0.22, 0.0, 1.0)
+        env = np.sin(np.pi * k) ** 2
+        sound += grind(t, rng, 1400.0 + 300 * variant, 2.0) * env
+    return soft_edges(finish(sound, -6.0, 1.2), 0.005, 0.08)
+
+
+def beast_ram(variant: int) -> np.ndarray:
+    """The charge begins: a pounding rush and a roar of breath (0.9 s)."""
+    rng = np.random.default_rng(83800 + variant)
+    t = seconds(0.9)
+    rush = svf(pink_noise(t.size, rng), glide(t, [(0, 300), (0.9, 900)]), 0.8, "low")
+    rush /= np.max(np.abs(rush))
+    pounding = np.zeros_like(t)
+    for at in np.arange(0.0, 0.85, 0.16):
+        pounding += boom(t, rng, at, 0.05, 70.0)
+    sound = rush * whoosh_envelope(t, 0.5) + 0.7 * pounding / np.max(np.abs(pounding))
+    return soft_edges(finish(sound, -2.0, 1.3), 0.005, 0.12)
+
+
+def beast_skid(variant: int) -> np.ndarray:
+    """It skids on ice: a long grinding hiss of claws and body sliding (1.0 s)."""
+    rng = np.random.default_rng(83900 + variant)
+    t = seconds(1.0)
+    slide = svf(rng.standard_normal(t.size), glide(t, [(0, 2600), (1.0, 1200)]), 1.4, "band")
+    slide /= np.max(np.abs(slide))
+    screech = grind(t, rng, 2400.0 + 200 * variant, 5.0)
+    sound = (slide + 0.4 * screech) * np.exp(-t / 0.5) + 0.2 * ice_snaps(t, rng, 20.0, 3000.0, 0.8)
+    return soft_edges(finish(sound, -3.0, 1.2), 0.005, 0.2)
+
+
+def beast_crash(variant: int) -> np.ndarray:
+    """It slams into a wall: a heavy blow, ice cracking and shards falling."""
+    rng = np.random.default_rng(84000 + variant)
+    t = seconds(1.0)
+    hit = boom(t, rng, 0.0, 0.3, 60.0)
+    snaps = ice_snaps(t, rng, 90.0, 2600.0, 0.25)
+    shards = gravel(t, rng, 80.0, 3200.0, 0.003) * np.clip((t - 0.1) * 5, 0, 1) * np.exp(-t / 0.35)
+    sound = hit + 0.5 * snaps + 0.4 * shards / np.max(np.abs(shards))
+    return soft_edges(finish(sound, -0.5, 1.6), 0.001, 0.2)
+
+
+def beast_slab(variant: int) -> np.ndarray:
+    """An ice slab breaks off its back: a sharp crack and a ringing shatter."""
+    rng = np.random.default_rng(84100 + variant)
+    t = seconds(1.0)
+    snaps = ice_snaps(t, rng, 120.0, 3000.0, 0.15)
+    ring = ice_ring(t, 1100.0 + 150 * variant, 0.35, rng)
+    shatter = gravel(t, rng, 220.0, 3800.0, 0.0025) * np.exp(-t / 0.25)
+    sound = snaps + 0.4 * ring / np.max(np.abs(ring)) + 0.6 * shatter / np.max(np.abs(shatter)) \
+        + 0.5 * boom(t, rng, 0.0, 0.08, 120.0)
+    return soft_edges(finish(sound, -1.0, 1.4), 0.001, 0.2)
+
+
+def beast_fall(variant: int) -> np.ndarray:
+    """It drops into a crevasse: a scrabbling roar falling away, then a dull blow far down."""
+    rng = np.random.default_rng(84200 + variant)
+    t = seconds(1.2)
+    roar_ = svf(pink_noise(t.size, rng), glide(t, [(0, 900), (0.6, 300)]), 0.9, "low")
+    roar_ = roar_ / np.max(np.abs(roar_)) * np.exp(-t / 0.3)
+    scrabble = grind(t, rng, 1500.0, 2.0) * np.exp(-t / 0.2)
+    sound = roar_ + 0.4 * scrabble + 0.6 * svf(boom(t, rng, 0.65, 0.2, 60.0), 300, 0.7, "low")
+    return soft_edges(finish(sound, -2.0, 1.3), 0.002, 0.2)
+
+
+def beast_climb(variant: int) -> np.ndarray:
+    """It claws its way up: scrapes on ice and grunts of effort (0.8 s)."""
+    rng = np.random.default_rng(84300 + variant)
+    t = seconds(0.8)
+    scrape = grind(t, rng, 1700.0 + 200 * variant, 2.5) * whoosh_envelope(t, 0.25)
+    phase = 2 * np.pi * np.cumsum(glide(t, [(0, 85), (0.4, 95), (0.8, 70)])) / RATE
+    grunt = svf(np.sign(np.sin(phase)), 500, 0.9, "low") * whoosh_envelope(t, 0.45)
+    sound = scrape + 0.5 * grunt / np.max(np.abs(grunt)) + 0.3 * ice_snaps(t, rng, 15.0, 2500.0, 0.8)
+    return soft_edges(finish(sound, -4.0, 1.2), 0.01, 0.12)
+
+
+def beast_splash(variant: int) -> np.ndarray:
+    """It breaks through the ice into water: a crack and a heavy plunge."""
+    rng = np.random.default_rng(84400 + variant)
+    t = seconds(1.2)
+    snaps = ice_snaps(t, rng, 80.0, 2800.0, 0.12)
+    plunge = svf(rng.standard_normal(t.size), glide(t, [(0, 600), (0.1, 2400), (1.2, 900)]), 0.7, "low")
+    plunge = plunge / np.max(np.abs(plunge)) * whoosh_envelope(t, 0.12)
+    gloop = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 220), (0.2, 80), (1.2, 70)])) / RATE) * np.exp(-t / 0.15)
+    bubbles = bubble_blips(t, rng, 18.0, 300.0, 900.0)
+    sound = 0.6 * snaps + plunge + 0.5 * gloop + 0.25 * bubbles / max(np.max(np.abs(bubbles)), 1e-9) \
+        + 0.5 * boom(t, rng, 0.03, 0.15, 70.0)
+    return soft_edges(finish(sound, -1.0, 1.3), 0.001, 0.25)
+
+
+def beast_swim(variant: int) -> np.ndarray:
+    """A stroke of the paws in icy water: a slosh and a few bubbles."""
+    rng = np.random.default_rng(84500 + variant)
+    t = seconds(0.6)
+    slosh = svf(rng.standard_normal(t.size), glide(t, [(0, 700), (0.25, 1600), (0.6, 600)]), 0.9, "low")
+    slosh = slosh / np.max(np.abs(slosh)) * whoosh_envelope(t, 0.2)
+    bubbles = bubble_blips(t, rng, 10.0, 350.0, 1000.0)
+    sound = slosh + 0.3 * bubbles / max(np.max(np.abs(bubbles)), 1e-9)
+    return soft_edges(finish(sound, -6.0, 1.1), 0.01, 0.12)
+
+
+def beast_rear(variant: int) -> np.ndarray:
+    """It rears up on its hind legs: a deep rising growl (0.7 s)."""
+    rng = np.random.default_rng(84600 + variant)
+    t = seconds(0.7)
+    phase = 2 * np.pi * np.cumsum(glide(t, [(0, 60), (0.7, 95 + 6 * variant)])) / RATE
+    growl = svf(np.sign(np.sin(phase)) * 0.6 + np.sin(3 * phase) * 0.3, 650, 0.9, "low")
+    growl = growl / np.max(np.abs(growl)) * (0.4 + 0.6 * np.abs(wander(t, rng, 18.0)))
+    sound = growl * (t / t[-1]) ** 0.8
+    return soft_edges(finish(sound, -3.0, 1.3), 0.02, 0.05)
+
+
+def beast_swipe(variant: int) -> np.ndarray:
+    """A swing of a clawed paw: a heavy whoosh."""
+    rng = np.random.default_rng(84700 + variant)
+    t = seconds(0.45)
+    whoosh = bandpass(pink_noise(t.size, rng), glide(t, [(0, 400), (0.2, 1400), (0.45, 500)]), 1.1)
+    whoosh /= np.max(np.abs(whoosh))
+    sound = whoosh * whoosh_envelope(t, 0.18)
+    return soft_edges(finish(sound, -3.0, 1.1), 0.003, 0.08)
+
+
+def beast_roar(variant: int) -> np.ndarray:
+    """It sheds its ice and roars: a long, deep bellow with ice crumbling off it (1.8 s)."""
+    rng = np.random.default_rng(84800 + variant)
+    t = seconds(1.8)
+    phase = 2 * np.pi * np.cumsum(glide(t, [(0, 70), (0.4, 110), (1.8, 55)])) / RATE
+    voice = np.sign(np.sin(phase)) * 0.5 + np.sin(2 * phase) * 0.4 + np.sin(3 * phase) * 0.25
+    voice = svf(voice, 900, 0.9, "low")
+    voice = voice / np.max(np.abs(voice)) * (0.75 + 0.25 * np.abs(wander(t, rng, 22.0)))
+    breath = svf(pink_noise(t.size, rng), 1500, 0.7, "low")
+    breath /= np.max(np.abs(breath))
+    crumble = gravel(t, rng, 60.0, 3200.0, 0.003) * whoosh_envelope(t, 0.5)
+    sound = voice * whoosh_envelope(t, 0.45) + 0.4 * breath * whoosh_envelope(t, 0.5) \
+        + 0.35 * crumble / np.max(np.abs(crumble))
+    return soft_edges(finish(sound, -0.5, 1.5), 0.01, 0.25)
+
+
+def beast_dig(variant: int) -> np.ndarray:
+    """It digs down into the floor: frantic scraping and chunks thrown aside (1.0 s)."""
+    rng = np.random.default_rng(84900 + variant)
+    t = seconds(1.0)
+    strokes = 0.5 + 0.5 * np.maximum(0, np.sin(2 * np.pi * 9.0 * t)) ** 2
+    scrape = grind(t, rng, 1200.0 + 150 * variant, 1.6) * strokes
+    chunks = gravel(t, rng, 40.0, 900.0, 0.01)
+    sound = (scrape + 0.6 * chunks / np.max(np.abs(chunks))) * whoosh_envelope(t, 0.5) \
+        + 0.4 * boom(t, rng, 0.0, 0.1, 90.0)
+    return soft_edges(finish(sound, -3.0, 1.3), 0.01, 0.15)
+
+
+def beast_rumble(_variant: int) -> np.ndarray:
+    """It moves under the floor (a loop): a deep grinding rumble with ice creaking above it."""
+    rng = np.random.default_rng(85000)
+    t = seconds(3.2)
+    bed = svf(pink_noise(t.size, rng), 160.0 * 1.3 ** wander(t, rng, 0.8), 0.8, "low")
+    bed /= np.max(np.abs(bed))
+    grit = grind(t, rng, 500.0, 1.2)
+    creak = gravel(t, rng, 6.0, 2000.0, 0.003)
+    sound = bed + 0.3 * grit + 0.2 * creak / max(np.max(np.abs(creak)), 1e-9)
+    return seamless(finish(sound, -5.0, 1.1), 0.5)
+
+
+def beast_emerge(variant: int) -> np.ndarray:
+    """It bursts up through the floor: a blow from below and ice flying."""
+    rng = np.random.default_rng(85100 + variant)
+    t = seconds(1.2)
+    blow = boom(t, rng, 0.0, 0.3, 50.0)
+    snaps = ice_snaps(t, rng, 100.0, 2600.0, 0.2)
+    shards = gravel(t, rng, 200.0, 3400.0, 0.003) * np.exp(-t / 0.3)
+    sound = blow + 0.6 * snaps + 0.5 * shards / np.max(np.abs(shards))
+    return soft_edges(finish(sound, -0.5, 1.6), 0.001, 0.25)
+
+
+def beast_hurt(variant: int) -> np.ndarray:
+    """A hit gets through: a short angry grunt and a chip of ice."""
+    rng = np.random.default_rng(85200 + variant)
+    t = seconds(0.35)
+    phase = 2 * np.pi * np.cumsum(glide(t, [(0, 120 + 12 * variant), (0.35, 80)])) / RATE
+    grunt = svf(np.sign(np.sin(phase)), 700, 0.9, "low")
+    grunt = grunt / np.max(np.abs(grunt)) * whoosh_envelope(t, 0.04)
+    chip = ice_snaps(t, rng, 30.0, 3200.0, 0.08)
+    sound = grunt + 0.3 * chip + 0.4 * boom(t, rng, 0.0, 0.05, 120.0)
+    return soft_edges(finish(sound, -4.0, 1.3), 0.001, 0.06)
+
+
+def beast_death(variant: int) -> np.ndarray:
+    """It dies: a last fading bellow, a heavy fall, and frost creeping over it."""
+    rng = np.random.default_rng(85300 + variant)
+    t = seconds(2.8)
+    phase = 2 * np.pi * np.cumsum(glide(t, [(0, 85), (1.4, 40)])) / RATE
+    groan = svf(np.sign(np.sin(phase)) * 0.6 + np.sin(2 * phase) * 0.4, 600, 0.9, "low")
+    groan = groan / np.max(np.abs(groan)) * np.exp(-t / 0.7)
+    fall = boom(t, rng, 1.3, 0.4, 55.0)
+    frost = gravel(t, rng, 40.0, 3600.0, 0.002) * np.clip((t - 1.5) / 0.5, 0, 1) * np.exp(-np.maximum(t - 1.5, 0) / 0.9)
+    sound = groan + 0.8 * fall + 0.3 * frost / np.max(np.abs(frost))
+    return soft_edges(finish(sound, -1.0, 1.3), 0.01, 0.4)
+
+
 def mini_boss_call(_variant: int) -> np.ndarray:
     """A mini-boss's fight begins: a low swelling horn of the earth, felt more than heard."""
     rng = np.random.default_rng(78000)
@@ -2284,6 +2571,30 @@ SOUNDS = {
     "giant_land": (giant_land, 2),
     "giant_hurt": (giant_hurt, 3),
     "giant_death": (giant_death, 2),
+    "beast_heartbeat": (beast_heartbeat, 0),
+    "beast_groan": (beast_groan, 2),
+    "beast_crack": (beast_crack, 3),
+    "beast_burst": (beast_burst, 2),
+    "beast_step": (beast_step, 3),
+    "beast_scrape": (beast_scrape, 2),
+    "beast_snort": (beast_snort, 2),
+    "beast_paw": (beast_paw, 2),
+    "beast_ram": (beast_ram, 2),
+    "beast_skid": (beast_skid, 2),
+    "beast_crash": (beast_crash, 2),
+    "beast_slab": (beast_slab, 2),
+    "beast_fall": (beast_fall, 2),
+    "beast_climb": (beast_climb, 2),
+    "beast_splash": (beast_splash, 2),
+    "beast_swim": (beast_swim, 3),
+    "beast_rear": (beast_rear, 2),
+    "beast_swipe": (beast_swipe, 3),
+    "beast_roar": (beast_roar, 2),
+    "beast_dig": (beast_dig, 2),
+    "beast_rumble": (beast_rumble, 0),
+    "beast_emerge": (beast_emerge, 2),
+    "beast_hurt": (beast_hurt, 3),
+    "beast_death": (beast_death, 2),
     "mini_boss_call": (mini_boss_call, 0),
     "objective_done": (objective_done, 0),
 }

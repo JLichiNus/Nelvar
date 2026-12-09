@@ -534,7 +534,8 @@ Snowball clump is three, so breaking it takes nobody over `max_alive` or its kin
   marks the objective). The HUD is found through the parents (a node with `ui`), untyped.
   `apply_hold` fades in a row: a hold within `hold_memory` (10 s) of the last one's end lasts
   `hold_fade` (×0.5) of that one, and after `hold_stacks` (3) none (no `_on_hold` either)
-  until the memory passes.
+  until the memory passes. The first hit on it asleep in its lair passes ×`sleeper_scale`
+  (2) in `take_damage`, before `_absorb`; a boss says when it sleeps by `_asleep()`.
   A long body is hit through `NelvarEnemyHurtbox` (`enemies/enemy_hurtbox.gd`): an Area2D on
   the Enemies layer that hands `take_damage`, `apply_knockback`, `apply_hold`,
   `guards_from` to its enemy, whose own body is then off the Enemies layer (layer 0), so
@@ -575,7 +576,7 @@ Snowball clump is three, so breaking it takes nobody over `max_alive` or its kin
   slot back, the steam ring). A push breaks a wind-up with a `STAGGER` and leaves it
   `steady_time` (6 s) steady. In phase 1 a giant lost in the lava wades (`_wading_out`)
   until it is on firm ground again. States also `HEAP`/`SCOOP`/`WAKE` (the lair;
-  the first hit on the heap ×`sleeper_scale`), `FIGHT` (`_update_fight` picks fists, wave,
+  `_asleep()` on the heap), `FIGHT` (`_update_fight` picks fists, wave,
   volley, throw, pull, leap), `FISTS_UP → FISTS_STUCK` (`NelvarFistMark`, two circles of
   `fist_hot_radius` while hot; hot, a row of `fist_combo` blows: `_slam` sets `_fist_again`,
   `FISTS_STUCK` lasts `fist_recover` and `_fists_again` raises them anew; only the last
@@ -606,6 +607,38 @@ Snowball clump is three, so breaking it takes nobody over `max_alive` or its kin
   a dark hollow, below `wade_line` the body is cut off at the lava. Seams are where two
   parts meet or one sits a little in front of the other (`SEAM_DEPTH`), and where a wave
   over each boulder (or a limb's stack of stones) changes sign. `/spawn giant`.
+- **Вмёрзший** (`enemies/frozen_beast/`, `NelvarFrozenBeast`, the ice cave's mini-boss) — a
+  circle of 44 on the World and Edges mask (layer 0) and a capsule hurtbox (168 × 46) along
+  its 16-way facing; asleep, a circle of `wall_hurtbox_radius` on its face (`lair_edge()`),
+  under the floor one of `mound_radius`. Its own velocity `_vel` changes by the floor's
+  grip (`_hold_at`: 0 on ice, 1 on snow and stone, from `grip_at`; `_accel_at`, `_decel_at`,
+  `_turn_at`); `_move()` reports a crash into World faster than `crash_speed` while it runs,
+  skids or drifts after a push on ice (`_drift_left`) → `STUN` (×`stun_scale`) and a slab
+  off. `_check_floor` breaks thin and melting ice under it after `thin_break`
+  (`hazards.break_at`, else a `Hole` in the data) → `SWIM` to `_nearest_shore` →
+  `CLIMB_OUT`; `fall()` into water swims, into a crevasse or a chasm `_start_climb`
+  (`fall_share` past the shell, never to death, `CLIMB`, then `edge_wary` braking
+  `edge_gap` short of brinks). The shell: `_slabs` (3), `shell_scale[slabs]` in `_absorb`
+  in phase 1, knocked off only by the world (`_lose_slab`, `slab_lost`); `_phase_name()`
+  shows them. States: `FROZEN`/`STIR` (`stirred`) in the wall, `WAKE` (`NelvarBurstMark`,
+  a cone) → `BURST` (`broke_out`, `NelvarIceSpikes` with `spread` along the cone, a leap
+  from `lair_wall` to `lair_rest`), `FIGHT`, the run `BRACE → RAM → SKID → HALT`: its path
+  is `_slide_path` (`slide_path()`), stepping the strip at its speed, then braking by the
+  floor at every step, cut by walls (`_wall_distance`, three rays), drops, thin ice and,
+  wary, brinks: `{strip, tail, end, speed}`, drawn by `NelvarSlideMark` (dashed strip, a
+  sparser tail, the end's sign by `End`); a push breaks the brace (`steady_time`),
+  compression mid-run on ice leaves `SPIN`. The swipe `REAR → SWIPE → LOWER`
+  (`NelvarSwipeMark`, sectors in world angles following its facing until each locks; two
+  in phase 2). Phase 2: `SHED` (frost marks under the slabs, `NelvarHopperMark` with
+  `rays`/`ray_turn`, then spikes), the dig `DIG → TUNNEL → SURFACE → HALF`
+  (`NelvarTunnelMark`, the mound and the ring; under the floor a finite `from` only puffs
+  snow, a push, compression or a blow from every side tear it out, `_pull_out`); the dead
+  end (`unreachable_time` no nearer than `reach_range`) digs to a firm, reachable spot by
+  the player (`_find_escape_goal`; phase 1 off them, no blow). `toss(mouth)` is a geyser's
+  throw (`TOSSED → STUN`, a slab off). Art: `NelvarFrozenBeastArt`, a 3D rig of ellipsoids
+  and round cones like the beetle's (`LOOKS`: pitch, head, legs, gait, roll, lift, sink),
+  33 poses × 9 painted directions on an 88×92 canvas; the slabs are separate images
+  (faceted normals, depth-tested against the body) so each can go. `/spawn beast`.
 - **Щитоносец** (`enemies/shield_bearer/`, the ice cave only) — the first enemy with a
   guard on one side: a sharp ice shield in front of its body (`facing`, turning at
   `turn_rate`), a sprite of its own painted in 16 directions with cracks as it wears
@@ -1272,6 +1305,17 @@ with frost, mist, ice pillars and geysers.
   through the ice from one passage to another, 6–10 caught in ice flows at the foot of
   the south faces (some heads watch), the winged and the crawler besides the
   beast, fish and serpent.
+- **The Frozen Beast's lair** (`NelvarCaveLairStage`, `generator/cave_lair_stage.gd`,
+  after the geysers, before the lakes; `NelvarCaveData.beast_lair`, a `BeastLair`): a face
+  of the biggest cold hall further than 1400 from the start (then the others), with ice at
+  least 140 thick behind it, no passage mouth within 260, the cone of its burst (320,
+  ±35°) clear of drops, water, geyser mouths and pillars, the floor round where it fights
+  clear of drops within 260; south faces first. Its own frozen lake with thin ice within
+  600 of where it fights is laid first (`_lair_lake`, `_thin_patches` toward that place);
+  the other lakes keep out of its cone and off where it lands (`_try_lake`), wall creatures
+  and embedded parts 300 from it (`_near_lair`), things out of the cone (`covers`). A
+  second, looser pass (ice 100, mouths 150, the cone's middle); none fits (about 1 seed in
+  20): no mini-boss, a warning.
 - **Things:** crystals (shards, druses, hexagonal columns, slabs, fans; clear blue, deep
   blue, now and then violet; about 30% glow), boulders with snow caps on the snow and frost
   caps in the dark, smooth stones of ice, stalagmites round the geysers and under the sun,
@@ -1295,10 +1339,17 @@ Playing it (`NelvarCaveMain`; the falls, the thin ice and the holes are the ice 
   **crevasses** are falls (0.09 s on the edge, then back on safe ground with 12 HP less).
 - **Geysers** (1–3 per cold hall) go round every 14–22 s: 1.5 s of bubbling, 1.2 s of
   eruption (a column of water and steam, a flash of warm light), the warmth wider for 4 s.
-  The blast throws hoppers back from the mouth; the player is never hurt or thrown. Steam
+  The blast throws hoppers back from the mouth and tosses the Frozen Beast (`toss()`); the
+  player is never hurt or thrown. Steam
   (`NelvarSmoke` in white) hangs over them and is blown away by the wind.
 - **Snow** takes marks (`NelvarSnowMarks`, asking `is_snow()`); snow
   falls through each hole in the roof while it is near the screen.
+- **The mini-boss** (`_beast()`): the Frozen Beast asleep at `lair.wall` with the map's
+  `hazards` (it breaks the ice through them) and `snow_marks`, the ice boss bar
+  (`locations/ice/common/boss_hud_style.tres`); `NelvarCaveLair` draws its old floor
+  cracks, a crack along the face at each stir and the breach once it is out. A preview
+  holds it out of the tree until `_let_loose()`; at the cap the map says
+  `HINT_CAP` once.
 - **Enemies:** Ice Hoppers (weight 3), Shield Bearers (weight 1, at most 2, only in
   halls: `spawn_room` 110), bands of 4–6 Snowballs (weight 1.5, at most 12 heads) and
   Iciclers (weight 2, at most 4) on the dark ceiling (`ceiling_at`: any hall or passage

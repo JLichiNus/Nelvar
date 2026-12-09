@@ -5,6 +5,10 @@ extends NelvarCaveDropStage
 ## sun, frozen lakes), thin ice in the frozen ones, the creatures frozen into the lakes
 ## and the walls, the giants in the ice, and the bodies floating on the open water.
 
+## The creatures in the walls and the parts sticking out of the faces keep this far from the
+## Frozen Beast's lair.
+const LAIR_CLEAR := 300.0
+
 ## _hazard_box() of each chasm and crevasse, by the line.
 var _hazard_boxes := {}
 
@@ -164,13 +168,20 @@ func _try_lake(rng: RandomNumberGenerator, kind: Pool, center: Vector2, radius: 
 	var squash := rng.randf_range(0.88, 0.96) if round_shape else rng.randf_range(0.66, 0.85)
 	lake.shape = radial(center, Vector2(radius, radius * squash), rng, 0.05 if round_shape else 0.1, 0.08 if round_shape else 0.17)
 	var polygon := lake.shape.polygon(48)
+	var lair := _data.beast_lair
 	for point in polygon:
 		if _data.wall_depth(point) > -(36.0 if kind != Pool.FROZEN else 46.0):
+			return false
+		# The Frozen Beast's cone stays dry.
+		if lair != null and kind != Pool.FROZEN and lair.covers(point, 30.0):
 			return false
 		if not _clear_of_hazards(point, 70.0):
 			return false
 		if point.distance_to(_data.spawn_position) < 160.0:
 			return false
+	# Nor does it land on a lake.
+	if lair != null and lake.shape.signed_distance(lair.rest) > -140.0:
+		return false
 	if lake.shape.signed_distance(_data.spawn_position) > -200.0:
 		return false
 	for other in _data.lakes:
@@ -198,26 +209,31 @@ func _try_lake(rng: RandomNumberGenerator, kind: Pool, center: Vector2, radius: 
 ## Patches of thin ice inside the frozen lakes, never touching the shore.
 func _thin_ice(rng: RandomNumberGenerator) -> void:
 	for l in _data.lakes.size():
-		if _data.pools[l] != Pool.FROZEN:
-			continue
-		var lake := _data.lakes[l]
-		var wanted := rng.randi_range(_config.thin_patches.x, _config.thin_patches.y)
-		for attempt in 60:
-			if lake.thin.size() >= wanted:
+		if _data.pools[l] == Pool.FROZEN:
+			_thin_patches(rng, _data.lakes[l], rng.randi_range(_config.thin_patches.x, _config.thin_patches.y))
+
+
+## Up to `wanted` patches of thin ice in a frozen lake (`toward`: on its side toward the point).
+func _thin_patches(rng: RandomNumberGenerator, lake: NelvarIceData.Lake, wanted: int, toward := Vector2.INF) -> void:
+	for attempt in 60:
+		if lake.thin.size() >= wanted:
+			break
+		var radius := minf(rng.randf_range(_config.thin_radius.x, _config.thin_radius.y), lake.shape.axes.y * 0.5)
+		var angle := rng.randf() * TAU
+		if toward.is_finite():
+			angle = (toward - lake.shape.center).angle() + rng.randf_range(-0.6, 0.6)
+		var patch := radial(lake.shape.center + Vector2.from_angle(angle) * lake.shape.axes
+			* sqrt(rng.randf()) * 0.62, Vector2(radius, radius * rng.randf_range(0.6, 0.85)), rng, 0.16, 0.26)
+		var inside := true
+		for point in patch.polygon(24):
+			if lake.shape.signed_distance(point) < 26.0:
+				inside = false
 				break
-			var radius := minf(rng.randf_range(_config.thin_radius.x, _config.thin_radius.y), lake.shape.axes.y * 0.5)
-			var patch := radial(lake.shape.center + Vector2.from_angle(rng.randf() * TAU) * lake.shape.axes
-				* sqrt(rng.randf()) * 0.62, Vector2(radius, radius * rng.randf_range(0.6, 0.85)), rng, 0.16, 0.26)
-			var inside := true
-			for point in patch.polygon(24):
-				if lake.shape.signed_distance(point) < 26.0:
-					inside = false
-					break
-			for other in lake.thin:
-				if patch.center.distance_to(other.center) < patch.reach() + other.reach() + 40.0:
-					inside = false
-			if inside:
-				lake.thin.append(patch)
+		for other in lake.thin:
+			if patch.center.distance_to(other.center) < patch.reach() + other.reach() + 40.0:
+				inside = false
+		if inside:
+			lake.thin.append(patch)
 
 
 
@@ -288,7 +304,7 @@ func _wall_creatures(rng: RandomNumberGenerator) -> void:
 		if not point.is_finite():
 			continue
 		var depth := _data.wall_depth(point)
-		if depth < maxf(36.0, radius * 0.5) or depth > 230.0:
+		if depth < maxf(36.0, radius * 0.5) or depth > 230.0 or _near_lair(point, radius):
 			continue
 		var apart := true
 		for other in placed:
@@ -312,7 +328,7 @@ func _wall_creatures(rng: RandomNumberGenerator) -> void:
 		if not point.is_finite():
 			continue
 		var depth := _data.wall_depth(point)
-		if depth < 45.0 or depth > 150.0:
+		if depth < 45.0 or depth > 150.0 or _near_lair(point, radius):
 			continue
 		var through := false
 		for k in 8:
@@ -336,6 +352,12 @@ func _wall_creatures(rng: RandomNumberGenerator) -> void:
 		giant.reach = 40.0
 		placed.append(giant)
 		made += 1
+
+
+## Too near the Frozen Beast's shape in the ice: it must not be lost among the dead.
+func _near_lair(point: Vector2, radius: float) -> bool:
+	var lair := _data.beast_lair
+	return lair != null and point.distance_to(lair.wall) < LAIR_CLEAR + radius * 0.5
 
 
 ## A point `depth` into the ice beside a passage or a hall (INF if it missed).

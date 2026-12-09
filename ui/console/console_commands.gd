@@ -35,6 +35,8 @@ const ENEMIES := {
 	"rhino": {"scene": "res://enemies/rhino_beetle/rhino_beetle.tscn", "title": "Жук-носорог (мини-босс, сразу в бою)"},
 	# The volcano's mini-boss, the same way: it stands up and fights.
 	"giant": {"scene": "res://enemies/fire_giant/fire_giant.tscn", "title": "Огненный гигант (мини-босс, сразу в бою)"},
+	# The ice cave's mini-boss: in its fight at once, out of any wall; off the cave the floor grips everywhere.
+	"beast": {"scene": "res://enemies/frozen_beast/frozen_beast.tscn", "title": "Вмёрзший (мини-босс, сразу в бою)"},
 }
 ## Who picks a mutation, as typed in commands.
 const OWNERS := {
