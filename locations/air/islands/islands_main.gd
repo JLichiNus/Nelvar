@@ -5,7 +5,8 @@ extends NelvarLocation
 ## the ground they keep going for a moment (COYOTE_TIME), longer is a fall through
 ## the clouds. They come back where they last stood firmly, a little worse for it.
 ## Flight carries them over the sky, even from island to island; landing in it is a
-## fall too.
+## fall too. The brinks stop enemies, but a Runner's dash carries it past them: an enemy
+## on the ground over the sky goes down (NelvarEnemy.fall()).
 
 ## Seconds off the ground before the fall.
 const COYOTE_TIME := 0.15
@@ -165,7 +166,12 @@ func _lay(job: Array, result: Variant, _late: bool) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if world_data == null or guard.is_down():
+	if world_data == null:
+		return
+	for enemy in NelvarEnemy.on_ground(get_tree()):
+		if not world_data.is_walkable(enemy.global_position):
+			enemy.fall()
+	if guard.is_down():
 		return
 	var feet := player.global_position
 	var flying := player.is_airborne()

@@ -4,7 +4,8 @@ extends "res://tests/support/enemy_test.gd"
 ## and shoves whoever is in the fan on the ground, not one behind it, in the air or one who
 ## stepped aside; near a brink it comes from the land side and shoves toward the brink; it
 ## dodges shots from afar, not close up or while stalled; a wave in the windup sends it
-## tumbling and compression breaks the windup off; it sits on bushes; it dies.
+## tumbling and compression breaks the windup off; it sits on bushes; it flies over the
+## sky past the brinks but keeps to the land when it can; it dies.
 ## Run: godot --headless --path . --script tests/test_butterfly.gd
 
 const BUTTERFLY_SCENE := preload("res://enemies/butterfly/butterfly.tscn")
@@ -45,6 +46,7 @@ func _run() -> void:
 	await _check_flying()
 	await _check_step_aside()
 	await _check_land_side()
+	await _check_sky()
 	await _check_dodge()
 	await _check_wave()
 	await _check_hold()
@@ -52,7 +54,7 @@ func _run() -> void:
 	await _check_death()
 	if is_instance_valid(_world):
 		_world.free()
-	_finish("%d butterfly checks; art, shove, signal, flap, fan, flight, step, land side, dodge, wave, hold, bush, death." % _checks)
+	_finish("%d butterfly checks; art, shove, signal, flap, fan, flight, step, land side, sky, dodge, wave, hold, bush, death." % _checks)
 
 
 func _add_butterfly(at: Vector2, ground: NelvarGround = null) -> NelvarButterfly:
@@ -190,6 +192,22 @@ func _check_land_side() -> void:
 	await _wait_frames(_windup_frames(butterfly) + 24)
 	_check(player.global_position.x < 0.0, "The flap did not shove the player over the brink: x = %.0f"
 		% player.global_position.x)
+
+
+# The brinks do not stop it and the sky does not take it; by a brink it turns along the
+# land rather than over the sky, but with no land within LAND_DETOUR it goes straight on.
+func _check_sky() -> void:
+	_fresh_world()
+	var ground := EdgeGround.new()
+	var butterfly := _add_butterfly(Vector2(30, 0), ground)
+	await _wait_frames(2)
+	_check(butterfly.is_airborne() and butterfly.collision_mask & NelvarGround.EDGE_LAYER == 0,
+		"The sky or the brinks stop the Butterfly")
+	var along := butterfly._steer(Vector2.LEFT)
+	butterfly.global_position = Vector2(5, 0)
+	var across := butterfly._steer(Vector2.LEFT)
+	_check(along.x > -0.9 and along.x < 0.0 and across.is_equal_approx(Vector2.LEFT),
+		"Keeping to the land: along the brink %s, past it %s" % [along, across])
 
 
 # A shot from afar misses (it dodges), close up it hits; stalled, it is hit from afar too.

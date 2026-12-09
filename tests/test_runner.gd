@@ -121,18 +121,22 @@ func _check_bonk() -> void:
 	_check(runner.global_position.x < 120.0, "Ran through the wall")
 
 
-# The brink of an island on the air map: the Runner stays on the ground and only
-# brakes there, no bonk.
+# The brink of an island on the air map: walking, the Runner stays behind it; a dash
+# carries it past (no bonk), and a fall into the sky kills it.
 func _check_edge() -> void:
 	_fresh_world()
 	_add_wall(Vector2(120, 0), Vector2(20, 200), NelvarWorldData.EDGE_LAYER)
 	var runner := _add_runner(Vector2.ZERO, 30.0)
 	await _wait_frames(2)
+	var walk_blocked := runner.test_move(runner.global_transform, Vector2.RIGHT * 200.0)
 	runner._dash_dir = Vector2.RIGHT
 	runner._start_dash()
 	await _wait_frames(20)
-	_check(runner.global_position.x < 120.0 and not runner.is_stunned(),
-		"Ran off an edge or bonked into it")
+	_check(walk_blocked and runner.global_position.x > 120.0 and not runner.is_stunned(),
+		"Edge: walk blocked %s, dash x %.0f, stunned %s" % [walk_blocked,
+			runner.global_position.x, runner.is_stunned()])
+	runner.fall()
+	_check(runner.is_dead() and runner._fell, "A fall into the sky did not kill the Runner")
 
 
 func _check_wave_knocks_down() -> void:

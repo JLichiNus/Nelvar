@@ -41,6 +41,12 @@ const CEILING_SUN := 0.05
 ## Physics layer 9 ("Walls"): the cave's walls are on it besides World, so a sight line
 ## can tell them from the things (the player's sight_mask).
 const WALL_SIGHT_LAYER := 256
+## Seals across the ways out of a hall (hall_seals(), the Frozen Beast's fight): this far
+## into a passage past the hall's outline, this thick, reaching at most this far to each
+## side for the ice.
+const SEAL_SPARE := 40.0
+const SEAL_THICK := 28.0
+const SEAL_REACH := 220.0
 
 ## Hall kinds: a dark hall, a sunny one under a hole in the roof, a cold arena, a grotto
 ## at the end of a dead end.
@@ -247,6 +253,9 @@ var sdf_size := Vector2i.ZERO
 ## Where the player is (NelvarCaveMain sets it every frame): path_distance() measures
 ## from here.
 var path_origin := Vector2.INF
+## The ways out closed now (set_seals()): segments (a, b) of SEAL_THICK, walls to the way on
+## foot too.
+var seals: Array[PackedVector2Array] = []
 
 const _HALL_CELL := 256.0
 const LINE_CELL := 128.0
@@ -337,6 +346,69 @@ func passage_near(point: Vector2) -> Vector3:
 		if distance < best.y:
 			best = Vector3(entry.x, distance, passage.lengths[entry.y] + a.distance_to(closest))
 	return best
+
+
+## The seals across the ways out of `hall`: per exit a segment (a, b) across its passage
+## SEAL_SPARE past the hall's outline, where the corridor is plain floor between two walls,
+## both ends in the ice; in the beast's hall clear of its lair (where it bursts out and
+## lands: a lair by a passage's mouth puts the seal further in). An exit where none fits is
+## left out.
+func hall_seals(hall: int) -> Array[PackedVector2Array]:
+	var found: Array[PackedVector2Array] = []
+	var shape := halls[hall].shape
+	for p in halls[hall].exits:
+		var passage := passages[p]
+		var total := passage.length()
+		var forward := passage.from == hall
+		var along := 0.0
+		while along < total and shape.signed_distance(passage.point_at(along if forward else total - along)) >= 0.0:
+			along += 8.0
+		along += SEAL_SPARE + SEAL_THICK * 0.5
+		while along < total:
+			var at := along if forward else total - along
+			var middle := passage.point_at(at)
+			# Plain floor, off the other halls too (a short passage reaches the next one soon).
+			if wall_depth(middle) < -8.0 and hall_depth(middle) < -SEAL_THICK:
+				var side := passage.direction_at(at).orthogonal()
+				var a := _seal_end(middle, side)
+				var b := _seal_end(middle, -side)
+				if a.is_finite() and b.is_finite() and not _seal_on_lair(hall, a, b):
+					found.append(PackedVector2Array([a, b]))
+					break
+			along += 8.0
+	return found
+
+
+## Whether a seal from a to b in `hall` would stand where the beast bursts out of its wall
+## or lands (BeastLair.covers()).
+func _seal_on_lair(hall: int, a: Vector2, b: Vector2) -> bool:
+	if beast_lair == null or beast_lair.hall != hall:
+		return false
+	var steps := maxi(1, ceili(a.distance_to(b) / 8.0))
+	for i in steps + 1:
+		if beast_lair.covers(a.lerp(b, float(i) / steps), SEAL_THICK * 0.5):
+			return true
+	return false
+
+
+## From the floor at `from` along `way` to SEAL_REACH: the first point well in the ice, INF
+## where there is none.
+func _seal_end(from: Vector2, way: Vector2) -> Vector2:
+	var gone := 0.0
+	while gone <= SEAL_REACH:
+		var at := from + way * gone
+		if wall_depth(at) > 8.0:
+			return at
+		gone += 4.0
+	return Vector2.INF
+
+
+## Closes the ways out across `list` (hall_seals()), none for an empty one: the way on foot
+## (path_distance) stops at them.
+func set_seals(list: Array[PackedVector2Array]) -> void:
+	seals = list
+	if _paths != null:
+		_paths.block(seals, SEAL_THICK)
 
 
 ## On the smooth ice of an icy passage: inside its corridor (and a little more), out of
@@ -611,6 +683,7 @@ func path_distance(point: Vector2) -> float:
 		return 0.0
 	if _paths == null:
 		_paths = NelvarCavePaths.new(self)
+		_paths.block(seals, SEAL_THICK)
 	return _paths.distance(path_origin, point)
 
 

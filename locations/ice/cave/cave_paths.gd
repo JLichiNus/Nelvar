@@ -16,6 +16,8 @@ var _walkable := PackedByteArray()
 ## The cell the distances are from; none yet.
 var _from := Vector2i(-1073741824, 0)
 var _distances := PackedFloat32Array()
+## Walkable cells closed by the seals now (block()).
+var _blocked := PackedInt32Array()
 
 
 ## Builds the walkable cells now, row by row on several cores.
@@ -40,6 +42,29 @@ func distance(origin: Vector2, point: Vector2) -> float:
 				var center := _origin + (Vector2(c) + Vector2(0.5, 0.5)) * CELL
 				best = minf(best, value + center.distance_to(point))
 	return best
+
+
+## Closes the cells along `seals` (segments `thick` wide, NelvarCaveData.set_seals()) and
+## opens those the last call closed; the distances are searched again.
+func block(seals: Array[PackedVector2Array], thick: float) -> void:
+	for index in _blocked:
+		_walkable[index] = 1
+	_blocked.clear()
+	# Two cells across at least: no diagonal step slips past.
+	var reach := thick * 0.5 + CELL * 0.75
+	for seal in seals:
+		var from := _cell_of(seal[0].min(seal[1]) - Vector2.ONE * reach).max(Vector2i.ZERO)
+		var to := _cell_of(seal[0].max(seal[1]) + Vector2.ONE * reach).min(_size - Vector2i.ONE)
+		for y in range(from.y, to.y + 1):
+			for x in range(from.x, to.x + 1):
+				var index := y * _size.x + x
+				if _walkable[index] == 0:
+					continue
+				var center := _origin + (Vector2(x, y) + Vector2(0.5, 0.5)) * CELL
+				if center.distance_to(Geometry2D.get_closest_point_to_segment(center, seal[0], seal[1])) <= reach:
+					_walkable[index] = 0
+					_blocked.append(index)
+	_from = Vector2i(-1073741824, 0)
 
 
 func _cell_of(point: Vector2) -> Vector2i:

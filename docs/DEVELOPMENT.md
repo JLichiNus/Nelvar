@@ -1350,6 +1350,20 @@ Playing it (`NelvarCaveMain`; the falls, the thin ice and the holes are the ice 
   cracks, a crack along the face at each stir and the breach once it is out. A preview
   holds it out of the tree until `_let_loose()`; at the cap the map says
   `HINT_CAP` once.
+- **Seals of the beast's hall** (`_watch_seals()`, `NelvarCaveSeal`,
+  `locations/ice/cave/cave_seal.gd`): once the fight has begun with the player and the
+  beast both in its hall, a wall of ice rises across each way out, so the fight never runs
+  into a passage too narrow for the beast. `NelvarCaveData.hall_seals()` finds them when
+  the beast is placed: per exit a segment across its passage `SEAL_SPARE` 40 past the
+  hall's outline, on plain floor off other halls, both ends found in the ice within
+  `SEAL_REACH` 220, and clear of the lair (`BeastLair.covers()`: a lair by a passage's
+  mouth puts the seal further in). Each seal rises once neither the beast's body nor the
+  player stands on it; small enemies on it are put on the hall's side. A seal is a `StaticBody2D` rectangle `SEAL_THICK` 28 thick on World and
+  Walls (the player, the beast — it crashes into one as into a wall —, shots, sight and the
+  tunnel's bump stop at it) and a row of y-sorted ice pillars that push up out of the
+  floor in 0.35–0.6 s. `set_seals()` closes the cells under them in `NelvarCavePaths`
+  (`block()`), so the spawner puts nothing behind them and the beast's dig out of a dead end
+  stays in. The beast's death (`defeated`) shatters them.
 - **Enemies:** Ice Hoppers (weight 3), Shield Bearers (weight 1, at most 2, only in
   halls: `spawn_room` 110), bands of 4–6 Snowballs (weight 1.5, at most 12 heads) and
   Iciclers (weight 2, at most 4) on the dark ceiling (`ceiling_at`: any hall or passage

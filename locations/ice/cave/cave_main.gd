@@ -20,7 +20,8 @@ extends NelvarLocation
 ## into them, and the spawner only puts them where the way on foot is short; the wind
 ## wave does not reach through the walls. The mini-boss, the Frozen Beast, sleeps in a face
 ## of the biggest cold hall (NelvarCaveData.beast_lair); its heartbeat and the old cracks on
-## the floor (NelvarCaveLair) give it away, an eruption under it tosses it.
+## the floor (NelvarCaveLair) give it away, an eruption under it tosses it; while it is
+## fought, walls of ice close the ways out of its hall (NelvarCaveSeal).
 ##
 ## Loading builds the floor's maps first, then paints what stands near the start on several
 ## cores (NelvarPaintQueue); the rest is painted while the game runs. The
@@ -53,6 +54,8 @@ const BEAST_SCENE := preload("res://enemies/frozen_beast/frozen_beast.tscn")
 const BOSS_HUD_STYLE := preload("res://locations/ice/common/boss_hud_style.tres")
 ## The meter stopped at the cap while the Frozen Beast lives.
 const HINT_CAP := "Пещера не отпустит, пока во льду бьётся сердце"
+const SEAL_RISE_SOUND := preload("res://assets/audio/sfx/beast_crack.tres")
+const SEAL_BREAK_SOUND := preload("res://assets/audio/sfx/beast_slab.tres")
 ## An eruption throws hoppers this far from the mouth, this hard.
 const BLAST_REACH := 110.0
 const BLAST_PUSH := 620.0
@@ -108,6 +111,14 @@ var _wall_lines := {}
 var beast: NelvarFrozenBeast
 var lair_node: NelvarCaveLair
 var _held_beast := false
+## The walls of ice across the ways out of its hall while it is fought (_watch_seals()), and
+## where they stand (NelvarCaveData.hall_seals()); none once it is dead. Once the hall is
+## closed (_sealing) a seal still down rises as soon as nobody big stands where it would.
+var seals: Array[NelvarCaveSeal] = []
+var _seal_lines: Array[PackedVector2Array] = []
+var _seal_up := PackedByteArray()
+var _sealing := false
+var _seals_done := false
 
 @onready var abyss: NelvarCloudSea = $Abyss
 @onready var depths: NelvarIceDepths = $Depths
@@ -210,11 +221,94 @@ func _beast() -> void:
 	beast.position = actors.to_local(lair.wall)
 	beast.stirred.connect(lair_node.stir)
 	beast.broke_out.connect(lair_node.breach)
+	beast.defeated.connect(_open_seals)
+	_seal_lines = data.hall_seals(lair.hall)
+	_seal_up.resize(_seal_lines.size())
+	_seal_up.fill(0)
+	if _seal_lines.size() < data.halls[lair.hall].exits.size():
+		push_warning("Ice cave %d: %d of %d ways out of the beast's hall cannot be sealed" % [
+			data.world_seed, data.halls[lair.hall].exits.size() - _seal_lines.size(), data.halls[lair.hall].exits.size()])
 	set_mini_boss(beast)
 	if visit.preview:
 		_held_beast = true
 	else:
 		actors.add_child(beast)
+
+
+## The fight has begun, the player and the beast are both in its hall: walls of ice rise
+## across its ways out, so the fight stays where the beast has room (the passages are too
+## narrow for it); they shatter when it dies (_open_seals()).
+func _watch_seals() -> void:
+	if _seals_done or beast == null or not beast.is_inside_tree() or player.health <= 0.0:
+		return
+	var hall := data.beast_lair.hall
+	if not _sealing:
+		if not beast.fighting() or data.hall_at(player.global_position) != hall:
+			return
+		var out := beast.state() in [NelvarFrozenBeast.State.WAKE, NelvarFrozenBeast.State.BURST]
+		if not out and data.hall_at(beast.global_position) != hall:
+			return
+		_sealing = true
+	var raised := false
+	for i in _seal_lines.size():
+		var line := _seal_lines[i]
+		if _seal_up[i] == 1 or not _seal_clear(line):
+			continue
+		_seal_up[i] = 1
+		raised = true
+		_push_off_seal(line)
+		var seal := NelvarCaveSeal.new()
+		seal.name = "Seal%d" % i
+		actors.add_child(seal)
+		seal.global_position = Vector2.ZERO
+		seal.setup(line[0], line[1], NelvarCaveData.SEAL_THICK, data, data.beast_lair.appearance_seed + i * 7919)
+		seals.append(seal)
+		NelvarOneShotSound.play(actors, SEAL_RISE_SOUND, (line[0] + line[1]) * 0.5, 0.0, 0.8, 0.0)
+	if raised:
+		var up: Array[PackedVector2Array] = []
+		for i in _seal_lines.size():
+			if _seal_up[i] == 1:
+				up.append(_seal_lines[i])
+		data.set_seals(up)
+
+
+## Neither the beast's body nor the player stands where the seal along `line` would rise.
+func _seal_clear(line: PackedVector2Array) -> bool:
+	var half := NelvarCaveData.SEAL_THICK * 0.5
+	return _to_segment(player.global_position, line) > half + 24.0 \
+		and _to_segment(beast.global_position, line) > half + beast.body_radius + 8.0
+
+
+## Small enemies standing where the seal along `line` rises are put on its side of the hall.
+func _push_off_seal(line: PackedVector2Array) -> void:
+	var half := NelvarCaveData.SEAL_THICK * 0.5
+	var shape := data.halls[data.beast_lair.hall].shape
+	var inward := (line[1] - line[0]).orthogonal().normalized()
+	var middle := (line[0] + line[1]) * 0.5
+	if shape.signed_distance(middle + inward * 40.0) < shape.signed_distance(middle - inward * 40.0):
+		inward = -inward
+	for enemy in NelvarEnemy.on_ground(get_tree()):
+		if enemy == beast:
+			continue
+		var point := enemy.global_position
+		var closest := Geometry2D.get_closest_point_to_segment(point, line[0], line[1])
+		if point.distance_to(closest) < half + 22.0:
+			enemy.global_position = closest + inward * (half + 26.0)
+
+
+func _to_segment(point: Vector2, line: PackedVector2Array) -> float:
+	return point.distance_to(Geometry2D.get_closest_point_to_segment(point, line[0], line[1]))
+
+
+## The beast is dead: the walls of ice across the ways out shatter.
+func _open_seals() -> void:
+	_seals_done = true
+	for seal in seals:
+		if is_instance_valid(seal):
+			NelvarOneShotSound.play(actors, SEAL_BREAK_SOUND, (seal.a + seal.b) * 0.5, 0.0, 0.9, 0.0)
+			seal.shatter()
+	seals.clear()
+	data.set_seals([] as Array[PackedVector2Array])
 
 
 ## The meter stops at the cap: the map says why (once).
@@ -602,6 +696,7 @@ func _physics_process(delta: float) -> void:
 	hazards.update_cracks(delta)
 	hazards.enemies()
 	_geysers()
+	_watch_seals()
 	snow_marks.set_clock(snow_clock)
 	snow_marks.track_player(player.global_position, player.is_airborne() or player.is_falling() or hazards.falling)
 	_melting(delta)

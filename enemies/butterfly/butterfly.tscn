@@ -14,7 +14,7 @@ height = 36.0
 
 [node name="Butterfly" type="CharacterBody2D" groups=["enemies"]]
 collision_layer = 8
-collision_mask = 129
+collision_mask = 1
 motion_mode = 1
 script = ExtResource("1_script")
 max_health = 55.0

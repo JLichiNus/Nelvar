@@ -18,8 +18,9 @@ func _init(world_data: NelvarWorldData, forest_data: NelvarForestData,
 	spawn_position = world.spawn_position
 
 
-## Off the islands and bridges is the sky. Enemies never get there: the brinks
-## (EDGE_LAYER) stop them.
+## Off the islands and bridges is the sky. The brinks (EDGE_LAYER) stop enemies that
+## walk; one that gets past them (a Runner's dash) falls, one that flies (a Butterfly)
+## crosses it.
 func fall_at(point: Vector2) -> int:
 	return Fall.NONE if world.is_walkable(point) else Fall.SKY
 

@@ -18,6 +18,11 @@ extends NelvarEnemy
 ## up, flaps or stalls, it does not. A wave in the windup or the flap catches its open
 ## wings and sends it tumbling; compression breaks off the windup. Before it notices the
 ## player it flutters from bush to bush (NelvarGround.resting_spots) and sits on them.
+##
+## The brinks do not stop it (its mask has no NelvarGround.EDGE_LAYER) and the sky does
+## not take it (is_airborne()): it may cross a gap or be blown over the clouds. Still it
+## keeps to the land: over it, it turns aside a little to stay there (_steer), and it
+## hangs, circles and sits only over land.
 
 const DUST_SCRIPT := preload("res://enemies/runner/runner_dust.gd")
 ## Art canvas in texels; PIVOT is the body's middle on it, at the Visual's origin.
@@ -27,6 +32,10 @@ const PIVOT := Vector2(20.0, 17.0)
 const STEER_ANGLES: Array[float] = [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.3, -2.3]
 ## Turns tried to bring the approach point back over land (a narrow bridge, a cape).
 const LAND_TURNS: Array[float] = [0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6]
+## Over land, it turns at most this far (radians) to stay over it; further, it crosses the sky.
+const LAND_DETOUR := 1.0
+## How far ahead it looks for land under its way.
+const LAND_LOOKAHEAD := 36.0
 
 enum State { IDLE, APPROACH, WINDUP, FLAP, STALL, DODGE, TUMBLE }
 enum Pose { SIT, FLY_0, FLY_1, FLY_2, FLY_3, OPEN, FLAP, STALL, TUMBLE }
@@ -279,6 +288,11 @@ func _on_hold() -> void:
 	_move_velocity = Vector2.ZERO
 
 
+## It flies: the sky past the brinks does not take it.
+func is_airborne() -> bool:
+	return true
+
+
 ## The state it is in (for tests and the console).
 func state() -> State:
 	return _state
@@ -337,7 +351,7 @@ func _update_idle(delta: float) -> void:
 		_move_velocity = Vector2.ZERO
 		return
 	_fly_toward(to, idle_speed, delta)
-	# A bush it cannot get to (across a gap): another one.
+	# A bush it cannot get to (behind trunks): another one.
 	_perch_stuck = _perch_stuck + delta if velocity.length() < idle_speed * 0.3 else 0.0
 	if _perch_stuck > 1.5:
 		_pick_perch()
@@ -378,7 +392,9 @@ func _pick_perch() -> void:
 			choices.append(at)
 	if choices.is_empty():
 		_perch = Vector2.INF
-		_home = global_position
+		# It circles over land: blown over the sky, round the last land it had.
+		if ground == null or ground.is_walkable(global_position):
+			_home = global_position
 		_perch_left = randf_range(perch_time.x, perch_time.y)
 		return
 	_perch = choices.pick_random()
@@ -458,12 +474,23 @@ func _separation() -> Vector2:
 	return push
 
 
+# Round trunks; over land, it turns up to LAND_DETOUR to keep land under its way, and
+# only past that takes the straight way over the sky.
 func _steer(direction: Vector2) -> Vector2:
+	var keep_land := ground != null and ground.is_walkable(global_position)
+	var first_free := Vector2.ZERO
 	for angle in STEER_ANGLES:
 		var candidate := direction.rotated(angle * _side)
-		if not test_move(global_transform, candidate * 20.0):
+		if test_move(global_transform, candidate * 20.0):
+			continue
+		if not keep_land:
 			return candidate
-	return direction
+		if first_free == Vector2.ZERO:
+			first_free = candidate
+		if absf(angle) <= LAND_DETOUR \
+				and ground.is_walkable(global_position + candidate * LAND_LOOKAHEAD):
+			return candidate
+	return first_free if first_free != Vector2.ZERO else direction
 
 
 func _start_windup() -> void:

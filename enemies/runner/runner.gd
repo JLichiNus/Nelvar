@@ -12,6 +12,10 @@ extends NelvarEnemy
 ##    Running into a trunk or a rock stuns it (stars over its head), and so
 ##    does an RMB wave that catches it crouching or dashing.
 ##
+## Walking, it keeps off the brinks of the air islands (NelvarGround.EDGE_LAYER); a dash
+## and its skid carry it past them, and over the sky it goes down through the clouds
+## (the map calls fall()): a player at a brink can sidestep and let it fly off.
+##
 ## Slower than a walking player, so it can be kited, but it catches up when
 ## the player stops to fight.
 
@@ -113,6 +117,8 @@ var _pose := -1
 var _eye := -1
 var _trail: NelvarWindProjectileTrail
 var _dust: NelvarRunnerDust
+## Gone off a brink (fall()): it dies going down, not with a puff of feathers.
+var _fell := false
 
 @onready var shadow_sprite: Sprite2D = $Shadow/Sprite
 @onready var legs: Sprite2D = $Visual/Legs
@@ -228,6 +234,11 @@ func is_stunned() -> bool:
 func _enter(state: State, time: float = 0.0) -> void:
 	_state = state
 	_state_time = time
+	# The brinks stop it, except in a dash and its skid.
+	if state == State.DASH or state == State.SKID:
+		collision_mask &= ~NelvarGround.EDGE_LAYER
+	else:
+		collision_mask |= NelvarGround.EDGE_LAYER
 	queue_redraw()
 	stars.queue_redraw()
 
@@ -386,18 +397,13 @@ func _update_hold(delta: float) -> void:
 		_kick(Vector2(-0.1, 0.12))
 
 
-# A dash into a trunk or a rock: it bounces off and sits dazed. At a brink
-# (NelvarGround.EDGE_LAYER: an island's shore, a bridge's side) it only brakes.
+# A dash into a trunk or a rock: it bounces off and sits dazed. The brinks do not
+# stop a dash (_enter): it runs on into the sky.
 func _check_collisions() -> void:
 	if _state != State.DASH:
 		return
 	for i in get_slide_collision_count():
-		var collision := get_slide_collision(i)
-		var normal := collision.get_normal()
-		var edge := collision.get_collider() as CollisionObject2D
-		if edge != null and edge.collision_layer & NelvarGround.EDGE_LAYER != 0:
-			_start_skid()
-			return
+		var normal := get_slide_collision(i).get_normal()
 		if normal.dot(_dash_dir) < -0.55:
 			_knockback_velocity = normal * bonk_bounce
 			_stun(bonk_stun, true)
@@ -568,11 +574,22 @@ func _break_off() -> void:
 	_cancel_dash()
 
 
-# A puff of feathers and a little jump, and it is gone.
+## Off a brink into the sky: it goes down through the clouds.
+func fall() -> void:
+	if not is_dead():
+		_fell = true
+	super()
+
+
+# A puff of feathers and a little jump, and it is gone; off a brink, it drops away
+# below, fluttering, into the pale clouds.
 func _on_death() -> void:
 	_move_velocity = Vector2.ZERO
 	queue_redraw()
 	stars.queue_redraw()
+	if _fell:
+		_drop_away()
+		return
 	var colors := [base_color, light_color, shade_color, crest_color]
 	for i in 14:
 		var out := Vector2.from_angle(randf() * TAU)
@@ -586,6 +603,24 @@ func _on_death() -> void:
 	tween.tween_property(visual, "scale", visual.scale * 1.25, death_duration)
 	tween.tween_property(visual, "modulate:a", 0.0, death_duration)
 	tween.tween_property(shadow, "modulate:a", 0.0, death_duration)
+	tween.chain().tween_callback(_finish_death)
+
+
+func _drop_away() -> void:
+	var colors := [base_color, light_color, shade_color]
+	for i in 6:
+		_dust.emit(global_position + Vector2(randf_range(-8, 8), -12.0),
+			Vector2(randf_range(-40, 40), randf_range(-90, -40)),
+			colors[i % colors.size()], randf_range(0.6, 0.9), 1, -30.0, randf_range(12.0, 24.0))
+	_set_look(Pose.DASH, Eye.DIZZY)
+	var time := maxf(death_duration, 0.75)
+	var tween := create_tween().set_parallel(true)
+	tween.tween_property(visual, "position:y", visual.position.y + 90.0, time) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_property(visual, "scale", visual.scale * 0.25, time) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_property(visual, "modulate", Color(0.86, 0.92, 1.0, 0.0), time)
+	tween.tween_property(shadow, "modulate:a", 0.0, 0.15)
 	tween.chain().tween_callback(_finish_death)
 
 

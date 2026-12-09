@@ -160,6 +160,41 @@ func _check_lair(data: NelvarCaveData) -> void:
 		and data.wall_depth(lair.wall) > 20.0 and data.wall_depth(lair.rest) < -40.0 and thin and crowded == 0,
 		context + "hall zone %d %.0f from the start, wall depth %.0f, rest depth %.0f, thin ice near %s, %d crowding it" % [
 		hall.zone, far, data.wall_depth(lair.wall), data.wall_depth(lair.rest), thin, crowded])
+	# The seals for its fight: one across each way out, and past them (just past each, the
+	# halls next door) no way on foot.
+	var seals := data.hall_seals(lair.hall)
+	var beyond := PackedVector2Array()
+	for seal in seals:
+		var middle := (seal[0] + seal[1]) * 0.5
+		var out := (seal[1] - seal[0]).orthogonal().normalized()
+		if hall.shape.signed_distance(middle + out * 60.0) > hall.shape.signed_distance(middle - out * 60.0):
+			out = -out
+		for reach in [70.0, 100.0, 130.0]:
+			if data.wall_depth(middle + out * reach) < -24.0:
+				beyond.append(middle + out * reach)
+				break
+	for p in hall.exits:
+		var passage := data.passages[p]
+		beyond.append(data.halls[passage.to if passage.from == lair.hall else passage.from].shape.center)
+	data.path_origin = lair.rest
+	var open_before := 0
+	for point in beyond:
+		open_before += int(data.path_distance(point) < INF)
+	data.set_seals(seals)
+	var open_after := 0
+	for point in beyond:
+		open_after += int(data.path_distance(point) < INF)
+	data.set_seals([] as Array[PackedVector2Array])
+	data.path_origin = Vector2.INF
+	var on_lair := 0
+	for seal in seals:
+		for t in 21:
+			if lair.covers(seal[0].lerp(seal[1], t / 20.0), NelvarCaveData.SEAL_THICK * 0.5):
+				on_lair += 1
+				break
+	_check(seals.size() == hall.exits.size() and open_before > 0 and open_after == 0 and on_lair == 0,
+		context + "%d seals for %d ways out (%d on the lair), %d of %d walkable to before them, %d after" % [
+		seals.size(), hall.exits.size(), on_lair, open_before, beyond.size(), open_after])
 
 
 func _fingerprint(data: NelvarCaveData) -> int:
@@ -451,6 +486,7 @@ func _check_scene() -> void:
 	await _check_wave(game, data, player)
 	await _check_geyser(game, data, player)
 	_check_spawner(game, data, player)
+	await _check_seals(game, data, player)
 	var key := InputEventKey.new()
 	key.keycode = KEY_F3
 	key.pressed = true
@@ -903,6 +939,36 @@ func _check_geyser(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> vo
 
 ## The spawner only picks points close by on foot; a Shield Bearer (spawn_room) only in
 ## the halls, never in a passage.
+## The fight begun with the player in the Frozen Beast's hall: walls of ice rise across its
+## ways out, solid to a ray across them; its death shatters them.
+func _check_seals(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> void:
+	var beast: NelvarFrozenBeast = game.beast
+	if beast == null:
+		_skip("seals (no lair)")
+		return
+	var lair := data.beast_lair
+	await _place(player, lair.rest + lair.face * NelvarCaveLairStage.LAIR_FLOOR_AHEAD)
+	beast.begin_fight()
+	await physics_frame
+	await physics_frame
+	var lines: Array[PackedVector2Array] = game._seal_lines
+	var space := player.get_world_2d().direct_space_state
+	var solid := 0
+	for line in lines:
+		var middle := (line[0] + line[1]) * 0.5
+		var across := (line[1] - line[0]).orthogonal().normalized() * 40.0
+		var hit := space.intersect_ray(PhysicsRayQueryParameters2D.create(middle + across, middle - across,
+			NelvarObstacle.WORLD_LAYER))
+		if not hit.is_empty() and (hit.collider as Node).get_parent() is NelvarCaveSeal:
+			solid += 1
+	var raised: int = game.seals.size()
+	beast.take_damage(beast.max_health * 10.0)
+	await physics_frame
+	_check(not lines.is_empty() and raised == lines.size() and solid == lines.size() and game.seals.is_empty()
+		and data.seals.is_empty(), "Seals: %d raised, %d solid of %d, %d left after the beast's death" % [
+		raised, solid, lines.size(), game.seals.size()])
+
+
 func _check_spawner(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> void:
 	player.global_position = data.spawn_position
 	data.path_origin = data.spawn_position
