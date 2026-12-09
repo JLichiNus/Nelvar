@@ -12,7 +12,8 @@ extends RefCounted
 ## under the ground line is not drawn) and moves its legs. The model is turned to the way it
 ## looks and drawn into a depth buffer by casting a ray per texel at each part, lit by the
 ## part's normal; the outline goes round it (thick, so the white beast does not melt into the
-## ice) and between two parts where one passes well in front of the other.
+## ice) and between two parts where one passes well in front of the other, but not between
+## the trunk's own (TORSO): hump, trunk and rump read as one body, not as balls.
 ##
 ## Its three slabs of ice (the hump, the left and the right shoulder) are drawn into images
 ## of their own over the body, in the same depth: the beast shows each as a sprite and hides
@@ -33,9 +34,11 @@ const EDGE_DEPTH := 2.6
 const PITCH_PIVOT := Vector3(-16.0, 0.0, 10.0)
 const ROLL_PIVOT := Vector3(-4.0, 0.0, 17.0)
 ## Where the slabs sit on the body (model coords) and their radii.
-const SLAB_CENTERS: Array[Vector3] = [Vector3(7.0, 0.0, 34.5), Vector3(12.0, -12.5, 24.0), Vector3(12.0, 12.5, 24.0)]
+const SLAB_CENTERS: Array[Vector3] = [Vector3(7.0, 0.0, 27.5), Vector3(12.0, -12.5, 22.5), Vector3(12.0, 12.5, 22.5)]
 const SLAB_RADII: Array[Vector3] = [Vector3(8.0, 7.0, 4.2), Vector3(6.5, 3.6, 5.8), Vector3(6.5, 3.6, 5.8)]
 const EYES: Array[Vector3] = [Vector3(11.0, -5.2, 1.2), Vector3(11.0, 5.2, 1.2)]
+## Rig slot of the trunk's parts: no outline between them.
+const TORSO := -2
 
 enum Part { NONE, FUR, STRAND, BELLY, HORN, TIP, CLAW, NOSE, EYE, SLAB }
 ## Leg modes (LOOKS[pose][2]).
@@ -106,7 +109,7 @@ class Rig:
 	var centers := PackedVector3Array()
 	var axes: Array[Basis] = []
 	var parts := PackedInt32Array()
-	## -1 for the body's parts, the slot of a slab.
+	## -1 for the body's parts, TORSO for the trunk's, the slot of a slab.
 	var slots := PackedInt32Array()
 	var from := PackedVector3Array()
 	var to := PackedVector3Array()
@@ -309,9 +312,9 @@ static func _build(rig: Rig, p: Array) -> void:
 	rig.clip = 0.0 if sink > 0.0 else -INF
 	rig.xf = frame
 	# The body: a long low trunk, the bison's hump over the shoulders, the rump, the belly.
-	rig.ellipsoid(Vector3(-4.0, 0.0, 17.0), Vector3(22.0, 14.5, 12.0), Part.FUR)
-	rig.ellipsoid(Vector3(8.0, 0.0, 25.0), Vector3(13.0, 12.5, 11.0), Part.FUR)
-	rig.ellipsoid(Vector3(-18.0, 0.0, 18.0), Vector3(11.0, 12.5, 10.0), Part.FUR)
+	rig.ellipsoid(Vector3(-4.0, 0.0, 17.0), Vector3(22.0, 14.5, 12.0), Part.FUR, Basis.IDENTITY, TORSO)
+	rig.ellipsoid(Vector3(7.0, 0.0, 21.0), Vector3(17.0, 12.5, 8.0), Part.FUR, Basis.IDENTITY, TORSO)
+	rig.ellipsoid(Vector3(-15.0, 0.0, 17.0), Vector3(13.0, 11.0, 8.0), Part.FUR, Basis.IDENTITY, TORSO)
 	rig.ellipsoid(Vector3(-2.0, 0.0, 10.5), Vector3(18.0, 10.0, 5.0), Part.BELLY)
 	rig.cone(Vector3(-28.0, 0.0, 20.0), Vector3(-32.0, 0.0, 15.0), 2.0, 1.0, Part.FUR)
 	# The slabs of ice: the hump and both shoulders.
@@ -430,6 +433,9 @@ static func _render(look: Look, rig: Rig, turn: Basis) -> Array:
 	parts.resize(count)
 	var lights := PackedFloat32Array()
 	lights.resize(count)
+	# 1 where the trunk's parts (TORSO) are in front.
+	var torso := PackedByteArray()
+	torso.resize(count)
 	# The slabs on their own: depth, slot (-1 none), light.
 	var slab_depth := PackedFloat32Array()
 	slab_depth.resize(count)
@@ -494,6 +500,7 @@ static func _render(look: Look, rig: Rig, turn: Basis) -> Array:
 							and normal.dot(light) < 0.75:
 						shown = Part.STRAND
 					parts[k] = shown
+					torso[k] = 1 if slot == TORSO else 0
 					lights[k] = normal.dot(light) + (0.6 if pow(maxf(normal.dot(half), 0.0), 18.0) > 0.5 else 0.0)
 	for i in rig.cone_parts.size():
 		var a3 := view * rig.from[i]
@@ -528,20 +535,21 @@ static func _render(look: Look, rig: Rig, turn: Basis) -> Array:
 					continue
 				depth[k] = z
 				parts[k] = part
+				torso[k] = 0
 				var normal := Vector3(off.x, off.y, rise) / maxf(r, 0.001)
 				lights[k] = normal.dot(light) + (0.6 if pow(maxf(normal.dot(half), 0.0), 14.0) > 0.5 else 0.0)
 	# A slab a body part now passes in front of is hidden there.
 	for k in count:
 		if slab_slot[k] >= 0 and depth[k] >= slab_depth[k]:
 			slab_slot[k] = -1
-	var result: Array = [_colour(look, size, depth, parts, lights)]
+	var result: Array = [_colour(look, size, depth, parts, lights, torso)]
 	for slot in SLABS:
 		result.append(_colour_slab(look, size, slab_slot, slab_depth, slab_light, slot))
 	return result
 
 
 static func _colour(look: Look, size: Vector2i, depth: PackedFloat32Array, parts: PackedInt32Array,
-		lights: PackedFloat32Array) -> Image:
+		lights: PackedFloat32Array, torso: PackedByteArray) -> Image:
 	var image := Image.create(size.x, size.y, false, Image.FORMAT_RGBA8)
 	var near: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 	var round_near: Array[Vector2i] = [Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(1, 1), Vector2i(0, 2)]
@@ -555,7 +563,8 @@ static func _colour(look: Look, size: Vector2i, depth: PackedFloat32Array, parts
 				if n.x < 0 or n.y < 0 or n.x >= size.x or n.y >= size.y:
 					continue
 				var j := n.y * size.x + n.x
-				if parts[j] != Part.NONE and (part == Part.NONE or depth[j] > depth[k] + EDGE_DEPTH):
+				if parts[j] != Part.NONE and (part == Part.NONE or depth[j] > depth[k] + EDGE_DEPTH \
+						and (torso[j] == 0 or torso[k] == 0)):
 					line = true
 					break
 			# The outline outside is thick: the corners too, and a second texel under it.
