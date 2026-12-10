@@ -5,7 +5,8 @@ extends RefCounted
 ## whether something holds the player here and whether the spot is safe to come back to
 ## (update()); a step over nothing holds for a moment (the coyote time: narrow gaps are
 ## crossed at a run), then the map calls fall(): the player goes down, comes back where
-## they last stood safely, hurt, and the first fall with a given hint says it.
+## they last stood safely, hurt (unless their falls_hurt is off: Air's Невесомость), and the
+## first fall with a given hint says it.
 
 var player: NelvarPlayer
 ## Whose tree times the fall and whose say() shows the hints.
@@ -75,7 +76,8 @@ func fall(tint: Color, damage: float, hint := "") -> bool:
 	if not is_instance_valid(host) or not is_instance_valid(player):
 		return false
 	player.recover_at(spot.call() if spot.is_valid() else safe_position)
-	player.take_damage(damage)
+	if player.falls_hurt:
+		player.take_damage(damage)
 	if not hint.is_empty() and not _hinted.has(hint):
 		_hinted[hint] = true
 		host.say(hint)

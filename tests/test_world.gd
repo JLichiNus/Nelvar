@@ -141,7 +141,8 @@ func _check_gameplay() -> void:
 			"The fall from a coast did not bring the player back on firm ground")
 		_check(player.position.distance_to(inside) < 70.0,
 			"The fall from a coast brought the player back far away")
-		_check(player.health < health, "The fall from a coast did no damage")
+		# Air's Невесомость: its falls cost no health (test_void checks a fall that hurts).
+		_check(player.health == health, "The Air Wanderer's fall from a coast hurt it")
 		tested_shore = true
 		break
 	_check(tested_shore, "No suitable coast for the physics test")

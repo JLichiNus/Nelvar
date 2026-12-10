@@ -40,7 +40,7 @@ var _message_tween: Tween
 
 
 func _enter_tree() -> void:
-	for path: NodePath in [^"HUD/DamageVignette", ^"HUD/HealthBar", ^"HUD/AbilityBar", ^"HUD/SoulBar", ^"HUD/MomentumBar",
+	for path: NodePath in [^"HUD/DamageVignette", ^"HUD/HealthBar", ^"HUD/AbilityBar", ^"HUD/SoulBar",
 			^"HUD/LevelLine", ^"MutationHud"]:
 		get_node(path).set(&"player", player)
 	(get_node(^"PauseMenu") as NelvarPauseMenu).reality = reality
@@ -118,7 +118,7 @@ func show_rejection(rejection: NelvarRejection, state: NelvarRejectionState) -> 
 ## choice comes up any more).
 func hide_hud(duration: float) -> void:
 	for path: NodePath in [^"HUD/DamageVignette", ^"HUD/Margin", ^"HUD/HealthBar", ^"HUD/AbilityBar", ^"HUD/SoulBar",
-			^"HUD/MomentumBar", ^"HUD/LevelLine", ^"HUD/IntoleranceBar"]:
+			^"HUD/LevelLine", ^"HUD/IntoleranceBar"]:
 		var item := get_node_or_null(path) as CanvasItem
 		if item != null:
 			create_tween().tween_property(item, "modulate:a", 0.0, duration)

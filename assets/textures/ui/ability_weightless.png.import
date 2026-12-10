@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://3787myby4ocj"
-path="res://.godot/imported/ability_momentum.png-6ed29a8022a15e8c6cd03da0046ba091.ctex"
+uid="uid://blvbb5q3tgvrs"
+path="res://.godot/imported/ability_weightless.png-db0a9a7b055e518f4ccf9ab8e47c99fc.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/textures/ui/ability_momentum.png"
-dest_files=["res://.godot/imported/ability_momentum.png-6ed29a8022a15e8c6cd03da0046ba091.ctex"]
+source_file="res://assets/textures/ui/ability_weightless.png"
+dest_files=["res://.godot/imported/ability_weightless.png-db0a9a7b055e518f4ccf9ab8e47c99fc.ctex"]
 
 [params]
 

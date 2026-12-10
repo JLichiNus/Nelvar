@@ -53,12 +53,11 @@ func _check_location(location: NelvarLocationDef) -> void:
 		game.queue_free()
 		await process_frame
 		return
-	for widget in [^"HUD/DamageVignette", ^"HUD/HealthBar", ^"HUD/AbilityBar", ^"HUD/SoulBar", ^"HUD/MomentumBar",
+	for widget in [^"HUD/DamageVignette", ^"HUD/HealthBar", ^"HUD/AbilityBar", ^"HUD/SoulBar",
 			^"HUD/LevelLine", ^"MutationHud"]:
 		_check(ui.get_node(widget).get(&"player") == player, "%s: %s is not bound to the player" % [name, widget])
 	_check((ui.get_node(^"HUD/AbilityBar") as Control).visible and player.abilities().size() == 4, "%s: Air ability bar" % name)
 	_check(not (ui.get_node(^"HUD/SoulBar") as Control).visible, "%s: Air soul bar visible" % name)
-	_check((ui.get_node(^"HUD/MomentumBar") as Control).visible, "%s: Air momentum bar hidden" % name)
 	_check_air_body(name, player)
 	# The Rejection and its meter on the elemental maps, neither in the Void.
 	var bar: Node = ui.get_node_or_null(^"HUD/IntoleranceBar")
@@ -224,8 +223,8 @@ func _check_wanderer_choice() -> void:
 	for ability_slot in panel._ability_slots:
 		if ability_slot.visible:
 			ids.append(ability_slot.ability.id)
-	_check(ids == [&"momentum", &"primary", &"wave", &"flight", &"compression"],
-		"The card does not show Air's Напор and its four abilities: %s" % [ids])
+	_check(ids == [&"weightless", &"primary", &"wave", &"flight", &"compression"],
+		"The card does not show Air's Невесомость and its four abilities: %s" % [ids])
 	await _check_hints_fit(menu, panel)
 	var earth: Button = panel._slots[NelvarWanderers.SCULPTOR]
 	earth.grab_focus()
@@ -298,12 +297,11 @@ func _check_wanderer_swap(location: NelvarLocationDef) -> void:
 		game.queue_free()
 		await process_frame
 		return
-	for widget in [^"HUD/DamageVignette", ^"HUD/HealthBar", ^"HUD/AbilityBar", ^"HUD/SoulBar", ^"HUD/MomentumBar",
+	for widget in [^"HUD/DamageVignette", ^"HUD/HealthBar", ^"HUD/AbilityBar", ^"HUD/SoulBar",
 			^"HUD/LevelLine", ^"MutationHud"]:
 		_check(game.ui.get_node(widget).get(&"player") == player, "%s: %s is not bound to the Devourer" % [name, widget])
 	_check((game.ui.get_node(^"HUD/AbilityBar") as CanvasItem).visible and player.abilities() == [&"swipe", &"brand", &"dash", &"exodus"], "%s: Devourer ability bar" % name)
 	_check((game.ui.get_node(^"HUD/SoulBar") as CanvasItem).visible, "%s: Devourer soul bar hidden" % name)
-	_check(not (game.ui.get_node(^"HUD/MomentumBar") as CanvasItem).visible, "%s: Devourer momentum bar visible" % name)
 	if game.enemy_spawner != null:
 		_check(game.enemy_spawner.player == player, "%s: the spawner hunts someone else" % name)
 	_check((player.get_node(^"Mutations") as NelvarMutationDirector).player_version == NelvarMutation.Version.FIRE,

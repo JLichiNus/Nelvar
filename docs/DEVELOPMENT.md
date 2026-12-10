@@ -96,6 +96,11 @@ keep only the arcs' leading edges solid; behind them run streaks of wind.
 display, and a headless compositor keeps the window off the screen (the command is in the
 script). Run it with `--fixed-fps 60`, or the slow screenshots stretch the time between frames.
 
+Air's passive, **Невесомость** (GDD §2.2.3), is one export: `NelvarPlayer.falls_hurt`, true by
+default and false in `player.tscn`. `NelvarFallGuard.fall()` (`locations/shared/fall_guard.gd`),
+which every map's fall goes through, skips the damage when it is off.
+
+
 The player reads its characteristics from `NelvarStats`
 (`mutations/stats.gd`) instead of its own exports, so that mutations can change
 them. The exports are only the base values.
@@ -1043,7 +1048,6 @@ godot --headless --path . --script tests/test_runner.gd
 godot --headless --path . --script tests/test_hopper.gd
 godot --headless --path . --script tests/test_devourer.gd
 godot --headless --path . --script tests/test_sculptor.gd
-godot --headless --path . --script tests/test_momentum.gd
 godot --headless --path . --script tests/test_settings.gd
 godot --headless --path . --script tests/test_ui.gd
 ```

@@ -6,7 +6,7 @@ extends NelvarWandererBody
 ##
 ## Смерч играет ожидание или ход: вперёд, назад, вправо или влево от взгляда (move_f,
 ## move_b, move_r, move_l, в полёте fly_*) — хвост тянется против хода, так что Вихрь,
-## который пятится и стреляет, выглядит пятящимся. Бег и Напор раскручивают смерч.
+## который пятится и стреляет, выглядит пятящимся. Бег раскручивает смерч.
 ## Торс играет ожидание, ход вперёд (move), полёт (fly) — кадр в кадр со смерчем — или
 ## атаку поверх них; доиграв её, возвращается к ним. Тычки ЛКМ чередуют кулаки
 ## (attack_primary_r, attack_primary_l). Корпус парит над смерчем, качаясь на тексель.
@@ -37,7 +37,6 @@ var _attack := &""
 # Следующий тычок — левым.
 var _left_jab := false
 var _hover_time := 0.0
-var _momentum := 0.0
 var _running := false
 
 @onready var vortex_sprite: AnimatedSprite2D = $Vortex
@@ -116,12 +115,6 @@ func set_attack_rate(rate: float) -> void:
 	torso_sprite.speed_scale = rate
 
 
-## Напор (0..1): the vortex spins faster, up to twice at full.
-func set_momentum(share: float) -> void:
-	_momentum = share
-	_update_spin()
-
-
 func fall(duration: float, tint: Color) -> void:
 	wind_trail.emitting = false
 	super(duration, tint)
@@ -139,7 +132,7 @@ func die() -> void:
 
 
 func _update_spin() -> void:
-	vortex_sprite.speed_scale = (1.0 + _momentum) * (RUN_SPIN if _running else 1.0)
+	vortex_sprite.speed_scale = RUN_SPIN if _running else 1.0
 
 
 # Анимация `base` в текущем ракурсе. Смена ракурса или вида хода продолжает с того же

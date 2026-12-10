@@ -91,6 +91,9 @@ const AIR_STATS: Array[StringName] = [
 ## Percent of every hit it shrugs off (the Soul Devourer has 20); mutations change it, but
 ## it never goes past MAX_ARMOR — no Wanderer becomes untouchable.
 @export var armor: float = 0.0
+## A fall (the abyss, water, lava: NelvarFallGuard) costs health. Air's passive Невесомость
+## (GDD §2.2.3) turns it off in player.tscn.
+@export var falls_hurt: bool = true
 
 @export_category("Camera")
 ## Zoom out at most 2x from the starting camera zoom (1.15).
@@ -176,8 +179,6 @@ var _shown_health := 0
 @onready var attacks: NelvarPlayerAttacks = get_node_or_null(^"Attacks")
 ## Air's sounds; null on another Wanderer.
 @onready var sounds: NelvarPlayerSounds = get_node_or_null(^"Sounds")
-## Air's passive, Напор (GDD §2.2.3); null on another Wanderer.
-@onready var momentum: NelvarPlayerMomentum = get_node_or_null(^"Momentum")
 
 
 ## The run this player belongs to (its map, before the player enters the tree).
@@ -248,8 +249,6 @@ func _update_sounds(delta: float) -> void:
 ## Air's kit, every frame: the cooldowns run, the keys fire the shot, the wave and the
 ## compression and lift the flight.
 func _use_abilities(delta: float) -> void:
-	momentum.update(delta)
-	body_visual.set_momentum(momentum.share())
 	attacks.cool_down(delta)
 	body_visual.set_attack_rate(attack_rate)
 	if no_cooldowns:
@@ -321,8 +320,6 @@ func _physics_process(delta: float) -> void:
 		speed_multiplier *= stats.value(&"flight_speed")
 	if is_low_health():
 		speed_multiplier *= 1.0 + stats.value(&"low_health_speed") / 100.0
-	if momentum != null:
-		speed_multiplier *= momentum.speed_multiplier()
 	var target_velocity := direction * stats.value(&"move_speed") * speed_multiplier * move_scale \
 		* ability_speed_scale
 	# Mutations change acceleration and braking together.

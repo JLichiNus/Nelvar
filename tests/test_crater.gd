@@ -3,7 +3,7 @@ extends "res://tests/support/nelvar_test.gd"
 ## out most of the lake and stones between them, never touching the shore or each other,
 ## drifting slowly and making a way on foot from the shore to the middle, some stones
 ## sinking; geysers and things on the rock), the ground and light maps, the floes' masks,
-## and the real scene: a step into the lava is a fall that throws the player back hurt (onto the floe
+## and the real scene: a step into the lava is a fall that throws the player back (hurt, but Air has Невесомость) (onto the floe
 ## they last stood on safely, if it never sinks), the summit's edge holds them, a floe holds and carries
 ## them unharmed, a sinking floe takes them down, geysers throw them, splashes burn,
 ## hoppers die in the lava, off the edge and on a sinking floe.
@@ -398,7 +398,8 @@ func _check_floe(game: Node, data: NelvarCraterData, player: NelvarPlayer) -> vo
 func _check_falls(game: Node, data: NelvarCraterData, player: NelvarPlayer) -> void:
 	var angle := _plain_angle(data)
 	var inward := -Vector2.from_angle(angle)
-	# Walking into the lava: a moment over it, then a fall; back on the rim, hurt.
+	# Walking into the lava: a moment over it, then a fall; back on the rim, unhurt (Air's
+	# Невесомость).
 	var start := _rim(data, angle, 0.35)
 	_reset(player, start)
 	for i in 8:
@@ -409,7 +410,7 @@ func _check_falls(game: Node, data: NelvarCraterData, player: NelvarPlayer) -> v
 	await _fast_wait(1.0)
 	_restore_floes(data, floes)
 	_check(game.burns == burns + 1, "Walking into the lava was not a fall")
-	_check(player.health <= player.max_health - _rule("LAVA_DAMAGE") + 0.5, "The lava did no damage")
+	_check(player.health == player.max_health, "The lava hurt the Air Wanderer")
 	_check(data.lava_depth(player.global_position) < -NelvarPlayer.BODY_RADIUS and data.rim_depth(player.global_position) > 0.0,
 		"The player did not come back on the rim")
 	_check(not player.is_falling(), "The player did not come back from the lava")

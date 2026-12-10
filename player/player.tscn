@@ -1,4 +1,4 @@
-[gd_scene load_steps=22 format=3 uid="uid://dcaj77phiguvn"]
+[gd_scene load_steps=21 format=3 uid="uid://dcaj77phiguvn"]
 
 [ext_resource type="Script" uid="uid://4psdfeenr6lm" path="res://player/player.gd" id="1_oul6g"]
 [ext_resource type="PackedScene" path="res://attacks/wind_projectile/wind_projectile.tscn" id="2_projectile"]
@@ -16,7 +16,6 @@
 [ext_resource type="Script" path="res://player/player_body.gd" id="14_body"]
 [ext_resource type="Script" path="res://player/player_attacks.gd" id="15_attacks"]
 [ext_resource type="Script" path="res://player/player_sounds.gd" id="16_sounds"]
-[ext_resource type="Script" path="res://player/player_momentum.gd" id="17_momentum"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_player"]
 radius = 14.0
@@ -37,6 +36,7 @@ motion_mode = 1
 collision_layer = 2
 collision_mask = 49
 script = ExtResource("1_oul6g")
+falls_hurt = false
 
 [node name="WindTrail" type="CPUParticles2D" parent="."]
 position = Vector2(0, -6)
@@ -119,9 +119,6 @@ script = ExtResource("15_attacks")
 projectile_scene = ExtResource("2_projectile")
 wave_scene = ExtResource("3_wave")
 compression_scene = ExtResource("4_compression")
-
-[node name="Momentum" type="Node" parent="."]
-script = ExtResource("17_momentum")
 
 [node name="Sounds" type="Node" parent="."]
 script = ExtResource("16_sounds")

@@ -153,6 +153,8 @@ func _check_gameplay(first_walk: int, walks: int, fights: bool) -> void:
 		var here := data.debris[data.route[index]]
 		var there := data.debris[data.route[index + 1]]
 		player.global_position = here.position
+		# Air's Невесомость spares it: a Wanderer without it is hurt by a fall.
+		player.falls_hurt = true
 		await _wait_frames(2)
 		_check(not await _cross(game, here, there, NelvarVoidData.Gap.STEP),
 			"Walking straight over a leap did not fail")

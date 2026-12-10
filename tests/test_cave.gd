@@ -511,8 +511,8 @@ func _check_falls(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> voi
 		await _push(player, direction, 1.0, false, 120, func() -> bool: return player.is_falling())
 		_check(player.is_falling(), "Stepping off into a drop (%d) did not drop the player" % kind)
 		await _fast_wait(game.FALL_TIME + 0.6)
-		_check(game.falls + game.plunges == before + 1 and not player.is_falling() and player.health < player.max_health
-			and data.is_safe_spot(player.global_position), "The player did not come back hurt on safe ground (%d)" % kind)
+		_check(game.falls + game.plunges == before + 1 and not player.is_falling() and player.health == player.max_health
+			and data.is_safe_spot(player.global_position), "The player did not come back unhurt on safe ground (%d)" % kind)
 	# A narrow place of a chasm is crossed at a run.
 	var narrow := _narrow_spot(data)
 	_check(not narrow.is_empty(), "No narrow place of a chasm to run over")
