@@ -110,7 +110,8 @@ func _burn() -> void:
 		if tongue[1] >= LIFETIME:
 			continue
 		for target in NelvarDevourerHits.in_ellipse(world, tongue[0], Vector2(BURN_RADIUS, BURN_RADIUS * 0.7)):
-			if burnt.has(target) or not NelvarDevourerHits.is_enemy(target):
+			if burnt.has(target) or not NelvarDevourerHits.is_enemy(target) \
+					or NelvarDevourerHits.is_overhead(target):
 				continue
 			burnt.append(target)
 			NelvarDevourerHits.strike(devourer, target, damage, false)

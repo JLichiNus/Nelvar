@@ -2411,6 +2411,242 @@ def objective_done(_variant: int) -> np.ndarray:
     return soft_edges(finish(out, -6.0), 0.003, 0.1)
 
 
+# --- the Sky Jelly ------------------------------------------------------------
+
+def jelly_tone(t: np.ndarray, freq, wobble: float, rng: np.random.Generator) -> np.ndarray:
+    """A soft, round, watery voice: a sine and its octave, gently wobbling."""
+    f = np.broadcast_to(np.asarray(freq, dtype=float), t.shape) * (1.0 + wobble * wander(t, rng, 3.0))
+    phase = 2 * np.pi * np.cumsum(f) / RATE
+    return np.sin(phase) + 0.35 * np.sin(2 * phase + 0.3) + 0.12 * np.sin(3 * phase)
+
+
+def jelly_hum(_variant: int) -> np.ndarray:
+    """Its hum over the lair (a loop): a low, breathing drone with a slow shimmer."""
+    rng = np.random.default_rng(91000)
+    t = seconds(4.8)
+    drone = jelly_tone(t, 58.0, 0.03, rng) + 0.5 * jelly_tone(t, 87.0, 0.04, rng)
+    breath = 0.75 + 0.25 * np.sin(2 * np.pi * t / 2.4)
+    shimmer = bandpass(rng.standard_normal(t.size), 1400.0, 2.0) * (0.5 + 0.5 * wander(t, rng, 0.8))
+    shimmer /= np.max(np.abs(shimmer))
+    sound = svf(drone, 300.0, 0.7, "low") * breath + 0.05 * shimmer
+    return seamless(finish(sound, -8.0), 0.4)
+
+
+def jelly_sift(variant: int) -> np.ndarray:
+    """Tentacles sifting a bush: a soft rustle of leaves and wet little slaps."""
+    rng = np.random.default_rng(91100 + variant)
+    t = seconds(0.7)
+    leaves = bandpass(rng.standard_normal(t.size), 3200.0 + 300 * variant, 1.2) * (0.5 + 0.5 * wander(t, rng, 12.0))
+    slaps = bubble_blips(t, rng, 10.0, 300.0, 600.0)
+    sound = leaves / np.max(np.abs(leaves)) * whoosh_envelope(t, 0.25) + 0.4 * slaps
+    return soft_edges(finish(sound, -10.0), 0.02, 0.1)
+
+
+def jelly_wake(variant: int) -> np.ndarray:
+    """It wakes: a deep swelling moan rising under a rush of air into the dome."""
+    rng = np.random.default_rng(91200 + variant)
+    t = seconds(1.2)
+    moan = jelly_tone(t, glide(t, [(0, 45.0), (0.8, 90.0 + 6 * variant), (1.2, 80.0)]), 0.05, rng)
+    rush = svf(pink_noise(t.size, rng), glide(t, [(0, 300.0), (1.0, 1600.0)]), 0.8, "low")
+    rush /= np.max(np.abs(rush))
+    sound = moan * whoosh_envelope(t, 0.8) + 0.4 * rush * whoosh_envelope(t, 0.9)
+    return soft_edges(finish(sound, -2.0, 0.6), 0.03, 0.2)
+
+
+def jelly_pulse(variant: int) -> np.ndarray:
+    """One beat of the dome: a muffled, wet "whumm"."""
+    rng = np.random.default_rng(91300 + variant)
+    t = seconds(0.6)
+    body = jelly_tone(t, glide(t, [(0, 70.0 + 5 * variant), (0.6, 52.0)]), 0.02, rng)
+    sound = svf(body, 260.0, 0.8, "low") * np.exp(-t / 0.18) * np.sin(np.pi * np.minimum(t / 0.05, 0.5))
+    return soft_edges(finish(sound, -10.0), 0.01, 0.1)
+
+
+def jelly_lift(variant: int) -> np.ndarray:
+    """A tentacle rises: a rising wet creak and a thin glassy whine at its tip."""
+    rng = np.random.default_rng(91400 + variant)
+    t = seconds(0.9)
+    creak = bandpass(rng.standard_normal(t.size), glide(t, [(0, 400.0), (0.9, 1300.0)]), 3.0)
+    creak /= np.max(np.abs(creak))
+    whine = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 900.0 + 60 * variant), (0.9, 1800.0)])) / RATE)
+    sound = 0.6 * creak * whoosh_envelope(t, 0.6) + 0.3 * whine * whoosh_envelope(t, 0.8)
+    return soft_edges(finish(sound, -5.0), 0.02, 0.08)
+
+
+def jelly_lash(variant: int) -> np.ndarray:
+    """The tentacle lashes the grass: a whip of air and a wet heavy slap."""
+    rng = np.random.default_rng(91500 + variant)
+    t = seconds(0.55)
+    whip = svf(rng.standard_normal(t.size), glide(t, [(0, 2500.0), (0.08, 900.0), (0.55, 600.0)]), 1.0, "band")
+    whip = whip / np.max(np.abs(whip)) * np.exp(-t / 0.06)
+    slap = boom(t, rng, 0.04, 0.12, 120.0 + 10 * variant)
+    splat = bubble_blips(t, rng, glide(t, [(0, 200.0), (0.3, 5.0), (0.55, 1.0)]), 250.0, 700.0)
+    sound = 0.7 * whip + slap + 0.4 * splat
+    return soft_edges(finish(sound, -1.5, 1.2), 0.001, 0.1)
+
+
+def jelly_squeeze(variant: int) -> np.ndarray:
+    """The dome squeezes: a long, rising, gurgling groan."""
+    rng = np.random.default_rng(91600 + variant)
+    t = seconds(1.0)
+    groan = jelly_tone(t, glide(t, [(0, 60.0), (1.0, 110.0 + 8 * variant)]), 0.08, rng)
+    gurgle = bubble_blips(t, rng, glide(t, [(0, 10.0), (1.0, 60.0)]), 200.0, 500.0)
+    sound = svf(groan, 500.0, 0.8, "low") * whoosh_envelope(t, 0.85) + 0.5 * gurgle
+    return soft_edges(finish(sound, -3.0, 0.8), 0.03, 0.08)
+
+
+def jelly_drip(variant: int) -> np.ndarray:
+    """A stinging drop lands: a fat "plip" and a short sizzle."""
+    rng = np.random.default_rng(91700 + variant)
+    t = seconds(0.4)
+    freq = glide(t, [(0, 500.0 + 80 * variant), (0.05, 1100.0), (0.4, 900.0)])
+    plip = np.sin(2 * np.pi * np.cumsum(freq) / RATE) * np.exp(-t / 0.04)
+    sizzle = bandpass(rng.standard_normal(t.size), 5200.0, 1.5) * np.exp(-np.maximum(t - 0.03, 0.0) / 0.12)
+    sizzle[t < 0.03] = 0.0
+    sound = plip + 0.25 * sizzle / np.max(np.abs(sizzle))
+    return soft_edges(finish(sound, -6.0), 0.002, 0.08)
+
+
+def jelly_hover(variant: int) -> np.ndarray:
+    """A tentacle hangs over the player: a low, tense, swaying tone."""
+    rng = np.random.default_rng(91800 + variant)
+    t = seconds(1.0)
+    tone = jelly_tone(t, 140.0 + 10 * variant, 0.06, rng) * (0.7 + 0.3 * np.sin(2 * np.pi * 5.0 * t))
+    air = svf(pink_noise(t.size, rng), 900.0, 0.7, "low")
+    air /= np.max(np.abs(air))
+    sound = svf(tone, 700.0, 0.8, "low") * whoosh_envelope(t, 0.7) + 0.3 * air * whoosh_envelope(t, 0.5)
+    return soft_edges(finish(sound, -6.0), 0.05, 0.1)
+
+
+def jelly_grab(variant: int) -> np.ndarray:
+    """It catches the player: a wet clench and a whoosh up."""
+    rng = np.random.default_rng(91900 + variant)
+    t = seconds(0.6)
+    clench = boom(t, rng, 0.0, 0.08, 160.0) \
+        + 0.5 * bubble_blips(t, rng, glide(t, [(0, 120.0), (0.2, 2.0), (0.6, 1.0)]), 300.0, 800.0)
+    up = svf(rng.standard_normal(t.size), glide(t, [(0, 400.0), (0.6, 2000.0)]), 1.0, "band")
+    up /= np.max(np.abs(up))
+    sound = clench + 0.4 * up * whoosh_envelope(t, 0.35)
+    return soft_edges(finish(sound, -2.0), 0.002, 0.1)
+
+
+def jelly_throw(variant: int) -> np.ndarray:
+    """It flings the player: a big falling whoosh."""
+    rng = np.random.default_rng(92000 + variant)
+    t = seconds(0.7)
+    air = svf(rng.standard_normal(t.size), glide(t, [(0, 2200.0), (0.7, 500.0)]), 0.9, "band")
+    air /= np.max(np.abs(air))
+    sound = air * whoosh_envelope(t, 0.2) + 0.4 * boom(t, rng, 0.0, 0.1, 140.0)
+    return soft_edges(finish(sound, -3.0), 0.005, 0.15)
+
+
+def jelly_pop(variant: int) -> np.ndarray:
+    """A gas bubble bursts: a bright pop and a hiss of gas going out."""
+    rng = np.random.default_rng(92100 + variant)
+    t = seconds(0.5)
+    freq = glide(t, [(0, 1500.0 + 150 * variant), (0.03, 600.0), (0.5, 500.0)])
+    pop = np.sin(2 * np.pi * np.cumsum(freq) / RATE) * np.exp(-t / 0.03)
+    hiss = bandpass(rng.standard_normal(t.size), glide(t, [(0, 4500.0), (0.5, 2200.0)]), 1.0)
+    hiss = hiss / np.max(np.abs(hiss)) * np.exp(-t / 0.15)
+    sound = pop + 0.45 * hiss + 0.3 * boom(t, rng, 0.0, 0.05, 220.0)
+    return soft_edges(finish(sound, -1.5), 0.001, 0.08)
+
+
+def jelly_bubble(variant: int) -> np.ndarray:
+    """A bubble fills with gas again: a soft rising glow of a tone."""
+    rng = np.random.default_rng(92200 + variant)
+    t = seconds(0.8)
+    tone = jelly_tone(t, glide(t, [(0, 300.0 + 20 * variant), (0.8, 620.0)]), 0.01, rng)
+    sound = svf(tone, 1500.0, 0.7, "low") * whoosh_envelope(t, 0.6)
+    return soft_edges(finish(sound, -9.0), 0.05, 0.1)
+
+
+def jelly_sink(variant: int) -> np.ndarray:
+    """The gas goes out: a long falling sigh and the dome flopping onto the grass."""
+    rng = np.random.default_rng(92300 + variant)
+    t = seconds(1.1)
+    sigh = svf(pink_noise(t.size, rng), glide(t, [(0, 1800.0), (1.1, 250.0)]), 0.8, "low")
+    sigh /= np.max(np.abs(sigh))
+    moan = jelly_tone(t, glide(t, [(0, 90.0), (1.1, 45.0 + 3 * variant)]), 0.05, rng)
+    flop = boom(t, rng, 0.6, 0.18, 70.0)
+    sound = 0.6 * sigh * whoosh_envelope(t, 0.2) + 0.5 * svf(moan, 300.0, 0.8, "low") * whoosh_envelope(t, 0.4) + flop
+    return soft_edges(finish(sound, -2.0, 0.6), 0.02, 0.2)
+
+
+def jelly_swell(variant: int) -> np.ndarray:
+    """It swells up again: a rising breath and gurgles filling the dome."""
+    rng = np.random.default_rng(92400 + variant)
+    t = seconds(1.5)
+    breath = svf(pink_noise(t.size, rng), glide(t, [(0, 250.0), (1.5, 1500.0)]), 0.8, "low")
+    breath /= np.max(np.abs(breath))
+    tone = jelly_tone(t, glide(t, [(0, 50.0), (1.5, 95.0 + 5 * variant)]), 0.04, rng)
+    gurgle = bubble_blips(t, rng, 18.0, 250.0, 600.0)
+    sound = 0.5 * breath * whoosh_envelope(t, 1.2) + 0.6 * svf(tone, 400.0, 0.8, "low") * whoosh_envelope(t, 1.1) \
+        + 0.3 * gurgle
+    return soft_edges(finish(sound, -3.0), 0.05, 0.2)
+
+
+def jelly_crack(variant: int) -> np.ndarray:
+    """The dome cracks: a tearing, wet groan and splitting membrane."""
+    rng = np.random.default_rng(92500 + variant)
+    t = seconds(1.6)
+    groan = jelly_tone(t, glide(t, [(0, 110.0), (0.5, 70.0), (1.6, 40.0 + 3 * variant)]), 0.1, rng)
+    tear = bandpass(rng.standard_normal(t.size), glide(t, [(0, 900.0), (0.6, 2200.0), (1.6, 700.0)]), 2.0)
+    tear = tear / np.max(np.abs(tear)) * (0.5 + 0.5 * wander(t, rng, 20.0))
+    sound = svf(groan, 450.0, 0.8, "low") * whoosh_envelope(t, 0.4) + 0.5 * tear * whoosh_envelope(t, 0.5) \
+        + 0.8 * boom(t, rng, 0.05, 0.3, 80.0)
+    return soft_edges(finish(sound, -1.0, 1.0), 0.005, 0.3)
+
+
+def jelly_hurt(variant: int) -> np.ndarray:
+    """A hit on the dome: a hollow, wobbling thump."""
+    rng = np.random.default_rng(92600 + variant)
+    t = seconds(0.35)
+    thump = jelly_tone(t, glide(t, [(0, 160.0 + 20 * variant), (0.35, 90.0)]), 0.1, rng) * np.exp(-t / 0.1)
+    sound = svf(thump, 600.0, 0.9, "low") + 0.4 * boom(t, rng, 0.0, 0.06, 180.0)
+    return soft_edges(finish(sound, -5.0), 0.002, 0.06)
+
+
+def jelly_death(variant: int) -> np.ndarray:
+    """It dies: a long sinking moan, the gas going out of it, a last wet flop."""
+    rng = np.random.default_rng(92700 + variant)
+    t = seconds(2.6)
+    moan = jelly_tone(t, glide(t, [(0, 120.0), (1.2, 70.0), (2.6, 32.0 + 2 * variant)]), 0.08, rng)
+    sigh = svf(pink_noise(t.size, rng), glide(t, [(0, 2000.0), (2.6, 200.0)]), 0.8, "low")
+    sigh /= np.max(np.abs(sigh))
+    sound = svf(moan, 400.0, 0.8, "low") * whoosh_envelope(t, 0.5) + 0.4 * sigh * whoosh_envelope(t, 1.2) \
+        + boom(t, rng, 2.0, 0.25, 60.0)
+    return soft_edges(finish(sound, -1.0, 0.6), 0.02, 0.3)
+
+
+def tentacle_crawl(variant: int) -> np.ndarray:
+    """A torn tentacle crawls: a soft wet slither over grass."""
+    rng = np.random.default_rng(92800 + variant)
+    t = seconds(0.4)
+    slither = bandpass(rng.standard_normal(t.size), 2200.0 + 200 * variant, 1.3) * (0.5 + 0.5 * wander(t, rng, 15.0))
+    sound = slither / np.max(np.abs(slither)) * np.sin(np.pi * t / t[-1]) + 0.3 * bubble_blips(t, rng, 15.0, 400.0, 900.0)
+    return soft_edges(finish(sound, -14.0), 0.02, 0.05)
+
+
+def tentacle_lash(variant: int) -> np.ndarray:
+    """A torn tentacle lashes: a small whip and a wet smack."""
+    rng = np.random.default_rng(92900 + variant)
+    t = seconds(0.35)
+    whip = svf(rng.standard_normal(t.size), glide(t, [(0, 3200.0), (0.06, 1200.0), (0.35, 800.0)]), 1.0, "band")
+    whip = whip / np.max(np.abs(whip)) * np.exp(-t / 0.04)
+    sound = 0.6 * whip + 0.7 * boom(t, rng, 0.03, 0.07, 200.0)
+    return soft_edges(finish(sound, -4.0, 1.0), 0.001, 0.06)
+
+
+def tentacle_death(variant: int) -> np.ndarray:
+    """A torn tentacle shrivels: a short squelch going limp."""
+    rng = np.random.default_rng(93000 + variant)
+    t = seconds(0.5)
+    squelch = bubble_blips(t, rng, glide(t, [(0, 80.0), (0.5, 2.0)]), 200.0, 500.0)
+    tone = jelly_tone(t, glide(t, [(0, 260.0), (0.5, 120.0)]), 0.1, rng) * np.exp(-t / 0.15)
+    sound = squelch + 0.5 * svf(tone, 800.0, 0.8, "low")
+    return soft_edges(finish(sound, -6.0), 0.002, 0.1)
+
 # name -> (builder, variants); 0 variants = a single file <name>.wav.
 SOUNDS = {
     "runner_step": (runner_step, 4),
@@ -2595,6 +2831,27 @@ SOUNDS = {
     "beast_emerge": (beast_emerge, 2),
     "beast_hurt": (beast_hurt, 3),
     "beast_death": (beast_death, 2),
+    "jelly_hum": (jelly_hum, 0),
+    "jelly_sift": (jelly_sift, 2),
+    "jelly_wake": (jelly_wake, 2),
+    "jelly_pulse": (jelly_pulse, 2),
+    "jelly_lift": (jelly_lift, 2),
+    "jelly_lash": (jelly_lash, 3),
+    "jelly_squeeze": (jelly_squeeze, 2),
+    "jelly_drip": (jelly_drip, 3),
+    "jelly_hover": (jelly_hover, 2),
+    "jelly_grab": (jelly_grab, 2),
+    "jelly_throw": (jelly_throw, 2),
+    "jelly_pop": (jelly_pop, 3),
+    "jelly_bubble": (jelly_bubble, 2),
+    "jelly_sink": (jelly_sink, 2),
+    "jelly_swell": (jelly_swell, 2),
+    "jelly_crack": (jelly_crack, 2),
+    "jelly_hurt": (jelly_hurt, 3),
+    "jelly_death": (jelly_death, 2),
+    "tentacle_crawl": (tentacle_crawl, 2),
+    "tentacle_lash": (tentacle_lash, 2),
+    "tentacle_death": (tentacle_death, 2),
     "mini_boss_call": (mini_boss_call, 0),
     "objective_done": (objective_done, 0),
 }

@@ -1,0 +1,39 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://enemies/sky_jelly/jelly_tentacle.gd" id="1_script"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/tentacle_crawl.tres" id="s_crawl"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/tentacle_lash.tres" id="s_lash"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/tentacle_death.tres" id="s_death"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_tentacle"]
+radius = 12.0
+
+[node name="JellyTentacle" type="CharacterBody2D" groups=["enemies"]]
+collision_layer = 8
+collision_mask = 177
+motion_mode = 1
+script = ExtResource("1_script")
+crawl_stream = ExtResource("s_crawl")
+lash_stream = ExtResource("s_lash")
+max_health = 90.0
+contact_damage = 0.0
+death_duration = 0.4
+kill_share = 0.0
+knockback_scale = 1.4
+hurt_stream = ExtResource("s_lash")
+death_stream = ExtResource("s_death")
+
+[node name="Shadow" type="Node2D" parent="."]
+
+[node name="Sprite" type="Sprite2D" parent="Shadow"]
+
+[node name="Visual" type="Node2D" parent="."]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_tentacle")
+
+[node name="HurtSound" type="AudioStreamPlayer2D" parent="."]
+volume_db = -8.0
+max_distance = 1400.0
+panning_strength = 0.5
+bus = &"SFX"

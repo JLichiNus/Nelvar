@@ -32,6 +32,16 @@ class Border:
 	var shore: bool
 
 
+## The Sky Jelly's lair (NelvarWorldGenerator._jelly_lair): a clearing on the large island
+## farthest from the start, firm all round, kept free of trees and rocks.
+class JellyLair:
+	var island_id: int
+	## The clearing's middle and how far it is clear.
+	var clearing: Vector2
+	var radius: float
+	var appearance_seed: int
+
+
 class Chunk:
 	var rect: Rect2
 	var depth: int
@@ -62,6 +72,21 @@ var root: Chunk
 var leaves: Array[Chunk] = []
 var bounds: Rect2
 var spawn_position: Vector2
+## The Sky Jelly's lair, or null where none fitted (no mini-boss on the map then).
+var jelly_lair: JellyLair
+
+
+## The island the point is on (its id), or -1 on a bridge or over the sky.
+func island_at(point: Vector2) -> int:
+	if root == null:
+		return -1
+	var chunk := root.find_leaf(point)
+	if chunk == null:
+		return -1
+	for id in chunk.island_ids:
+		if Geometry2D.is_point_in_polygon(point, islands[id].polygon):
+			return id
+	return -1
 
 
 func is_walkable(point: Vector2) -> bool:

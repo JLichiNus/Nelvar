@@ -22,6 +22,15 @@ func take_damage(amount: float, from: Vector2 = Vector2.INF) -> void:
 		enemy.take_damage(amount, from)
 
 
+func take_shot(amount: float, from: Vector2, direction: Vector2) -> void:
+	if is_instance_valid(enemy):
+		enemy.take_shot(amount, from, direction)
+
+
+func is_overhead() -> bool:
+	return is_instance_valid(enemy) and enemy.is_overhead()
+
+
 func apply_knockback(force: Vector2) -> void:
 	if is_instance_valid(enemy):
 		enemy.apply_knockback(force)

@@ -137,6 +137,13 @@ func take_damage(amount: float, from: Vector2 = Vector2.INF) -> void:
 		_die()
 
 
+## A pointed hit (the player's wind shot) flying along `direction`, from `from`: an enemy
+## that cares where the line goes (the Sky Jelly's gas bubbles) answers it itself; any other
+## takes it as take_damage().
+func take_shot(amount: float, from: Vector2, _direction: Vector2) -> void:
+	take_damage(amount, from)
+
+
 ## Into a drop the map has found under it.
 func fall() -> void:
 	take_damage(LETHAL_DAMAGE)
@@ -212,6 +219,12 @@ func is_held() -> bool:
 
 ## Off the ground (a hopper mid-jump): the hazards on it do not reach it.
 func is_airborne() -> bool:
+	return false
+
+
+## High overhead (the Sky Jelly up on its gas): blows at arm's length (the Soul Devourer's
+## Flame Swipe, its burning trail) do not reach it; shots, waves and compression do.
+func is_overhead() -> bool:
 	return false
 
 

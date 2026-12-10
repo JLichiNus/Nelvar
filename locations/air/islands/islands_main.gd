@@ -7,6 +7,9 @@ extends NelvarLocation
 ## Flight carries them over the sky, even from island to island; landing in it is a
 ## fall too. The brinks stop enemies, but a Runner's dash carries it past them: an enemy
 ## on the ground over the sky goes down (NelvarEnemy.fall()).
+##
+## The Sky Jelly, the map's mini-boss, grazes over its clearing on the farthest large island
+## (_jelly()): its furrows on the grass, its shadow and its hum lead the player to it.
 
 ## Seconds off the ground before the fall.
 const COYOTE_TIME := 0.15
@@ -17,6 +20,10 @@ const FALL_DAMAGE := 10.0
 const SAFE_CLEARANCE := NelvarPlayer.BODY_RADIUS + 10.0
 ## The body fades into the pale clouds below.
 const FALL_TINT := Color(0.86, 0.92, 1.0, 0.0)
+const JELLY_SCENE := preload("res://enemies/sky_jelly/sky_jelly.tscn")
+const BOSS_HUD_STYLE := preload("res://locations/air/islands/boss_hud_style.tres")
+## The meter stopped at the cap while the Sky Jelly lives.
+const HINT_CAP := "Острова держатся, пока над ними гудит медуза"
 
 @export var world_config: NelvarWorldConfig
 @export var forest_config: NelvarForestConfig = preload("res://locations/air/islands/forest_config.tres")
@@ -29,6 +36,13 @@ var tree_nodes: Array[NelvarTree] = []
 var prop_nodes: Array[NelvarProp] = []
 ## Falls through the clouds (shores, bridge sides, landings in the sky).
 var guard: NelvarFallGuard
+## The map's mini-boss over its lair (null where no lair fitted) and the lair's furrows; a
+## preview's jelly is out of the tree until _let_loose().
+var jelly: NelvarSkyJelly
+var lair_node: NelvarJellyLair
+var _held_jelly := false
+## Hints said once on this map.
+var _hinted := {}
 ## Falls through the clouds this run.
 var falls: int:
 	get:
@@ -99,7 +113,10 @@ func _build() -> void:
 	_prop_arts = []
 	guard = NelvarFallGuard.new(self, player, COYOTE_TIME, FALL_TIME, 0.35)
 	guard.safe_position = enter_player()
-	enemy_spawner.start(NelvarIslandsGround.new(world_data, forest_data, prop_data))
+	var ground := NelvarIslandsGround.new(world_data, forest_data, prop_data)
+	_jelly(ground)
+	_watch_cap()
+	enemy_spawner.start(ground)
 	show_seed()
 	var large := 0
 	for island in world_data.islands:
@@ -110,9 +127,67 @@ func _build() -> void:
 	status_label.text = "%d крупных · %d малых · %d мостов · %d деревьев · %d камней · %d кустов" % [
 		large, world_data.islands.size() - large, world_data.bridges.size(), tree_nodes.size(),
 		rocks, bushes]
-	print("Nelvar seed: %d | islands: %d | bridges: %d | chunks: %d | trees: %d | groves: %d | rocks: %d | bushes: %d" % [
+	var lair := world_data.jelly_lair
+	print("Nelvar seed: %d | islands: %d | bridges: %d | chunks: %d | trees: %d | groves: %d | rocks: %d | bushes: %d | jelly's lair: %s" % [
 		world_data.world_seed, world_data.islands.size(), world_data.bridges.size(),
-		world_data.leaves.size(), tree_nodes.size(), forest_data.clusters.size(), rocks, bushes])
+		world_data.leaves.size(), tree_nodes.size(), forest_data.clusters.size(), rocks, bushes,
+		str(lair.clearing.round()) if lair != null else "none"])
+
+
+## The Sky Jelly grazing over its clearing, its furrows on the grass round it; the map's
+## mini-boss.
+func _jelly(ground: NelvarIslandsGround) -> void:
+	var lair := world_data.jelly_lair
+	if lair == null:
+		return
+	var near: Array[Node2D] = []
+	var spots := PackedVector2Array()
+	for prop in prop_nodes:
+		if not prop.prop_data.is_solid() and prop.position.distance_to(lair.clearing) <= lair.radius + 260.0:
+			near.append(prop)
+			spots.append(prop.position)
+	lair_node = NelvarJellyLair.new()
+	lair_node.name = "JellyLair"
+	lair_node.setup(lair, spots)
+	world_view.add_child(lair_node)
+	jelly = JELLY_SCENE.instantiate() as NelvarSkyJelly
+	jelly.ground = ground
+	jelly.lair_clearing = lair.clearing
+	jelly.lair_radius = lair.radius
+	jelly.furrows = lair_node
+	jelly.bushes = near
+	jelly.hud_style = BOSS_HUD_STYLE
+	jelly.position = actors.to_local(lair.clearing)
+	set_mini_boss(jelly)
+	if visit.preview:
+		_held_jelly = true
+	else:
+		actors.add_child(jelly)
+
+
+## The meter stops at the cap: the map says why (once).
+func _watch_cap() -> void:
+	if rejection != null and has_mini_boss and not rejection.capped.is_connected(_on_capped):
+		rejection.capped.connect(_on_capped)
+
+
+func _on_capped() -> void:
+	if not _hinted.has(HINT_CAP):
+		_hinted[HINT_CAP] = true
+		say(HINT_CAP)
+
+
+func _let_loose() -> void:
+	if _held_jelly:
+		_held_jelly = false
+		actors.add_child(jelly)
+	_watch_cap()
+
+
+## A preview dropped before it was played: its jelly was never in the tree.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and _held_jelly and is_instance_valid(jelly):
+		jelly.free()
 
 
 ## The islands, the bridges, the trees, the rocks and the bushes, all painted on several

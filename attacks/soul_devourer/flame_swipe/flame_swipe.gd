@@ -75,6 +75,9 @@ func _hit(devourer: NelvarSoulDevourer, damage: float) -> void:
 	for target in NelvarDevourerHits.touched(world, sector, Transform2D(_aim.angle(), global_position)):
 		if not NelvarDevourerHits.seen(world, global_position, target, mask):
 			continue
+		# Высоко над головой (Небесная медуза на газе): когти не достают.
+		if NelvarDevourerHits.is_overhead(target):
+			continue
 		if target.has_method("deflect"):
 			target.call("deflect", _aim, &"fire")
 			continue

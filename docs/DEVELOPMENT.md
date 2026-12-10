@@ -54,7 +54,7 @@ few seconds; the mouse wheel scrolls them back while the console is open.
 - `/god [on|off]`, `/cooldowns reset|off|on`, `/level set|add <n>`;
 - `/spawn <enemy> [count]` (at the cursor, on the map's ground), `/kill [enemy|boss]`
   (without an argument every enemy but the bosses: the One and a mini-boss), `/spawner on|off`.
-  `rhino` is the Rhino Beetle and `giant` the Fire Giant, in its fight at once with its bar
+  `rhino` is the Rhino Beetle, `jelly` the Sky Jelly and `giant` the Fire Giant, in its fight at once with its bar
   and no lair (it neither caps the Rejection nor joins the objectives); `/miniboss kill` kills the map's mini-boss
   (or one called up) as if in the fight, reward and all, to try the way on without it. `hopper` is the
   red hopper without an element, which no map brings; `hopper_earth`, `hopper_air`,
@@ -404,6 +404,11 @@ walkable ground around the player, away from trunks and rocks. Weights, caps
 and behaviour are in `GDD.md` §4.
 The spawner counts heads, not nodes (`NelvarEnemy.head_count()`, 1 by default): a
 Snowball clump is three, so breaking it takes nobody over `max_alive` or its kind's cap.
+A pointed shot (the LMB wind shot) calls `take_shot(amount, from, direction)` when the
+target has it (`NelvarEnemy` and `NelvarEnemyHurtbox` do: by default it is `take_damage`), so
+an enemy can tell a shot from a blow. `is_overhead()` (false by default) says an enemy is out
+of reach of blows at arm's length: the Devourer's flame swipe and ash trail pass it by
+(`NelvarDevourerHits.is_overhead`).
 
 - **Прыгун** (`enemies/hopper/`) — a ball that hops about at random. Every map has
   its own element's hopper, a scene inherited from `hopper.tscn` with its colours and
@@ -566,6 +571,34 @@ Snowball clump is three, so breaking it takes nobody over `max_alive` or its kin
   hinges, wings, pronotum and its horn, head and the great horn, six legs) ray-cast into a
   depth buffer per art texel and shaded, 24 poses × 9 painted directions (16 drawn, the
   rest mirrored), painted lazily and warmed on one `WorkerThreadPool` task. `/spawn rhino`.
+- **Небесная медуза** (`enemies/sky_jelly/`, `NelvarSkyJelly`, the islands' mini-boss) — no
+  collider (layer and mask 0, `is_airborne()`): its `global_position` is its shadow, the dome
+  `height()` over it (`body_position()`), and a `NelvarEnemyHurtbox` rectangle (`hurt_size`)
+  rides with the dome. Gas: six bubbles (`bubbles()`, `lit()`); the target height is
+  `rise_height − step_height × out` (`target_height()`), at least `sky_floor` over the sky.
+  Over `overhead_height` it is `is_overhead()` and `_absorb` passes ×`high_scale`.
+  `take_shot` bursts the first lit bubble within `shot_reach` of the shot's line
+  (`bubble_points()`, `bubble_popped`); at `sink_at` lit or fewer `SINK → LOW → SWELL`; up
+  high bubbles regrow (`regrow_time`, `regrow_time_2`). States: `GRAZE` (drifts over
+  `lair_clearing`, sifts a bush with `NelvarProp.rustle()`), `WAKE`, `FIGHT` (holds an island,
+  `_hold_island`; the player on another island for `leave_time`, it travels there),
+  `RETURN` (pushed over the sky: back to firm land, no attacks), `LIFT → LASH → LASH_REST`
+  (`NelvarJellyLashMark`, `lash_mark()`), `SQUEEZE → RAIN → SPENT` (`NelvarJellyDropMark`s,
+  `drop_marks()`, each landing leaves a `NelvarStingPuddle`, group `jelly_puddles`, at most 14),
+  `HOVER → GRAB → CARRY` or `MISS` (`NelvarJellyGrabMark`, `grab_mark()`: the ring follows the
+  player at `ring_speed` and locks, the way is toward `ground.nearest_drop` within
+  `edge_reach`; `NelvarPlayer.grab`/`carry_to`/`release(drop_fall, 0)`, `release_hits` hits
+  let go), `CRACK` and `FOLLOW` in phase 2. A push breaks a windup (`_steady_left`), the hold
+  sinks it (`held_sink_rate`) and breaks its attack. Phase 2 tears off `torn`
+  `NelvarJellyTentacle`s (`jelly_tentacle.gd`, an enemy on its own: `CRAWL → RISE → LASH →
+  REST`, a strip of its own, `head_count` 0, no kill; knocked faster than `fling_speed` it
+  leaves the Edges mask and falls off; they die with the jelly, `torn_tentacles()`), and
+  `FOLLOW` drops a trail of drops. The ropes are `NelvarJellyTentacles` (`jelly_tentacles.gd`,
+  top level, eight `Rope`s from the rim to tips on the ground); their tips trace furrows in
+  `furrows` (`NelvarJellyLair`). Art: `NelvarSkyJellyArt`, the dome painted from `SHAPES` per
+  pose (pulse, squeeze, spent, low, swell, death) on a 108×80 canvas, cracks and six frames
+  of sheen as separate images, painted and cached when the first jelly spawns; the bubbles
+  are drawn live (`BubbleView`). `/spawn jelly`.
 - **Огненный гигант** (`enemies/fire_giant/`, `NelvarFireGiant`, the volcano's mini-boss) — a
   circle of 56 on the World and Edges mask (layer 0) and a round hurtbox of 80 lifted
   `HURTBOX_LIFT`. `heat` (0–`heat_max`) is spent by its attacks (`wave_heat`, `fist_heat`,
@@ -915,6 +948,15 @@ Enemies:
   breaks (`boulder_break_*`) and sinks (`boulder_sink_*`); the giant roars into phase 2
   (`giant_roar_*`), crouches to leap (`giant_crouch_*`), lands (`giant_land_*`), grunts
   when hurt (`giant_hurt_*`) and crumbles (`giant_death_*`).
+- **Sky Jelly** (`tools/gen_sfx.py`, soft and wet, `jelly_tone`): a low hum that carries
+  1100 from it (`jelly_hum.wav`, a seamless loop), it sifts a bush (`jelly_sift_*`), wakes
+  (`jelly_wake_*`), pulses as it swims (`jelly_pulse_*`), lifts a tentacle (`jelly_lift_*`)
+  and lashes (`jelly_lash_*`), squeezes (`jelly_squeeze_*`), drips (`jelly_drip_*`), hangs
+  over the player (`jelly_hover_*`), grabs (`jelly_grab_*`) and throws (`jelly_throw_*`); a
+  bubble pops (`jelly_pop_*`) and fills again (`jelly_bubble_*`), the dome sinks
+  (`jelly_sink_*`) and swells (`jelly_swell_*`), cracks into phase 2 (`jelly_crack_*`), is
+  hurt (`jelly_hurt_*`) and dies (`jelly_death_*`). A torn tentacle crawls
+  (`tentacle_crawl_*`), lashes (`tentacle_lash_*`) and dies (`tentacle_death_*`).
 - **Icicler** cracks overhead as it aims and louder as the ring fixes (`icicler_crack_*`),
   lands with a deep thud and a ring of ice (`icicler_impact_*`), creaks out of the floor
   (`icicler_rise_*`), scrapes into a rising whine in the windup (`icicler_windup_*`),
@@ -1036,6 +1078,20 @@ Bushes gather at the foot of trees and in the open and can be walked through.
 Neither is placed where a tree crown would hide it. Both Y-sort with the player
 and outline it when it stands behind them. Counts and sizes are in
 `locations/air/islands/prop_config.tres`; clearances come from the forest config.
+
+### The Sky Jelly's lair
+
+The generator picks it last (`_jelly_lair` in `world_generator.gd`, `NelvarWorldData.JellyLair`):
+a large island other than the start's, far ones first (1400 from the start), then more
+bridges away, then farther; on it the clearing is a point on a 40 grid with no shore within
+240 (`nearest_border`). Trees (`NelvarForestGenerator.in_lair`) and rocks keep out of it,
+and at least 4 bushes stand in a ring of 260–420 round it (`_lair_bushes`). The map
+(`_jelly()` in `islands_main.gd`) puts the jelly over the clearing with the bushes near it
+and a `NelvarJellyLair` (`jelly_lair.gd`) for the furrows: 12–18 old ones at first, new
+ones traced by its tentacle tips, fading over 40 s, at most 60, drawn on a 4 grid. A preview
+holds the jelly out of the tree. `NelvarIslandsGround` answers `island_at`,
+`island_center` and `is_firm` for it. A bush rustles (`NelvarProp.rustle()`): it sways a
+pixel and drops two or three leaves.
 
 ## The giant forest (earth)
 
@@ -1515,6 +1571,7 @@ godot --headless --path . --script tests/test_shark.gd
 godot --headless --path . --script tests/test_pterodactyl.gd
 godot --headless --path . --script tests/test_spider.gd
 godot --headless --path . --script tests/test_rhino_beetle.gd
+godot --headless --path . --script tests/test_sky_jelly.gd
 godot --headless --path . --script tests/test_icicler.gd
 godot --headless --path . --script tests/test_cloud_ray.gd
 godot --headless --path . --script tests/test_shield_bearer.gd
@@ -1542,7 +1599,8 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
 - **World** — island counts, connectivity, determinism, chunk geometry, spawn
   clearance, bridge landings, actual character movement and collision
   boundaries; on the first six seeds, the sky past the shores (`sky_gap`: 0 on land, the
-  way to the nearest land 200 out).
+  way to the nearest land 200 out); on the first eight, the Sky Jelly's lair (a large island
+  that is not the start's, a firm clearing without trees or rocks, bushes round it).
 - **Terrain** — repeatable island and bridge artwork across different chunk
   subdivisions, surface coverage, grass and flower settings, hanging roots and
   unchanged map geometry.
@@ -1550,6 +1608,12 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   routes, circular colliders and actual movement into and around a tree.
 - **Props** — rock and bush placement rules, repeatable prop art, rock
   colliders that stop the player and bushes the player walks through.
+- **Sky Jelly** — over a stub of land rectangles: its art, health, safe touch, the first hit
+  asleep, ×0.3 up high, the flame swipe passing it high and hitting it low, a real wind shot
+  bursting a bubble and the sink, the lash on its strip and beside it, the rain and its
+  puddles, the grab near a brink (over the sky) and far from one (on land, unhurt), stepping,
+  flying and a shove out of the ring, the hold, the push, the way back from the sky, phase 2
+  and its tentacles, and the death.
 - **Volcano** — the layout (the rim never narrower than its minimum, capes as
   long as asked, geysers and things on rock, passages, the ring road on rock all
   the way round), that floes never run aground or touch each other, drift

@@ -37,6 +37,8 @@ const ENEMIES := {
 	"giant": {"scene": "res://enemies/fire_giant/fire_giant.tscn", "title": "Огненный гигант (мини-босс, сразу в бою)"},
 	# The ice cave's mini-boss: in its fight at once, out of any wall; off the cave the floor grips everywhere.
 	"beast": {"scene": "res://enemies/frozen_beast/frozen_beast.tscn", "title": "Вмёрзший (мини-босс, сразу в бою)"},
+	# The islands' mini-boss: in its fight at once, with no lair; off the islands there is no sky.
+	"jelly": {"scene": "res://enemies/sky_jelly/sky_jelly.tscn", "title": "Небесная медуза (мини-босс, сразу в бою)"},
 }
 ## Who picks a mutation, as typed in commands.
 const OWNERS := {

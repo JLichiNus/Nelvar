@@ -61,6 +61,12 @@ static func is_enemy(target: Node) -> bool:
 		and target.get_parent().is_in_group(&"enemies"))
 
 
+## High overhead (NelvarEnemy.is_overhead(), or its hurtbox's enemy): the Devourer's blows at
+## arm's length and its fire on the ground do not reach it.
+static func is_overhead(target: Node) -> bool:
+	return target.has_method("is_overhead") and bool(target.call("is_overhead"))
+
+
 ## A mini-boss or its hurtbox: the Devourer neither stuns nor pushes it.
 static func is_mini_boss(target: Node) -> bool:
 	if target is NelvarEnemyHurtbox:

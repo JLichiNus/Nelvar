@@ -1,0 +1,98 @@
+[gd_scene load_steps=22 format=3]
+
+[ext_resource type="Script" path="res://enemies/sky_jelly/sky_jelly.gd" id="1_script"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/mini_boss_call.wav" id="s_call"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/jelly_hum.wav" id="s_hum"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/jelly_sift.tres" id="s_sift"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/jelly_wake.tres" id="s_wake"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/jelly_pulse.tres" id="s_pulse"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/jelly_lift.tres" id="s_lift"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/jelly_lash.tres" id="s_lash"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/jelly_squeeze.tres" id="s_squeeze"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/jelly_drip.tres" id="s_drip"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/jelly_hover.tres" id="s_hover"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/jelly_grab.tres" id="s_grab"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/jelly_throw.tres" id="s_throw"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/jelly_pop.tres" id="s_pop"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/jelly_bubble.tres" id="s_bubble"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/jelly_sink.tres" id="s_sink"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/jelly_swell.tres" id="s_swell"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/jelly_crack.tres" id="s_crack"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/jelly_hurt.tres" id="s_hurt"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/jelly_death.tres" id="s_death"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_jelly"]
+radius = 20.0
+
+[node name="SkyJelly" type="CharacterBody2D" groups=["enemies"]]
+collision_layer = 0
+collision_mask = 0
+motion_mode = 1
+script = ExtResource("1_script")
+display_name = "Небесная медуза"
+objective_name = "Небесную медузу"
+title_text = "НЕБЕСНАЯ МЕДУЗА"
+subtitle_text = "Пастух облаков"
+phase_names = PackedStringArray("Полный купол", "Треснувший купол")
+bar_colors = Array[Color]([Color(0.98, 0.72, 0.84, 1), Color(0.86, 0.8, 1, 1)])
+base_health = 7000.0
+health_growth = 0.35
+phase_shares = PackedFloat32Array(1, 0.5)
+notice_range = 650.0
+bar_range = 1500.0
+call_stream = ExtResource("s_call")
+hum_stream = ExtResource("s_hum")
+sift_stream = ExtResource("s_sift")
+wake_stream = ExtResource("s_wake")
+pulse_stream = ExtResource("s_pulse")
+lift_stream = ExtResource("s_lift")
+lash_stream = ExtResource("s_lash")
+squeeze_stream = ExtResource("s_squeeze")
+drip_stream = ExtResource("s_drip")
+hover_stream = ExtResource("s_hover")
+grab_stream = ExtResource("s_grab")
+throw_stream = ExtResource("s_throw")
+pop_stream = ExtResource("s_pop")
+bubble_stream = ExtResource("s_bubble")
+sink_stream = ExtResource("s_sink")
+swell_stream = ExtResource("s_swell")
+crack_stream = ExtResource("s_crack")
+hurt_stream = ExtResource("s_hurt")
+death_stream = ExtResource("s_death")
+max_health = 7000.0
+contact_damage = 0.0
+death_duration = 2.0
+kill_share = 10.0
+knockback_scale = 0.7
+knockback_friction = 500.0
+hurt_gap = 0.14
+
+[node name="Shadow" type="Node2D" parent="."]
+
+[node name="Sprite" type="Sprite2D" parent="Shadow"]
+
+[node name="Visual" type="Node2D" parent="."]
+
+[node name="Body" type="Sprite2D" parent="Visual"]
+
+[node name="Cracks" type="Sprite2D" parent="Visual"]
+visible = false
+
+[node name="Sheen" type="Sprite2D" parent="Visual"]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_jelly")
+disabled = true
+
+[node name="HurtSound" type="AudioStreamPlayer2D" parent="."]
+volume_db = -4.0
+max_distance = 1600.0
+panning_strength = 0.5
+bus = &"SFX"
+
+[node name="HumSound" type="AudioStreamPlayer2D" parent="."]
+volume_db = -8.0
+max_distance = 1100.0
+panning_strength = 0.6
+autoplay = true
+bus = &"SFX"

@@ -44,6 +44,21 @@ func sky_gap(point: Vector2, reach: float) -> float:
 	return reach if border == Vector2.INF else point.distance_to(border)
 
 
+## The island the point is on (its id), -1 on a bridge or over the sky.
+func island_at(point: Vector2) -> int:
+	return world.island_at(point)
+
+
+## The middle of island `id`.
+func island_center(id: int) -> Vector2:
+	return world.islands[id].center
+
+
+## On the land, `radius` clear of every shore and bridge side.
+func is_firm(point: Vector2, radius: float) -> bool:
+	return world.is_firm(point, radius)
+
+
 ## The bushes.
 func resting_spots(point: Vector2, radius: float) -> PackedVector2Array:
 	var spots := PackedVector2Array()
