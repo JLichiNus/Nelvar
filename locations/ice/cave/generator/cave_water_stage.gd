@@ -285,7 +285,7 @@ func _creature(rng: RandomNumberGenerator, anchor: int, point: Vector2, radius: 
 	creature.lake = anchor
 	creature.position = point
 	creature.radius = radius
-	creature.variant = rng.randi_range(0, NelvarIceData.Creature.size() - 1)
+	creature.variant = rng.randi_range(0, NelvarIceData.Creature.size() - 1) as NelvarIceData.Creature
 	creature.appearance_seed = rng.randi()
 	creature.facing_left = rng.randf() < 0.5
 	_data.frozen.append(creature)
@@ -400,7 +400,7 @@ func _floaters(rng: RandomNumberGenerator) -> void:
 			# On the art pixels: its sprite turns round its origin.
 			floater.position = (point / PIXEL).round() * PIXEL
 			floater.radius = radius
-			floater.variant = rng.randi_range(0, NelvarIceData.Creature.size() - 1)
+			floater.variant = rng.randi_range(0, NelvarIceData.Creature.size() - 1) as NelvarIceData.Creature
 			floater.appearance_seed = rng.randi()
 			floater.facing_left = rng.randf() < 0.5
 			floater.sunk = rng.randf() < 0.5

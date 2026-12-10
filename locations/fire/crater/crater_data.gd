@@ -333,10 +333,10 @@ func nearest_drop(point: Vector2, reach: float) -> Vector2:
 		return point
 	var radius := 16.0
 	while radius <= reach:
-		var count := maxi(12, ceili(TAU * radius / 24.0))
+		var steps := maxi(12, ceili(TAU * radius / 24.0))
 		var best := Vector2.INF
-		for i in count:
-			var at := point + Vector2.from_angle(TAU * i / count) * radius
+		for i in steps:
+			var at := point + Vector2.from_angle(TAU * i / steps) * radius
 			if lava_depth_at(at, now) > DROP_MARGIN:
 				best = at
 				break

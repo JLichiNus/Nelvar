@@ -69,14 +69,14 @@ func _entry_point(_entry: StringName) -> Vector2:
 
 ## The generators, ahead of the map (NelvarLocation.prepare_scene()): [world, forest,
 ## props], or null when the world does not come together.
-static func prepare(scene: PackedScene, world_seed: int) -> Variant:
+static func prepare(scene: PackedScene, run_seed: int) -> Variant:
 	return _generate(scene_value(scene, &"world_config"), scene_value(scene, &"forest_config"),
-		scene_value(scene, &"prop_config"), world_seed)
+		scene_value(scene, &"prop_config"), run_seed)
 
 
 static func _generate(world_settings: NelvarWorldConfig, forest_settings: NelvarForestConfig,
-		prop_settings: NelvarPropConfig, world_seed: int) -> Variant:
-	var world := NelvarWorldGenerator.new().generate(world_settings, world_seed)
+		prop_settings: NelvarPropConfig, run_seed: int) -> Variant:
+	var world := NelvarWorldGenerator.new().generate(world_settings, run_seed)
 	if world == null:
 		return null
 	var forest := NelvarForestGenerator.new().generate(world, forest_settings)

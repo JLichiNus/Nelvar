@@ -309,15 +309,15 @@ func _build() -> void:
 	pass
 
 
-## What the map at `scene` makes ahead for `world_seed`: its script's static prepare()
+## What the map at `scene` makes ahead for `for_seed`: its script's static prepare()
 ## (null when it has none). Safe on a thread: it only reads the scene's stored values.
-static func prepare_scene(scene: PackedScene, world_seed: int) -> Variant:
+static func prepare_scene(scene: PackedScene, for_seed: int) -> Variant:
 	var script := scene_value(scene, &"script") as Script
 	if script == null:
 		return null
 	for method in script.get_script_method_list():
 		if method["name"] == "prepare" and method["flags"] & METHOD_FLAG_STATIC:
-			return script.call(&"prepare", scene, world_seed)
+			return script.call(&"prepare", scene, for_seed)
 	return null
 
 
@@ -327,10 +327,10 @@ static func scene_value(scene: PackedScene, property: StringName) -> Variant:
 	var state := scene.get_state()
 	var script: Script = null
 	for i in state.get_node_property_count(0):
-		var name := state.get_node_property_name(0, i)
-		if name == property:
+		var prop_name := state.get_node_property_name(0, i)
+		if prop_name == property:
 			return state.get_node_property_value(0, i)
-		if name == &"script":
+		if prop_name == &"script":
 			script = state.get_node_property_value(0, i)
 	return script.get_property_default_value(property) if script != null else null
 

@@ -174,9 +174,9 @@ func _process(delta: float) -> void:
 		node.watch(delta)
 
 
-## Whole art pixels of `offset`.
-static func snap(offset: Vector2) -> Vector2:
-	return (offset / STEP).round() * STEP
+## Whole art pixels of `shift`.
+static func snap(shift: Vector2) -> Vector2:
+	return (shift / STEP).round() * STEP
 
 
 func _update_view() -> void:

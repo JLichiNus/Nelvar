@@ -20,6 +20,7 @@ var player := NelvarPlayerProgress.new()
 var mutations := NelvarMutationState.new()
 var rejection := NelvarRejectionState.new()
 ## The run's seed.
+@warning_ignore("shadowed_global_identifier")
 var seed := 0
 ## Every visit so far, in order: {id, seed, entry} (NelvarVisit.next()).
 var visits: Array[Dictionary] = []

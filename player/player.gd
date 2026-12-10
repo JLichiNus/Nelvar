@@ -474,11 +474,11 @@ func _update_quake(delta: float) -> void:
 	camera.offset = Vector2(randf_range(-power, power), randf_range(-power, power)).round()
 
 
-## Slows the player to `scale` of their speed. A source (fresh lava, resin) calls it every
+## Slows the player to `factor` of their speed. A source (fresh lava, resin) calls it every
 ## physics frame while it holds; several at once give the strongest, none gives 1.
-func slow_down(scale: float) -> void:
-	_slow_asked = minf(_slow_asked, scale)
-	move_scale = minf(move_scale, scale)
+func slow_down(factor: float) -> void:
+	_slow_asked = minf(_slow_asked, factor)
+	move_scale = minf(move_scale, factor)
 
 
 func is_airborne() -> bool:

@@ -189,7 +189,7 @@ func _check_room() -> void:
 	_fresh_world()
 	_rock(Rect2(-100, -230, 700, 200))
 	_rock(Rect2(-100, 30, 700, 200))
-	var player := _add_player(Vector2(250, 0))
+	_add_player(Vector2(250, 0))
 	bearer = _add_bearer(Vector2.ZERO)
 	bearer._trail_cooldown_left = 0.0
 	await _wait_frames(30)

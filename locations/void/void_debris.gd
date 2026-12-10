@@ -35,9 +35,9 @@ func set_art(artwork: NelvarDebrisPainter.Art) -> void:
 	_surface = _sprite(art.surface, 0)
 	if art.glow != null:
 		_glow = _sprite(art.glow, 1)
-		var material := CanvasItemMaterial.new()
-		material.blend_mode = GLOW_MATERIAL_BLEND
-		_glow.material = material
+		var mat := CanvasItemMaterial.new()
+		mat.blend_mode = GLOW_MATERIAL_BLEND
+		_glow.material = mat
 
 
 func _sprite(texture: Texture2D, z: int) -> Sprite2D:

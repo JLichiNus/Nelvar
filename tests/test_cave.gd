@@ -281,7 +281,7 @@ func _flood(data: NelvarCaveData, cell: float, open: Callable) -> Dictionary:
 	return seen
 
 
-func _hall_reached(data: NelvarCaveData, hall: NelvarCaveData.Hall, seen: Dictionary, cell: float) -> bool:
+func _hall_reached(_data: NelvarCaveData, hall: NelvarCaveData.Hall, seen: Dictionary, cell: float) -> bool:
 	var center := Vector2i((hall.shape.center / cell).floor())
 	var reach := int(minf(hall.shape.axes.x, hall.shape.axes.y) * 0.8 / cell)
 	for dy in range(-reach, reach + 1):
@@ -418,7 +418,7 @@ func _check_art(data: NelvarCaveData) -> void:
 	for variant in NelvarIceData.Creature.size():
 		var creature := NelvarIceData.Frozen.new()
 		creature.radius = 50.0
-		creature.variant = variant
+		creature.variant = variant as NelvarIceData.Creature
 		creature.appearance_seed = 99 + variant
 		var art := painter.paint_frozen(creature)
 		if art == null or art.image.is_invisible() or not art.eye.is_finite():
@@ -497,7 +497,7 @@ func _check_scene() -> void:
 
 
 ## Walking into a wall, then flying into it: the player stays on the floor.
-func _check_walls_hold(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> void:
+func _check_walls_hold(_game: Node, data: NelvarCaveData, player: NelvarPlayer) -> void:
 	var spot := _by_wall(data)
 	_check(not spot.is_empty(), "No floor next to a wall to push against")
 	if spot.is_empty():
@@ -505,17 +505,17 @@ func _check_walls_hold(game: Node, data: NelvarCaveData, player: NelvarPlayer) -
 	var from: Vector2 = spot[0]
 	var toward: Vector2 = spot[1]
 	await _place(player, from)
-	var deepest := -INF
+	var deepest: Array[float] = [-INF]
 	await _push(player, toward, 1.0, true, 50, func() -> bool:
-		deepest = maxf(deepest, data.wall_depth(player.global_position))
+		deepest[0] = maxf(deepest[0], data.wall_depth(player.global_position))
 		return false)
 	await _place(player, from)
 	player.call("_try_speed_boost")
 	_check(player.is_airborne(), "The flight did not start")
 	await _push(player, toward, 1.0, true, 50, func() -> bool:
-		deepest = maxf(deepest, data.wall_depth(player.global_position))
+		deepest[0] = maxf(deepest[0], data.wall_depth(player.global_position))
 		return false)
-	_check(deepest < -BODY + 6.0, "The player got %.0f into a wall" % (deepest + BODY))
+	_check(deepest[0] < -BODY + 6.0, "The player got %.0f into a wall" % (deepest[0] + BODY))
 	await _fast_wait(3.5)
 
 
@@ -762,7 +762,7 @@ func _across(chasm: NelvarCaveData.Chasm, point: Vector2) -> Vector2:
 
 
 ## On the smooth ice of an icy passage the player slides much further than on stone.
-func _check_sliding(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> void:
+func _check_sliding(_game: Node, data: NelvarCaveData, player: NelvarPlayer) -> void:
 	var icy := Vector2.INF
 	var direction := Vector2.RIGHT
 	for passage in data.passages:

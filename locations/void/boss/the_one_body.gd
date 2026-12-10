@@ -145,10 +145,10 @@ func _ready() -> void:
 	_rig.name = "Rig"
 	_form.add_child(_rig)
 	var parts := NelvarTheOnePainter.parts()
-	for name: String in PART_ORDER:
-		var part: NelvarTheOnePainter.Part = parts[name]
+	for part_name: String in PART_ORDER:
+		var part: NelvarTheOnePainter.Part = parts[part_name]
 		var sprite := Sprite2D.new()
-		sprite.name = name
+		sprite.name = part_name
 		sprite.texture = part.texture
 		sprite.centered = false
 		sprite.offset = -part.pivot
@@ -173,14 +173,14 @@ func _ready() -> void:
 			window.material = _window_material
 			sprite.add_child(window)
 		_rig.add_child(sprite)
-		_sprites[name] = sprite
-		_glows[name] = glow
-		_contours[name] = part.contour
-		_rest[name] = {"rotation": 0.0, "offset": Vector2.ZERO, "scale": 1.0}
-		_target[name] = {"rotation": 0.0, "offset": Vector2.ZERO, "scale": 1.0}
-		_snapped[name] = {"rotation": 0.0, "offset": Vector2.ZERO, "scale": 1.0}
-		_stutter[name] = 0.0
-		_vanish[name] = 0.0
+		_sprites[part_name] = sprite
+		_glows[part_name] = glow
+		_contours[part_name] = part.contour
+		_rest[part_name] = {"rotation": 0.0, "offset": Vector2.ZERO, "scale": 1.0}
+		_target[part_name] = {"rotation": 0.0, "offset": Vector2.ZERO, "scale": 1.0}
+		_snapped[part_name] = {"rotation": 0.0, "offset": Vector2.ZERO, "scale": 1.0}
+		_stutter[part_name] = 0.0
+		_vanish[part_name] = 0.0
 	_ghosts = Node2D.new()
 	_ghosts.name = "Contours"
 	_ghosts.top_level = true
@@ -207,8 +207,8 @@ func flare(amount: float) -> void:
 func afterimage() -> void:
 	var image := Afterimage.new()
 	image.top_level = true
-	for name: String in PART_ORDER:
-		var sprite: Sprite2D = _sprites[name]
+	for part_name: String in PART_ORDER:
+		var sprite: Sprite2D = _sprites[part_name]
 		image.parts.append([sprite.texture, sprite.global_transform, sprite.offset])
 	image.z_index = -1
 	add_child(image)
@@ -263,15 +263,15 @@ func _update(delta: float) -> void:
 	if jerky:
 		_snap_time -= delta
 		if _snap_time <= 0.0 or not _has_snapped:
-			for name: String in PART_ORDER:
-				(_snapped[name] as Dictionary).merge(_target[name], true)
+			for part_name: String in PART_ORDER:
+				(_snapped[part_name] as Dictionary).merge(_target[part_name], true)
 			_has_snapped = true
 			_snap_time = 0.11 if phase >= 2 else 0.06
 		targets = _snapped
 	var rate := 1.0 - exp(-(40.0 if jerky else 13.0) * delta)
-	for name: String in PART_ORDER:
-		var target: Dictionary = targets[name]
-		var rest: Dictionary = _rest[name]
+	for part_name: String in PART_ORDER:
+		var target: Dictionary = targets[part_name]
+		var rest: Dictionary = _rest[part_name]
 		rest["rotation"] = lerp_angle(rest["rotation"], target["rotation"], rate)
 		rest["offset"] = (rest["offset"] as Vector2).lerp(target["offset"], rate)
 		rest["scale"] = lerpf(rest["scale"], target["scale"], rate)
@@ -303,39 +303,39 @@ func _apply() -> void:
 	var gap := Vector2.ZERO
 	if phase >= 1:
 		gap = Vector2(LIMB_GAP, -1.5) * TEXEL
-	for name: String in UPPER_PARTS:
-		var sprite: Sprite2D = _sprites[name]
-		var rest: Dictionary = _rest[name]
+	for part_name: String in UPPER_PARTS:
+		var sprite: Sprite2D = _sprites[part_name]
+		var rest: Dictionary = _rest[part_name]
 		var anchor := NelvarTheOnePainter.NECK
-		if name == "arm_l":
+		if part_name == "arm_l":
 			anchor = NelvarTheOnePainter.SHOULDER_L + gap
-		elif name == "arm_r":
+		elif part_name == "arm_r":
 			anchor = NelvarTheOnePainter.SHOULDER_R + Vector2(-gap.x, gap.y)
 		anchor.y *= torso_rest["scale"]
 		sprite.position = torso.position + anchor.rotated(torso.rotation) + rest["offset"]
 		sprite.rotation = torso.rotation + rest["rotation"]
-		var length: float = rest["scale"] * (reach if name == "arm_l" else 1.0)
+		var length: float = rest["scale"] * (reach if part_name == "arm_l" else 1.0)
 		sprite.scale = Vector2.ONE * TEXEL * Vector2(1.0, length)
-	for name: String in LEGS:
-		var sprite: Sprite2D = _sprites[name]
-		var rest: Dictionary = _rest[name]
-		var hip := NelvarTheOnePainter.HIP_L if name == "leg_l" else NelvarTheOnePainter.HIP_R
+	for part_name: String in LEGS:
+		var sprite: Sprite2D = _sprites[part_name]
+		var rest: Dictionary = _rest[part_name]
+		var hip := NelvarTheOnePainter.HIP_L if part_name == "leg_l" else NelvarTheOnePainter.HIP_R
 		if phase >= 1:
 			hip.y += 1.5 * TEXEL
 		sprite.position = Vector2(0.0, -NelvarTheOnePainter.HIP_HEIGHT) + hip + rest["offset"]
 		sprite.rotation = rest["rotation"]
 		sprite.scale = Vector2.ONE * TEXEL * Vector2(1.0, rest["scale"])
 	# Visibility: parts blinking out (III), dangling legs and the silhouette (IV).
-	for name: String in PART_ORDER:
-		var sprite: Sprite2D = _sprites[name]
-		var alpha := 0.0 if _vanish[name] > 0.0 else 1.0
-		if phase >= 3 and name.begins_with("leg"):
+	for part_name: String in PART_ORDER:
+		var sprite: Sprite2D = _sprites[part_name]
+		var alpha := 0.0 if _vanish[part_name] > 0.0 else 1.0
+		if phase >= 3 and part_name.begins_with("leg"):
 			alpha *= 0.4
 		sprite.self_modulate.a = alpha
-		var glow: Sprite2D = _glows[name]
+		var glow: Sprite2D = _glows[part_name]
 		var strength: float = GLOW_STRENGTH[phase]
-		strength *= 0.75 + 0.25 * sin(_time * 3.0 + name.length())
-		strength += _flare * 0.32 + _charge * (0.82 if name == "arm_l" else 0.36)
+		strength *= 0.75 + 0.25 * sin(_time * 3.0 + part_name.length())
+		strength += _flare * 0.32 + _charge * (0.82 if part_name == "arm_l" else 0.36)
 		glow.modulate.a = alpha * minf(strength, 1.0)
 	_form.modulate.a = presence
 	_pool.queue_redraw()
@@ -374,8 +374,8 @@ func _aim_pose() -> void:
 	var local_aim := Vector2(aim.x * _flip, aim.y).normalized()
 	var aim_angle := local_aim.angle() - PI / 2.0
 	var result := _target
-	for name: String in PART_ORDER:
-		var part: Dictionary = result[name]
+	for part_name: String in PART_ORDER:
+		var part: Dictionary = result[part_name]
 		part["rotation"] = 0.0
 		part["offset"] = Vector2.ZERO
 		part["scale"] = 1.0
@@ -433,8 +433,8 @@ func _aim_pose() -> void:
 		result["arm_l"]["offset"] = Vector2(sin(t * 2.3), cos(t * 1.9)) * TEXEL
 		result["arm_r"]["offset"] = Vector2(cos(t * 2.1), sin(t * 2.7)) * TEXEL
 	if _glitch > 0.0:
-		for name: String in PART_ORDER:
-			result[name]["rotation"] += randf_range(-0.5, 0.5)
+		for part_name: String in PART_ORDER:
+			result[part_name]["rotation"] += randf_range(-0.5, 0.5)
 
 
 ## Unnatural twitches (I+), contours sticking (all), stretching and parts blinking
@@ -449,9 +449,9 @@ func _update_quirks(delta: float) -> void:
 		_twitch_left = randf_range(0.25, 0.5)
 		_next_twitch = randf_range(2.0, 4.5)
 	_next_stutter -= delta
-	for name: String in PART_ORDER:
-		_stutter[name] = maxf(0.0, _stutter[name] - delta)
-		_vanish[name] = maxf(0.0, _vanish[name] - delta)
+	for part_name: String in PART_ORDER:
+		_stutter[part_name] = maxf(0.0, _stutter[part_name] - delta)
+		_vanish[part_name] = maxf(0.0, _vanish[part_name] - delta)
 	if _next_stutter <= 0.0:
 		_stutter[PART_ORDER.pick_random()] = randf_range(0.3, 0.5)
 		_next_stutter = randf_range(0.8, 2.2) / (1.0 + phase * 0.6)
@@ -470,8 +470,8 @@ func _update_quirks(delta: float) -> void:
 
 func _record() -> void:
 	_history_times.append(_time)
-	for name: String in PART_ORDER:
-		_history_transforms.append((_sprites[name] as Sprite2D).global_transform)
+	for part_name: String in PART_ORDER:
+		_history_transforms.append((_sprites[part_name] as Sprite2D).global_transform)
 	while _history_times.size() - _history_start > 2 and _time - _history_times[_history_start] > HISTORY_TIME:
 		_history_start += 1
 	# What is forgotten is cut off now and then, not every frame.
@@ -487,8 +487,8 @@ func _draw_ghosts() -> void:
 		return
 	var newest := (_history_times.size() - 1) * PART_ORDER.size()
 	for part in PART_ORDER.size():
-		var name := PART_ORDER[part]
-		var delay: float = GHOST_DELAY[phase] + _stutter[name] + (0.15 if _glitch > 0.0 else 0.0)
+		var part_name := PART_ORDER[part]
+		var delay: float = GHOST_DELAY[phase] + _stutter[part_name] + (0.15 if _glitch > 0.0 else 0.0)
 		var then := _transform_at(part, delay)
 		var now := _history_transforms[newest + part]
 		var drift := then.origin.distance_to(now.origin) + absf(then.get_rotation() - now.get_rotation()) * 40.0
@@ -496,12 +496,12 @@ func _draw_ghosts() -> void:
 		var alpha := clampf((drift - 1.5) * 0.045, 0.0, 0.5)
 		if phase >= 3:
 			alpha = maxf(alpha, 0.22)
-			var jitter := NelvarPixelArt.hash01(name.length(), int(_time * 12.0), 0xD0)
+			var jitter := NelvarPixelArt.hash01(part_name.length(), int(_time * 12.0), 0xD0)
 			then.origin.x += roundf(jitter * 2.0 - 1.0) * TEXEL
 		alpha *= maxf(presence, 0.35)
-		var sprite: Sprite2D = _sprites[name]
+		var sprite: Sprite2D = _sprites[part_name]
 		_ghosts.draw_set_transform_matrix(then)
-		_ghosts.draw_texture(_contours[name], sprite.offset, Color(1.0, 1.0, 1.0, alpha))
+		_ghosts.draw_texture(_contours[part_name], sprite.offset, Color(1.0, 1.0, 1.0, alpha))
 	_ghosts.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 

@@ -240,11 +240,11 @@ func _draw_mark() -> void:
 	var cells: Array[Vector2] = []
 	var march := fmod(_progress * 30.0, DASH_PERIOD)
 	for k in [-1.0, 1.0]:
-		var d := 0.0
-		while d <= reach:
-			if fmod(d + march, DASH_PERIOD) < DASH_ON:
-				cells.append(_from + _way * d + side * half * k)
-			d += TEXEL
+		var along := 0.0
+		while along <= reach:
+			if fmod(along + march, DASH_PERIOD) < DASH_ON:
+				cells.append(_from + _way * along + side * half * k)
+			along += TEXEL
 	# Ticks across the strip where the spikes will stand, denser as the slam nears.
 	var d := SPIKE_SPACING
 	while d <= reach:

@@ -342,7 +342,7 @@ static func _render(look: Look, rig: Rig, turn: Basis) -> Image:
 		var hi := (Vector2(center.x, center.y) + Vector2.ONE * reach + pivot).ceil()
 		var part := rig.parts[i]
 		var side := rig.sides[i]
-		var tr := inv.transposed()
+		var trf := inv.transposed()
 		for y in range(maxi(0, int(lo.y)), mini(size.y, int(hi.y) + 1)):
 			for x in range(maxi(0, int(lo.x)), mini(size.x, int(hi.x) + 1)):
 				var at := Vector3(x + 0.5 - pivot.x, y + 0.5 - pivot.y, 0.0) - center
@@ -358,7 +358,7 @@ static func _render(look: Look, rig: Rig, turn: Basis) -> Image:
 				if z <= depth[k]:
 					continue
 				var u := u0 + along * t
-				var normal := (tr * u).normalized()
+				var normal := (trf * u).normalized()
 				depth[k] = z
 				var lit := normal.dot(light)
 				var shown := part

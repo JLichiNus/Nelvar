@@ -57,24 +57,24 @@ var _material: ShaderMaterial
 static func frames() -> SpriteFrames:
 	if _frames != null:
 		return _frames
-	var frames := SpriteFrames.new()
-	frames.remove_animation(&"default")
+	var built := SpriteFrames.new()
+	built.remove_animation(&"default")
 	for base: StringName in FRAMES:
 		var sheet := load(SHEET_DIR % base) as Texture2D
 		var count: int = FRAMES[base]
-		for view in VIEWS:
-			var animation := StringName("%s_%d" % [base, view])
-			frames.add_animation(animation)
-			frames.set_animation_speed(animation, FPS[base])
-			frames.set_animation_loop(animation, base in LOOPS)
-			var row := view
+		for view_index in VIEWS:
+			var animation := StringName("%s_%d" % [base, view_index])
+			built.add_animation(animation)
+			built.set_animation_speed(animation, FPS[base])
+			built.set_animation_loop(animation, base in LOOPS)
+			var row := view_index
 			for i in count:
 				var atlas := AtlasTexture.new()
 				atlas.atlas = sheet
 				atlas.region = Rect2(Vector2(i * FRAME_SIZE.x, row * FRAME_SIZE.y), FRAME_SIZE)
-				frames.add_frame(animation, atlas)
-	_frames = frames
-	return frames
+				built.add_frame(animation, atlas)
+	_frames = built
+	return built
 
 
 func sprites() -> Array[AnimatedSprite2D]:

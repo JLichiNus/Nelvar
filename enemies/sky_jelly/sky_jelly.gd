@@ -1310,10 +1310,10 @@ func _update_trail(delta: float) -> void:
 
 
 func _phase_name() -> String:
-	var name := super()
+	var base_name := super()
 	if _state in [State.SINK, State.LOW] or (_lit() == 0 and not _orb_alive()):
-		return "%s · сдулась" % name
-	return "%s · %d" % [name, _lit()]
+		return "%s · сдулась" % base_name
+	return "%s · %d" % [base_name, _lit()]
 
 
 func _refresh_phase_line() -> void:

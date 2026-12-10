@@ -35,10 +35,10 @@ func _draw() -> void:
 		return
 	for id in chunk.island_ids:
 		var art := terrain_art[id]
-		var visible := chunk.rect.intersection(art.world_rect)
-		if not visible.has_area():
+		var shown := chunk.rect.intersection(art.world_rect)
+		if not shown.has_area():
 			continue
-		var source := Rect2((visible.position - art.world_rect.position) / art.pixel_size,
-			visible.size / art.pixel_size)
+		var source := Rect2((shown.position - art.world_rect.position) / art.pixel_size,
+			shown.size / art.pixel_size)
 		draw_texture_rect_region(art.surface_texture,
-			Rect2(visible.position - position, visible.size), source)
+			Rect2(shown.position - position, shown.size), source)

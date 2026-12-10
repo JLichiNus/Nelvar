@@ -49,10 +49,10 @@ func follow(at: Vector2, velocity: Vector2, swimming: bool, on_land: bool) -> vo
 
 
 ## A ring of ripples at `at` over `time`: spreading out (it comes up, splashes) or drawn in
-## (a funnel where it goes deep); `scale` its size.
-func ring(at: Vector2, time: float, expanding: bool, scale: float = 1.0) -> void:
-	var near := 8.0 * scale
-	var far := 44.0 * scale
+## (a funnel where it goes deep); `size_scale` its size.
+func ring(at: Vector2, time: float, expanding: bool, size_scale: float = 1.0) -> void:
+	var near := 8.0 * size_scale
+	var far := 44.0 * size_scale
 	_rings.append({"pos": at, "age": 0.0, "life": maxf(time, 0.1),
 		"from": near if expanding else far, "to": far if expanding else near})
 	queue_redraw()

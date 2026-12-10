@@ -267,8 +267,8 @@ func _breach_at(fallen: NelvarThicketData.Fallen, along: float) -> Vector2:
 
 
 ## Shelf fungi on the south side, ferns and grass on the top.
-func _fallen_growth(sheet: Sheet, fallen: NelvarThicketData.Fallen, rng: RandomNumberGenerator, start: Vector2,
-		axis: Vector2, normal: Vector2, length: float, top: float, sink: float, radius: float, ground_half: float) -> void:
+func _fallen_growth(sheet: Sheet, _fallen: NelvarThicketData.Fallen, rng: RandomNumberGenerator, start: Vector2,
+		axis: Vector2, normal: Vector2, length: float, top: float, sink: float, radius: float, _ground_half: float) -> void:
 	var salt := rng.randi() & 0xffff
 	for i in rng.randi_range(4, 7):
 		var s := rng.randf_range(20.0, length - 40.0)

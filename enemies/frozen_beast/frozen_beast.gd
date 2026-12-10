@@ -924,12 +924,12 @@ func _absorb(amount: float, from: Vector2) -> float:
 		return 0.0
 	if _raw_hit:
 		return amount
-	var scale := 1.0
+	var factor := 1.0
 	if phase < 1:
-		scale = shell_scale[clampi(slabs(), 0, shell_scale.size() - 1)]
+		factor = shell_scale[clampi(slabs(), 0, shell_scale.size() - 1)]
 	if _state == State.STUN or _state == State.CLIMB:
-		scale *= stun_scale
-	return amount * scale
+		factor *= stun_scale
+	return amount * factor
 
 
 func _on_boss_hurt() -> void:
@@ -1180,8 +1180,8 @@ func _back_to_fight() -> void:
 
 
 func _ram_pause() -> float:
-	var range := ram_cooldown_2 if phase >= 1 else ram_cooldown
-	return randf_range(range.x, range.y)
+	var cooldown := ram_cooldown_2 if phase >= 1 else ram_cooldown
+	return randf_range(cooldown.x, cooldown.y)
 
 
 func _update_fight(delta: float) -> void:
@@ -1726,11 +1726,11 @@ func _update_tunnel(delta: float) -> void:
 	var goal := _escape_goal if _escape_goal.is_finite() else (_player.global_position if _player_alive() else global_position)
 	var to := goal - global_position
 	var distance := to.length()
-	var speed := mound_speed
+	var move_speed := mound_speed
 	if _escape_goal.is_finite():
-		speed = maxf(mound_speed, distance / maxf(_state_time, 0.1))
+		move_speed = maxf(mound_speed, distance / maxf(_state_time, 0.1))
 	if distance > 1.0:
-		var next := global_position + to / distance * minf(speed * delta, distance)
+		var next := global_position + to / distance * minf(move_speed * delta, distance)
 		if _escape_goal.is_finite():
 			global_position = next
 		elif _mound_can(next):
@@ -1958,9 +1958,9 @@ func _update_look(delta: float) -> void:
 		if sprite.visible and sprite.texture == null:
 			sprite.texture = NelvarFrozenBeastArt.slab_texture(_look, pose, painted, slot)
 		sprite.flip_h = flipped
-	var hidden := _state == State.TUNNEL or _state == State.SURFACE
-	visual.visible = not hidden
-	shadow.visible = not hidden and _state != State.FROZEN and _state != State.STIR and _state != State.WAKE \
+	var under := _state == State.TUNNEL or _state == State.SURFACE
+	visual.visible = not under
+	shadow.visible = not under and _state != State.FROZEN and _state != State.STIR and _state != State.WAKE \
 		and _state != State.SWIM and _state != State.CLIMB
 	var in_ice := _asleep() or _state == State.WAKE
 	if in_ice:
@@ -2043,17 +2043,17 @@ func _sound(stream: AudioStream, volume: float, pitch: float = 1.0) -> void:
 	NelvarOneShotSound.play(get_parent(), stream, global_position, volume, pitch, 0.0)
 
 
-func _snow(at: Vector2, count: int, speed: float) -> void:
+func _snow(at: Vector2, count: int, fling: float) -> void:
 	for i in count:
 		var way := Vector2.from_angle(randf() * TAU)
-		_dust.emit(at + way * randf_range(4.0, 24.0), Vector2(way.x * speed, way.y * speed * 0.5 - speed * 0.4),
+		_dust.emit(at + way * randf_range(4.0, 24.0), Vector2(way.x * fling, way.y * fling * 0.5 - fling * 0.4),
 			snow_color if i % 3 else crumb_color, randf_range(0.35, 0.7), 1 + i % 2, -90.0)
 
 
-func _crumbs(at: Vector2, count: int, speed: float) -> void:
+func _crumbs(at: Vector2, count: int, fling: float) -> void:
 	for i in count:
 		var way := Vector2.from_angle(randf() * TAU)
-		_dust.emit(at + way * randf_range(2.0, 12.0), way * randf_range(speed * 0.5, speed) + Vector2(0.0, -speed * 0.3),
+		_dust.emit(at + way * randf_range(2.0, 12.0), way * randf_range(fling * 0.5, fling) + Vector2(0.0, -fling * 0.3),
 			crumb_color if i % 2 else slab_light, randf_range(0.25, 0.5), 1, -60.0)
 
 

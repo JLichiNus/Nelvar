@@ -102,12 +102,12 @@ func _process(delta: float) -> void:
 	while _opened < COUNT and progress >= pow(float(_opened) / COUNT, PACE):
 		_open(float(_opened) / (COUNT - 1))
 		_opened += 1
-	var beat := NelvarRifts.beat(rejection.rupture_time, progress)
+	var pulse := NelvarRifts.beat(rejection.rupture_time, progress)
 	var player := rejection.player
 	var camera := player.camera.get_screen_center_position() if is_instance_valid(player) else Vector2.ZERO
 	var target := player.global_position if is_instance_valid(player) else Vector2.ZERO
 	for rift in rifts:
-		rift.advance(delta, progress, beat, camera, target)
+		rift.advance(delta, progress, pulse, camera, target)
 		# Motes keep rising out of every open rift.
 		if randf() < delta * (3.0 + progress * 9.0):
 			var along := rift.axis * randf_range(-1.0, 1.0) * rift.half_length * NelvarRift.PIXEL
@@ -119,7 +119,7 @@ func _process(delta: float) -> void:
 		* viewport.get_final_transform().get_scale().x
 	var view := NelvarViewRect.of(viewport)
 	_vignette.set_shader_parameter(&"amount", minf(progress * 3.0, 1.0) * (0.35 + 0.25 * progress))
-	_vignette.set_shader_parameter(&"beat", beat)
+	_vignette.set_shader_parameter(&"beat", pulse)
 	_vignette.set_shader_parameter(&"pixel", maxf(roundf(art), 1.0))
 	_vignette.set_shader_parameter(&"streaks", minf(progress * 1.6, 1.0))
 	_vignette.set_shader_parameter(&"world", (view.position / NelvarRift.PIXEL).floor())

@@ -263,16 +263,16 @@ func outline_silhouette(color: Color, level_limit: float) -> void:
 	outline_body(image, body, levels, color, level_limit)
 
 
-## outline_silhouette() for an image painted without a canvas (`body` 1 where painted,
-## `levels` the light there; the Air's props).
-static func outline_body(image: Image, body: PackedByteArray, levels: PackedFloat32Array, color: Color,
+## outline_silhouette() for an image painted without a canvas (`target`; `mask` 1 where painted,
+## `light` the light there; the Air's props).
+static func outline_body(target: Image, mask: PackedByteArray, light: PackedFloat32Array, color: Color,
 		level_limit: float) -> void:
-	var data := image.get_data()
+	var data := target.get_data()
 	var mark := bytes_of([color])
-	var body_now := body
-	var levels_now := levels
-	var w := image.get_width()
-	var h := image.get_height()
+	var body_now := mask
+	var levels_now := light
+	var w := target.get_width()
+	var h := target.get_height()
 	for y in h:
 		for x in w:
 			var index := y * w + x
@@ -284,7 +284,7 @@ static func outline_body(image: Image, body: PackedByteArray, levels: PackedFloa
 				data[index * 4 + 1] = mark[1]
 				data[index * 4 + 2] = mark[2]
 				data[index * 4 + 3] = mark[3]
-	image.set_data(w, h, false, Image.FORMAT_RGBA8, data)
+	target.set_data(w, h, false, Image.FORMAT_RGBA8, data)
 
 
 ## Body pixels whose four neighbours are body pixels too (for speckles on top).
@@ -292,10 +292,10 @@ func interior() -> Array[Vector2i]:
 	return interior_of(body, size)
 
 
-## interior() of a `body` mask of `mask_size` painted without a canvas (the Air's props).
-static func interior_of(body: PackedByteArray, mask_size: Vector2i) -> Array[Vector2i]:
+## interior() of a body `mask` of `mask_size` painted without a canvas (the Air's props).
+static func interior_of(mask: PackedByteArray, mask_size: Vector2i) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
-	var body_now := body
+	var body_now := mask
 	var w := mask_size.x
 	for y in range(1, mask_size.y - 1):
 		for x in range(1, w - 1):

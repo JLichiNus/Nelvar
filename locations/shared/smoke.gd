@@ -91,15 +91,15 @@ func _bank_target(bank: int) -> int:
 ## Puffs of bank `bank` now.
 func bank_density(bank: int) -> int:
 	var total := 0
-	for puff in _puffs:
-		if puff.bank == bank and puff.alpha > 0.25:
+	for cloud in _puffs:
+		if cloud.bank == bank and cloud.alpha > 0.25:
 			total += 1
 	return total
 
 
-## A puff of `radius` art pixels lit from the upper right in `palette` (dark to light),
+## A puff of `radius` art pixels lit from the upper right in `colors` (dark to light),
 ## its rim thinned out in a dither; `glow` brightens the middle. The geysers' puffs too.
-static func bake_puff(radius: int, palette: Array[Color], glow: float) -> ImageTexture:
+static func bake_puff(radius: int, colors: Array[Color], glow: float) -> ImageTexture:
 	var size := radius * 2 + 1
 	var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
 	var light := Vector2(0.55, -0.65)
@@ -111,27 +111,27 @@ static func bake_puff(radius: int, palette: Array[Color], glow: float) -> ImageT
 			var cell := Vector2i(x, y)
 			if d.length() > 0.8 and NelvarPixelArt.bayer(cell) < 8:
 				continue
-			var level := clampf(0.5 + d.dot(light) * 0.45 + (1.0 - d.length()) * glow, 0.0, 0.999) * (palette.size() - 1)
+			var level := clampf(0.5 + d.dot(light) * 0.45 + (1.0 - d.length()) * glow, 0.0, 0.999) * (colors.size() - 1)
 			var index := int(level)
 			if (level - index) * 16.0 > NelvarPixelArt.bayer(cell) + 0.5:
 				index += 1
-			image.set_pixel(x, y, palette[mini(index, palette.size() - 1)])
+			image.set_pixel(x, y, colors[mini(index, colors.size() - 1)])
 	return ImageTexture.create_from_image(image)
 
 
 func _bank_puff(bank: int, settled: bool) -> Puff:
 	var area := _banks[bank]
-	var puff := Puff.new()
-	puff.source = Source.BANK
-	puff.bank = bank
-	puff.position = Vector2(area.x, area.y) + Vector2.from_angle(_rng.randf() * TAU) \
+	var cloud := Puff.new()
+	cloud.source = Source.BANK
+	cloud.bank = bank
+	cloud.position = Vector2(area.x, area.y) + Vector2.from_angle(_rng.randf() * TAU) \
 		* area.z * sqrt(_rng.randf()) * Vector2(1.0, 0.7)
-	puff.radius = _rng.randf_range(7.0, 11.0) if settled else _rng.randf_range(4.0, 6.0)
-	puff.grow = _rng.randf_range(0.4, 0.9)
-	puff.alpha = _rng.randf_range(0.55, 0.78) if settled else 0.0
-	puff.life = INF
-	puff.phase = _rng.randf() * TAU
-	return puff
+	cloud.radius = _rng.randf_range(7.0, 11.0) if settled else _rng.randf_range(4.0, 6.0)
+	cloud.grow = _rng.randf_range(0.4, 0.9)
+	cloud.alpha = _rng.randf_range(0.55, 0.78) if settled else 0.0
+	cloud.life = INF
+	cloud.phase = _rng.randf() * TAU
+	return cloud
 
 
 func _process(delta: float) -> void:
@@ -161,9 +161,9 @@ func _process(delta: float) -> void:
 			if bank_density(b) < _bank_target(b):
 				_puffs.append(_bank_puff(b, false))
 	var kept := 0
-	for puff in _puffs:
-		if _update(puff, delta):
-			_puffs[kept] = puff
+	for cloud in _puffs:
+		if _update(cloud, delta):
+			_puffs[kept] = cloud
 			kept += 1
 	_puffs.resize(kept)
 	queue_redraw()
@@ -200,69 +200,69 @@ func drift(at: Vector2, velocity: Vector2, radius: float, life: float, alpha: fl
 
 
 func _emit(at: Vector2, plume: bool) -> void:
-	var puff := Puff.new()
-	puff.position = at + Vector2(_rng.randf_range(-4.0, 4.0), 0.0)
-	puff.phase = _rng.randf() * TAU
+	var cloud := Puff.new()
+	cloud.position = at + Vector2(_rng.randf_range(-4.0, 4.0), 0.0)
+	cloud.phase = _rng.randf() * TAU
 	if plume:
-		puff.source = Source.PLUME
-		puff.radius = _rng.randf_range(5.0, 8.0)
-		puff.grow = _rng.randf_range(0.5, 0.9)
-		puff.velocity = Vector2(_rng.randf_range(-6.0, 6.0), _rng.randf_range(-34.0, -24.0))
-		puff.alpha = 0.85
-		puff.life = _rng.randf_range(9.0, 13.0)
+		cloud.source = Source.PLUME
+		cloud.radius = _rng.randf_range(5.0, 8.0)
+		cloud.grow = _rng.randf_range(0.5, 0.9)
+		cloud.velocity = Vector2(_rng.randf_range(-6.0, 6.0), _rng.randf_range(-34.0, -24.0))
+		cloud.alpha = 0.85
+		cloud.life = _rng.randf_range(9.0, 13.0)
 	else:
-		puff.source = Source.WISP
-		puff.radius = 2.0
-		puff.grow = _rng.randf_range(0.5, 0.9)
-		puff.velocity = Vector2(_rng.randf_range(-3.0, 3.0), _rng.randf_range(-26.0, -16.0))
-		puff.alpha = 0.55
-		puff.life = _rng.randf_range(3.0, 4.5)
-	_puffs.append(puff)
+		cloud.source = Source.WISP
+		cloud.radius = 2.0
+		cloud.grow = _rng.randf_range(0.5, 0.9)
+		cloud.velocity = Vector2(_rng.randf_range(-3.0, 3.0), _rng.randf_range(-26.0, -16.0))
+		cloud.alpha = 0.55
+		cloud.life = _rng.randf_range(3.0, 4.5)
+	_puffs.append(cloud)
 
 
 ## False once the puff is gone.
-func _update(puff: Puff, delta: float) -> bool:
-	puff.age += delta
-	puff.phase += delta * 0.6
+func _update(cloud: Puff, delta: float) -> bool:
+	cloud.age += delta
+	cloud.phase += delta * 0.6
 	for gust: Array in gusts:
-		var offset: Vector2 = puff.position - gust[0]
-		var reach: float = gust[2] + puff.radius * STEP
+		var offset: Vector2 = cloud.position - gust[0]
+		var reach: float = gust[2] + cloud.radius * STEP
 		if offset.length_squared() < reach * reach:
 			var push: Vector2 = gust[1] * 0.45 + offset.normalized() * 80.0
-			puff.velocity = puff.velocity.lerp(push, minf(1.0, delta * 6.0))
-			puff.thinning = minf(puff.thinning + delta * 6.0, 2.5)
-	match puff.source:
+			cloud.velocity = cloud.velocity.lerp(push, minf(1.0, delta * 6.0))
+			cloud.thinning = minf(cloud.thinning + delta * 6.0, 2.5)
+	match cloud.source:
 		Source.BANK:
-			var area := _banks[puff.bank]
+			var area := _banks[cloud.bank]
 			var home := Vector2(area.x, area.y)
-			var drift := Vector2(sin(puff.phase) * 6.0, cos(puff.phase * 0.7) * 4.0) + WIND * 0.25
+			var sway := Vector2(sin(cloud.phase) * 6.0, cos(cloud.phase * 0.7) * 4.0) + WIND * 0.25
 			# A bank stays over its field: puffs that wander off are pulled back.
-			if puff.position.distance_to(home) > area.z and puff.thinning <= 0.0:
-				drift += puff.position.direction_to(home) * 14.0
-			puff.velocity = puff.velocity.lerp(drift, minf(1.0, delta * 0.7))
-			puff.radius = minf(puff.radius + puff.grow * delta, 11.0)
-			if puff.thinning > 0.0:
-				puff.alpha -= delta * puff.thinning * 0.5
-				puff.thinning = maxf(0.0, puff.thinning - delta * 0.5)
+			if cloud.position.distance_to(home) > area.z and cloud.thinning <= 0.0:
+				sway += cloud.position.direction_to(home) * 14.0
+			cloud.velocity = cloud.velocity.lerp(sway, minf(1.0, delta * 0.7))
+			cloud.radius = minf(cloud.radius + cloud.grow * delta, 11.0)
+			if cloud.thinning > 0.0:
+				cloud.alpha -= delta * cloud.thinning * 0.5
+				cloud.thinning = maxf(0.0, cloud.thinning - delta * 0.5)
 			else:
-				puff.alpha = minf(puff.alpha + delta * 0.12, 0.78)
+				cloud.alpha = minf(cloud.alpha + delta * 0.12, 0.78)
 		_:
-			puff.velocity = puff.velocity.lerp(Vector2(WIND.x * (0.9 if puff.source == Source.PLUME else 0.6),
-				puff.velocity.y), minf(1.0, delta * 0.5))
-			puff.radius = minf(puff.radius + puff.grow * delta, MAX_RADIUS)
-			var fade := 1.0 - puff.age / puff.life
-			puff.alpha = minf(puff.alpha, fade * (0.85 if puff.source == Source.PLUME else 0.55)) \
-				- puff.thinning * delta * 0.5
-	puff.position += puff.velocity * delta
-	return puff.alpha > 0.02 and puff.age < puff.life
+			cloud.velocity = cloud.velocity.lerp(Vector2(WIND.x * (0.9 if cloud.source == Source.PLUME else 0.6),
+				cloud.velocity.y), minf(1.0, delta * 0.5))
+			cloud.radius = minf(cloud.radius + cloud.grow * delta, MAX_RADIUS)
+			var fade := 1.0 - cloud.age / cloud.life
+			cloud.alpha = minf(cloud.alpha, fade * (0.85 if cloud.source == Source.PLUME else 0.55)) \
+				- cloud.thinning * delta * 0.5
+	cloud.position += cloud.velocity * delta
+	return cloud.alpha > 0.02 and cloud.age < cloud.life
 
 
 func _draw() -> void:
-	for puff in _puffs:
-		if not _drawn.has_point(puff.position):
+	for cloud in _puffs:
+		if not _drawn.has_point(cloud.position):
 			continue
-		var r := clampi(roundi(puff.radius), 2, MAX_RADIUS)
-		var texture: ImageTexture = _textures[Vector2i(1 if puff.source == Source.PLUME else 0, r)]
-		var at := (puff.position / STEP).floor() * STEP - Vector2.ONE * r * STEP
+		var r := clampi(roundi(cloud.radius), 2, MAX_RADIUS)
+		var texture: ImageTexture = _textures[Vector2i(1 if cloud.source == Source.PLUME else 0, r)]
+		var at := (cloud.position / STEP).floor() * STEP - Vector2.ONE * r * STEP
 		draw_texture_rect(texture, Rect2(at, Vector2.ONE * (r * 2 + 1) * STEP), false,
-			Color(1, 1, 1, clampf(puff.alpha, 0.0, 1.0)))
+			Color(1, 1, 1, clampf(cloud.alpha, 0.0, 1.0)))

@@ -386,19 +386,19 @@ static func flares() -> Array[Vector4]:
 	return result
 
 
-## Lava for a new shark near `point` on `ground`: the point itself, or the nearest within
+## Lava for a new shark near `point` on `lava_ground`: the point itself, or the nearest within
 ## `reach` (Vector2.INF: none, or no ground).
-static func lava_near(ground: NelvarGround, point: Vector2, reach: float, depth: float = 24.0) -> Vector2:
-	if ground == null:
+static func lava_near(lava_ground: NelvarGround, point: Vector2, reach: float, depth: float = 24.0) -> Vector2:
+	if lava_ground == null:
 		return Vector2.INF
-	if ground.can_swim_at(point, depth):
+	if lava_ground.can_swim_at(point, depth):
 		return point
 	var radius := 30.0
 	while radius <= reach:
 		var count := maxi(8, ceili(TAU * radius / 40.0))
 		for i in count:
 			var at := point + Vector2.from_angle(TAU * i / count) * radius
-			if ground.can_swim_at(at, depth):
+			if lava_ground.can_swim_at(at, depth):
 				return at
 		radius += 30.0
 	return Vector2.INF
@@ -973,12 +973,12 @@ func _update_deep() -> void:
 
 
 ## Lava at least `depth` deep where a shark may come up, nearest to `around` (rings
-## SURFACE_RING apart, `scale` times wider), away from the other sharks; Vector2.INF: none.
-func _surface_point(around: Vector2, depth: float, scale: float = 1.0) -> Vector2:
+## SURFACE_RING apart, `spread` times wider), away from the other sharks; Vector2.INF: none.
+func _surface_point(around: Vector2, depth: float, spread: float = 1.0) -> Vector2:
 	for ring in SURFACE_RINGS:
 		var count := 1 if ring == 0 else 8
 		for i in count:
-			var spot := around + Vector2.from_angle(TAU * (i + 0.5 * (ring % 2)) / count) * ring * SURFACE_RING * scale
+			var spot := around + Vector2.from_angle(TAU * (i + 0.5 * (ring % 2)) / count) * ring * SURFACE_RING * spread
 			if _depth(spot) < depth or (ground != null and not ground.can_swim_at(spot, depth)):
 				continue
 			if not _clear_of_pod(spot):

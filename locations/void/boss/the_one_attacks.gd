@@ -229,7 +229,7 @@ func _cross_rifts(token: int) -> void:
 ## arena round `arena_center`: each is {at, from, direction, telegraph, hold}, `at`
 ## seconds after the start. The cell the player is meant to stand in moves one step
 ## across each new line.
-static func maze_plan(center: Vector2, angle: float, rng: RandomNumberGenerator,
+static func maze_plan(center: Vector2, angle: float, random: RandomNumberGenerator,
 		arena_center: Vector2) -> Array[Dictionary]:
 	var u := Vector2.from_angle(angle)
 	var v := u.orthogonal()
@@ -270,11 +270,11 @@ static func maze_plan(center: Vector2, angle: float, rng: RandomNumberGenerator,
 			break
 		# Prefer crossing the last line, so the maze turns.
 		var crossing := options.filter(func(o: Array) -> bool: return o[0] != last_axis)
-		var pick: Array = (crossing if not crossing.is_empty() else options)[
-			rng.randi_range(0, (crossing if not crossing.is_empty() else options).size() - 1)]
-		var axis: int = pick[0]
+		var chosen: Array = (crossing if not crossing.is_empty() else options)[
+			random.randi_range(0, (crossing if not crossing.is_empty() else options).size() - 1)]
+		var axis: int = chosen[0]
 		add.call(axis, cell.y if axis == 0 else cell.x, at, 1.0, 2.2)
-		cell = pick[1]
+		cell = chosen[1]
 		last_axis = axis
 	return plan
 

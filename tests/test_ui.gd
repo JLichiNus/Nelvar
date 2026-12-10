@@ -39,7 +39,7 @@ func _run() -> void:
 	await process_frame
 	await _check_pause_menu(menu)
 	await _check_console(menu)
-	await _check_leaving(menu)
+	_check_leaving(menu)
 	_player.queue_free()
 	await _check_boss_hud()
 	_check_music()

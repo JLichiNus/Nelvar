@@ -54,7 +54,7 @@ func _run() -> void:
 	await _check_close()
 	await _check_wave()
 	await _check_wall()
-	await _check_spawner()
+	_check_spawner()
 	if is_instance_valid(_world):
 		_world.free()
 	_finish("%d icicler checks; art, hidden, crawl, signal, impact, flying, walk away, prey, firm, stuck, thrust, dodge, close, wave, wall, spawner." % _checks)

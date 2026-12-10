@@ -237,7 +237,7 @@ func add_drop(what: What, center: Vector2, size: float, time: float) -> Drop:
 	drop.warn = WARN if what == What.ACORN else BRANCH_WARN
 	drops.append(drop)
 	if is_inside_tree():
-		NelvarOneShotSound.play(self, RUSTLE if what == What.ACORN else CRACK, center, -2.0 if what == What.ACORN else 0.0, 1.0, 0.0)
+		NelvarOneShotSound.play(self, (RUSTLE as AudioStream) if what == What.ACORN else CRACK, center, -2.0 if what == What.ACORN else 0.0, 1.0, 0.0)
 	return drop
 
 

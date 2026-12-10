@@ -89,7 +89,7 @@ func breach() -> void:
 	var side := lair.face.orthogonal()
 	var center := lair.edge - lair.face * 26.0
 	for pass_index in 2:
-		var grow: float = STEP if pass_index == 0 else 0.0
+		var grow := float(STEP) if pass_index == 0 else 0.0
 		var color: Color = HOLE_RIM if pass_index == 0 else HOLE
 		var reach := Vector2(64.0, 40.0) + Vector2.ONE * grow
 		var from := _snap(center - Vector2.ONE * (reach.x + STEP))

@@ -76,8 +76,8 @@ static func outline(ends: PackedVector2Array) -> PackedVector2Array:
 	var b_to := ends[3]
 	var hub := (a_from + b_from) * 0.5
 	var result := PackedVector2Array([a_from, a_to])
-	var middle := (a_to + b_to) * 0.5
-	var sag := (hub - middle).normalized() * a_to.distance_to(b_to) * 0.12
+	var mid := (a_to + b_to) * 0.5
+	var sag := (hub - mid).normalized() * a_to.distance_to(b_to) * 0.12
 	for i in range(1, 6):
 		var t := i / 6.0
 		result.append(a_to.lerp(b_to, t) + sag * sin(PI * t))
@@ -349,9 +349,9 @@ func _paint(step: int) -> Image:
 		for k in 2:
 			var from := a_from.lerp(a_to, rng.randf_range(0.3, 0.8))
 			var to := b_from.lerp(b_to, rng.randf_range(0.3, 0.8))
-			var middle := (from + to) * 0.5 + (hub - (from + to) * 0.5) * rng.randf_range(-0.4, -0.1)
-			threads.append([from, middle])
-			threads.append([middle, to])
+			var mid := (from + to) * 0.5 + (hub - (from + to) * 0.5) * rng.randf_range(-0.4, -0.1)
+			threads.append([from, mid])
+			threads.append([mid, to])
 	for root in [[a_from, a_to], [b_from, b_to]]:
 		_paint_root(image, root[0], root[1])
 	for thread: Array in threads:

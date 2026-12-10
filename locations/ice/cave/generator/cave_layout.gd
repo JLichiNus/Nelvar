@@ -535,16 +535,16 @@ func _tongue(rng: RandomNumberGenerator, passage: NelvarCaveData.Passage, hall: 
 		_data.tongues.append(tongue)
 
 
-func _start(rng: RandomNumberGenerator) -> void:
+func _start(_unused_rng: RandomNumberGenerator) -> void:
 	var best := -1
 	var best_north := INF
 	for s in _data.skylights.size():
-		var hall := _data.halls[_data.skylights[s].hall]
+		var lit_hall := _data.halls[_data.skylights[s].hall]
 		var north := INF
-		for exit in hall.exits:
+		for exit in lit_hall.exits:
 			var passage := _data.passages[exit]
 			var mouth := passage.point_at(passage.length() * (0.22 if passage.from == _data.skylights[s].hall else 0.78))
-			var heading := hall.shape.center.direction_to(mouth)
+			var heading := lit_hall.shape.center.direction_to(mouth)
 			north = minf(north, heading.y)
 		if north < best_north:
 			best_north = north

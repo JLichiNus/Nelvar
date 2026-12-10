@@ -46,8 +46,8 @@ func _setup() -> void:
 ## Ground position relative to the launch centre at a time after the warning.
 func _point_at(flight: float) -> Vector2:
 	if flight < OUT_TIME + HOLD:
-		var radius := lerpf(INNER, OUTER, clampf(flight / OUT_TIME, 0.0, 1.0))
-		return Vector2.from_angle(heading + _out_angle(radius)) * radius
+		var out_radius := lerpf(INNER, OUTER, clampf(flight / OUT_TIME, 0.0, 1.0))
+		return Vector2.from_angle(heading + _out_angle(out_radius)) * out_radius
 	var radius := lerpf(OUTER, INNER, clampf((flight - OUT_TIME - HOLD) / BACK_TIME, 0.0, 1.0))
 	return Vector2.from_angle(heading + _return_angle(radius)) * radius
 

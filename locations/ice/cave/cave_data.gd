@@ -416,8 +416,8 @@ func set_seals(list: Array[PackedVector2Array]) -> void:
 func icy_at(point: Vector2) -> bool:
 	# No containers: this runs several times a physics frame (the player, every hopper).
 	var entries: Array = _passage_grid.get(_line_cell(point), _NO_ENTRIES)
-	var count := entries.size()
-	for i in count:
+	var entry_count := entries.size()
+	for i in entry_count:
 		var entry: Vector2i = entries[i]
 		var passage := passages[entry.x]
 		if not passage.icy:
@@ -427,7 +427,7 @@ func icy_at(point: Vector2) -> bool:
 		var distance := point.distance_to(closest)
 		# Only the passage's nearest segment here counts (the first of equals).
 		var nearest := true
-		for j in count:
+		for j in entry_count:
 			var other: Vector2i = entries[j]
 			if j == i or other.x != entry.x:
 				continue

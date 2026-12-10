@@ -44,6 +44,7 @@ class Column:
 class Splat:
 	var position := Vector2.ZERO
 	var along := Vector2.RIGHT
+	@warning_ignore("shadowed_global_identifier")
 	var load := -1
 	var age := 0.0
 
@@ -228,9 +229,9 @@ func _draw() -> void:
 				draw_rect(Rect2((at + along * k + across * 2.0 + along * swing) * STEP, cell), LEG)
 				draw_rect(Rect2((at + along * k - across * 2.0 - along * swing) * STEP, cell), LEG)
 			if column.loads[i] >= 0:
-				var load := LOADS[column.loads[i]]
-				draw_rect(Rect2((at + along * 2.0 + Vector2(0, -2)) * STEP, cell * 2.0), load)
-				draw_rect(Rect2((at + along * 2.0 + Vector2(0, -2)) * STEP, cell), load.lightened(0.3))
+				var carried := LOADS[column.loads[i]]
+				draw_rect(Rect2((at + along * 2.0 + Vector2(0, -2)) * STEP, cell * 2.0), carried)
+				draw_rect(Rect2((at + along * 2.0 + Vector2(0, -2)) * STEP, cell), carried.lightened(0.3))
 
 
 ## A squashed ant: the body pressed into a flat round blot, legs splayed out, a few drops
@@ -260,5 +261,5 @@ func _draw_splat(splat: Splat, cell: Vector2) -> void:
 		if absf(drop.x) + absf(drop.y) >= 3.0:
 			draw_rect(Rect2((at + drop) * STEP, cell), smear)
 	if splat.load >= 0:
-		var load := Color(LOADS[splat.load], fade)
-		draw_rect(Rect2((at + along * 3.0 + across * 2.0) * STEP, cell * 2.0), load)
+		var carried := Color(LOADS[splat.load], fade)
+		draw_rect(Rect2((at + along * 3.0 + across * 2.0) * STEP, cell * 2.0), carried)

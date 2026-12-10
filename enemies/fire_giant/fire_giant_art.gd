@@ -451,7 +451,7 @@ static func _render(look: Look, rig: Rig, turn: Basis, size: Vector2i, pivot: Ve
 		var id := rig.ids[i]
 		var kind := rig.kinds[i]
 		var square := rig.squares[i]
-		var tr := inv.transposed()
+		var trf := inv.transposed()
 		var chest := kind == Kind.CHEST
 		for y in range(maxi(0, int(lo.y)), mini(size.y, int(hi.y) + 1)):
 			for x in range(maxi(0, int(lo.x)), mini(size.x, int(hi.x) + 1)):
@@ -492,7 +492,7 @@ static func _render(look: Look, rig: Rig, turn: Basis, size: Vector2i, pivot: Ve
 				if face >= 0:
 					surface = Vector3.ZERO
 					surface[face] = signf(u[face])
-				var normal := (tr * surface).normalized()
+				var normal := (trf * surface).normalized()
 				depth[k] = z
 				ids[k] = id
 				kinds[k] = kind
@@ -556,7 +556,7 @@ static func _render(look: Look, rig: Rig, turn: Basis, size: Vector2i, pivot: Ve
 
 
 static func _colour(look: Look, size: Vector2i, depth: PackedFloat32Array, ids: PackedInt32Array,
-		kinds: PackedInt32Array, lights: PackedFloat32Array, ups: PackedFloat32Array,
+		_kinds: PackedInt32Array, lights: PackedFloat32Array, ups: PackedFloat32Array,
 		heights: PackedFloat32Array, cells: PackedInt32Array, cores: PackedByteArray) -> Array:
 	var image := Image.create(size.x, size.y, false, Image.FORMAT_RGBA8)
 	var seams := Image.create(size.x, size.y, false, Image.FORMAT_RGBA8)
@@ -588,7 +588,6 @@ static func _colour(look: Look, size: Vector2i, depth: PackedFloat32Array, ids: 
 				continue
 			if id == 0:
 				continue
-			var kind := kinds[k]
 			var lit := lights[k]
 			var color: Color
 			if ups[k] > 0.8 and lit > 0.35:

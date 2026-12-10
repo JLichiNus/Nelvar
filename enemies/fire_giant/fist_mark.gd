@@ -11,11 +11,11 @@ var radius := 46.0
 var _centers := PackedVector2Array()
 
 
-## The circles round `centers`, `progress` of the windup.
-func aim(centers: PackedVector2Array, progress: float, locked: bool) -> void:
+## The circles round `points`, `progress` of the windup.
+func aim(points: PackedVector2Array, progress: float, locked: bool) -> void:
 	_shown = true
 	_striking = 0.0
-	_centers = centers
+	_centers = points
 	_progress = clampf(progress, 0.0, 1.0)
 	_locked = locked
 	queue_redraw()

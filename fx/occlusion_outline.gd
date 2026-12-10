@@ -185,14 +185,14 @@ func _sources_rect() -> Rect2:
 
 
 func _draw_silhouette() -> void:
-	var to_local := _silhouette.get_global_transform().affine_inverse()
+	var into_local := _silhouette.get_global_transform().affine_inverse()
 	for source in sources:
 		if not is_instance_valid(source) or not source.is_visible_in_tree():
 			continue
 		var texture := _source_texture(source)
 		if texture == null:
 			continue
-		_silhouette.draw_set_transform_matrix(to_local * source.get_global_transform())
+		_silhouette.draw_set_transform_matrix(into_local * source.get_global_transform())
 		_silhouette.draw_texture_rect(texture, _source_rect(source, texture, true), false)
 	_silhouette.draw_set_transform_matrix(Transform2D.IDENTITY)
 

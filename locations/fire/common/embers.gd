@@ -210,7 +210,7 @@ func _draw() -> void:
 			var cool := 1 if fade < 0.35 else 0
 			for k in height:
 				var index := mini(k + cool + (1 if sin(mote.phase * 1.7 + k) > 0.8 else 0), FLAME_COLORS.size() - 1)
-				var sway: float = STEP if k == height - 1 and sin(mote.phase * 0.6) > 0.5 else 0.0
+				var sway := float(STEP) if k == height - 1 and sin(mote.phase * 0.6) > 0.5 else 0.0
 				draw_rect(Rect2(at + Vector2(sway, -k * STEP), cell), FLAME_COLORS[index])
 		else:
 			var heat := clampf(1.0 - mote.age / mote.life + mote.fanned * 0.5, 0.0, 1.0)

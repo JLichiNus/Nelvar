@@ -465,7 +465,7 @@ static func _render(look: Look, rig: Rig, turn: Basis) -> Array:
 			var reach := maxf(rig.axes[i].x.length(), maxf(rig.axes[i].y.length(), rig.axes[i].z.length()))
 			var lo := (Vector2(center.x, center.y) - Vector2.ONE * reach + pivot).floor()
 			var hi := (Vector2(center.x, center.y) + Vector2.ONE * reach + pivot).ceil()
-			var tr := inv.transposed()
+			var trf := inv.transposed()
 			var slot := rig.slots[i]
 			for y in range(maxi(0, int(lo.y)), mini(size.y, int(hi.y) + 1)):
 				for x in range(maxi(0, int(lo.x)), mini(size.x, int(hi.x) + 1)):
@@ -482,7 +482,7 @@ static func _render(look: Look, rig: Rig, turn: Basis) -> Array:
 					if clipping and (back * Vector3(x + 0.5 - pivot.x, y + 0.5 - pivot.y, z)).z < clip:
 						continue
 					var u := u0 + along * t
-					var normal := (tr * u).normalized()
+					var normal := (trf * u).normalized()
 					if pass_slabs:
 						if z <= depth[k] or z <= slab_depth[k]:
 							continue

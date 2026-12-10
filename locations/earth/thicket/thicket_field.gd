@@ -186,8 +186,8 @@ func _light(thicket: NelvarThicketData, band: Band) -> void:
 	for puffball in thicket.puffballs:
 		_mark(band, near, puffball.center, puffball.radius + NelvarThicketData.DAMP_SPOT + cell, 2)
 	if thicket.fallen != null:
-		var fallen := thicket.fallen
-		_mark(band, near, fallen.start.lerp(fallen.end, 0.5), fallen.length() * 0.5 + fallen.radius + fallen.plate_half
+		var trunk := thicket.fallen
+		_mark(band, near, trunk.start.lerp(trunk.end, 0.5), trunk.length() * 0.5 + trunk.radius + trunk.plate_half
 			+ NelvarThicketData.DAMP_SPOT + 300.0, 2)
 	# sun_at() and damp_at() written out over flat copies of what they read.
 	var clearing_at := PackedVector2Array()

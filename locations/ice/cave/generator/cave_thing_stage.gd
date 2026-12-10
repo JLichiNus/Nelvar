@@ -296,9 +296,9 @@ func _stones(rng: RandomNumberGenerator) -> void:
 	var boulders := rng.randi_range(_config.boulders.x, _config.boulders.y)
 	var stones := rng.randi_range(_config.stones.x, _config.stones.y)
 	for spec: Array in [[boulders, Vector2(30.0, 46.0)], [stones, Vector2(10.0, 24.0)]]:
-		var placed := 0
+		var laid := 0
 		for attempt in int(spec[0]) * 14:
-			if placed >= int(spec[0]):
+			if laid >= int(spec[0]):
 				break
 			var radius := rng.randf_range((spec[1] as Vector2).x, (spec[1] as Vector2).y)
 			var point := _floor_point(rng, 0.9 if rng.randf() < 0.7 else -1.0)
@@ -308,7 +308,7 @@ func _stones(rng: RandomNumberGenerator) -> void:
 			rock.variant = 0 if _data.snow_depth(point) > 0.0 else 1
 			rock.accent = rng.randf() < 0.45
 			_add(rock)
-			placed += 1
+			laid += 1
 	var ice_stones := rng.randi_range(_config.ice_stones.x, _config.ice_stones.y)
 	var placed := 0
 	for attempt in ice_stones * 14:

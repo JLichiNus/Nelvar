@@ -47,9 +47,9 @@ static func number(arg_name: String, low: float = -INF, high: float = INF) -> Ne
 
 ## An argument picked from a list that may change while the game runs
 ## (mutation ids, enemy kinds...).
-static func choice(arg_name: String, options: Callable) -> NelvarConsoleNode:
+static func choice(arg_name: String, pool: Callable) -> NelvarConsoleNode:
 	var node := _argument(Kind.CHOICE, arg_name)
-	node.source = options
+	node.source = pool
 	return node
 
 

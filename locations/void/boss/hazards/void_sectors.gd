@@ -53,23 +53,23 @@ func _step(delta: float) -> void:
 	if fmod(age, period) < telegraph:
 		return
 	var cycle := int(age / period)
-	var rotation := rotation_at(age)
+	var turned := rotation_at(age)
 	if _fired != cycle:
 		_fired = cycle
-		_tear(rotation)
+		_tear(turned)
 	var offset := player_point() - global_position
 	var distance := offset.length()
 	if distance > outer:
 		return
 	var step := TAU / count
-	var angle := wrapf(offset.angle() - rotation, -step * 0.5, step * 0.5)
+	var angle := wrapf(offset.angle() - turned, -step * 0.5, step * 0.5)
 	if distance <= core_radius or absf(angle) < _half_arc(distance):
 		hurt()
 
-func _tear(rotation: float) -> void:
+func _tear(turned: float) -> void:
 	var knee := minf(outer, min_gap * 0.5 / sin(PI / count - arc * 0.5))
 	for i in count:
-		var center := rotation + TAU * i / count
+		var center := turned + TAU * i / count
 		for side: float in [-1.0, 1.0]:
 			var axis := Vector2.from_angle(center + arc * 0.5 * side)
 			var sparks := sparks_along(axis * knee, axis * minf(outer, 900.0), 14, PALE, 180.0, 0.42)
@@ -96,9 +96,9 @@ func _draw() -> void:
 	var firing := fmod(age, telegraph + fire_time) >= telegraph
 	var local := fmod(age, telegraph + fire_time)
 	var fill := Color(VOID, 0.7 if firing else 0.14 + 0.24 * local / telegraph)
-	var rotation := rotation_at(age)
+	var turned := rotation_at(age)
 	for i in count:
-		draw_colored_polygon(_shape(rotation + TAU * i / count), fill)
+		draw_colored_polygon(_shape(turned + TAU * i / count), fill)
 	draw_circle(Vector2.ZERO, core_radius, fill)
 
 func _draw_glow() -> void:
@@ -108,13 +108,13 @@ func _draw_glow() -> void:
 	var charge := local / telegraph if not firing else 1.0 - (local - telegraph) / fire_time
 	var reversing := age >= 2.0 * period and age < 2.0 * period + REVERSE_LEAD + REVERSE_BLEND
 	var direction := signf(turn) if age < 2.0 * period else -signf(turn)
-	var rotation := rotation_at(age)
+	var turned := rotation_at(age)
 	var edge := Color(PALE if firing else VIOLET, 0.4 + 0.6 * charge)
 	var fill := Color(DEEP, 0.13 + 0.15 * charge if firing else 0.04 + 0.08 * charge)
 	_glow.draw_circle(Vector2.ZERO, core_radius, fill)
 	_glow.draw_arc(Vector2.ZERO, core_radius, 0.0, TAU, 32, edge, 3.0)
 	for i in count:
-		var center := rotation + TAU * i / count
+		var center := turned + TAU * i / count
 		var shape := _shape(center)
 		_glow.draw_colored_polygon(shape, fill)
 		shape.append(shape[0])

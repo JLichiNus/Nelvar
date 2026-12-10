@@ -51,7 +51,7 @@ func _run() -> void:
 	await _check_wave()
 	await _check_deflect()
 	await _check_pass()
-	await _check_spawner()
+	_check_spawner()
 	if is_instance_valid(_world):
 		_world.free()
 	_finish("%d cloud ray checks; art, hidden, stand, signal, clot, step aside, over the clouds, wave, batted back, pass, spawner." % _checks)

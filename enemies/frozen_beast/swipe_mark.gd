@@ -15,10 +15,10 @@ var _flashes: Array[Vector4] = []
 
 
 ## The sectors round `center` (world angles).
-func aim(center: Vector2, arcs: Array[Vector4], progress: float) -> void:
+func aim(center: Vector2, sectors: Array[Vector4], progress: float) -> void:
 	_shown = true
 	_center = center
-	_arcs = arcs.duplicate()
+	_arcs = sectors.duplicate()
 	_progress = clampf(progress, 0.0, 1.0)
 	set_process(true)
 	queue_redraw()
@@ -55,9 +55,9 @@ func _draw() -> void:
 		var tint := lock_color if arc.z > 0.5 else color
 		tint.a *= lerpf(0.55, 1.0, _progress) * (0.45 if arc.w > 0.5 else 1.0)
 		_sector(arc.x, arc.y, tint, arc.z > 0.5, FILL_ALPHA * lerpf(0.5, 1.0, _progress))
-	for flash in _flashes:
-		var tint := Color(lock_color, lock_color.a * flash.z / STRIKE_TIME)
-		_sector(flash.x, flash.y, tint, true, FILL_ALPHA * 2.0)
+	for flashing in _flashes:
+		var tint := Color(lock_color, lock_color.a * flashing.z / STRIKE_TIME)
+		_sector(flashing.x, flashing.y, tint, true, FILL_ALPHA * 2.0)
 
 
 func _sector(from: float, to: float, tint: Color, solid: bool, fill: float) -> void:

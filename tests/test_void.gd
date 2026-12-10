@@ -527,7 +527,7 @@ func _crossing(data: NelvarVoidData, gap: NelvarVoidData.Gap) -> int:
 ## walking for a STEP, with a run-up for a LEAP, flying for a FLIGHT. True when the
 ## player stands firmly on `there` without having fallen (`last_cross_fell` says
 ## which way it failed).
-func _cross(game, here: NelvarVoidData.Debris, there: NelvarVoidData.Debris,
+func _cross(game, _here: NelvarVoidData.Debris, there: NelvarVoidData.Debris,
 		gap: NelvarVoidData.Gap) -> bool:
 	var player: NelvarPlayer = game.player
 	var falls: int = game.falls

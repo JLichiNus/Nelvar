@@ -6,6 +6,7 @@ extends NelvarMenuPanel
 ## the hint of whatever is pointed at (`hint_changed`) in its own frame (NelvarHintBox).
 
 ## The hint of what is under the cursor or in focus; "" for none.
+@warning_ignore("unused_signal")
 signal hint_changed(text: String)
 
 ## Off while the panel grows or shrinks: nothing in it takes focus or input.

@@ -540,7 +540,6 @@ func _check_geyser(game: Node, data: NelvarCraterData, player: NelvarPlayer) -> 
 		if geyser.cape >= 0:
 			continue
 		var toward := geyser.position.direction_to(data.vent)
-		var landing := geyser.position + toward * 300.0 * _rule("LAUNCH_BOOST") * _rule("LAUNCH_TIME")
 		# Just before it bursts.
 		var c := fposmod(game.clock + geyser.phase, geyser.period)
 		game.clock += fposmod(geyser.period - NelvarCraterData.Geyser.BURST_TIME - c, geyser.period) - 0.05

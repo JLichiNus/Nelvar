@@ -116,17 +116,17 @@ static func _fill_width(inner_width: float, ratio: float) -> float:
 	return snappedf(inner_width * clampf(ratio, 0.0, 1.0), ART_PIXEL)
 
 
-func _draw_sigil(center: Vector2, owner: int, color: Color, first: bool) -> void:
+func _draw_sigil(center: Vector2, holder: int, color: Color, first: bool) -> void:
 	var radius := 3 if first else 2
 	var half_size := (radius + 1) * ART_PIXEL
 	var frame := Rect2(center - Vector2.ONE * half_size, Vector2.ONE * (half_size * 2.0 + ART_PIXEL))
 	draw_rect(frame.grow(ART_PIXEL), EDGE)
-	if owner == _director.player_version:
+	if holder == _director.player_version:
 		draw_rect(frame.grow(-ART_PIXEL / 2.0), Color.WHITE, false, ART_PIXEL)
 	for y in range(-radius, radius + 1):
 		var span := radius - absi(y)
 		for x in range(-span, span + 1):
-			if owner != NelvarMutation.SPONTANEOUS or absi(x) == span:
+			if holder != NelvarMutation.SPONTANEOUS or absi(x) == span:
 				var pos := center + Vector2(x, y) * ART_PIXEL
 				draw_rect(Rect2(pos, Vector2.ONE * ART_PIXEL), color)
 

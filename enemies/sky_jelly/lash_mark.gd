@@ -13,13 +13,13 @@ var _way := Vector2.RIGHT
 var _length := 380.0
 
 
-## The strip from `from` along `way`, `length` long.
-func aim(from: Vector2, way: Vector2, length: float, progress: float, locked: bool) -> void:
+## The strip from `from` along `toward`, `span` long.
+func aim(from: Vector2, toward: Vector2, span: float, progress: float, locked: bool) -> void:
 	_shown = true
 	_striking = 0.0
 	_from = from
-	_way = way.normalized()
-	_length = length
+	_way = toward.normalized()
+	_length = span
 	_progress = clampf(progress, 0.0, 1.0)
 	_locked = locked
 	queue_redraw()

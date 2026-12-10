@@ -47,8 +47,8 @@ func _ready() -> void:
 
 # A mutation took hold: the world around the player and the screen edges
 # flare in the colour of the version that picked it.
-func _celebrate(_mutation: NelvarMutation, _stage: int, owner: int, intercepted: bool) -> void:
-	var color := NelvarMutation.version_color(owner)
+func _celebrate(_mutation: NelvarMutation, _stage: int, holder: int, intercepted: bool) -> void:
+	var color := NelvarMutation.version_color(holder)
 	if is_instance_valid(player):
 		NelvarMutationBurst.spawn(player, color, true)
 	_flash.play(color, 1.0, 2 if intercepted else 1)
@@ -70,21 +70,21 @@ func _on_pending_changed(pending: bool, director: NelvarMutationDirector) -> voi
 	_ripe_toast = rows.get_parent() as PanelContainer
 
 
-func _show_toast(mutation: NelvarMutation, stage: int, owner: int, intercepted: bool,
+func _show_toast(mutation: NelvarMutation, stage: int, holder: int, intercepted: bool,
 		director: NelvarMutationDirector) -> void:
-	var version := NelvarMutation.version_name(owner)
+	var version := NelvarMutation.version_name(holder)
 	var title := mutation.title
 	var header: String
 	if intercepted:
 		header = "%s перехватывает мутацию: %s" % [version, title]
-	elif owner == NelvarMutation.SPONTANEOUS:
+	elif holder == NelvarMutation.SPONTANEOUS:
 		header = "Спонтанная мутация: %s" % title
-	elif owner == director.player_version:
+	elif holder == director.player_version:
 		header = "Мутация: %s %s" % [title, NelvarMutation.stage_name(stage)]
 	else:
 		header = "%s выбирает за тебя: %s" % [version, title]
 
-	var header_line := MutationText.line(header, NelvarMutation.version_color(owner), 24)
+	var header_line := MutationText.line(header, NelvarMutation.version_color(holder), 24)
 	var rows := _add_toast([header_line])
 	MutationText.add_effects(rows, mutation, stage)
 

@@ -76,8 +76,8 @@ func _entry_point(_entry: StringName) -> Vector2:
 
 
 ## The generator, ahead of the map (NelvarLocation.prepare_scene()).
-static func prepare(_scene: PackedScene, world_seed: int) -> Variant:
-	return NelvarVoidGenerator.new().generate(world_seed)
+static func prepare(_scene: PackedScene, run_seed: int) -> Variant:
+	return NelvarVoidGenerator.new().generate(run_seed)
 
 
 func _build() -> void:

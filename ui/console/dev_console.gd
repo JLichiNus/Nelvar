@@ -294,7 +294,7 @@ func _refresh() -> void:
 	if _suggestions.visible:
 		_fill_suggestions(candidates)
 		_suggestions.position.x = _line.position.x + _text_x(_hint["start"]) - 8.0
-	_place_above_line(_suggestions if _suggestions.visible else _status)
+	_place_above_line(_suggestions as Control if _suggestions.visible else _status as Control)
 
 
 func _fill_suggestions(candidates: Array) -> void:

@@ -50,7 +50,7 @@ func _run() -> void:
 	await _check_flight_hold()
 	await _check_dead_end()
 	await _check_reward()
-	await _check_cap()
+	_check_cap()
 	await _check_touch()
 	if is_instance_valid(_world):
 		_world.free()

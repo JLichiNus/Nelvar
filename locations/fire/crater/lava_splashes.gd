@@ -56,6 +56,7 @@ class Splash:
 	var material: ShaderMaterial
 	var struck := false
 	## A hopper's blot: a disc of `radius` round the origin instead of a tongue.
+	@warning_ignore("shadowed_global_identifier")
 	var round := false
 	var radius := 34.0
 	## Its own warning (a blot warns for the hopper's windup and jump) and crust times.
@@ -249,7 +250,7 @@ func add_blot(point: Vector2, radius: float, warn: float, hopper: Node, damage: 
 ## phase): glowing cracks run along it for `warn` seconds, then the lava comes out, burns
 ## and slows, and sets into crust. On the rim, or on the steady floe under `from` (cut where
 ## it leaves it). Its decal, or null when there is no room.
-func add_crack(from: Vector2, to: Vector2, width: float, warn: float, owner: Node, damage: float = -1.0) -> Node2D:
+func add_crack(from: Vector2, to: Vector2, width: float, warn: float, holder: Node, damage: float = -1.0) -> Node2D:
 	if splashes.size() >= MAX_SPLASHES or from.distance_to(to) < 8.0:
 		return null
 	var splash := Splash.new()
@@ -260,7 +261,7 @@ func add_crack(from: Vector2, to: Vector2, width: float, warn: float, owner: Nod
 	splash.warn_time = maxf(warn, 0.05)
 	splash.cool_time = BLOT_COOL_TIME
 	splash.fade_time = BLOT_FADE_TIME
-	splash.hopper = owner
+	splash.hopper = holder
 	splash.damage = damage
 	splash.start = _time
 	splash.origin = from

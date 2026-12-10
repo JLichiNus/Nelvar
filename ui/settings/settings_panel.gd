@@ -72,10 +72,10 @@ func _ready() -> void:
 		tab.toggled.connect(_on_tab_toggled.bind(i))
 		# Moving through the list with the keyboard opens each category.
 		tab.focus_entered.connect(show_tab.bind(i))
-		var rows := _rows(_pages[i])
-		if not rows.is_empty():
-			tab.focus_neighbor_right = tab.get_path_to(rows[0])
-		for row in rows:
+		var page_rows := _rows(_pages[i])
+		if not page_rows.is_empty():
+			tab.focus_neighbor_right = tab.get_path_to(page_rows[0])
+		for row in page_rows:
 			if row is NelvarSlider:
 				(row as NelvarSlider).value_changed.connect(_play_step.unbind(1))
 			elif row is NelvarOptionRow:
@@ -259,11 +259,11 @@ func _show_vignette_settings() -> void:
 
 ## Focusable rows of a page (group headings and notes are skipped).
 func _rows(page: Control) -> Array[Control]:
-	var rows: Array[Control] = []
+	var result: Array[Control] = []
 	for child in page.get_children():
 		if child is Control and (child as Control).focus_mode != Control.FOCUS_NONE:
-			rows.append(child)
-	return rows
+			result.append(child)
+	return result
 
 
 func _set_focused_row(row: Control) -> void:

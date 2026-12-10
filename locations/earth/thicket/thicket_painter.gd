@@ -105,8 +105,8 @@ func _acorn(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarS
 	if thing.variant == 3:
 		# The cup alone, lying on its side, its hollow towards us.
 		canvas.shadow(Vector2(-1.0, 0.5), Vector2(r * 0.8, r * 0.25 + 0.5))
-		var cup := NelvarSpriteCanvas.make_blob(rng, Vector2(0.0, -r * 0.35), Vector2(r * 0.75, r * 0.4), 0.0, 0.3, 0.6)
-		canvas.blob(cup, CUP)
+		var lone_cup := NelvarSpriteCanvas.make_blob(rng, Vector2(0.0, -r * 0.35), Vector2(r * 0.75, r * 0.4), 0.0, 0.3, 0.6)
+		canvas.blob(lone_cup, CUP)
 		_scales(canvas, rng)
 		for y in range(-int(r * 0.3), 1):
 			for x in range(-int(r * 0.45), int(r * 0.45) + 1):
@@ -157,7 +157,7 @@ func _acorn(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarS
 
 ## The scales of an acorn cup: dark pixel edges in rows over what is painted with CUP. On
 ## the image's bytes, with no calls per pixel (painters run on many threads at once).
-func _scales(canvas: NelvarSpriteCanvas, rng: RandomNumberGenerator, center_x: float = 0.0, reach: float = 1e6) -> void:
+func _scales(canvas: NelvarSpriteCanvas, _rng: RandomNumberGenerator, center_x: float = 0.0, reach: float = 1e6) -> void:
 	var w := canvas.size.x
 	var body := canvas.body
 	var top_left := canvas.offset
@@ -206,10 +206,10 @@ func _giant_mushroom(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -
 	# The stem: a pale column, thicker at the foot.
 	for y in range(0, int(height) + 1):
 		var t := y / height
-		var w := stem * (1.0 + (1.0 - t) * (1.0 - t) * 0.6)
+		var girth := stem * (1.0 + (1.0 - t) * (1.0 - t) * 0.6)
 		var cx := lean * t * t
-		for x in range(int(floor(cx - w)), int(ceil(cx + w)) + 1):
-			var u := (x + 0.5 - cx) / w
+		for x in range(int(floor(cx - girth)), int(ceil(cx + girth)) + 1):
+			var u := (x + 0.5 - cx) / girth
 			if absf(u) > 1.0:
 				continue
 			var level := 0.45 + u * 0.35 + canvas.grain(x, y, 0.4, salt) * 0.2
@@ -683,7 +683,7 @@ func _feather(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> Nelva
 
 
 ## A drop of dew the size of the player's head: clear, a bright highlight, a dark rim below.
-func _dew(thing: NelvarEarthData.Thing, rng: RandomNumberGenerator) -> NelvarSpriteArt:
+func _dew(thing: NelvarEarthData.Thing, _rng: RandomNumberGenerator) -> NelvarSpriteArt:
 	var r := thing.radius / STEP
 	var canvas := NelvarSpriteCanvas.new(thing.position, Rect2(-r - 3.0, -r * 2.0 - 3.0, r * 2.0 + 6.0, r * 2.0 + 5.0))
 	_drop_pixels(canvas, Vector2(0.0, -r * 0.9), r)

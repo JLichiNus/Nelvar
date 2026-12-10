@@ -135,7 +135,7 @@ static func paint(look: Look, pose: int) -> Array[Image]:
 	var base := PIVOT.y + sag
 	var w := CANVAS.x
 	var h := CANVAS.y
-	var body := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var body_image := Image.create(w, h, false, Image.FORMAT_RGBA8)
 	var crack := Image.create(w, h, false, Image.FORMAT_RGBA8)
 	var sheens: Array[Image] = []
 	for f in SHEEN_FRAMES:
@@ -165,7 +165,7 @@ static func paint(look: Look, pose: int) -> Array[Image]:
 			if kind == 0:
 				# The outline: any clear texel touching the body.
 				if _touches(inside, w, h, x, y):
-					body.set_pixel(x, y, look.outline)
+					body_image.set_pixel(x, y, look.outline)
 				continue
 			var dx := (x + 0.5 - cx) / rx
 			var dy := minf((y + 0.5 - base) / ry, 0.0)
@@ -194,7 +194,7 @@ static func paint(look: Look, pose: int) -> Array[Image]:
 					and absf(dx) < 0.9:
 				color = look.flesh[2]
 				color.a = 0.9
-			body.set_pixel(x, y, color)
+			body_image.set_pixel(x, y, color)
 			if kind != 1 or y + 0.5 > base:
 				continue
 			# The pearl sheen: a slanted band over the top, running across with the frame.
@@ -222,7 +222,7 @@ static func paint(look: Look, pose: int) -> Array[Image]:
 			way.y = maxf(way.y, 0.3)
 			way = way.normalized()
 			at += way
-	var images: Array[Image] = [body, crack]
+	var images: Array[Image] = [body_image, crack]
 	images.append_array(sheens)
 	return images
 

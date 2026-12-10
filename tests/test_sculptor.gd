@@ -26,7 +26,7 @@ func _run() -> void:
 	await _check_spikes()
 	await _check_roots()
 	await _check_palisade()
-	await _check_mutations()
+	_check_mutations()
 	await _check_look()
 	if is_instance_valid(_world):
 		_world.free()

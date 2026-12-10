@@ -586,10 +586,10 @@ func _update_chase(delta: float) -> void:
 		_attacks = 0
 		_rest_after_now = randi_range(rest_after.x, rest_after.y)
 		if randf() < rest_chance:
-			var spot := _rest_spot_near(player.global_position, rest_range)
-			if spot != Vector2.INF:
+			var perch := _rest_spot_near(player.global_position, rest_range)
+			if perch != Vector2.INF:
 				_rest_gap_left = rest_gap
-				_perch_at(spot)
+				_perch_at(perch)
 				return
 	# Till an attack is ready it keeps round the player at orbit_distance, drifting round.
 	var away := -to / maxf(distance, 0.01) if distance > 0.01 else Vector2.RIGHT

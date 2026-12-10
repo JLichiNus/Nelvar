@@ -38,10 +38,10 @@ var _burst := false
 var _shape: CollisionShape2D
 
 
-## Let go `height` over `at` (its shadow), flying first along `way`, after `player`.
-func launch(at: Vector2, height: float, way: Vector2, player: Node2D) -> void:
+## Let go `start_height` over `at` (its shadow), flying first along `way`, after `player`.
+func launch(at: Vector2, start_height: float, way: Vector2, player: Node2D) -> void:
 	global_position = at
-	_height = height
+	_height = start_height
 	_way = way.normalized() if way.length_squared() > 0.0001 else Vector2.DOWN
 	_player = player
 

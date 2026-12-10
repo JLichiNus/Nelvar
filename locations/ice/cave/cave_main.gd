@@ -139,8 +139,8 @@ func _entry_point(_entry: StringName) -> Vector2:
 
 
 ## The generator, ahead of the map (NelvarLocation.prepare_scene()).
-static func prepare(scene: PackedScene, world_seed: int) -> Variant:
-	return NelvarCaveGenerator.new().generate(scene_value(scene, &"config"), world_seed)
+static func prepare(scene: PackedScene, run_seed: int) -> Variant:
+	return NelvarCaveGenerator.new().generate(scene_value(scene, &"config"), run_seed)
 
 
 func _build() -> void:
@@ -490,22 +490,22 @@ func _setup_ground() -> void:
 	var sdf := NelvarCaveField.sdf_texture(data)
 	var zone := _field.zone_texture()
 	var light := _field.light_texture()
-	var material := ground.backdrop_material()
-	material.set_shader_parameter("texel_size", float(STEP))
-	material.set_shader_parameter("noise_offset", noise_offset)
-	material.set_shader_parameter("sdf_tex", sdf)
-	material.set_shader_parameter("sdf_origin", data.sdf_origin)
-	material.set_shader_parameter("sdf_size", Vector2(data.sdf_size))
-	material.set_shader_parameter("sdf_cell", NelvarCaveData.CELL)
-	material.set_shader_parameter("field_tex", _field.texture())
-	material.set_shader_parameter("zone_tex", zone)
-	material.set_shader_parameter("field_origin", Vector2(_field.origin))
-	material.set_shader_parameter("field_size", Vector2(_field.size))
-	material.set_shader_parameter("marks_tex", snow_marks.texture())
-	material.set_shader_parameter("marks_origin", Vector2(_field.origin))
-	material.set_shader_parameter("marks_size", Vector2(_field.size))
-	material.set_shader_parameter("mark_life", MARK_LIFE)
-	for target in [material, shade.backdrop_material(), shine.backdrop_material()]:
+	var mat := ground.backdrop_material()
+	mat.set_shader_parameter("texel_size", float(STEP))
+	mat.set_shader_parameter("noise_offset", noise_offset)
+	mat.set_shader_parameter("sdf_tex", sdf)
+	mat.set_shader_parameter("sdf_origin", data.sdf_origin)
+	mat.set_shader_parameter("sdf_size", Vector2(data.sdf_size))
+	mat.set_shader_parameter("sdf_cell", NelvarCaveData.CELL)
+	mat.set_shader_parameter("field_tex", _field.texture())
+	mat.set_shader_parameter("zone_tex", zone)
+	mat.set_shader_parameter("field_origin", Vector2(_field.origin))
+	mat.set_shader_parameter("field_size", Vector2(_field.size))
+	mat.set_shader_parameter("marks_tex", snow_marks.texture())
+	mat.set_shader_parameter("marks_origin", Vector2(_field.origin))
+	mat.set_shader_parameter("marks_size", Vector2(_field.size))
+	mat.set_shader_parameter("mark_life", MARK_LIFE)
+	for target in [mat, shade.backdrop_material(), shine.backdrop_material()]:
 		target.set_shader_parameter("light_tex", light)
 		target.set_shader_parameter("light_origin", Vector2(_field.light_origin))
 		target.set_shader_parameter("light_size", Vector2(_field.light_size))
@@ -605,9 +605,9 @@ func _process(delta: float) -> void:
 		_snowfalls[i].emitting = view.grow(spot.reach() + 200.0).has_point(spot.center)
 	geysers.clock = clock
 	steam.gusts = NelvarWind.gusts_in(self)
-	var material := ground.backdrop_material()
-	material.set_shader_parameter("time", time)
-	material.set_shader_parameter("snow_clock", snow_clock)
+	var mat := ground.backdrop_material()
+	mat.set_shader_parameter("time", time)
+	mat.set_shader_parameter("snow_clock", snow_clock)
 	var cracks: Array[Vector4] = []
 	for crack in hazards.cracks:
 		var stage := 1.0 + crack.held_time / NelvarIceHazards.CRACK_LINGER if crack.held \
@@ -617,24 +617,24 @@ func _process(delta: float) -> void:
 	var crack_count := cracks.size()
 	while cracks.size() < MAX_CRACKS:
 		cracks.append(Vector4.ZERO)
-	material.set_shader_parameter("cracks", cracks)
-	material.set_shader_parameter("crack_count", crack_count)
+	mat.set_shader_parameter("cracks", cracks)
+	mat.set_shader_parameter("crack_count", crack_count)
 	var holes: Array[Vector4] = []
 	for hole in data.holes:
 		holes.append(Vector4(hole.center.x / STEP, hole.center.y / STEP, hole.radius / STEP, hole.freeze))
 	var hole_count := holes.size()
 	while holes.size() < MAX_HOLES:
 		holes.append(Vector4.ZERO)
-	material.set_shader_parameter("holes", holes)
-	material.set_shader_parameter("hole_count", hole_count)
+	mat.set_shader_parameter("holes", holes)
+	mat.set_shader_parameter("hole_count", hole_count)
 	var ripples := floaters.ripples().slice(0, MAX_RIPPLES)
 	var ripple_count := ripples.size()
 	while ripples.size() < MAX_RIPPLES:
 		ripples.append(Vector4.ZERO)
-	material.set_shader_parameter("ripples", ripples)
-	material.set_shader_parameter("ripple_count", ripple_count)
+	mat.set_shader_parameter("ripples", ripples)
+	mat.set_shader_parameter("ripple_count", ripple_count)
 	var at := player.global_position / STEP
-	material.set_shader_parameter("strain", Vector3(at.x, at.y, strain))
+	mat.set_shader_parameter("strain", Vector3(at.x, at.y, strain))
 	# The light: the geysers' warmth, the eruptions' flashes.
 	var flares: Array[Vector4] = []
 	var heat: Array[Vector4] = []

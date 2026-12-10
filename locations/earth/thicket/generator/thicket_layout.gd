@@ -122,7 +122,7 @@ func _inner_giants(rng: RandomNumberGenerator) -> void:
 		var giant := NelvarThicketData.Giant.new()
 		giant.center = point
 		giant.radius = radius
-		giant.species = species[(_data.giants.size() - 1) % species.size()]
+		giant.species = species[(_data.giants.size() - 1) % species.size()] as Wood
 		_finish_giant(giant, rng)
 
 
@@ -141,7 +141,7 @@ func _ring(rng: RandomNumberGenerator) -> void:
 		giant.ring = true
 		giant.radius = rng.randf_range(300.0, 500.0)
 		giant.center = _data.valley.point_at(angle) + Vector2.from_angle(angle) * (giant.radius + rng.randf_range(4.0, 40.0))
-		giant.species = kinds[i]
+		giant.species = kinds[i] as Wood
 		_finish_giant(giant, rng)
 
 
@@ -383,7 +383,7 @@ func _clear_angle(edge: Vector2i, edges: Array[Vector2i], nodes: Array[Vector2])
 func _add_item(kind: int, point: Vector2, radius: float, solid: bool, low: bool, rng: RandomNumberGenerator,
 		variant: int = 0, accent: bool = false, size: Vector2 = Vector2.ZERO) -> NelvarThicketData.Item:
 	var item := NelvarThicketData.Item.new()
-	item.kind = kind
+	item.kind = kind as Kind
 	item.position = point
 	item.radius = radius
 	item.solid = solid

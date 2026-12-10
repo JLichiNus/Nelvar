@@ -176,11 +176,11 @@ func _check_gameplay() -> void:
 	for border in data.borders:
 		if not border.shore or border.start.distance_to(border.finish) < 20.0:
 			continue
-		var middle := (border.start + border.finish) * 0.5
+		var shore_middle := (border.start + border.finish) * 0.5
 		var normal := border.start.direction_to(border.finish).orthogonal()
-		if data.is_walkable(middle + normal):
+		if data.is_walkable(shore_middle + normal):
 			normal = -normal
-		var inside := middle - normal * (NelvarPlayer.BODY_RADIUS + 24.0)
+		var inside := shore_middle - normal * (NelvarPlayer.BODY_RADIUS + 24.0)
 		# Firm footing (main.gd SAFE_CLEARANCE), so the fall comes back right here.
 		if not data.is_firm(inside, NelvarPlayer.BODY_RADIUS + 11.0):
 			continue

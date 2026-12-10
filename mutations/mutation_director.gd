@@ -217,10 +217,10 @@ func find(id: StringName) -> NelvarMutation:
 	return _find(id)
 
 
-## Console: `id` takes `stage` at once, as if `owner` picked every stage it
+## Console: `id` takes `stage` at once, as if `holder` picked every stage it
 ## gains. A lower stage than the current one takes the rest back. False for
 ## an unknown id or a stage outside 1..max_stage.
-func grant(id: StringName, stage: int, owner: int = player_version) -> bool:
+func grant(id: StringName, stage: int, holder: int = player_version) -> bool:
 	var mutation := _find(id)
 	if mutation == null or stage < 1 or stage > mutation.max_stage or _player == null:
 		return false
@@ -230,7 +230,7 @@ func grant(id: StringName, stage: int, owner: int = player_version) -> bool:
 	var owners: Array[int] = state.owners[id]
 	mutation_count += stage - stage_of(id)
 	while owners.size() < stage:
-		owners.append(owner)
+		owners.append(holder)
 	owners.resize(stage)
 	state.stages[id] = stage
 	_player.stats.set_source(_source(id), mutation.modifiers_at(stage))
@@ -251,14 +251,14 @@ func remove(id: StringName) -> bool:
 	return true
 
 
-## Console: the next mutation ripens now, as if the meter filled. `owner`
+## Console: the next mutation ripens now, as if the meter filled. `holder`
 ## (a Version or SPONTANEOUS) takes the turn of the queued one; any other
 ## value keeps the queue. False while the player's mutation already waits.
-func ripen_now(owner: int = -2) -> bool:
+func ripen_now(holder: int = -2) -> bool:
 	if state.pending or _player == null or _player.is_dead():
 		return false
-	if owner == NelvarMutation.SPONTANEOUS or (owner >= 0 and owner < NelvarMutation.Version.size()):
-		state.queue[0] = owner
+	if holder == NelvarMutation.SPONTANEOUS or (holder >= 0 and holder < NelvarMutation.Version.size()):
+		state.queue[0] = holder
 	adaptation = 0.0
 	threshold *= threshold_growth
 	_ripen()
@@ -267,10 +267,10 @@ func ripen_now(owner: int = -2) -> bool:
 
 
 func _ripen() -> void:
-	var owner: int = state.queue.pop_front()
+	var holder: int = state.queue.pop_front()
 	_refill_queue()
 	queue_changed.emit()
-	if owner == player_version:
+	if holder == player_version:
 		var offers := _draw_offers(offer_count)
 		if offers.is_empty():
 			return
@@ -278,14 +278,14 @@ func _ripen() -> void:
 		state.pending = true
 		state.pending_left = pending_duration
 		pending_changed.emit(true)
-	elif owner == NelvarMutation.SPONTANEOUS:
+	elif holder == NelvarMutation.SPONTANEOUS:
 		var drawn := _draw_offers(1)
 		if not drawn.is_empty():
-			_apply(drawn[0], owner, false)
+			_apply(drawn[0], holder, false)
 	else:
-		var choice := _pick_for(owner, _draw_offers(offer_count))
+		var choice := _pick_for(holder, _draw_offers(offer_count))
 		if choice != null:
-			_apply(choice, owner, false)
+			_apply(choice, holder, false)
 
 
 # Waited too long: one of the other versions seizes the player's cards.
@@ -294,11 +294,11 @@ func _intercept() -> void:
 	for version in NelvarMutation.Version.size():
 		if version != player_version:
 			others.append(version)
-	var owner := others[state.rng.randi_range(0, others.size() - 1)]
-	var choice := _pick_for(owner, _offers())
+	var holder := others[state.rng.randi_range(0, others.size() - 1)]
+	var choice := _pick_for(holder, _offers())
 	_resolve_pending()
 	if choice != null:
-		_apply(choice, owner, true)
+		_apply(choice, holder, true)
 
 
 func _resolve_pending() -> void:
@@ -320,18 +320,18 @@ func _pick_for(version: int, offers: Array[NelvarMutation]) -> NelvarMutation:
 	return best
 
 
-func _apply(mutation: NelvarMutation, owner: int, intercepted: bool) -> void:
+func _apply(mutation: NelvarMutation, holder: int, intercepted: bool) -> void:
 	var stage := next_stage(mutation)
 	if not state.stages.has(mutation.id):
 		state.order.append(mutation.id)
 		state.owners[mutation.id] = [] as Array[int]
 	state.stages[mutation.id] = stage
-	state.owners[mutation.id].append(owner)
+	state.owners[mutation.id].append(holder)
 	mutation_count += 1
 	_player.stats.set_source(_source(mutation.id), mutation.modifiers_at(stage))
 	# The share changed: owners already queued keep their place, new ones
 	# follow the new share.
-	mutation_applied.emit(mutation, stage, owner, intercepted)
+	mutation_applied.emit(mutation, stage, holder, intercepted)
 
 
 # Distinct mutations that can still grow, weighted by their chance.

@@ -106,8 +106,8 @@ var _percent := {}
 var _values := {}
 
 
-func set_base(stat: StringName, value: float) -> void:
-	_base[stat] = value
+func set_base(stat: StringName, amount: float) -> void:
+	_base[stat] = amount
 	_values.clear()
 	changed.emit()
 

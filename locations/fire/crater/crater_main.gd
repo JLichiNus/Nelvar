@@ -115,8 +115,8 @@ func _entry_point(_entry: StringName) -> Vector2:
 
 
 ## The generator, ahead of the map (NelvarLocation.prepare_scene()).
-static func prepare(scene: PackedScene, world_seed: int) -> Variant:
-	return NelvarCraterGenerator.new().generate(scene_value(scene, &"config"), world_seed)
+static func prepare(scene: PackedScene, run_seed: int) -> Variant:
+	return NelvarCraterGenerator.new().generate(scene_value(scene, &"config"), run_seed)
 
 
 func _build() -> void:
@@ -357,52 +357,52 @@ func _setup_ground() -> void:
 	rng.seed = ("%d:crater:floor" % data.world_seed).hash()
 	var noise_offset := Vector2(rng.randi_range(-4096, 4096), rng.randi_range(-4096, 4096))
 	var glow_texture := _field.glow_texture()
-	var material := ground.backdrop_material()
-	material.set_shader_parameter("texel_size", float(STEP))
-	material.set_shader_parameter("noise_offset", noise_offset)
-	material.set_shader_parameter("field_tex", _field.texture())
-	material.set_shader_parameter("field_origin", Vector2(_field.origin))
-	material.set_shader_parameter("field_size", Vector2(_field.size))
-	material.set_shader_parameter("lake_center", data.lake.center)
-	material.set_shader_parameter("lake_axes", data.lake.axes)
-	material.set_shader_parameter("lake_amp", data.lake.amplitudes)
-	material.set_shader_parameter("lake_phase", data.lake.phases)
-	material.set_shader_parameter("edge_tex", _field.edge_texture())
-	material.set_shader_parameter("edge_count", _field.edge.size())
+	var mat := ground.backdrop_material()
+	mat.set_shader_parameter("texel_size", float(STEP))
+	mat.set_shader_parameter("noise_offset", noise_offset)
+	mat.set_shader_parameter("field_tex", _field.texture())
+	mat.set_shader_parameter("field_origin", Vector2(_field.origin))
+	mat.set_shader_parameter("field_size", Vector2(_field.size))
+	mat.set_shader_parameter("lake_center", data.lake.center)
+	mat.set_shader_parameter("lake_axes", data.lake.axes)
+	mat.set_shader_parameter("lake_amp", data.lake.amplitudes)
+	mat.set_shader_parameter("lake_phase", data.lake.phases)
+	mat.set_shader_parameter("edge_tex", _field.edge_texture())
+	mat.set_shader_parameter("edge_count", _field.edge.size())
 	var lines: Array[Vector4] = []
 	var forms: Array[Vector4] = []
 	for cape in data.capes:
 		lines.append(Vector4(cape.base.x, cape.base.y, cape.tip.x, cape.tip.y))
 		forms.append(Vector4(cape.half_width, cape.tip_width, cape.wobble, cape.wobble_phase))
-	material.set_shader_parameter("cape_count", lines.size())
+	mat.set_shader_parameter("cape_count", lines.size())
 	while lines.size() < 6:
 		lines.append(Vector4.ZERO)
 		forms.append(Vector4.ZERO)
-	material.set_shader_parameter("cape_line", lines)
-	material.set_shader_parameter("cape_form", forms)
-	material.set_shader_parameter("cape_blend", NelvarCraterData.CAPE_BLEND)
-	material.set_shader_parameter("vent", Vector3(data.vent.x, data.vent.y, data.vent_radius))
+	mat.set_shader_parameter("cape_line", lines)
+	mat.set_shader_parameter("cape_form", forms)
+	mat.set_shader_parameter("cape_blend", NelvarCraterData.CAPE_BLEND)
+	mat.set_shader_parameter("vent", Vector3(data.vent.x, data.vent.y, data.vent_radius))
 	var boils: Array[Vector3] = data.boils.duplicate()
-	material.set_shader_parameter("boil_count", boils.size())
+	mat.set_shader_parameter("boil_count", boils.size())
 	while boils.size() < 6:
 		boils.append(Vector3(0.0, 0.0, 1.0))
-	material.set_shader_parameter("boils", boils.slice(0, 6))
-	material.set_shader_parameter("geyser_count", mini(data.geysers.size(), MAX_GEYSERS))
+	mat.set_shader_parameter("boils", boils.slice(0, 6))
+	mat.set_shader_parameter("geyser_count", mini(data.geysers.size(), MAX_GEYSERS))
 	ground.texel_size = STEP
 	below.texel_size = STEP
 	below.set_world_seed(data.world_seed)
 	# The floor finds the clouds below where they are on screen, to hide the mountain's
 	# foot behind them.
-	material.set_shader_parameter("below_holes", below.hole_amount)
+	mat.set_shader_parameter("below_holes", below.hole_amount)
 	# The mountain's side sinks in perspective round the screen's centre, down to the
 	# clouds' parallax.
-	material.set_shader_parameter("below_parallax", below.parallax)
+	mat.set_shader_parameter("below_parallax", below.parallax)
 	below.view_updated.connect(func(shift: Vector2, breath: float) -> void:
-		material.set_shader_parameter("below_shift", shift)
-		material.set_shader_parameter("below_breath", breath)
+		mat.set_shader_parameter("below_shift", shift)
+		mat.set_shader_parameter("below_breath", breath)
 		var view := get_viewport()
 		var center := view.get_canvas_transform().affine_inverse() * (view.get_visible_rect().size * 0.5)
-		material.set_shader_parameter("view_center", center / float(STEP)))
+		mat.set_shader_parameter("view_center", center / float(STEP)))
 	var light := glow.backdrop_material()
 	light.set_shader_parameter("texel_size", float(STEP))
 	light.set_shader_parameter("noise_offset", noise_offset)
@@ -483,9 +483,9 @@ func _process(delta: float) -> void:
 		flares.append(Vector4(flare.x / STEP, flare.y / STEP, flare.z / STEP, flare.w))
 	while states.size() < MAX_GEYSERS:
 		states.append(Vector4.ZERO)
-	var material := ground.backdrop_material()
-	material.set_shader_parameter("time", time)
-	material.set_shader_parameter("geysers", states)
+	var mat := ground.backdrop_material()
+	mat.set_shader_parameter("time", time)
+	mat.set_shader_parameter("geysers", states)
 	# The nearest flares to the player light and shimmer.
 	var center := player.global_position
 	flares.sort_custom(func(a: Vector4, b: Vector4) -> bool:

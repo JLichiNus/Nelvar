@@ -96,8 +96,8 @@ func _entry_point(_entry: StringName) -> Vector2:
 
 
 ## The generator, ahead of the map (NelvarLocation.prepare_scene()).
-static func prepare(scene: PackedScene, world_seed: int) -> Variant:
-	return NelvarThicketGenerator.new().generate(scene_value(scene, &"config"), world_seed)
+static func prepare(scene: PackedScene, run_seed: int) -> Variant:
+	return NelvarThicketGenerator.new().generate(scene_value(scene, &"config"), run_seed)
 
 
 func _build() -> void:
@@ -354,8 +354,8 @@ func _physics_process(delta: float) -> void:
 		guard.update(delta, true, false)
 		return
 	var point := player.global_position
-	var ground := not data.water_at(point, clock)
-	if guard.update(delta, ground, ground and _riding == null and data.is_safe_spot(point), WATER_TIME):
+	var on_ground := not data.water_at(point, clock)
+	if guard.update(delta, on_ground, on_ground and _riding == null and data.is_safe_spot(point), WATER_TIME):
 		_plunge()
 
 
