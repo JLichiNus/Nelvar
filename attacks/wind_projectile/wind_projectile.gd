@@ -145,7 +145,7 @@ func _hit(target: Node) -> void:
 		return
 	_hit_targets[target_id] = true
 	var from := _last_position if _last_position.is_finite() else global_position - direction * 12.0
-	# A pointed hit: an enemy that cares where its line goes (a Sky Jelly's bubbles) is told.
+	# A pointed hit: an enemy that cares where its line goes is told.
 	if target.has_method("take_shot"):
 		target.call("take_shot", damage, from, direction)
 	else:

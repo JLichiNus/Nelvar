@@ -8,18 +8,19 @@ extends NelvarMiniBoss
 ## it (no collider, is_airborne()): it flies over trees, rocks, the brinks and the sky. Touching
 ## it is safe; only its lash, its drops and their puddles hurt.
 ##
-## 1. Height is the fight. Six gas bubbles on its dome hold it up: rise_height with all six lit,
-##    step_height lower for every one out. High (over overhead_height) hits pass ×high_scale and
-##    blows at arm's length do not reach it (is_overhead()). A pointed hit (take_shot(): the
-##    wind shot) bursts the first lit bubble within shot_reach of its line. With sink_at lit or
-##    fewer the gas goes all at once (SINK): it settles to low_height and lies there (LOW, hits
-##    ×1, everything reaches it), then swells up again (SWELL: the bubbles light one by one, the
-##    first swell_low seconds still low). Up high a burst bubble grows back one at a time
-##    (regrow_time, phase 2 regrow_time_2), dim for fill_time first.
+## 1. Its gas is the fight. Six gas bubbles on its dome hold it up: rise_height with all six
+##    lit, step_height lower for every one out. Flying it takes no harm at all (a hit only
+##    glints off the dome and wakes it); over overhead_height blows at arm's length do not even
+##    reach it (is_overhead()). In its fight it lets its bubbles go itself, one at a time, at
+##    the player (NelvarJellyOrb: it flies after them till it is killed); the next one goes
+##    orb_gap (phase 2 orb_gap_2) after the last one is gone. With the last one let go the gas
+##    is out (SINK): it settles to low_height and lies there (LOW), then swells up again (SWELL:
+##    the bubbles light one by one, the first swell_low seconds still low). Only so deflated
+##    is it hurt (is_deflated()), and then by every blow.
 ## 2. In its lair (GRAZE) it drifts over its clearing and now and then sifts through a bush
 ##    near it with a few tentacles (the bush rustles); its hum is heard from far off and its
 ##    trailing tentacles leave pale furrows on the grass (NelvarJellyLair). The player within
-##    notice_range in sight, or a hit, wakes it (WAKE); the first hit on it grazing passes ×2.
+##    notice_range in sight, or a hit, wakes it (WAKE).
 ## 3. In the fight (FIGHT) it keeps 200–300 from the player over the island it holds, at least
 ##    shore_keep in from its shore; the player gone to another island for leave_time, it flies
 ##    after them (over the sky too, no attacks on the way) and holds that one. It picks, in this
@@ -27,28 +28,27 @@ extends NelvarMiniBoss
 ## 4. Lash (LIFT → LASH): a tentacle rises over the dome; a strip (NelvarJellyLashMark) runs
 ##    from its shadow toward the player, turning after them slowly, and locks before the blow;
 ##    it hurts the player on the ground on it and the enemies on foot.
-## 5. Stinging rain (SQUEEZE → RAIN → SPENT): the dome squeezes, circles show on the ground
+## 5. Stinging rain (SQUEEZE → RAIN): the dome squeezes, circles show on the ground
 ##    (NelvarJellyDropMark: some round the player, the rest round it), each drop falls into its
-##    own and leaves a burning puddle (NelvarStingPuddle). Then it is spent: down low for
-##    spent_time (the window for any Wanderer), then it swells up.
+##    own and leaves a burning puddle (NelvarStingPuddle). It stays up: the rain spends no gas.
 ## 6. Grab (HOVER → GRAB → CARRY), rare: a tentacle hangs over the player, a ring round them
 ##    crawls after them slower than a step and locks, an arrow from it shows where they will be
 ##    thrown (toward the nearest brink, fixed from the start). Taken up (NelvarPlayer.grab), the
 ##    player is carried throw_distance that way and let go unhurt: near a brink that is over the
 ##    sky, a fall. Three hits, compression or its death let go early.
-## 7. Compression squeezes the gas out: held, it sinks low fast, its attack is broken off (the
-##    player let go). A push carries it off (light: knockback_scale) and breaks off a lift, a
+## 7. Compression holds it where it hangs (no lower, no harm to it): its attack is broken off
+##    (the player let go). A push carries it off (light: knockback_scale) and breaks off a lift, a
 ##    squeeze or a hover (then steady for steady_time); pushed off over the sky it flies back to
 ##    the land (RETURN), not sinking under sky_floor, not attacking.
 ## 8. Phase 2 «Треснувший купол» (half its health): CRACK: its dome cracks, three tentacles tear
 ##    off and crawl at the player themselves (NelvarJellyTentacle); then it no longer holds an
 ##    island but swims after the player (FOLLOW), dropping a drop behind it every trail_every,
-##    its bubbles grow back twice as fast, its rain comes sooner.
+##    it lets its bubbles go sooner one after another, its rain comes sooner.
 ##
 ## On the map: NelvarIslandsMain puts it over its lair (lair_clearing) with the islands' ground,
 ## the lair's furrows (furrows) and the bushes round it (bushes).
 
-signal bubble_popped(lit: int)
+signal orb_launched(lit: int)
 
 const CANVAS := Vector2i(108, 80)
 const PIVOT := Vector2(54.0, 53.0)
@@ -60,11 +60,11 @@ const GRAB_ROPE := 4
 const TENTACLE_SCENE := preload("res://enemies/sky_jelly/jelly_tentacle.tscn")
 const DUST_SCRIPT := preload("res://enemies/runner/runner_dust.gd")
 
-enum State { GRAZE, WAKE, FIGHT, FOLLOW, LIFT, LASH, LASH_REST, SQUEEZE, RAIN, SPENT, HOVER, GRAB, CARRY, MISS,
-	SINK, LOW, SWELL, RETURN, CRACK }
+enum State { GRAZE, WAKE, FIGHT, FOLLOW, LIFT, LASH, LASH_REST, SQUEEZE, RAIN, HOVER, GRAB, CARRY, MISS, SINK,
+	LOW, SWELL, RETURN, CRACK }
 enum Pose { PULSE_0, PULSE_1, PULSE_2, PULSE_3, SQUEEZE_0, SQUEEZE_1, SPENT, LOW, SWELL_0, SWELL_1, DEATH_0,
 	DEATH_1, DEATH_2, DEATH_3 }
-enum Bubble { LIT, EMPTY, POPPED, FILLING }
+enum Bubble { LIT, EMPTY }
 
 ## States it moves in (the rest it hangs still).
 const MOVING: Array[State] = [State.GRAZE, State.FIGHT, State.FOLLOW, State.RETURN, State.MISS]
@@ -83,23 +83,28 @@ const WINDUPS: Array[State] = [State.LIFT, State.SQUEEZE, State.HOVER]
 @export var overhead_height: float = 70.0
 ## Over the sky it does not sink under this.
 @export var sky_floor: float = 100.0
-@export var sink_at: int = 3
 @export var rise_rate: float = 120.0
 @export var sink_rate: float = 200.0
-@export var high_scale: float = 0.3
 @export var sink_time: float = 0.6
 @export var low_time: float = 5.0
 @export var swell_time: float = 1.5
 @export var swell_low: float = 1.0
-@export var regrow_time: float = 10.0
-@export var regrow_time_2: float = 5.0
-@export var fill_time: float = 1.0
-## A shot's line bursts a bubble this near it.
-@export var shot_reach: float = 24.0
-## Compression: down this fast; let go, up this fast for held_rise_time.
-@export var held_sink_rate: float = 240.0
-@export var held_rise_rate: float = 150.0
-@export var held_rise_time: float = 1.0
+## A hit on it flying glints off the dome, at most once in this long.
+@export var glint_every: float = 0.15
+
+@export_category("Orbs")
+## The first bubble goes this long after the fight begins or it has swelled up; the next one
+## this long after the last one is gone (phase 2 orb_gap_2).
+@export var orb_first: float = 2.0
+@export var orb_gap: float = 1.5
+@export var orb_gap_2: float = 0.8
+@export var orb_speed: float = 130.0
+## How fast it turns after the player (radians a second): a step aside makes it swing wide.
+@export var orb_turn: float = 2.2
+@export var orb_health: float = 15.0
+@export var orb_damage: float = 12.0
+@export var orb_radius: float = 12.0
+@export var orb_float: float = 22.0
 
 @export_category("Moving")
 @export var graze_speed: float = 30.0
@@ -149,7 +154,6 @@ const WINDUPS: Array[State] = [State.LIFT, State.SQUEEZE, State.HOVER]
 @export var puddle_life: float = 4.0
 @export var puddle_burn: float = 6.0
 @export var puddle_tick: float = 0.5
-@export var spent_time: float = 3.0
 
 @export_category("Grab")
 @export var grab_range: float = 320.0
@@ -231,16 +235,16 @@ var _state_length := 0.0
 var _vel := Vector2.ZERO
 var _height := 150.0
 var _bubbles: Array[Bubble] = []
-## The bubble filling (FILLING) and how long it has to go; till the next one grows back.
-var _fill_left := 0.0
-var _regrow_left := 0.0
+## The bubble let go and flying (null: none); till the next one goes.
+var _orb: NelvarJellyOrb
+var _orb_left := 0.0
 var _lash_cooldown_left := 0.0
 var _rain_cooldown_left := 0.0
 var _grab_cooldown_left := 0.0
 var _gap_left := 0.0
 var _steady_left := 0.0
 var _fight_time := 0.0
-var _since_hold := 100.0
+var _glint_left := 0.0
 ## The island it holds (-1 off the land, 0 the land itself where the ground has no islands),
 ## where it came in (the middle it holds round without islands), how long the player has been
 ## off its island, and whether it is flying to theirs.
@@ -292,12 +296,11 @@ var _dust: NelvarRunnerDust
 @onready var hum_sound: AudioStreamPlayer2D = $HumSound
 
 
-## The gas bubbles on the dome: lit ones glow warm with a white glint and pulse, empty ones are
-## a grey-pink ring, a filling one lights up from within, a burst one is a torn dark spot.
+## The gas bubbles on the dome: lit ones glow warm with a white glint and pulse, empty ones (let
+## go) are a grey-pink ring.
 class BubbleView extends Node2D:
 	var points := PackedVector2Array()
 	var states: Array = []
-	var fill := 0.0
 	var beat := 0.0
 	var lit := Color.YELLOW
 	var dim := Color.GRAY
@@ -310,21 +313,15 @@ class BubbleView extends Node2D:
 		for i in points.size():
 			var at := (points[i] / texel).floor() * texel
 			var state: int = states[i] if i < states.size() else Bubble.LIT
-			match state:
-				Bubble.LIT, Bubble.FILLING:
-					var share := 1.0 if state == Bubble.LIT else fill
-					var swell := 1.0 + 0.12 * sin(beat + i * 1.1) * share
-					_disc(at, (r + 3.0) * swell, Color(glow, glow.a * share))
-					_disc(at, r + 1.0, outline)
-					_disc(at, r, dim.lerp(lit, share))
-					if share > 0.5:
-						_disc(at + Vector2(-texel, -texel), 1.0, Color(1.0, 1.0, 1.0, share))
-				Bubble.EMPTY:
-					_disc(at, r + 1.0, Color(outline, 0.7))
-					_disc(at, r, Color(dim, 0.55))
-				_:
-					for o: Vector2 in [Vector2(-1, 0), Vector2(1, 1), Vector2(0, -1), Vector2(-2, 1), Vector2(2, -1)]:
-						draw_rect(Rect2(at + o * texel, Vector2(texel, texel)), Color(outline, 0.8))
+			if state == Bubble.LIT:
+				var swell := 1.0 + 0.12 * sin(beat + i * 1.1)
+				_disc(at, (r + 3.0) * swell, glow)
+				_disc(at, r + 1.0, outline)
+				_disc(at, r, lit)
+				_disc(at + Vector2(-texel, -texel), 1.0, Color.WHITE)
+			else:
+				_disc(at, r + 1.0, Color(outline, 0.7))
+				_disc(at, r, Color(dim, 0.55))
 
 	func _disc(at: Vector2, radius: float, color: Color) -> void:
 		var n := ceili(radius)
@@ -414,24 +411,22 @@ func _physics_process(delta: float) -> void:
 	_grab_cooldown_left -= delta
 	_gap_left -= delta
 	_steady_left -= delta
-	_since_hold += delta
+	_glint_left -= delta
 	if _fighting:
 		_fight_time += delta
 	_update_drops(delta)
 	if _hold_left > 0.0:
 		_vel = Vector2.ZERO
-		if _count_hold(delta):
-			_since_hold = 0.0
-			if _crack_pending:
-				_start_crack()
+		if _count_hold(delta) and _crack_pending:
+			_start_crack()
 		_update_height(delta)
 		_place_hurtbox()
 		return
 	_state_time -= delta
-	_update_bubbles(delta)
-	# Out of gas while it got an attack ready: it sinks at once.
-	if _lit() <= sink_at and not _over_sky() and (_state in WINDUPS or _state == State.LASH_REST or _state == State.MISS):
-		_start_sink()
+	if _orb_alive():
+		_orb_left = _orb_gap()
+	else:
+		_orb_left -= delta
 	match _state:
 		State.GRAZE:
 			_update_graze(delta)
@@ -459,11 +454,8 @@ func _physics_process(delta: float) -> void:
 		State.RAIN:
 			_brake(delta)
 			if _state_time <= 0.0 and not _has_rain():
-				_spend()
-		State.SPENT:
-			_brake(delta)
-			if _state_time <= 0.0:
-				_start_swell()
+				_gap_left = attack_gap
+				_back_to_fight()
 		State.HOVER:
 			_update_hover(delta)
 		State.GRAB:
@@ -492,7 +484,7 @@ func _physics_process(delta: float) -> void:
 		State.CRACK:
 			_brake(delta)
 			if _state_time <= 0.0:
-				if _lit() <= sink_at:
+				if _lit() == 0:
 					_start_swell()
 				else:
 					_back_to_fight()
@@ -529,9 +521,20 @@ func height() -> float:
 	return _height
 
 
-## Up on its gas: hits pass ×high_scale and blows at arm's length do not reach it.
+## Up on its gas: blows at arm's length do not reach it.
 func is_overhead() -> bool:
 	return _height > overhead_height
+
+
+## Its gas out, down low: the only time a hit harms it (settling, lying, the first swell_low
+## seconds of its swell).
+func is_deflated() -> bool:
+	match _state:
+		State.SINK, State.LOW:
+			return true
+		State.SWELL:
+			return _state_length - _state_time < swell_low
+	return false
 
 
 ## Lit bubbles.
@@ -594,11 +597,6 @@ func can_be_snared() -> bool:
 ## It flies: a fall does nothing to it.
 func fall() -> void:
 	pass
-
-
-## Grazing in its lair: the first hit on it is doubled.
-func _asleep() -> bool:
-	return _state == State.GRAZE
 
 
 func _enter(to: State, time: float = 0.0) -> void:
@@ -757,7 +755,7 @@ func _update_fight(delta: float) -> void:
 	if player == null:
 		_brake(delta)
 		return
-	if _lit() <= sink_at and not _over_sky():
+	if _lit() == 0 and not _over_sky():
 		_start_sink()
 		return
 	if phase < 1 and _over_sky() and not _travelling:
@@ -770,6 +768,8 @@ func _update_fight(delta: float) -> void:
 		_update_trail(delta)
 	else:
 		_hold_island(at, delta)
+	if _try_orb(player):
+		return
 	if _try_attack(player):
 		return
 
@@ -819,16 +819,13 @@ func _update_return(delta: float) -> void:
 
 func _target_height() -> float:
 	var h := rise_height - step_height * (BUBBLES - _lit())
-	if _hold_left > 0.0:
-		h = low_height
-	else:
-		match _state:
-			State.GRAZE, State.WAKE:
-				h = rise_height
-			State.SINK, State.LOW, State.SPENT:
-				h = low_height
-			State.SWELL:
-				h = low_height if _state_length - _state_time < swell_low else rise_height
+	match _state:
+		State.GRAZE, State.WAKE:
+			h = rise_height
+		State.SINK, State.LOW:
+			h = low_height
+		State.SWELL:
+			h = low_height if _state_length - _state_time < swell_low else rise_height
 	h = maxf(h, low_height)
 	if _over_sky():
 		h = maxf(h, sky_floor)
@@ -838,46 +835,14 @@ func _target_height() -> float:
 func _update_height(delta: float) -> void:
 	var target := _target_height()
 	var rate := sink_rate if target < _height else rise_rate
-	if _hold_left > 0.0:
-		rate = held_sink_rate
-	elif target > _height and _since_hold < held_rise_time:
-		rate = held_rise_rate
 	_height = move_toward(_height, target, rate * delta)
-
-
-## Up high a burst bubble grows back, one at a time: dim, then lit after fill_time.
-func _update_bubbles(delta: float) -> void:
-	match _state:
-		State.GRAZE, State.WAKE, State.SINK, State.LOW, State.SWELL, State.SPENT, State.SQUEEZE, State.RAIN:
-			return
-	var filling := _bubbles.find(Bubble.FILLING)
-	if filling >= 0:
-		_fill_left -= delta
-		if _fill_left <= 0.0:
-			_bubbles[filling] = Bubble.LIT
-			_sound(bubble_stream, -6.0, randf_range(0.95, 1.1))
-			_refresh_phase_line()
-		return
-	if not _bubbles.has(Bubble.POPPED):
-		_regrow_left = _regrow_time()
-		return
-	_regrow_left -= delta
-	if _regrow_left <= 0.0:
-		_regrow_left = _regrow_time()
-		_bubbles[_bubbles.find(Bubble.POPPED)] = Bubble.FILLING
-		_fill_left = fill_time
-
-
-func _regrow_time() -> float:
-	return regrow_time_2 if phase >= 1 else regrow_time
 
 
 ## The gas goes all at once: it settles low.
 func _start_sink() -> void:
 	_cancel_attack()
 	for i in BUBBLES:
-		if _bubbles[i] == Bubble.LIT or _bubbles[i] == Bubble.FILLING:
-			_bubbles[i] = Bubble.EMPTY
+		_bubbles[i] = Bubble.EMPTY
 	_vel = Vector2.ZERO
 	_enter(State.SINK, sink_time)
 	_sound(sink_stream, 0.0)
@@ -900,50 +865,84 @@ func _update_swell() -> void:
 	if _state_time <= 0.0:
 		for i in BUBBLES:
 			_bubbles[i] = Bubble.LIT
-		_regrow_left = _regrow_time()
+		_orb_left = maxf(_orb_left, orb_first)
 		_refresh_phase_line()
 		_back_to_fight()
 
 
-## A pointed hit along `direction` from `from`: the first lit bubble near its line bursts, then
-## the hit lands as any.
-func take_shot(amount: float, from: Vector2, direction: Vector2) -> void:
-	if is_dead():
-		return
-	if direction.length_squared() > 0.0001:
-		_pop_on_line(from, direction.normalized())
-	take_damage(amount, from)
+# --- the orbs -----------------------------------------------------------------------
+
+## The bubble it let go is still flying.
+func _orb_alive() -> bool:
+	return is_instance_valid(_orb) and not _orb.is_burst()
 
 
-func _pop_on_line(from: Vector2, way: Vector2) -> void:
+## The bubble it let go (null: none flying).
+func orb() -> NelvarJellyOrb:
+	return _orb if _orb_alive() else null
+
+
+func _orb_gap() -> float:
+	return orb_gap_2 if phase >= 1 else orb_gap
+
+
+## In its fight, one at a time: the lit bubble nearest the player comes off the dome and flies
+## after them. The last one let go, the gas is out and it sinks.
+func _try_orb(player: NelvarPlayer) -> bool:
+	if _orb_left > 0.0 or _orb_alive() or _over_sky() or _travelling or _lit() == 0:
+		return false
 	var points := bubble_points()
 	var best := -1
-	var best_along := INF
 	for i in BUBBLES:
-		if _bubbles[i] != Bubble.LIT:
-			continue
-		var rel := points[i] - from
-		var along := rel.dot(way)
-		if along < -shot_reach:
-			continue
-		if absf(rel.dot(way.orthogonal())) <= shot_reach and along < best_along:
+		if _bubbles[i] == Bubble.LIT and (best < 0 \
+				or points[i].distance_to(player.global_position) < points[best].distance_to(player.global_position)):
 			best = i
-			best_along = along
-	if best < 0:
-		return
-	_bubbles[best] = Bubble.POPPED
-	_regrow_left = _regrow_time()
-	_sound(pop_stream, 0.0, randf_range(0.95, 1.1))
-	NelvarPixelBurst.spawn(get_parent(), points[best], bubble_lit, 10, Vector2(60.0, 160.0), 0.5, 180.0, 200.0)
+	_bubbles[best] = Bubble.EMPTY
+	_orb_left = _orb_gap()
+	var at := Vector2(points[best].x, global_position.y + 8.0)
+	_orb = NelvarJellyOrb.new()
+	_orb.speed = orb_speed
+	_orb.turn_rate = orb_turn
+	_orb.health = orb_health
+	_orb.damage = orb_damage
+	_orb.radius = orb_radius
+	_orb.float_height = orb_float
+	_orb.lit = bubble_lit
+	_orb.glow = bubble_glow
+	_orb.outline = outline_color
+	_orb.shadow_color = shadow_color
+	_orb.texel = pixel_size
+	_orb.pop_stream = pop_stream
+	_orb.launch(at, at.y - points[best].y, player.global_position - at, player)
+	get_parent().add_child(_orb)
+	_sound(bubble_stream, 0.0, randf_range(0.95, 1.1))
 	_kick(Vector2(0.06, -0.08))
 	_refresh_phase_line()
-	bubble_popped.emit(_lit())
+	orb_launched.emit(_lit())
+	if _lit() == 0:
+		_start_sink()
+	return true
 
 
 # --- hits -----------------------------------------------------------------------------
 
+## Flying it takes nothing: the hit glints off the dome (and wakes it). Deflated, all of it.
 func _absorb(amount: float, _from: Vector2) -> float:
-	return amount * (high_scale if is_overhead() else 1.0)
+	if is_deflated():
+		return amount
+	if amount > 0.0:
+		begin_fight()
+		_glint()
+	return 0.0
+
+
+func _glint() -> void:
+	if _glint_left > 0.0 or get_parent() == null:
+		return
+	_glint_left = glint_every
+	_kick(Vector2(0.02, -0.02))
+	NelvarPixelBurst.spawn(get_parent(), body_position() + Vector2(randf_range(-30.0, 30.0), -40.0), pearl_a, 5,
+		Vector2(40.0, 110.0), 0.35, 90.0, 120.0)
 
 
 func _on_boss_hurt() -> void:
@@ -970,7 +969,7 @@ func _on_knockback() -> void:
 		_back_to_fight()
 
 
-## Compression squeezes the gas out: its attack is broken off, the player let go.
+## Compression holds it where it hangs: its attack is broken off, the player let go.
 func _on_hold() -> void:
 	begin_fight()
 	_vel = Vector2.ZERO
@@ -1010,6 +1009,7 @@ func _rain_pause() -> float:
 func _on_fight_begun() -> void:
 	_fight_time = 0.0
 	_gap_left = maxf(_gap_left, attack_gap)
+	_orb_left = maxf(_orb_left, orb_first)
 	_grab_cooldown_left = maxf(_grab_cooldown_left, 0.0)
 	_sifting = false
 	_home = _island_of(global_position)
@@ -1164,16 +1164,6 @@ static func _in_ellipse(point: Vector2, at: Vector2, radius: float) -> bool:
 	return ((point - at) / Vector2(radius, radius * 0.7)).length_squared() <= 1.0
 
 
-## Its gas spent by the rain: it settles low, then swells up.
-func _spend() -> void:
-	for i in BUBBLES:
-		if _bubbles[i] == Bubble.LIT or _bubbles[i] == Bubble.FILLING:
-			_bubbles[i] = Bubble.EMPTY
-	_gap_left = attack_gap
-	_enter(State.SPENT, spent_time)
-	_sound(sink_stream, -3.0, 1.1)
-
-
 # --- the grab -----------------------------------------------------------------------------
 
 func _start_hover(player: NelvarPlayer) -> void:
@@ -1310,7 +1300,7 @@ func _update_trail(delta: float) -> void:
 
 func _phase_name() -> String:
 	var name := super()
-	if _state in [State.SINK, State.LOW, State.SPENT] or _lit() == 0:
+	if _state in [State.SINK, State.LOW] or _lit() == 0:
 		return "%s · сдулась" % name
 	return "%s · %d" % [name, _lit()]
 
@@ -1342,8 +1332,6 @@ func _pose_now() -> Pose:
 			return Pose.SQUEEZE_0 if _progress() < 0.4 else Pose.SQUEEZE_1
 		State.RAIN:
 			return Pose.SQUEEZE_1
-		State.SPENT:
-			return Pose.SPENT
 		State.SINK:
 			return Pose.SPENT if _progress() < 0.5 else Pose.LOW
 		State.LOW:
@@ -1380,7 +1368,6 @@ func _update_look(delta: float) -> void:
 	for i in _bubble_view.points.size():
 		_bubble_view.points[i] *= pixel_size
 	_bubble_view.states = _bubbles
-	_bubble_view.fill = 1.0 - clampf(_fill_left / maxf(fill_time, 0.01), 0.0, 1.0)
 	_bubble_view.beat = _anim_time * 4.0
 	_bubble_view.queue_redraw()
 
@@ -1393,7 +1380,7 @@ func _place_ropes(delta: float, snap: bool) -> void:
 	var roots := NelvarSkyJellyArt.rim_points(_pose, ROPES)
 	var rim := visual.global_position
 	var spread := 1.0
-	if _state in [State.LOW, State.SINK, State.SPENT] or (_hold_left > 0.0 and _height < overhead_height):
+	if _state in [State.LOW, State.SINK] or (_hold_left > 0.0 and _height < overhead_height):
 		spread = 1.35
 	var follow := 1.0 if snap else minf(1.0, delta * 2.5)
 	var over_sky := _over_sky()
@@ -1480,6 +1467,8 @@ func _break_off() -> void:
 	for drop in _drops:
 		(drop[0] as Node).queue_free()
 	_drops.clear()
+	if _orb_alive():
+		_orb.pop()
 	_fade_out(hum_sound, 0.5)
 	_hurtbox.set_deferred("monitorable", false)
 	_hurtbox.set_deferred("collision_layer", 0)
@@ -1534,7 +1523,7 @@ func _sink_dead(h: float) -> void:
 
 
 func _dim_bubble(i: int) -> void:
-	if i < _bubbles.size() and _bubbles[i] != Bubble.POPPED:
+	if i < _bubbles.size():
 		_bubbles[i] = Bubble.EMPTY
 	_bubble_view.states = _bubbles
 	_bubble_view.queue_redraw()

@@ -1,13 +1,14 @@
 extends "res://tests/support/enemy_test.gd"
 ## The Sky Jelly, the air islands' mini-boss, in a bare world (a stand-in ground of land
-## rectangles with the sky round them): its art; touching it is safe; its health; grazing (the
-## first hit doubled, it wakes); height (a hit high passes 30%, the Flame Swipe reaches it only
-## low); its bubbles (a shot through one bursts it and lowers it a step, a real wind shot
-## bursts one, three out and it lies low taking full hits, a wave bursts none); the lash (on the
+## rectangles with the sky round them): its art; touching it is safe; its health; grazing (a hit
+## takes nothing, it wakes); flying a hit takes nothing, the Flame Swipe reaches it only low; its
+## bubbles (a shot bursts none; it lets one go at a time, a step lower each, the
+## orb flies after the player and hurts them, a real wind shot kills it, the next one follows;
+## the last one let go, it lies low taking full hits); the lash (on the
 ## locked strip hurt, a step off after the lock spares, an enemy on it hurt); the rain (a drop
-## hurts, a puddle burns, it is low after); the grab (by a brink thrown over the sky, far from
-## one set down unhurt, a step out of the ring, flight and a shove spare); compression (low,
-## no attack); a push (breaks off the lift; over the sky it flies back, not attacking); phase 2
+## hurts, a puddle burns, it stays up after); the grab (by a brink thrown over the sky, far from
+## one set down unhurt, a step out of the ring, flight and a shove spare); compression (no
+## attack, no sinking); a push (breaks off the lift; over the sky it flies back, not attacking); phase 2
 ## (the crack, three tentacles, a tentacle dies in a fall); the dead end (it flies to the
 ## player's island).
 ## Run: godot --headless --path . --script tests/test_sky_jelly.gd
@@ -73,11 +74,11 @@ func _run() -> void:
 	_check_art()
 	_check_health()
 	await _check_touch()
-	await _check_sleeper()
-	await _check_height()
+	await _check_wake()
+	await _check_flying()
 	await _check_swipe()
-	await _check_bubbles()
-	await _check_real_shot()
+	await _check_orbs()
+	await _check_last_orb()
 	await _check_lash(false)
 	await _check_lash(true)
 	await _check_rain()
@@ -92,10 +93,11 @@ func _run() -> void:
 	await _check_dead_end()
 	if is_instance_valid(_world):
 		_world.free()
-	_finish("%d sky jelly checks; art, touch, health, sleeper, height, swipe, bubbles, shot, lash, rain, puddle, grab, hold, push, sky, phase, dead end." % _checks)
+	_finish("%d sky jelly checks; art, touch, health, wake, flying, swipe, orbs, last orb, lash, rain, puddle, grab, hold, push, sky, phase, dead end." % _checks)
 
 
-## A jelly at `at` in its fight, every attack waiting but those in `ready` (lash, rain, grab).
+## A jelly at `at` in its fight, every attack waiting but those in `ready` (lash, rain, grab,
+## orb).
 func _add_jelly(at: Vector2, ground: NelvarGround = null, ready: Array[String] = []) -> NelvarSkyJelly:
 	var jelly := JELLY_SCENE.instantiate() as NelvarSkyJelly
 	jelly.position = at
@@ -108,6 +110,7 @@ func _add_jelly(at: Vector2, ground: NelvarGround = null, ready: Array[String] =
 	jelly._lash_cooldown_left = 0.0 if ready.has("lash") else 1000.0
 	jelly._rain_cooldown_left = 0.0 if ready.has("rain") else 1000.0
 	jelly._grab_cooldown_left = 0.0 if ready.has("grab") else 1000.0
+	jelly._orb_left = 0.0 if ready.has("orb") else 1000.0
 	return jelly
 
 
@@ -160,8 +163,8 @@ func _check_touch() -> void:
 	_check(player.health == health, "Under the dome the player lost %.0f" % (health - player.health))
 
 
-## Grazing, the first hit passes ×2 (and ×0.3 high), the next not; it wakes.
-func _check_sleeper() -> void:
+## Grazing, a hit takes nothing and wakes it.
+func _check_wake() -> void:
 	_fresh_world()
 	_add_player(Vector2(3000, 0))
 	var jelly := JELLY_SCENE.instantiate() as NelvarSkyJelly
@@ -172,22 +175,21 @@ func _check_sleeper() -> void:
 	var grazing := jelly.state() == State.GRAZE
 	var before := jelly.health
 	jelly.take_damage(100.0)
-	var first := before - jelly.health
-	jelly.take_damage(100.0)
-	var second := before - jelly.health - first
-	_check(grazing and is_equal_approx(first, 60.0) and is_equal_approx(second, 30.0) and jelly.state() == State.WAKE,
-		"Grazing %s: the first hit took %.0f (not 60), the second %.0f (not 30), state %s" % [
-		grazing, first, second, State.keys()[jelly.state()]])
+	_check(grazing and jelly.health == before and jelly.state() == State.WAKE,
+		"Grazing %s: a hit took %.0f (not 0), state %s" % [grazing, before - jelly.health, State.keys()[jelly.state()]])
 
 
-## High, a hit passes 30%.
-func _check_height() -> void:
+## Flying, its bubbles not all let go, a hit takes nothing (low over the grass too).
+func _check_flying() -> void:
 	var made: Array = await _scene(Vector2(0, 250), Vector2.ZERO)
 	var jelly: NelvarSkyJelly = made[1]
+	for i in NelvarSkyJelly.BUBBLES - 1:
+		jelly._bubbles[i] = NelvarSkyJelly.Bubble.EMPTY
+	await _wait_frames(60)
 	var before := jelly.health
 	jelly.take_damage(100.0, Vector2(0, 250))
-	_check(jelly.is_overhead() and is_equal_approx(before - jelly.health, 30.0),
-		"High (%.0f) a hit of 100 took %.0f, not 30" % [jelly.height(), before - jelly.health])
+	_check(jelly.health == before, "Flying (%.0f, %d lit) a hit took %.0f, not 0" % [
+		jelly.height(), jelly.lit(), before - jelly.health])
 
 
 ## The Flame Swipe does not reach it high, does low.
@@ -211,40 +213,61 @@ func _check_swipe() -> void:
 	_check(hits[0] == 0.0 and hits[1] > 0.0, "The Flame Swipe took %.0f high (not 0) and %.0f low (not more)" % hits)
 
 
-## A shot through a bubble bursts it and lowers it a step; three out, it sinks and lies low,
-## a hit then passes whole; a wave bursts none.
-func _check_bubbles() -> void:
-	var made: Array = await _scene(Vector2(0, 600), Vector2.ZERO)
+## A shot bursts no bubble; it lets one go, a step lower, and no other while that one flies;
+## a real wind shot kills it once it is down; the next one flies after the player and hurts
+## them.
+func _check_orbs() -> void:
+	var made: Array = await _scene(Vector2(0, 400), Vector2.ZERO, null, ["orb"])
+	var player: NelvarPlayer = made[0]
 	var jelly: NelvarSkyJelly = made[1]
 	var aim := jelly.bubble_points()[0]
-	var target := jelly.target_height()
 	jelly.take_shot(10.0, aim + Vector2(0, 200), Vector2.UP)
-	var stepped := jelly.lit() == 5 and is_equal_approx(target - jelly.target_height(), 15.0)
-	jelly.take_damage(10.0, Vector2(0, 600))
-	jelly.apply_knockback(Vector2.DOWN * 10.0)
-	var wave_kept := jelly.lit() == 5
-	for i in [1, 2]:
-		var at := jelly.bubble_points()[i]
-		jelly.take_shot(10.0, at + Vector2(0, 200), Vector2.UP)
+	await _wait_frames(2)
+	var first := jelly.orb()
+	var let_go := first != null
+	var stepped := jelly.lit() == 5 and is_equal_approx(jelly.rise_height - jelly.target_height(), 15.0)
+	await _wait_frames(60)
+	var one_at_a_time := jelly.lit() == 5
+	var killed := false
+	if let_go:
+		var shot := SHOT_SCENE.instantiate() as NelvarWindProjectile
+		_world.add_child(shot)
+		shot.damage = 100.0
+		shot.launch(first.global_position + Vector2(0, 120.0 - first.height()), Vector2.UP)
+		await _wait_frames(20)
+		killed = not is_instance_valid(first)
+	var before := player.health
+	var second: NelvarJellyOrb
+	for i in 180:
+		second = jelly.orb()
+		if second != null:
+			break
+		await _wait_frames(1)
+	for i in 300:
+		if not is_instance_valid(second):
+			break
+		await _wait_frames(1)
+	var hurt := before - player.health
+	_check(let_go and stepped and one_at_a_time and killed and is_equal_approx(hurt, jelly.orb_damage),
+		"Let go %s, a step down %s; one at a time %s; a shot killed it %s; the next hurt the player %.0f, not %.0f" % [
+		let_go, stepped, one_at_a_time, killed, hurt, jelly.orb_damage])
+
+
+## The last bubble let go, the gas is out: it lies low and a hit passes whole.
+func _check_last_orb() -> void:
+	var made: Array = await _scene(Vector2(0, 400), Vector2.ZERO)
+	var jelly: NelvarSkyJelly = made[1]
+	for i in NelvarSkyJelly.BUBBLES - 1:
+		jelly._bubbles[i] = NelvarSkyJelly.Bubble.EMPTY
+	jelly._orb_left = 0.0
 	await _until(jelly, State.LOW, 90)
 	await _wait_frames(30)
 	var low := jelly.state() == State.LOW and not jelly.is_overhead()
 	var before := jelly.health
 	jelly.take_damage(100.0)
-	_check(stepped and wave_kept and low and is_equal_approx(before - jelly.health, 100.0),
-		"A shot stepped it down %s; a wave kept the bubbles %s; three out it lay low %s (%s, %.0f); a hit took %.0f, not 100" % [
-		stepped, wave_kept, low, State.keys()[jelly.state()], jelly.height(), before - jelly.health])
-
-
-## A real wind shot flying up into the dome bursts a bubble.
-func _check_real_shot() -> void:
-	var made: Array = await _scene(Vector2(0, 600), Vector2.ZERO)
-	var jelly: NelvarSkyJelly = made[1]
-	var shot := SHOT_SCENE.instantiate() as NelvarWindProjectile
-	_world.add_child(shot)
-	shot.launch(jelly.bubble_points()[1] + Vector2(0, 220), Vector2.UP)
-	await _wait_frames(30)
-	_check(jelly.lit() == 5, "A wind shot into the dome left %d bubbles lit, not 5" % jelly.lit())
+	_check(low and jelly.orb() != null and is_equal_approx(before - jelly.health, 100.0),
+		"The last one let go it lay low %s (%s, %.0f), its orb flying %s; a hit took %.0f, not 100" % [
+		low, State.keys()[jelly.state()], jelly.height(), jelly.orb() != null, before - jelly.health])
 
 
 ## The player on the locked strip is hurt (and an enemy on it), or spared by a step aside after
@@ -276,7 +299,7 @@ func _check_lash(step_aside: bool) -> void:
 			"On the strip: lifted %s, the player hurt %s, the enemy hurt %s" % [lifted, hurt, runner.health < runner_health])
 
 
-## A drop into the player's circle hurts them; after the rain the jelly is low.
+## A drop into the player's circle hurts them; after the rain the jelly stays up, its bubbles lit.
 func _check_rain() -> void:
 	var made: Array = await _scene(Vector2(0, 250), Vector2.ZERO)
 	var player: NelvarPlayer = made[0]
@@ -289,12 +312,12 @@ func _check_rain() -> void:
 	if marks.size() == 1:
 		player.global_position = marks[0].point()
 	var health := player.health
-	await _until(jelly, State.SPENT, 120)
+	await _until(jelly, State.FIGHT, 120)
 	var hurt := player.health < health
 	await _wait_frames(60)
-	_check(squeezed and marks.size() == 1 and hurt and not jelly.is_overhead(),
-		"The rain: squeezed %s, %d marks, the player hurt %s, low after it %s (%.0f)" % [
-		squeezed, marks.size(), hurt, not jelly.is_overhead(), jelly.height()])
+	_check(squeezed and marks.size() == 1 and hurt and jelly.is_overhead() and jelly.lit() == NelvarSkyJelly.BUBBLES,
+		"The rain: squeezed %s, %d marks, the player hurt %s, up after it %s (%.0f, %d lit)" % [
+		squeezed, marks.size(), hurt, jelly.is_overhead(), jelly.height(), jelly.lit()])
 
 
 func _check_puddle() -> void:
@@ -368,7 +391,7 @@ func _check_grab_dodges() -> void:
 	_check(not spared.has(false), "Spared by a step, flight, a shove: %s" % [spared])
 
 
-## Compression: low, no attack while held.
+## Compression: no attack while held, and it does not sink.
 func _check_hold() -> void:
 	var made: Array = await _scene(Vector2(0, 250), Vector2.ZERO, null, ["lash", "rain"])
 	var jelly: NelvarSkyJelly = made[1]
@@ -377,7 +400,7 @@ func _check_hold() -> void:
 	for i in 90:
 		attacked = attacked or jelly.state() in ATTACKS
 		await _wait_frames(1)
-	_check(not jelly.is_overhead() and not attacked,
+	_check(jelly.is_overhead() and not attacked,
 		"Held: height %.0f, attacked %s" % [jelly.height(), attacked])
 
 
@@ -424,7 +447,8 @@ func _check_phase() -> void:
 	var jelly: NelvarSkyJelly = made[1]
 	var phases: Array[int] = []
 	jelly.phase_changed.connect(func(p: int) -> void: phases.append(p))
-	jelly.take_damage(jelly.max_health * 0.55 / jelly.high_scale)
+	jelly._enter(State.LOW, 100.0)
+	jelly.take_damage(jelly.max_health * 0.55)
 	var cracked := jelly.state() == State.CRACK
 	await _wait_frames(2)
 	var torn := jelly.torn_tentacles().filter(func(t: NelvarJellyTentacle) -> bool:

@@ -138,8 +138,7 @@ func take_damage(amount: float, from: Vector2 = Vector2.INF) -> void:
 
 
 ## A pointed hit (the player's wind shot) flying along `direction`, from `from`: an enemy
-## that cares where the line goes (the Sky Jelly's gas bubbles) answers it itself; any other
-## takes it as take_damage().
+## that cares where the line goes answers it itself; any other takes it as take_damage().
 func take_shot(amount: float, from: Vector2, _direction: Vector2) -> void:
 	take_damage(amount, from)
 
