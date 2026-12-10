@@ -13,8 +13,9 @@ extends NelvarMiniBoss
 ##    glints off the dome and wakes it); over overhead_height blows at arm's length do not even
 ##    reach it (is_overhead()). In its fight it lets its bubbles go itself, one at a time, at
 ##    the player (NelvarJellyOrb: it flies after them till it is killed); the next one goes
-##    orb_gap (phase 2 orb_gap_2) after the last one is gone. With the last one let go the gas
-##    is out (SINK): it settles to low_height and lies there (LOW), then swells up again (SWELL:
+##    orb_gap (phase 2 orb_gap_2) after the last one is gone. With the last one let go and gone
+##    (killed, or burst on the player) the gas is out (SINK): it settles to low_height and lies
+##    there (LOW), then swells up again (SWELL:
 ##    the bubbles light one by one, the first swell_low seconds still low). Only so deflated
 ##    is it hurt (is_deflated()), and then by every blow.
 ## 2. In its lair (GRAZE) it drifts over its clearing and now and then sifts through a bush
@@ -36,8 +37,8 @@ extends NelvarMiniBoss
 ##    thrown (toward the nearest brink, fixed from the start). Taken up (NelvarPlayer.grab), the
 ##    player is carried throw_distance that way and let go unhurt: near a brink that is over the
 ##    sky, a fall. Three hits, compression or its death let go early.
-## 7. Compression holds it where it hangs (no lower, no harm to it): its attack is broken off
-##    (the player let go). A push carries it off (light: knockback_scale) and breaks off a lift, a
+## 7. Compression takes it only deflated (can_be_held()): flying it slips out of it. Held, it
+##    stays where it lies and its attack is broken off (the player let go). A push carries it off (light: knockback_scale) and breaks off a lift, a
 ##    squeeze or a hover (then steady for steady_time); pushed off over the sky it flies back to
 ##    the land (RETURN), not sinking under sky_floor, not attacking.
 ## 8. Phase 2 «Треснувший купол» (half its health): CRACK: its dome cracks, three tentacles tear
@@ -68,6 +69,9 @@ enum Bubble { LIT, EMPTY }
 
 ## States it moves in (the rest it hangs still).
 const MOVING: Array[State] = [State.GRAZE, State.FIGHT, State.FOLLOW, State.RETURN, State.MISS]
+## States the gas may run out in (its last orb gone): its fight and its attacks.
+const SPENDING: Array[State] = [State.FIGHT, State.FOLLOW, State.LIFT, State.LASH, State.LASH_REST, State.SQUEEZE,
+	State.RAIN, State.HOVER, State.GRAB, State.CARRY, State.MISS]
 ## Attacks being got ready: a push breaks them off.
 const WINDUPS: Array[State] = [State.LIFT, State.SQUEEZE, State.HOVER]
 
@@ -427,6 +431,8 @@ func _physics_process(delta: float) -> void:
 		_orb_left = _orb_gap()
 	else:
 		_orb_left -= delta
+		if _lit() == 0 and _state in SPENDING and not _over_sky():
+			_start_sink()
 	match _state:
 		State.GRAZE:
 			_update_graze(delta)
@@ -484,7 +490,7 @@ func _physics_process(delta: float) -> void:
 		State.CRACK:
 			_brake(delta)
 			if _state_time <= 0.0:
-				if _lit() == 0:
+				if _lit() == 0 and not _orb_alive():
 					_start_swell()
 				else:
 					_back_to_fight()
@@ -592,6 +598,16 @@ func is_airborne() -> bool:
 
 func can_be_snared() -> bool:
 	return false
+
+
+## Compression takes it only deflated: flying, it slips out.
+func can_be_held() -> bool:
+	return super() and not is_dead() and is_deflated()
+
+
+func apply_hold(duration: float) -> void:
+	if can_be_held():
+		super(duration)
 
 
 ## It flies: a fall does nothing to it.
@@ -755,9 +771,6 @@ func _update_fight(delta: float) -> void:
 	if player == null:
 		_brake(delta)
 		return
-	if _lit() == 0 and not _over_sky():
-		_start_sink()
-		return
 	if phase < 1 and _over_sky() and not _travelling:
 		_return_to = Vector2.INF
 		_enter(State.RETURN)
@@ -887,7 +900,7 @@ func _orb_gap() -> float:
 
 
 ## In its fight, one at a time: the lit bubble nearest the player comes off the dome and flies
-## after them. The last one let go, the gas is out and it sinks.
+## after them. The last one let go, it sinks once that one is gone (_physics_process).
 func _try_orb(player: NelvarPlayer) -> bool:
 	if _orb_left > 0.0 or _orb_alive() or _over_sky() or _travelling or _lit() == 0:
 		return false
@@ -919,8 +932,6 @@ func _try_orb(player: NelvarPlayer) -> bool:
 	_kick(Vector2(0.06, -0.08))
 	_refresh_phase_line()
 	orb_launched.emit(_lit())
-	if _lit() == 0:
-		_start_sink()
 	return true
 
 
@@ -969,7 +980,7 @@ func _on_knockback() -> void:
 		_back_to_fight()
 
 
-## Compression holds it where it hangs: its attack is broken off, the player let go.
+## Compression (only deflated) holds it where it lies: its attack is broken off, the player let go.
 func _on_hold() -> void:
 	begin_fight()
 	_vel = Vector2.ZERO
@@ -1300,7 +1311,7 @@ func _update_trail(delta: float) -> void:
 
 func _phase_name() -> String:
 	var name := super()
-	if _state in [State.SINK, State.LOW] or _lit() == 0:
+	if _state in [State.SINK, State.LOW] or (_lit() == 0 and not _orb_alive()):
 		return "%s · сдулась" % name
 	return "%s · %d" % [name, _lit()]
 

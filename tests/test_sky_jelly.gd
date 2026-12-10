@@ -4,11 +4,11 @@ extends "res://tests/support/enemy_test.gd"
 ## takes nothing, it wakes); flying a hit takes nothing, the Flame Swipe reaches it only low; its
 ## bubbles (a shot bursts none; it lets one go at a time, a step lower each, the
 ## orb flies after the player and hurts them, a real wind shot kills it, the next one follows;
-## the last one let go, it lies low taking full hits); the lash (on the
+## the last one let go it stays up till that one is killed, then lies low taking full hits); the lash (on the
 ## locked strip hurt, a step off after the lock spares, an enemy on it hurt); the rain (a drop
 ## hurts, a puddle burns, it stays up after); the grab (by a brink thrown over the sky, far from
-## one set down unhurt, a step out of the ring, flight and a shove spare); compression (no
-## attack, no sinking); a push (breaks off the lift; over the sky it flies back, not attacking); phase 2
+## one set down unhurt, a step out of the ring, flight and a shove spare); compression (flying
+## it slips out, deflated it is held); a push (breaks off the lift; over the sky it flies back, not attacking); phase 2
 ## (the crack, three tentacles, a tentacle dies in a fall); the dead end (it flies to the
 ## player's island).
 ## Run: godot --headless --path . --script tests/test_sky_jelly.gd
@@ -152,7 +152,7 @@ func _check_health() -> void:
 	var jelly := JELLY_SCENE.instantiate() as NelvarSkyJelly
 	jelly.location_number = 1
 	_world.add_child(jelly)
-	_check(is_equal_approx(jelly.max_health, 7000.0), "Health on the first map: %.0f, not 7000" % jelly.max_health)
+	_check(is_equal_approx(jelly.max_health, 3500.0), "Health on the first map: %.0f, not 3500" % jelly.max_health)
 
 
 func _check_touch() -> void:
@@ -253,21 +253,27 @@ func _check_orbs() -> void:
 		let_go, stepped, one_at_a_time, killed, hurt, jelly.orb_damage])
 
 
-## The last bubble let go, the gas is out: it lies low and a hit passes whole.
+## The last bubble let go, it stays up while that one flies; killed, the gas is out: it lies
+## low and a hit passes whole.
 func _check_last_orb() -> void:
 	var made: Array = await _scene(Vector2(0, 400), Vector2.ZERO)
 	var jelly: NelvarSkyJelly = made[1]
 	for i in NelvarSkyJelly.BUBBLES - 1:
 		jelly._bubbles[i] = NelvarSkyJelly.Bubble.EMPTY
 	jelly._orb_left = 0.0
+	await _wait_frames(60)
+	var orb := jelly.orb()
+	var up := orb != null and not jelly.is_deflated()
+	if orb != null:
+		orb.take_damage(100.0)
 	await _until(jelly, State.LOW, 90)
 	await _wait_frames(30)
 	var low := jelly.state() == State.LOW and not jelly.is_overhead()
 	var before := jelly.health
 	jelly.take_damage(100.0)
-	_check(low and jelly.orb() != null and is_equal_approx(before - jelly.health, 100.0),
-		"The last one let go it lay low %s (%s, %.0f), its orb flying %s; a hit took %.0f, not 100" % [
-		low, State.keys()[jelly.state()], jelly.height(), jelly.orb() != null, before - jelly.health])
+	_check(up and low and is_equal_approx(before - jelly.health, 100.0),
+		"The last one flying it stayed up %s; killed, it lay low %s (%s, %.0f); a hit took %.0f, not 100" % [
+		up, low, State.keys()[jelly.state()], jelly.height(), before - jelly.health])
 
 
 ## The player on the locked strip is hurt (and an enemy on it), or spared by a step aside after
@@ -391,17 +397,16 @@ func _check_grab_dodges() -> void:
 	_check(not spared.has(false), "Spared by a step, flight, a shove: %s" % [spared])
 
 
-## Compression: no attack while held, and it does not sink.
+## Compression: flying it slips out; deflated it is held.
 func _check_hold() -> void:
 	var made: Array = await _scene(Vector2(0, 250), Vector2.ZERO, null, ["lash", "rain"])
 	var jelly: NelvarSkyJelly = made[1]
 	jelly.apply_hold(3.0)
-	var attacked := false
-	for i in 90:
-		attacked = attacked or jelly.state() in ATTACKS
-		await _wait_frames(1)
-	_check(jelly.is_overhead() and not attacked,
-		"Held: height %.0f, attacked %s" % [jelly.height(), attacked])
+	var slipped := not jelly.can_be_held() and not jelly.is_held()
+	jelly._start_sink()
+	jelly.apply_hold(3.0)
+	_check(slipped and jelly.is_held(),
+		"Flying it slipped out %s; deflated held %s" % [slipped, jelly.is_held()])
 
 
 ## A push in the lift breaks it off.

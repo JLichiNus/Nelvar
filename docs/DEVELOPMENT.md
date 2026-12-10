@@ -583,7 +583,8 @@ of reach of blows at arm's length: the Devourer's flame swipe and ash trail pass
   `NelvarJellyOrb` (`jelly_orb.gd`, an `Area2D` on the Enemies layer, `orb_health`, homes in at
   `orb_speed` turning `orb_turn`, bursts on the player for `orb_damage`, no end of its own); the
   next one `orb_gap` (`orb_gap_2` in phase 2) after it is gone, the first `orb_first` into the
-  fight or after a swell. The last one let go: `SINK → LOW → SWELL`. States: `GRAZE` (drifts over
+  fight or after a swell. The last one let go and gone (`SPENDING` states, not over the sky):
+  `SINK → LOW → SWELL`. States: `GRAZE` (drifts over
   `lair_clearing`, sifts a bush with `NelvarProp.rustle()`), `WAKE`, `FIGHT` (holds an island,
   `_hold_island`; the player on another island for `leave_time`, it travels there),
   `RETURN` (pushed over the sky: back to firm land, no attacks), `LIFT → LASH → LASH_REST`
@@ -593,8 +594,8 @@ of reach of blows at arm's length: the Devourer's flame swipe and ash trail pass
   `HOVER → GRAB → CARRY` or `MISS` (`NelvarJellyGrabMark`, `grab_mark()`: the ring follows the
   player at `ring_speed` and locks, the way is toward `ground.nearest_drop` within
   `edge_reach`; `NelvarPlayer.grab`/`carry_to`/`release(drop_fall, 0)`, `release_hits` hits
-  let go), `CRACK` and `FOLLOW` in phase 2. A push breaks a windup (`_steady_left`), the hold
-  breaks its attack (it does not sink). Phase 2 tears off `torn`
+  let go), `CRACK` and `FOLLOW` in phase 2. A push breaks a windup (`_steady_left`), compression
+  takes it only deflated (`can_be_held()`, `apply_hold`) and breaks its attack. Phase 2 tears off `torn`
   `NelvarJellyTentacle`s (`jelly_tentacle.gd`, an enemy on its own: `CRAWL → RISE → LASH →
   REST`, a strip of its own, `head_count` 0, no kill; knocked faster than `fling_speed` it
   leaves the Edges mask and falls off; they die with the jelly, `torn_tentacles()`), and
