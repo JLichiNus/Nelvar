@@ -1,0 +1,59 @@
+[gd_resource type="Resource" script_class="NelvarWandererInfo" load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://core/wanderer_info.gd" id="1"]
+[ext_resource type="Script" path="res://core/ability_info.gd" id="2"]
+[ext_resource type="Resource" path="res://core/realities/earth.tres" id="3"]
+[ext_resource type="Texture2D" path="res://assets/textures/ui/ability_hammer.png" id="4"]
+[ext_resource type="Texture2D" path="res://assets/textures/ui/ability_spikes.png" id="5"]
+[ext_resource type="Texture2D" path="res://assets/textures/ui/ability_roots.png" id="6"]
+[ext_resource type="Texture2D" path="res://assets/textures/ui/ability_palisade.png" id="7"]
+[ext_resource type="Texture2D" path="res://assets/textures/ui/ability_fault.png" id="8"]
+
+[sub_resource type="Resource" id="Passive_fault"]
+script = ExtResource("2")
+id = &"fault"
+title = "Разлом"
+icon = ExtResource("8")
+description = "Удары оставляют трещины на 6 с. Задели трещину — взорвали всю сеть: шипы (400%), волна Молота (300%) или корни вдоль трещин."
+
+[sub_resource type="Resource" id="Ability_hammer"]
+script = ExtResource("2")
+id = &"hammer"
+title = "Молот"
+key = "ЛКМ"
+icon = ExtResource("4")
+description = "Тяжёлый удар сцепленными кулаками перед собой — 600% урона. Оглушает врагов. Зажмите, чтобы бить без остановки."
+
+[sub_resource type="Resource" id="Ability_spikes"]
+script = ExtResource("2")
+id = &"spikes"
+title = "Гряда шипов"
+key = "ПКМ"
+icon = ExtResource("5")
+description = "Из земли к курсору вырывается ряд каменных шипов — 700% урона каждому на пути."
+
+[sub_resource type="Resource" id="Ability_roots"]
+script = ExtResource("2")
+id = &"roots"
+title = "Корни"
+key = "Shift"
+icon = ExtResource("6")
+description = "Растит к курсору ряд корней. Враги в нём не могут сойти с места и получают 100% урона каждые 0.5 с. Ряд стоит, пока вы не вырастите новый."
+
+[sub_resource type="Resource" id="Ability_palisade"]
+script = ExtResource("2")
+id = &"palisade"
+title = "Частокол"
+key = "R"
+icon = ExtResource("7")
+description = "Вы встаёте в стойку, и под каждым врагом вокруг вырывается огромный шип — он убивает сразу. В стойке вы уязвимы."
+
+[resource]
+script = ExtResource("1")
+id = &"sculptor"
+title = "Ваятель"
+reality = ExtResource("3")
+scene = "res://player/sculptor/sculptor.tscn"
+passive = SubResource("Passive_fault")
+style = "Медленный элементаль земли. Держит врагов корнями, бьёт кулаками тех, кто дошёл, и взрывает трещины, которые сам оставил в земле."
+abilities = Array[ExtResource("2")]([SubResource("Ability_hammer"), SubResource("Ability_spikes"), SubResource("Ability_roots"), SubResource("Ability_palisade")])

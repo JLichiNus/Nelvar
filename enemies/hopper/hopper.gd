@@ -202,7 +202,10 @@ func _plan_jump() -> bool:
 
 
 func _start_jump() -> void:
-	if not _landing_jump and not _plan_jump():
+	# В корнях не прыгнуть: присел — и снова стоит, рвётся из них.
+	if is_rooted():
+		_cancel_landing()
+	if is_rooted() or (not _landing_jump and not _plan_jump()):
 		_restart_visual_tween().tween_property(visual, "scale", Vector2.ONE, landing_recovery)
 		_enter_idle()
 		return

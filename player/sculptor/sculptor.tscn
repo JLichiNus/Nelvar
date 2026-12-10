@@ -1,0 +1,87 @@
+[gd_scene load_steps=12 format=3]
+
+[ext_resource type="Script" path="res://player/sculptor/sculptor.gd" id="1_script"]
+[ext_resource type="Script" path="res://player/sculptor/sculptor_body.gd" id="2_body"]
+[ext_resource type="Script" path="res://fx/occlusion_outline.gd" id="4_outline"]
+[ext_resource type="Script" path="res://mutations/mutation_director.gd" id="5_mutations"]
+[ext_resource type="Script" path="res://player/sculptor/sculptor_abilities.gd" id="6_abilities"]
+[ext_resource type="Script" path="res://player/sculptor/sculptor_sounds.gd" id="7_sounds"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/sculptor_hammer_swing.tres" id="8_swing"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/sculptor_hammer_hit.tres" id="9_hit"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/sculptor_palisade_stance.wav" id="10_stance"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_player"]
+radius = 14.0
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_hurtbox"]
+size = Vector2(36, 72)
+
+[node name="Player" type="CharacterBody2D"]
+motion_mode = 1
+collision_layer = 2
+collision_mask = 49
+script = ExtResource("1_script")
+speed = 240.0
+max_health = 160.0
+armor = 30.0
+
+[node name="Body" type="Node2D" parent="."]
+position = Vector2(0, -12)
+scale = Vector2(3, 3)
+script = ExtResource("2_body")
+
+[node name="Sprite" type="AnimatedSprite2D" parent="Body"]
+offset = Vector2(0, -16)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_player")
+
+[node name="AimPivot" type="Node2D" parent="."]
+position = Vector2(0, -50)
+
+[node name="Camera2D" type="Camera2D" parent="."]
+position = Vector2(0, -16)
+zoom = Vector2(1.15, 1.15)
+position_smoothing_enabled = false
+
+[node name="Hurtbox" type="Area2D" parent="."]
+position = Vector2(0, -40)
+collision_layer = 0
+collision_mask = 8
+monitorable = false
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Hurtbox"]
+shape = SubResource("RectangleShape2D_hurtbox")
+
+[node name="OcclusionOutline" type="CanvasGroup" parent="." node_paths=PackedStringArray("sources")]
+script = ExtResource("4_outline")
+sources = [NodePath("../Body/Sprite")]
+outline_color = Color(0.74, 0.92, 0.5, 0.95)
+fill_color = Color(0.5, 0.72, 0.32, 0.2)
+
+[node name="Mutations" type="Node" parent="."]
+script = ExtResource("5_mutations")
+player_version = 1
+
+[node name="Abilities" type="Node" parent="."]
+script = ExtResource("6_abilities")
+
+[node name="Voice" type="Node" parent="."]
+script = ExtResource("7_sounds")
+
+[node name="HammerSwing" type="AudioStreamPlayer" parent="Voice"]
+bus = &"SFX"
+stream = ExtResource("8_swing")
+volume_db = -17.0
+max_polyphony = 2
+
+[node name="HammerHit" type="AudioStreamPlayer" parent="Voice"]
+bus = &"SFX"
+stream = ExtResource("9_hit")
+volume_db = -13.0
+max_polyphony = 2
+
+[node name="PalisadeStance" type="AudioStreamPlayer" parent="Voice"]
+bus = &"SFX"
+stream = ExtResource("10_stance")
+volume_db = -12.0

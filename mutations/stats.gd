@@ -68,6 +68,19 @@ const INFO := {
 	&"soul_power": {"label": "Урон за каждую душу", "good": 1, "base": 1.0},
 	&"soul_heal": {"label": "Лечение душой", "good": 1, "base": 1.0},
 
+	# The Sculptor's kit (NelvarSculptor.KIT_STATS).
+	&"hammer_cooldown": {"label": "Пауза между ударами молота", "good": -1},
+	&"hammer_damage": {"label": "Урон молота", "good": 1, "base": 1.0},
+	&"hammer_reach": {"label": "Размах молота", "good": 1},
+	&"spikes_cooldown": {"label": "Перезарядка гряды", "good": -1},
+	&"spikes_damage": {"label": "Урон гряды", "good": 1, "base": 1.0},
+	&"spikes_length": {"label": "Длина гряды", "good": 1},
+	&"roots_cooldown": {"label": "Перезарядка корней", "good": -1},
+	&"roots_damage": {"label": "Урон корней", "good": 1, "base": 1.0},
+	&"roots_length": {"label": "Длина ряда корней", "good": 1},
+	&"palisade_cooldown": {"label": "Перезарядка частокола", "good": -1},
+	&"palisade_radius": {"label": "Радиус частокола", "good": 1},
+
 	# Conditional and on/off stats: the mutation's own text describes them.
 	&"flight_unprotected": {"label": "", "good": -1, "weigh": 60.0},
 	&"still_armor": {"label": "", "good": 1, "weigh": 0.6},

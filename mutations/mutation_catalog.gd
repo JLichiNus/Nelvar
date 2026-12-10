@@ -5,7 +5,8 @@ extends RefCounted
 ## NelvarMutation.VERSION_WEIGHTS), so the same card is a gift for one
 ## version and a curse for another. A Wanderer is offered only the cards whose
 ## stats it reads (NelvarPlayer.can_mutate): Air's attacks and flight never come to
-## the Soul Devourer, its souls and abilities never come to Air.
+## the Soul Devourer or the Sculptor, the souls never come to Air, the Sculptor's
+## abilities only to it.
 ##
 ## Values are for stage I; stage II doubles them.
 
@@ -71,6 +72,24 @@ static func all() -> Array[NelvarMutation]:
 			_flat(&"exodus_rays", 10), _pct(&"exodus_cooldown", 30)]).described("Исход выпускает больше душ, но реже."),
 		M.create(&"swift_exodus", "Скорый исход", ABILITY, [
 			_pct(&"exodus_cooldown", -35), _pct(&"ray_damage", -25)]).described("Исход чаще, но лучи слабее."),
+
+		# --- Abilities of the Sculptor -------------------------------------
+		M.create(&"wide_swing", "Широкий замах", ABILITY, [
+			_pct(&"hammer_reach", 30), _pct(&"hammer_damage", -20)]).described("Молот достаёт дальше, но бьёт слабее."),
+		M.create(&"light_hammer", "Лёгкий молот", ABILITY, [
+			_pct(&"hammer_cooldown", -25), _pct(&"hammer_damage", -20)]).described("Бьёшь молотом чаще, но слабее."),
+		M.create(&"long_ridge", "Длинная гряда", ABILITY, [
+			_pct(&"spikes_length", 50), _pct(&"spikes_damage", -25)]).described("Гряда длиннее, но слабее."),
+		M.create(&"sharp_ridge", "Острая гряда", ABILITY, [
+			_pct(&"spikes_damage", 50), _pct(&"spikes_cooldown", 40)]).described("Гряда сильнее, но перезаряжается дольше."),
+		M.create(&"long_roots", "Длинные корни", ABILITY, [
+			_pct(&"roots_length", 50), _pct(&"roots_cooldown", 40)]).described("Ряд корней длиннее, но растёт реже."),
+		M.create(&"burning_roots", "Жгучие корни", ABILITY, [
+			_pct(&"roots_damage", 80), _pct(&"roots_length", -30)]).described("Корни ранят сильнее, но ряд короче."),
+		M.create(&"wide_palisade", "Широкий частокол", ABILITY, [
+			_pct(&"palisade_radius", 30), _pct(&"palisade_cooldown", 30)]).described("Частокол шире, но реже."),
+		M.create(&"swift_palisade", "Скорый частокол", ABILITY, [
+			_pct(&"palisade_cooldown", -35), _pct(&"palisade_radius", -25)]).described("Частокол чаще, но уже."),
 
 		# --- Rules: change what the player is used to ----------------------
 		M.create(&"hollow_vortex", "Полый вихрь", RULE, [

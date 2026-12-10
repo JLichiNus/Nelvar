@@ -7,10 +7,12 @@ extends RefCounted
 
 const AIR := &"air"
 const SOUL_DEVOURER := &"soul_devourer"
+const SCULPTOR := &"sculptor"
 ## In the order of their realities in the menu: air, earth, fire, ice.
-const ALL: Array[StringName] = [AIR, SOUL_DEVOURER]
+const ALL: Array[StringName] = [AIR, SCULPTOR, SOUL_DEVOURER]
 const _INFOS := {
 	AIR: preload("res://core/wanderers/air.tres"),
+	SCULPTOR: preload("res://core/wanderers/sculptor.tres"),
 	SOUL_DEVOURER: preload("res://core/wanderers/soul_devourer.tres"),
 }
 
