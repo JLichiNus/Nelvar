@@ -152,7 +152,7 @@ func _check_health() -> void:
 	var jelly := JELLY_SCENE.instantiate() as NelvarSkyJelly
 	jelly.location_number = 1
 	_world.add_child(jelly)
-	_check(is_equal_approx(jelly.max_health, 3500.0), "Health on the first map: %.0f, not 3500" % jelly.max_health)
+	_check(is_equal_approx(jelly.max_health, 4500.0), "Health on the first map: %.0f, not 4500" % jelly.max_health)
 
 
 func _check_touch() -> void:
@@ -225,9 +225,9 @@ func _check_orbs() -> void:
 	await _wait_frames(2)
 	var first := jelly.orb()
 	var let_go := first != null
-	var stepped := jelly.lit() == 5 and is_equal_approx(jelly.rise_height - jelly.target_height(), 15.0)
+	var stepped := jelly.lit() == NelvarSkyJelly.BUBBLES - 1 and is_equal_approx(jelly.rise_height - jelly.target_height(), jelly.step_height)
 	await _wait_frames(60)
-	var one_at_a_time := jelly.lit() == 5
+	var one_at_a_time := jelly.lit() == NelvarSkyJelly.BUBBLES - 1
 	var killed := false
 	if let_go:
 		var shot := SHOT_SCENE.instantiate() as NelvarWindProjectile

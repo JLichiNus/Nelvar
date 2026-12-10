@@ -8,7 +8,7 @@ extends NelvarMiniBoss
 ## it (no collider, is_airborne()): it flies over trees, rocks, the brinks and the sky. Touching
 ## it is safe; only its lash, its drops and their puddles hurt.
 ##
-## 1. Its gas is the fight. Six gas bubbles on its dome hold it up: rise_height with all six
+## 1. Its gas is the fight. Four gas bubbles on its dome hold it up: rise_height with all four
 ##    lit, step_height lower for every one out. Flying it takes no harm at all (a hit only
 ##    glints off the dome and wakes it); over overhead_height blows at arm's length do not even
 ##    reach it (is_overhead()). In its fight it lets its bubbles go itself, one at a time, at
@@ -53,7 +53,7 @@ signal orb_launched(lit: int)
 
 const CANVAS := Vector2i(108, 80)
 const PIVOT := Vector2(54.0, 53.0)
-const BUBBLES := 6
+const BUBBLES := 4
 const ROPES := 8
 ## The rope that lashes and the one that grabs.
 const LASH_ROPE := 0
@@ -82,7 +82,7 @@ const WINDUPS: Array[State] = [State.LIFT, State.SQUEEZE, State.HOVER]
 
 @export_category("Gas")
 @export var rise_height: float = 150.0
-@export var step_height: float = 15.0
+@export var step_height: float = 22.5
 @export var low_height: float = 30.0
 @export var overhead_height: float = 70.0
 ## Over the sky it does not sink under this.
@@ -90,7 +90,7 @@ const WINDUPS: Array[State] = [State.LIFT, State.SQUEEZE, State.HOVER]
 @export var rise_rate: float = 120.0
 @export var sink_rate: float = 200.0
 @export var sink_time: float = 0.6
-@export var low_time: float = 5.0
+@export var low_time: float = 10.0
 @export var swell_time: float = 1.5
 @export var swell_low: float = 1.0
 ## A hit on it flying glints off the dome, at most once in this long.
@@ -867,7 +867,7 @@ func _start_swell() -> void:
 	_sound(swell_stream, -2.0)
 
 
-## The bubbles light one by one; at the end all six burn and it rises.
+## The bubbles light one by one; at the end all four burn and it rises.
 func _update_swell() -> void:
 	var share := _progress()
 	var lit_now := int(floorf(share * BUBBLES + 0.001))
@@ -1501,8 +1501,6 @@ func _on_death() -> void:
 		tween.tween_callback(_show_pose.bind(Pose.DEATH_0 + i))
 		tween.parallel().tween_method(_sink_dead, _height * (1.0 - i / 4.0), _height * (1.0 - (i + 1) / 4.0), step)
 		tween.parallel().tween_callback(_dim_bubble.bind(i)).set_delay(step * 0.5)
-	tween.tween_callback(_dim_bubble.bind(4))
-	tween.tween_callback(_dim_bubble.bind(5))
 	if over_sky:
 		tween.tween_property(visual, "position:y", visual.position.y + 200.0, 1.2)
 		tween.parallel().tween_property(self, "modulate:a", 0.0, 1.2)

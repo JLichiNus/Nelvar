@@ -38,10 +38,10 @@ const SHAPES := {
 	Pose.DEATH_2: [51.0, 8.0, 13.0, 2.0, 7.0],
 	Pose.DEATH_3: [51.0, 3.0, 13.0, 1.0, 9.0],
 }
-## Where the six bubbles sit on the dome: across (-1..1 of the half-width there) and up
+## Where the four bubbles sit on the dome: across (-1..1 of the half-width there) and up
 ## (0 the rim, 1 the top).
-const BUBBLES: Array[Vector2] = [Vector2(-0.62, 0.28), Vector2(0.0, 0.32), Vector2(0.62, 0.28),
-	Vector2(-0.34, 0.62), Vector2(0.34, 0.62), Vector2(0.0, 0.86)]
+const BUBBLES: Array[Vector2] = [Vector2(-0.6, 0.3), Vector2(0.0, 0.34), Vector2(0.6, 0.3),
+	Vector2(0.0, 0.74)]
 
 ## [body, crack, sheen 0..SHEEN_FRAMES-1] a look and pose, and their textures.
 static var _textures := {}

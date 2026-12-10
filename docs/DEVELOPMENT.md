@@ -574,7 +574,7 @@ of reach of blows at arm's length: the Devourer's flame swipe and ash trail pass
 - **Небесная медуза** (`enemies/sky_jelly/`, `NelvarSkyJelly`, the islands' mini-boss) — no
   collider (layer and mask 0, `is_airborne()`): its `global_position` is its shadow, the dome
   `height()` over it (`body_position()`), and a `NelvarEnemyHurtbox` rectangle (`hurt_size`)
-  rides with the dome. Gas: six bubbles (`bubbles()`, `lit()`); the target height is
+  rides with the dome. Gas: four bubbles (`bubbles()`, `lit()`); the target height is
   `rise_height − step_height × out` (`target_height()`), at least `sky_floor` over the sky.
   Over `overhead_height` it is `is_overhead()`. `_absorb` passes nothing unless `is_deflated()`
   (`SINK`, `LOW`, the first `swell_low` of `SWELL`): a hit only glints (`_glint`) and wakes it.
