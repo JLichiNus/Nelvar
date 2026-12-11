@@ -3,8 +3,8 @@ extends "res://tests/support/enemy_test.gd"
 ## and its ring locks 0.3 s before the dive; a player who walks away from the start of the
 ## stoop is not taken, nor one who flies; a player who stands is taken up, carried and
 ## dropped (12 damage, under a second from the grab to the landing, no shove for a second
-## after); it carries only over firm ground and does not grab by the very edge; three
-## hits or compression open the claws early (less damage); the pass bites a player in its
+## after); it carries only over firm ground and does not grab by the very edge; high up
+## no hit, push or hold reaches it; resting a hit hurts it; the pass bites a player in its
 ## lane, not one who stepped aside; resting it is on the ground, and pushed into the lava
 ## it is burnt and takes off; its death lets the player go and is counted.
 ## Run: godot --headless --path . --script tests/test_pterodactyl.gd
@@ -39,7 +39,6 @@ func _run() -> void:
 	await _check_grab()
 	await _check_firm()
 	await _check_hits()
-	await _check_hold()
 	await _check_flying()
 	await _check_bite()
 	await _check_bite_dodged()
@@ -47,7 +46,7 @@ func _run() -> void:
 	await _check_death()
 	if is_instance_valid(_world):
 		_world.free()
-	_finish("%d pterodactyl checks; art, signal, walk away, grab, firm, hits, hold, flight, bite, dodge, rest, death." % _checks)
+	_finish("%d pterodactyl checks; art, signal, walk away, grab, firm, out of reach, flight, bite, dodge, rest, death." % _checks)
 
 
 ## A Pterodactyl already up and hunting at `at`, its grab ready (or not), its bite not.
@@ -209,30 +208,17 @@ func _check_firm() -> void:
 	_check(not stooped and not player.is_grabbed(), "Dove at a player 10 from the lava")
 
 
-# Three hits while it carries open the claws; the fall hurts less.
+# High up (carrying) nothing reaches it: no hit, push or hold, and it is off the Enemies layer.
 func _check_hits() -> void:
 	var made: Array = await _carried()
-	var player: NelvarPlayer = made[0]
-	var ptero: NelvarPterodactyl = made[1]
-	var health := player.health
-	await _wait_frames(6)
-	for i in 3:
-		ptero.take_damage(1.0)
-	_check(ptero.state() != State.CARRY, "Three hits did not open the claws")
-	await _landed(player, 60)
-	var lost := health - player.health
-	_check(lost > 0.0 and lost < ptero.drop_damage, "An early drop took %.1f health" % lost)
-
-
-func _check_hold() -> void:
-	var made: Array = await _carried()
-	var player: NelvarPlayer = made[0]
 	var ptero: NelvarPterodactyl = made[1]
 	await _wait_frames(6)
+	ptero.take_damage(ptero.max_health)
+	ptero.apply_knockback(Vector2(800, 0))
 	ptero.apply_hold(1.0)
 	await _wait_frames(2)
-	_check(ptero.state() != State.CARRY and player.grab_height() < ptero.carry_height * 0.5,
-		"Compression did not open the claws (state %d, height %.0f)" % [ptero.state(), player.grab_height()])
+	_check(ptero.state() == State.CARRY and ptero.health == ptero.max_health and ptero.collision_layer == 0,
+		"High up it was reached (state %d, health %.0f, layer %d)" % [ptero.state(), ptero.health, ptero.collision_layer])
 
 
 # A player in the air is not taken.
@@ -291,8 +277,10 @@ func _check_rest() -> void:
 	ptero._enter(State.REST, 5.0)
 	await _wait_frames(2)
 	_check(not ptero.is_airborne() and ptero.is_resting(), "Resting, it is not on the ground")
+	ptero.take_damage(1.0)
+	_check(ptero.health == ptero.max_health - 1.0, "Resting, a hit did not hurt it")
 	ptero.fall()
-	_check(not ptero.is_dead() and ptero.health == ptero.max_health - ptero.lava_burn and ptero.is_airborne(),
+	_check(not ptero.is_dead() and ptero.health == ptero.max_health - 1.0 - ptero.lava_burn and ptero.is_airborne(),
 		"Into the lava: dead %s, health %.0f, airborne %s" % [ptero.is_dead(), ptero.health, ptero.is_airborne()])
 
 
@@ -303,6 +291,7 @@ func _check_death() -> void:
 	var kills := player.level_kills
 	await _wait_frames(6)
 	ptero.take_damage(ptero.max_health)
+	ptero.take_damage(NelvarEnemy.LETHAL_DAMAGE)
 	_check(ptero.is_dead() and player.level_kills == kills + 1, "Its death was not counted")
 	await _landed(player, 60)
 	_check(not player.is_grabbed(), "Its death did not let the player go")

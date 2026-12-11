@@ -1,6 +1,6 @@
 class_name NelvarFrozenBeast
 extends NelvarMiniBoss
-## Вмёрзший: the ice cave's mini-boss (GDD §4.16, ENEMIES.md «Вмёрзший»). An ancient beast — a
+## Вмёрзший: the ice cave's mini-boss (GDD §4.17, ENEMIES.md «Вмёрзший»). An ancient beast — a
 ## bison's hump and horns, a mole's shovel paws, a white bear's fur — frozen into the wall of
 ## the cave's biggest cold hall. Big (a body of ~56×40 art pixels) and fast (run_speed, the
 ## player runs at 300). Touching it is safe; only its attacks hurt.

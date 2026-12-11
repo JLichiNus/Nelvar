@@ -144,8 +144,9 @@ func is_dashing() -> bool:
 	return _dash_left > 0.0
 
 
+## Not on a tongue (NelvarPlayer.tether): it holds the Devourer on the ground.
 func try_dash() -> void:
-	if _cooldowns[&"dash"] > 0.0 or _busy():
+	if _cooldowns[&"dash"] > 0.0 or _busy() or _devourer.is_tethered():
 		return
 	var world := _devourer.world_node()
 	if world == null:

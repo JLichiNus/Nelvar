@@ -199,6 +199,10 @@ var _drop_time := 0.0
 var _drop_duration := 0.0
 var _drop_from := 0.0
 var _drop_damage := 0.0
+# На языке (tether()): кто тянет и с какой скоростью сейчас (drag()).
+var _tethered := false
+var _holder: Node2D
+var _drag_velocity := Vector2.ZERO
 ## Where the AimPivot rests (grab() lifts it with the body, so shots leave from it).
 var _aim_rest_y := 0.0
 var _max_health_now := 0.0
@@ -351,6 +355,11 @@ func _physics_process(delta: float) -> void:
 	if is_grabbed():
 		_update_grab(delta)
 		return
+	if _tethered and not is_instance_valid(_holder):
+		untether()
+	if _tethered:
+		_update_tether()
+		return
 
 	var direction := Input.get_vector(
 		"move_left",
@@ -498,7 +507,7 @@ func is_launched() -> bool:
 ## nothing. In the air, falling, dead or held, nothing happens. True if it shoved.
 func shove(push: Vector2, duration: float) -> bool:
 	if _is_dead or _is_falling or held or is_airborne() or duration <= 0.0 \
-			or _shove_guard_left > 0.0:
+			or _shove_guard_left > 0.0 or _tethered:
 		return false
 	var stretched := duration * clampf(1.0 / maxf(traction, 0.01), 1.0, SHOVE_ICE_STRETCH)
 	_shove_push = push
@@ -540,10 +549,12 @@ func _end_shove() -> void:
 ## Throws the player up and along `push` (world units per second) for `duration`
 ## seconds, the body rising `height` above the ground and coming down again. In the air
 ## the player is airborne (lava, enemies and low stones do not touch them) and steers
-## only a little (launch_control). The flight's cooldown is not touched.
+## only a little (launch_control). The flight's cooldown is not touched. A tongue that
+## held the player lets go.
 func launch(push: Vector2, height: float, duration: float) -> void:
 	if _is_dead or _is_falling or duration <= 0.0:
 		return
+	untether()
 	_end_shove()
 	_launch_push = push
 	_launch_height = height
@@ -603,9 +614,11 @@ func carry_to(point: Vector2, height: float) -> void:
 	_set_lift(height)
 
 
-## Can be taken up now (grab() would take): on the ground, not standing firm after a shove.
+## Can be taken up now (grab() would take): on the ground, not standing firm after a shove,
+## not on a tongue (tether() takes on the same terms).
 func is_grabbable() -> bool:
-	return not (_is_dead or _is_falling or held or rejected or is_airborne() or _shove_guard_left > 0.0)
+	return not (_is_dead or _is_falling or held or rejected or is_airborne() or _shove_guard_left > 0.0
+		or _tethered)
 
 
 ## The claws open: the body falls from where it is to the ground in `fall_time` (faster
@@ -675,6 +688,62 @@ func _set_lift(height: float) -> void:
 	aim_pivot.position.y = _aim_rest_y - height
 
 
+## Caught on a tongue by `holder` (an enemy that drags the player along the ground: the
+## Salamander). The player stays on the ground — the lava and the enemies there reach
+## them — but cannot walk or fly; they aim and attack. From now the holder moves them
+## every physics frame (drag) and lets go (untether); a holder that is gone lets go by
+## itself. Refused (false) on the terms of is_grabbable(): dead, falling, held, in the
+## air, standing firm after a shove (SHOVE_GUARD), or on a tongue already.
+func tether(holder: Node2D) -> bool:
+	if not is_grabbable():
+		return false
+	_tethered = true
+	_holder = holder
+	_drag_velocity = Vector2.ZERO
+	_end_shove()
+	_is_running = false
+	velocity = Vector2.ZERO
+	return true
+
+
+## On the tongue: the speed the holder drags the player at, till it says otherwise.
+func drag(drag_velocity: Vector2) -> void:
+	if _tethered:
+		_drag_velocity = drag_velocity
+
+
+## The tongue lets go: the player keeps a little of the pull (as after a throw) and stands
+## firm for SHOVE_GUARD — no shove, grab or tongue at once (the enemies' rule 5).
+func untether() -> void:
+	if not _tethered:
+		return
+	_tethered = false
+	_holder = null
+	_shove_guard_left = SHOVE_GUARD
+	velocity = _drag_velocity * 0.3
+	_drag_velocity = Vector2.ZERO
+
+
+func is_tethered() -> bool:
+	return _tethered
+
+
+func is_tethered_by(holder: Node) -> bool:
+	return _tethered and _holder == holder
+
+
+# On the tongue: dragged, the rocks stop the body; it faces the holder.
+func _update_tether() -> void:
+	_is_running = false
+	velocity = _drag_velocity
+	move_and_slide()
+	var to_holder := _holder.global_position - global_position
+	body_visual.animate(Vector2.ZERO, to_holder if to_holder.length_squared() > 1.0 else aim_direction,
+		false, false)
+	if not is_flight_protected():
+		_check_enemy_contact()
+
+
 ## In flight the player passes over enemies and hazards unharmed, unless a
 ## mutation (Полый вихрь) took that away.
 func is_flight_protected() -> bool:
@@ -715,6 +784,7 @@ func fall_into_abyss(duration: float, tint := ABYSS_TINT) -> void:
 	if _is_dead or _is_falling:
 		return
 	_clear_grab()
+	untether()
 	_is_falling = true
 	_is_running = false
 	_end_shove()
@@ -731,6 +801,7 @@ func recover_at(point: Vector2) -> void:
 		return
 	_is_falling = false
 	_clear_grab()
+	untether()
 	_end_shove()
 	body_visual.stop_tween()
 	global_position = point
@@ -881,6 +952,7 @@ func _check_enemy_contact() -> void:
 
 func _die() -> void:
 	_clear_grab()
+	untether()
 	_is_dead = true
 	_invulnerability_left = 0.0
 	velocity = Vector2.ZERO
@@ -892,8 +964,8 @@ func _die() -> void:
 
 
 func _try_speed_boost() -> void:
-	# No flight in the claws.
-	if _speed_boost_state != SpeedBoostState.READY or is_grabbed():
+	# No flight in the claws or on a tongue.
+	if _speed_boost_state != SpeedBoostState.READY or is_grabbed() or _tethered:
 		return
 	_speed_boost_state = SpeedBoostState.ACTIVE
 	# В полёте мелкие валуны остаются внизу.

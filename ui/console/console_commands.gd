@@ -19,6 +19,7 @@ const ENEMIES := {
 	"mosquito": {"scene": "res://enemies/mosquito/mosquito.tscn", "title": "Комар"},
 	"shield": {"scene": "res://enemies/shield_bearer/shield_bearer.tscn", "title": "Щитоносец"},
 	"ptero": {"scene": "res://enemies/pterodactyl/pterodactyl.tscn", "title": "Птица (птеродактиль)"},
+	"salamander": {"scene": "res://enemies/salamander/salamander.tscn", "title": "Саламандра"},
 	# Only in lava: it comes up in the nearest lava to the cursor.
 	"shark": {"scene": "res://enemies/shark/shark.tscn", "title": "Огненная акула (только в лаве)"},
 	# Several come as one column on one trail.

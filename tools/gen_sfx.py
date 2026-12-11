@@ -836,6 +836,104 @@ def mosquito_death(variant: int) -> np.ndarray:
     return soft_edges(finish(sound, -6.0), 0.002, 0.05)
 
 
+# --- the salamander (the volcano) -------------------------------------------------
+
+def salamander_hiss(variant: int) -> np.ndarray:
+    """The aim's hiss (0.8 s): a breathy, rattling hiss from an open throat that swells."""
+    rng = np.random.default_rng(94000 + variant)
+    t = seconds(0.8)
+    hiss = bandpass(pink_noise(t.size, rng), glide(t, [(0, 2600 + 150 * variant), (0.8, 3800)]), 0.7)
+    hiss /= np.max(np.abs(hiss))
+    rattle = 0.65 + 0.35 * np.sin(2 * np.pi * (26 + 3 * variant) * t)
+    throat = bandpass(rng.standard_normal(t.size), 900 + 60 * variant, 1.4) * 0.35
+    swell = np.minimum(1.0, t / 0.1) * (0.6 + 0.4 * t / t[-1])
+    sound = (hiss * rattle + throat) * swell
+    return soft_edges(finish(sound, -5.0), 0.01, 0.05)
+
+
+def salamander_tongue(variant: int) -> np.ndarray:
+    """The tongue lashes out: a quick wet whip, a snap of air."""
+    rng = np.random.default_rng(94100 + variant)
+    t = seconds(0.2)
+    lash = bandpass(rng.standard_normal(t.size), glide(t, [(0, 1200), (0.06, 4200 + 300 * variant), (0.2, 2000)]), 1.3)
+    lash *= whoosh_envelope(t, 0.04)
+    crack = bandpass(rng.standard_normal(t.size), 3000, 1.5) * np.exp(-np.maximum(t - 0.05, 0) / 0.006) * (t >= 0.05)
+    return soft_edges(finish(lash + 0.8 * crack, -4.0, 1.2), 0.001, 0.03)
+
+
+def salamander_stick(variant: int) -> np.ndarray:
+    """The tongue's tip slaps onto rock and sticks: a soft, wet smack."""
+    rng = np.random.default_rng(94200 + variant)
+    t = seconds(0.2)
+    smack = lowpass(rng.standard_normal(t.size), 1400 + 150 * variant) * np.exp(-t / 0.02)
+    pop = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 320 + 30 * variant), (0.05, 140)])) / RATE) * np.exp(-t / 0.03)
+    return soft_edges(finish(smack + 0.7 * pop, -5.0), 0.001, 0.04)
+
+
+def salamander_pull(variant: int) -> np.ndarray:
+    """The pull: a stretching, squelching drag with a low strain under it."""
+    rng = np.random.default_rng(94300 + variant)
+    t = seconds(0.6)
+    squelch = bandpass(rng.standard_normal(t.size), glide(t, [(0, 500), (0.6, 900 + 80 * variant)]), 1.2)
+    squelch *= 0.6 + 0.4 * np.sin(2 * np.pi * (11 + variant) * t)
+    strain = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 90), (0.6, 130)])) / RATE) * 0.5
+    sound = (squelch / np.max(np.abs(squelch)) + strain) * whoosh_envelope(t, 0.2)
+    return soft_edges(finish(sound, -6.0, 1.1), 0.02, 0.06)
+
+
+def salamander_snap(variant: int) -> np.ndarray:
+    """The tongue torn off: a wet snap and a slurp as it whips back."""
+    rng = np.random.default_rng(94400 + variant)
+    t = seconds(0.3)
+    snap = bandpass(rng.standard_normal(t.size), 2200 + 200 * variant, 1.4) * np.exp(-t / 0.008)
+    back = bandpass(rng.standard_normal(t.size), glide(t, [(0, 2600), (0.3, 700)]), 1.1)
+    back *= whoosh_envelope(t, 0.08) * 0.6
+    return soft_edges(finish(snap + back, -4.0, 1.2), 0.001, 0.05)
+
+
+def salamander_bite(variant: int) -> np.ndarray:
+    """Small jaws clamp shut: a short crunch."""
+    rng = np.random.default_rng(94500 + variant)
+    t = seconds(0.16)
+    crunch = bandpass(rng.standard_normal(t.size), 1500 + 150 * variant, 1.6) * np.exp(-t / 0.015)
+    click = bandpass(rng.standard_normal(t.size), 3600, 2.0) * np.exp(-t / 0.004)
+    thud = np.sin(2 * np.pi * (220 + 20 * variant) * t) * np.exp(-t / 0.025)
+    return soft_edges(finish(crunch + 0.6 * click + 0.5 * thud, -3.5, 1.2), 0.001, 0.03)
+
+
+def salamander_step(variant: int) -> np.ndarray:
+    """A quick patter of small clawed feet on hot rock."""
+    rng = np.random.default_rng(94600 + variant)
+    t = seconds(0.12)
+    sound = np.zeros(t.size)
+    for k, at in enumerate([0.0, 0.045]):
+        local = np.maximum(t - at, 0.0)
+        tick = bandpass(rng.standard_normal(t.size), 3000 + 250 * variant + 200 * k, 1.6) * np.exp(-local / 0.006)
+        sound += tick * (t >= at) * (1.0 - 0.3 * k)
+    return soft_edges(finish(sound, -9.0), 0.001, 0.02)
+
+
+def salamander_hurt(variant: int) -> np.ndarray:
+    """A sharp, angry hiss cut short."""
+    rng = np.random.default_rng(94700 + variant)
+    t = seconds(0.16)
+    hiss = bandpass(rng.standard_normal(t.size), 3200 + 250 * variant, 1.0) * whoosh_envelope(t, 0.015)
+    chirp = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 900 + 60 * variant), (0.16, 600)])) / RATE)
+    chirp *= np.exp(-t / 0.05) * 0.5
+    return soft_edges(finish(hiss + chirp, -5.0, 1.2), 0.002, 0.03)
+
+
+def salamander_death(variant: int) -> np.ndarray:
+    """A hiss that sinks and dies, and embers crumbling to ash."""
+    rng = np.random.default_rng(94800 + variant)
+    t = seconds(0.9)
+    hiss = bandpass(pink_noise(t.size, rng), glide(t, [(0, 3200 + 150 * variant), (0.6, 900)]), 0.8)
+    hiss = hiss / np.max(np.abs(hiss)) * np.exp(-t / 0.3)
+    grains = crackle(t, rng, 90 + 10 * variant) * (t >= 0.3) * np.exp(-np.maximum(t - 0.3, 0) / 0.3)
+    sound = hiss + 0.9 * grains / (np.max(np.abs(grains)) + 1e-9)
+    return soft_edges(finish(sound, -5.0), 0.005, 0.08)
+
+
 # --- the fire shark (the volcano) ------------------------------------------------
 
 def bubble_blips(t: np.ndarray, rng: np.random.Generator, rate, low: float, high: float) -> np.ndarray:
@@ -2981,6 +3079,16 @@ SOUNDS = {
     "mosquito_pop": (mosquito_pop, 3),
     "mosquito_hurt": (mosquito_hurt, 3),
     "mosquito_death": (mosquito_death, 2),
+
+    "salamander_hiss": (salamander_hiss, 2),
+    "salamander_tongue": (salamander_tongue, 2),
+    "salamander_stick": (salamander_stick, 2),
+    "salamander_pull": (salamander_pull, 2),
+    "salamander_snap": (salamander_snap, 2),
+    "salamander_bite": (salamander_bite, 2),
+    "salamander_step": (salamander_step, 3),
+    "salamander_hurt": (salamander_hurt, 3),
+    "salamander_death": (salamander_death, 2),
 
     "shark_swim": (shark_swim, 3),
     "shark_boil": (shark_boil, 2),

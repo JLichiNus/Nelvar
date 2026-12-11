@@ -117,6 +117,18 @@ then takes `damage` piercing the invulnerability and stands firm for `SHOVE_GUAR
 height. A carrier that is gone lets the player drop by itself (damage by height);
 `fall_into_abyss`, `recover_at` and death end a grab unhurt.
 
+`NelvarPlayer.tether(holder)` is how an enemy drags the player along the ground (the
+Salamander's tongue). It is refused on the terms of `is_grabbable()` (and on a tongue
+already); `is_grabbable()` is false on a tongue, and `shove()` does nothing there. On the
+tongue the holder sets the speed every physics frame with `drag(velocity)`; the player's
+own branch of `_physics_process` moves them at it (`move_and_slide`: rocks stop them),
+facing the holder, and reads no movement keys; flight (`_try_speed_boost`) and the
+Devourer's dash are refused, but aiming and attacks go on. The player stays on the ground
+(`is_airborne()` false), so a map's lava burns them as always and enemies hurt them.
+`untether()` lets go: the player keeps 0.3 of the pull and stands firm for `SHOVE_GUARD`;
+`fall_into_abyss`, `recover_at`, death, `launch()` and a holder that is gone end it unhurt.
+`is_tethered()`, `is_tethered_by(node)`.
+
 Their air is not in the sprites: curling puffs (`fx/wind_projectile_trail.gd`) trail the
 shot, peel off the wave's back edge, run ahead of it as it slows, burst where it hits and
 where it breaks up, and trail the compression's arcs, burst on its impact and ticks and
@@ -351,7 +363,7 @@ picking up from 30%. Sounds: `assets/audio/sfx/rejection_*.wav`
 sum, the next map starts with full health; everything else of the run carries as with
 `enter()`.
 
-A map's mini-boss holds the reality (GDD §1.2, §4.16): `NelvarRejection.set_level` keeps
+A map's mini-boss holds the reality (GDD §1.2, §4.17): `NelvarRejection.set_level` keeps
 the level at `cap()` — the map's `rejection_cap()` (`NelvarLocation`: `BOSS_CAP` 90 while
 its mini-boss lives, else `FULL`) — unless `past_cap` (the console's `force_level`), and
 emits `capped` the first time it stops there (the meter pulses slowly while
@@ -555,12 +567,14 @@ of reach of blows at arm's length: the Devourer's flame swipe and ash trail pass
   `_height` over it (80 hunting) and, in the stoop, off it by `_offset`; its collider is a
   circle on the body (shoot the bird, not the shadow), and in the air its mask is empty and
   `is_airborne()` true. The shadow and the ring of the grab are `NelvarPterodactylShadow`
-  (its `$Shadow`, z −1), the pass's lane `NelvarPterodactylLane` (top_level, z −1). It
+  (its `$Shadow`, z −1), the pass's lane `NelvarGroundLane` (top_level, z −1). It
   circles (`CIRCLE`), stoops (`STOOP`: the shadow follows the player at `stoop_follow` and
   locks), dives (`SWOOP`) and carries (`CARRY`) only along a way it checked beforehand with
   `NelvarGround.is_firm_drop` (`_plan_carry`: the dive's way, then turned, then the spot
-  itself), so every drop, early ones too, lands on firm ground; hits are counted in
-  `_on_hurt` and open the claws at `release_hits`, as do compression and `_break_off`.
+  itself), so every drop, early ones too, lands on firm ground; only `_break_off` (its
+  death) opens the claws early. Over `reach_height` it is `is_hidden()` (off the Enemies
+  layer; `_absorb`, `apply_knockback`, `apply_hold`, `can_be_snared` refuse): it is hit
+  only low, on the ground, the pass and the bottom of a dive.
   From further off it flies a pass along a locked lane and bites (`PASS_DESCEND`,
   `PASS`). It rests on firm spots (`LAND`, `REST`, `TAKEOFF`): on the ground (mask World
   and Edges, collider at its feet, in `on_ground()`), carried by floes; `fall()` into lava
@@ -572,6 +586,27 @@ of reach of blows at arm's length: the Devourer's flame swipe and ash trail pass
   way it goes (`_heading`, on the art's ground plane: the dive, the lane, the carry, the
   run, else the body's motion); the shadow's wings lie across that way. The console's
   `/spawn ptero` brings it.
+- **Саламандра** (`enemies/salamander/`, the volcano only) — the first enemy that drags the
+  player along the ground (`NelvarPlayer.tether`). It runs in dashes on free ground
+  (`NelvarGround.can_spawn_at` 24 ahead; `_keep_off_drops` stops its own running short of a
+  brink, a push still takes it over) and leaps channels no wider than `leap_gap` (`LEAP`,
+  `is_airborne()` after the crouch). Hunting (`STALK`) it searches a little every frame
+  (`SEARCH_BUDGET_USEC`): a flood over a grid of `NAV_CELL` round itself (`_flood_some`,
+  leaps included) says where it can get to, then the spots round the player are tried
+  nearest first — firm, reached, the line to the player crossing lava by
+  `NelvarGround.drop_span` (at least `min_lava_width`, starting within `lava_reach`) and
+  clear of stones; after `stalk_give_up` with none, any bare spot. It follows the flood's
+  way (`_path`: its corners and leaps). There it aims (`AIM`: the lane `NelvarGroundLane`
+  with the chevrons back, turning and locking), shoots (`SHOOT`: the tongue
+  `NelvarSalamanderTongue`, top_level, z −1), and holds (`LATCH`) and pulls (`PULL`) a
+  caught player with `drag()`; the map's lava does the rest. Dragged to the mouth the
+  player is bitten and `untether()`ed (`RECOIL`). A miss sticks (`STUCK`, rolled in by
+  `RETRACT`); three hits, a wave or compression `_snap()` the tongue (`STAGGER`). `fall()`
+  into lava (`swim_depth` > 0) dives it (`DIVE`: `is_hidden()`, off the Enemies layer) and
+  brings it out on the nearest free shore; off the edge it dies as any. Its art is
+  `NelvarSalamanderArt`: a 3D model of balls (the spine bent in an S, legs, spots, eyes,
+  collar, lit throat) drawn into a depth buffer in 16 directions, posed per `Pose`. The
+  console's `/spawn salamander` brings it.
 - **Паук-тенётник** (`enemies/spider/`, the giant forest only) — the first enemy the map
   puts, not the spawner (`head_count()` 0), and the first that catches other enemies. Its
   webs are their own nodes (`NelvarSpiderWeb`, top_level, z −1, painted once per look with
@@ -614,7 +649,7 @@ of reach of blows at arm's length: the Devourer's flame swipe and ash trail pass
   (a test, `/spawn mushroom` elsewhere). The first hit on a sleeper is the base's now
   (`NelvarEnemy.sleeper_scale`, `sleeper_stun`, `_asleep()`, `_on_sleeper_hit()`): the
   Mushroom is stunned, the mini-bosses only doubled as before.
-- **Мини-боссы** (`enemies/mini_boss.gd`, `@abstract NelvarMiniBoss`; GDD §4.16) — one a
+- **Мини-боссы** (`enemies/mini_boss.gd`, `@abstract NelvarMiniBoss`; GDD §4.17) — one a
   map, put by the map in its lair (`NelvarLocation.set_mini_boss()`, which also hands it the
   map's number in the run, `location_number`); `head_count()` 0. Health
   `base_health × (1 + health_growth × (n − 1))` (`boss_health()`). It lives its own life
@@ -878,7 +913,7 @@ blinking, a sound fading out and handing its dust or air to the parent on death
 (also the round shadow; the whistler's bubbles use it too); the runner's and the
 whistler's pixel painting is in `NelvarRunnerArt` and `NelvarWhistlerArt` (the
 butterfly's in `NelvarButterflyArt`, the mosquito's in `NelvarMosquitoArt`, the shark's in `NelvarSharkArt`, the pterodactyl's in
-`NelvarPterodactylArt`), in the colours of
+`NelvarPterodactylArt`, the salamander's in `NelvarSalamanderArt`), in the colours of
 their scenes' exports.
 
 `NelvarEnemy.is_hidden()` (false by default) marks an enemy out of reach for now (a Fire
@@ -898,7 +933,9 @@ drop the player: off every drop by the body's radius and clear of solid things; 
 answers `is_safe_landing` and clear of solid things), `swim_depth` and `can_swim_at` (lava a
 Fire Shark swims and comes up in: none; the crater answers from `lava_depth_at` at its
 clock, away from the vent), `sky_gap` (how far out in the open sky past an edge a point
-is: -1, no such sky; the islands answer it) have answers for open ground. The earth, fire and ice kits extend it; the air
+is: -1, no such sky; the islands answer it) have answers for open ground; `drop_span(from,
+to)` (the first stretch of drop on a segment, by `fall_at` every 8: how much lava lies
+between the Salamander and the player) is built on `fall_at` for every map. The earth, fire and ice kits extend it; the air
 islands wrap their data in `NelvarIslandsGround`. A map hands its ground to
 `enemy_spawner.start(ground)`; a kind with `NelvarEnemyKind.swims` appears where
 `can_swim_at` (never without a map), with no walk to the player measured; one with
@@ -1039,6 +1076,13 @@ Enemies:
   (`ptero_swoop_*`), snaps its beak on a bite (`ptero_bite_*`), clicks its claws on the
   rock as it runs (`ptero_step_*`), squawks when hit (`ptero_hurt_*`) and falls with a
   failing cry into a crumble of ash (`ptero_death_*`).
+- **Salamander** patters on the rock as it runs (`salamander_step_*`), hisses through the
+  aim (`salamander_hiss_*`, 0.8 s), lashes out its tongue (`salamander_tongue_*`), the tip
+  slaps onto the ground and onto the caught player (`salamander_stick_*`), the pull
+  squelches and strains (`salamander_pull_*`, every 0.5 s), a torn tongue snaps
+  (`salamander_snap_*`), the jaws crunch on a bite (`salamander_bite_*`), it hisses sharply
+  when hit (`salamander_hurt_*`) and its hiss sinks into crumbling embers
+  (`salamander_death_*`).
 - **Spider** pays out its thread with a thin rising whistle as it comes down
   (`spider_descend_*`), snaps its fangs (`spider_bite_*`), its cut thread twangs
   (`spider_snap_*`) and it lands on its back with a soft thump (`spider_thud_*`); it
@@ -1704,6 +1748,7 @@ godot --headless --path . --script tests/test_butterfly.gd
 godot --headless --path . --script tests/test_mosquito.gd
 godot --headless --path . --script tests/test_shark.gd
 godot --headless --path . --script tests/test_pterodactyl.gd
+godot --headless --path . --script tests/test_salamander.gd
 godot --headless --path . --script tests/test_spider.gd
 godot --headless --path . --script tests/test_mushroom.gd
 godot --headless --path . --script tests/test_rhino_beetle.gd
@@ -1851,6 +1896,15 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   three hits or compression open the claws (less damage); the pass bites a player in its
   lane for 10, not one who stepped aside; resting it is on the ground, pushed into the
   lava it is burnt and takes off; its death lets the player go and counts.
+- **Salamander** — on open ground and over a channel of lava (`ChannelGround`): its art (every
+  pose in 16 directions, none empty, all different); the aim no shorter than 0.8 s and its
+  lane locked 0.3 s before the shot; a player stepping aside after the lock, flying, or
+  just shoved is not caught; across the channel the caught player is dragged over the lava
+  and a fall into it takes them off the tongue; from the near bank it leaps the channel
+  and aims from across the lava; with no lava it pulls the player in and bites (8, no shove
+  half a second later); three hits, a wave or compression tear the tongue off; a miss
+  leaves it still for 1 s; pushed into the lava it dives (15) and comes out on the shore;
+  its death lets the player go and counts.
 - **Cloud Ray** — over a bare edge (land east of x = 0, sky west of it): under the clouds
   it is off every layer, compression does not pick it and a hit does nothing; it stands
   180–320 out and never comes up closer to the land; from the start of the rise to the

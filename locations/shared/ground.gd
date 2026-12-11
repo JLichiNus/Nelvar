@@ -19,6 +19,8 @@ const EDGE_LAYER := 128
 const DROP_MARGIN := 6.0
 ## fall_at() on firm ground. Any other value is the map's own kind of drop (its Fall).
 const NO_DROP := 0
+## drop_span() probes the segment this often (world units).
+const SPAN_STEP := 8.0
 
 ## Cell of the solid things' index (index_things), world units.
 const _SOLID_CELL := 192.0
@@ -50,6 +52,24 @@ var _solid_grid := {}
 ## A body can stand here: the point is not over a drop.
 func is_walkable(point: Vector2) -> bool:
 	return fall_at(point) == NO_DROP
+
+
+## The first stretch of drop on the way from `from` to `to`: where it starts and ends,
+## as distances from `from` (fall_at() every SPAN_STEP; one running on to `to` ends there).
+## Vector2(-1, -1): the way crosses none. Moving ground is asked as it is now. A pusher
+## that drags (the Salamander) reads from it how much lava lies between it and the player.
+func drop_span(from: Vector2, to: Vector2) -> Vector2:
+	var length := from.distance_to(to)
+	var steps := maxi(1, ceili(length / SPAN_STEP))
+	var start := -1.0
+	for i in steps + 1:
+		var t := float(i) / steps
+		var dropping := fall_at(from.lerp(to, t)) != NO_DROP
+		if dropping and start < 0.0:
+			start = length * t
+		elif not dropping and start >= 0.0:
+			return Vector2(start, length * t)
+	return Vector2(start, length) if start >= 0.0 else Vector2(-1.0, -1.0)
 
 
 ## Firm enough to drop the player on from the air (the Pterodactyl lets go only over it):

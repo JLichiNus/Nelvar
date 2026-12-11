@@ -13,9 +13,9 @@ extends NelvarEnemy
 ##    (CARRY: under a second from the grab to the landing), hurt by the fall. It only
 ##    grabs where the whole way it would carry the player is firm ground
 ##    (NelvarGround.is_firm_drop): every drop, the planned one or an early one, is onto
-##    rock or a steady floe, never into the lava. Three hits while it carries, compression
-##    or its death open the claws early. A dive that misses leaves it on the ground for a
-##    moment, flapping (MISS): anything reaches it there.
+##    rock or a steady floe, never into the lava. Only its death opens the claws early. A
+##    dive that misses leaves it on the ground for a moment, flapping (MISS): anything
+##    reaches it there.
 ## 2. Bite. From further off it comes down low (PASS_DESCEND, 0.6 s) with a lane on the
 ##    ground from it through the player; the lane turns after the player slowly and locks;
 ##    it flies along it (PASS) and bites whoever is in it on the ground. Pulling up after
@@ -25,8 +25,12 @@ extends NelvarEnemy
 ##    A Fire Shark hunts it there (NelvarShark._hunt). Pushed into the lava it is burnt
 ##    and takes off at once: a flier does not drown.
 ##
-## A wave in the stoop or the descent sends it tumbling and the attack is lost;
-## compression breaks an attack off (in CARRY it opens the claws) and holds it where it is.
+## Up in the air nothing reaches it (is_hidden(): off the Enemies layer, compression does
+## not pick it, no hit, push or hold takes): only low (on the ground, at the bottom of a
+## dive or a missed one, on the pass; reach_height) is it hit, pushed and held.
+##
+## A wave low in the descent sends it tumbling and the attack is lost; compression breaks
+## an attack off and holds it where it is.
 ## Before it notices the player it soars in wide circles and rests now and then.
 
 enum State {
@@ -47,6 +51,7 @@ const TURN_RATE := 7.0
 ## On the ground the feet are this far under the body's middle (texels of the art).
 const FEET_TEXELS := 8.0
 const LAYER_WORLD := 1
+const LAYER_ENEMIES := 8
 ## The way it would carry the player is probed this often along it.
 const PATH_STEP := 16.0
 ## Turns from the dive's direction tried, in turn, for a firm way to carry.
@@ -66,6 +71,9 @@ const ATTACK_STATES: Array[State] = [State.STOOP, State.SWOOP, State.CARRY, Stat
 @export var idle_height: float = 100.0
 ## How fast it climbs or sinks to the height it wants (world units a second).
 @export var climb_rate: float = 130.0
+## Attacks reach it only with the body this low over its shadow (on the ground it is
+## ground_lift(); the pass and the dive go lower).
+@export var reach_height: float = 32.0
 ## Other Pterodactyls closer than this push it aside.
 @export var separation_radius: float = 140.0
 ## Hunting it keeps about this far from the player till an attack is ready.
@@ -108,8 +116,6 @@ const ATTACK_STATES: Array[State] = [State.STOOP, State.SWOOP, State.CARRY, Stat
 ## The fall's damage from carry_height up; less from lower, never under drop_damage_min.
 @export var drop_damage: float = 12.0
 @export var drop_damage_min: float = 3.0
-## Hits taken while it carries that open the claws.
-@export var release_hits: int = 3
 @export var grab_cooldown := Vector2(5.0, 7.0)
 @export var climb_time: float = 0.6
 @export var miss_time: float = 0.7
@@ -229,10 +235,9 @@ var _carry_end := Vector2.INF
 var _hover := Vector2.ZERO
 var _swoop_from := Vector2.ZERO
 var _locked := false
-## Carrying: from and to, hits taken, and whether the player is in its claws.
+## Carrying: from and to, and whether the player is in its claws.
 var _carry_from := Vector2.ZERO
 var _carrying := false
-var _carry_hits := 0
 var _carry_lift := 0.0
 ## The pass: the lane's start and direction; bitten yet.
 var _lane_from := Vector2.ZERO
@@ -257,8 +262,10 @@ var _flap_sound_left := 0.0
 var _cry_left := 0.0
 var _step_left := 0.0
 var _dust: NelvarRunnerDust
-var _lane: NelvarPterodactylLane
+var _lane: NelvarGroundLane
 var _circle_shape: CircleShape2D
+## On the Enemies layer (not is_hidden()).
+var _exposed := true
 
 @onready var body: Sprite2D = $Visual/Body
 @onready var shadow_mark: NelvarPterodactylShadow = $Shadow
@@ -284,8 +291,8 @@ func _ready() -> void:
 	_circle_shape = (collision_shape.shape as CircleShape2D).duplicate()
 	collision_shape.shape = _circle_shape
 	shadow_mark.setup(self)
-	_lane = NelvarPterodactylLane.new()
-	_lane.setup(self)
+	_lane = NelvarGroundLane.new()
+	_lane.configure(lane_width * 0.5, mark_color, mark_lock_color, mark_dark)
 	add_child(_lane)
 	_dust = DUST_SCRIPT.new()
 	add_child(_dust)
@@ -361,6 +368,7 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	_settle_knockback(delta)
 	_place_collider()
+	_sync_layers()
 
 
 func _process(delta: float) -> void:
@@ -409,20 +417,39 @@ func startle() -> void:
 	_take_off(true)
 
 
+## High in the air (over reach_height): no attack reaches it.
+func is_hidden() -> bool:
+	return not is_dead() and not _grounded and _height > reach_height
+
+
+## Up there no push, hold or web takes it either, whatever finds it.
+func apply_knockback(force: Vector2) -> void:
+	if not is_hidden():
+		super(force)
+
+
+func apply_hold(duration: float) -> void:
+	if not is_hidden():
+		super(duration)
+
+
+func can_be_snared() -> bool:
+	return not is_hidden() and super()
+
+
+## Up there no hit hurts it; a lethal one (the console) still kills.
+func _absorb(amount: float, _from: Vector2) -> float:
+	return 0.0 if is_hidden() and amount < LETHAL_DAMAGE else amount
+
+
 func _on_hurt() -> void:
 	_kick(Vector2(-0.14, 0.16))
-	if _state == State.CARRY and _carrying:
-		_carry_hits += 1
-		if _carry_hits >= release_hits:
-			_drop()
-			_climb()
-		return
 	if not _alerted:
 		_wake()
 
 
 # A wave catches its open wings before an attack: it tumbles and the attack is lost. In
-# the claws it holds on: the wave is only a hit.
+# the claws it holds on.
 func _on_knockback() -> void:
 	match _state:
 		State.CARRY, State.SWOOP, State.PASS:
@@ -431,13 +458,10 @@ func _on_knockback() -> void:
 			_tumble()
 
 
-# R compression: an attack being got ready is lost; the claws open; it hangs where it is.
+# R compression (low): an attack being got ready is lost; it hangs where it is.
 func _on_hold() -> void:
 	_move_velocity = Vector2.ZERO
 	match _state:
-		State.CARRY:
-			_drop()
-			_enter(State.CHASE)
 		State.STOOP, State.SWOOP:
 			_cancel_stoop()
 			_grab_cooldown_left = randf_range(grab_cooldown.x, grab_cooldown.y)
@@ -721,7 +745,6 @@ func _miss(way: Vector2) -> void:
 
 func _start_carry(player: NelvarPlayer, end: Vector2) -> void:
 	_carrying = true
-	_carry_hits = 0
 	_carry_lift = 0.0
 	_carry_from = player.global_position
 	_carry_end = end
@@ -1038,6 +1061,15 @@ func _firm_way(from: Vector2, to: Vector2) -> bool:
 		if not ground.is_firm_drop(from.lerp(to, float(i) / steps), NelvarPlayer.BODY_RADIUS):
 			return false
 	return true
+
+
+## Off the Enemies layer while hidden (hits come from physics signals: deferred).
+func _sync_layers() -> void:
+	var exposed := not is_hidden() and not is_dead()
+	if exposed == _exposed:
+		return
+	_exposed = exposed
+	set_deferred("collision_layer", LAYER_ENEMIES if exposed else 0)
 
 
 func _place_collider() -> void:

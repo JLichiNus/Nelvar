@@ -1,7 +1,7 @@
 @abstract
 class_name NelvarMiniBoss
 extends NelvarEnemy
-## A map's mini-boss (GDD §4.16): one a map, in a lair of its own, the map's main objective.
+## A map's mini-boss (GDD §4.17): one a map, in a lair of its own, the map's main objective.
 ## What every mini-boss shares; a concrete one (NelvarRhinoBeetle) adds how it lives, moves
 ## and fights.
 ##
