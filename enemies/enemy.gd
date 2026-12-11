@@ -256,6 +256,12 @@ func is_airborne() -> bool:
 	return false
 
 
+## How wide a track it rolls in the snow under it (NelvarSnowMarks): the radius of a
+## rolling ball, world units; 0 leaves none.
+func roll_track() -> float:
+	return 0.0
+
+
 ## High overhead (the Sky Jelly up on its gas): blows at arm's length (the Soul Devourer's
 ## Flame Swipe, its burning trail) do not reach it; shots, waves and compression do.
 func is_overhead() -> bool:

@@ -198,9 +198,10 @@ func update_holes(delta: float) -> void:
 
 
 ## Hoppers blown into a crack or a chasm fall, into the water drown; a hopper landing on
-## snow leaves a dent.
+## snow leaves a dent, a rolling ball a track.
 func enemies() -> void:
 	var seen := {}
+	var rollers := []
 	for node in host.get_tree().get_nodes_in_group(&"enemies"):
 		var enemy := node as NelvarEnemy
 		if enemy == null:
@@ -208,6 +209,9 @@ func enemies() -> void:
 		var id := enemy.get_instance_id()
 		var airborne := enemy.is_airborne()
 		seen[id] = airborne
+		var track := enemy.roll_track()
+		if track > 0.0 and not airborne:
+			rollers.append([id, enemy.global_position, track])
 		if airborne:
 			continue
 		if _airborne_enemies.get(id, false):
@@ -222,6 +226,8 @@ func enemies() -> void:
 			puff(enemy.global_position, Color(0.86, 0.92, 1.0), 12)
 			enemy.fall()
 	_airborne_enemies = seen
+	if marks != null:
+		marks.track_rollers(rollers)
 
 
 ## A landing on thin ice cracks it (a crack that already holds, as if the player had got

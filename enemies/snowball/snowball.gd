@@ -327,6 +327,13 @@ func is_stabbing() -> bool:
 	return not is_dead() and _stabbing
 
 
+## On the ground it rolls (or is pushed) through the snow; a dodge is a hop.
+func roll_track() -> float:
+	if is_dead() or _state == State.DODGE:
+		return 0.0
+	return (NelvarSnowballArt.CLUMP_RADIUS if _clump else NelvarSnowballArt.RADIUS) * pixel_size
+
+
 func is_rolling() -> bool:
 	return (_state == State.ROLL or _state == State.PATROL or _state == State.CLUMP) \
 		and _move_velocity.length() > 40.0

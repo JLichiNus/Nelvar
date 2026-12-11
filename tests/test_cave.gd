@@ -807,6 +807,19 @@ func _check_marks(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> voi
 	stamps = marks.stamps
 	await _push(player, (stone[1] as Vector2).orthogonal(), 1.0, false, 20, func() -> bool: return false)
 	_check(marks.stamps == stamps, "Walking over stone left marks")
+	# A Snowball rolled over snow leaves a track.
+	var way := _free_direction(data, data.spawn_position, 120.0, true)
+	var ball: NelvarSnowball = load("res://enemies/snowball/snowball.tscn").instantiate()
+	ball.position = data.spawn_position
+	ball.ground = data
+	game.enemy_spawner.add_child(ball)
+	var rolled := marks.roll_stamps
+	for i in 20:
+		ball.global_position = data.spawn_position + way * 6.0 * i
+		await physics_frame
+	_check(marks.roll_stamps > rolled + 10 and marks.fresh_near(ball.global_position, 30.0, 5.0) > 0,
+		"A Snowball rolling over snow left no track")
+	ball.queue_free()
 
 
 func _free_direction(data: NelvarCaveData, from: Vector2, length: float, snow: bool) -> Vector2:
