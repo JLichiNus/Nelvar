@@ -5,8 +5,8 @@ extends NelvarLocation
 ## into the dark of the crowns; grass blades are taller than the player, an acorn is a
 ## boulder, a mushroom's cap a roof. The sun comes through the crowns in flecks and in rays
 ## over the clearings. The plants are alive and dangerous: puffballs burst into clouds of
-## spores, acorns and branches fall from the oaks. The player's wind turns it all against
-## the enemies.
+## spores (and a few of them are Mushrooms that wake and shoot), acorns and branches fall
+## from the oaks. The player's wind turns it all against the enemies.
 ##
 ## The ring of giants closes the floor in (a low bank of roots on the south side). The water
 ## is a fall, not a wall: lily pads hold, the leaves drifting round a pond carry whoever
@@ -30,6 +30,7 @@ const HINT_SINK := "Маленький лист тонет под весом. Н
 const HINT_WEB := "Липкая сеть. Волна её рвёт"
 const SPIDER_SCENE := preload("res://enemies/spider/spider.tscn")
 const RHINO_SCENE := preload("res://enemies/rhino_beetle/rhino_beetle.tscn")
+const MUSHROOM_SCENE := preload("res://enemies/mushroom/mushroom.tscn")
 ## The boss bar's colours on the earth maps (not the Void's).
 const BOSS_HUD_STYLE := preload("res://locations/earth/common/boss_hud_style.tres")
 ## The meter stopped at the cap while the Rhino Beetle lives.
@@ -62,11 +63,17 @@ var spiders: Array[NelvarSpider] = []
 var web_nodes: Array[NelvarSpiderWeb] = []
 ## A preview's spiders, out of the tree until _let_loose().
 var _held_spiders: Array[NelvarSpider] = []
+## The Mushrooms the map put among the puffballs (freed when killed); a preview's are out of
+## the tree until _let_loose().
+var mushrooms: Array[NelvarMushroom] = []
+var _held_mushrooms: Array[NelvarMushroom] = []
 ## The map's mini-boss in its lair (null on a map where no lair fitted), and the lair's
 ## dug ground; a preview's beetle is out of the tree until _let_loose().
 var beetle: NelvarRhinoBeetle
 var lair_node: NelvarThicketLair
 var _held_beetle := false
+## The clouds of spores the puffballs and the Mushrooms let out (beside `spores`).
+var spore_clouds: NelvarSporeClouds
 ## Falls into the water.
 var guard: NelvarFallGuard
 ## Falls into the water so far.
@@ -121,16 +128,17 @@ func _build() -> void:
 	ants.setup(data, player)
 	ants.squashed.connect(_on_ant_squashed)
 	_spiders()
+	_mushrooms()
 	_beetle()
 	_watch_cap()
 	puffballs.burst.connect(_update_status.unbind(1))
 	enemy_spawner.start(data)
 	show_seed()
 	_update_status()
-	print("Nelvar giant forest seed: %d | giants: %d inside, %d in the ring | clearings: %d | trails: %d | ponds: %d (%d lily pads, %d rafts) | fallen giant: %s | puffballs: %d | spiders: %d (%d webs) | beetle lair: %s | things: %d | %d ms" % [
+	print("Nelvar giant forest seed: %d | giants: %d inside, %d in the ring | clearings: %d | trails: %d | ponds: %d (%d lily pads, %d rafts) | fallen giant: %s | puffballs: %d | mushrooms: %d | spiders: %d (%d webs) | beetle lair: %s | things: %d | %d ms" % [
 		data.world_seed, data.inner_giants().size(), data.giants.size() - data.inner_giants().size(),
 		data.clearings.size(), data.trails.size(), data.ponds.size(), data.lilies.size(),
-		data.rafts.size(), "yes" if data.fallen != null else "no", data.puffballs.size(), spiders.size() + _held_spiders.size(),
+		data.rafts.size(), "yes" if data.fallen != null else "no", data.puffballs.size(), data.mushrooms.size(), spiders.size() + _held_spiders.size(),
 		web_nodes.size(), str(data.beetle_lair.spots[0].round()) if data.beetle_lair != null else "none", data.things.size(),
 		Time.get_ticks_msec() - started])
 
@@ -170,6 +178,22 @@ func _spiders() -> void:
 		else:
 			actors.add_child(spider)
 			spiders.append(spider)
+
+
+## The Mushrooms asleep among the puffballs (NelvarMushroom), with the map's spore clouds.
+func _mushrooms() -> void:
+	for spec in data.mushrooms:
+		var mushroom := MUSHROOM_SCENE.instantiate() as NelvarMushroom
+		mushroom.ground = data
+		mushroom.spore_clouds = spore_clouds
+		mushroom.appearance_seed = spec.appearance_seed
+		mushroom.look_radius = spec.radius
+		mushroom.position = actors.to_local(spec.center)
+		if visit.preview:
+			_held_mushrooms.append(mushroom)
+		else:
+			actors.add_child(mushroom)
+			mushrooms.append(mushroom)
 
 
 ## The Rhino Beetle at its lair's first spot, digging; the map's mini-boss.
@@ -231,17 +255,24 @@ func _let_loose() -> void:
 		actors.add_child(spider)
 		spiders.append(spider)
 	_held_spiders.clear()
+	for mushroom in _held_mushrooms:
+		actors.add_child(mushroom)
+		mushrooms.append(mushroom)
+	_held_mushrooms.clear()
 	if _held_beetle:
 		_held_beetle = false
 		actors.add_child(beetle)
 	_watch_cap()
 
 
-## A preview dropped before it was played: its spiders and beetle were never in the tree.
+## A preview dropped before it was played: its spiders, Mushrooms and beetle were never in
+## the tree.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
 		for spider in _held_spiders:
 			spider.free()
+		for mushroom in _held_mushrooms:
+			mushroom.free()
 		if _held_beetle and is_instance_valid(beetle):
 			beetle.free()
 
@@ -255,6 +286,7 @@ func _on_web_stuck() -> void:
 ## F3: the ring's edge and the trunks' circles, the clearings and the trails, the oaks'
 ## reach, the puffballs (their own), the spore clouds, the rafts now, the webs (their
 ## outline and the spider's alarm round it), the spiders' perches and leashes, the
+## Mushrooms (the body, where it wakes, its cloud's reach and its volley's range), the
 ## tunnel's walls.
 func _draw_outlines(on: NelvarDebugOutlines) -> void:
 	on.draw_loop(data.boundary, NelvarObstacle.DEBUG_COLOR, 3.0)
@@ -266,7 +298,7 @@ func _draw_outlines(on: NelvarDebugOutlines) -> void:
 		on.draw_arc(clearing.center, clearing.radius, 0.0, TAU, 64, Color.GOLD, 2.0)
 	for trail in data.trails:
 		on.draw_polyline(trail.points, Color(1.0, 0.9, 0.6, 0.6), trail.half_width * 2.0)
-	for cloud in puffballs.clouds:
+	for cloud in spore_clouds.clouds:
 		on.draw_arc(cloud.center, cloud.size(), 0.0, TAU, 32, Color.YELLOW_GREEN, 2.0)
 	for p in data.pond_polygons:
 		on.draw_loop(p, Color.DODGER_BLUE, 2.0)
@@ -283,6 +315,13 @@ func _draw_outlines(on: NelvarDebugOutlines) -> void:
 		if is_instance_valid(spider) and not spider.is_dead():
 			on.draw_arc(spider.perch, 10.0, 0.0, TAU, 16, Color.ORANGE_RED, 3.0)
 			on.draw_arc(spider.perch, spider.leash, 0.0, TAU, 64, Color(1.0, 0.5, 0.2, 0.5), 1.0)
+	for mushroom in mushrooms:
+		if is_instance_valid(mushroom) and not mushroom.is_dead():
+			var at := mushroom.global_position
+			on.draw_arc(at, mushroom.body_radius, 0.0, TAU, 24, Color.ORANGE_RED, 3.0)
+			on.draw_arc(at, mushroom.wake_radius, 0.0, TAU, 64, Color(1.0, 0.8, 0.3, 0.5), 1.0)
+			on.draw_arc(at, mushroom.puff_reach, 0.0, TAU, 48, Color(0.8, 0.9, 0.3, 0.6), 1.0)
+			on.draw_arc(at, mushroom.volley_range.y, 0.0, TAU, 96, Color(0.9, 0.7, 0.4, 0.35), 1.0)
 	walls.draw_outlines(on)
 
 
@@ -292,10 +331,15 @@ func _draw_outlines(on: NelvarDebugOutlines) -> void:
 func _paint_world() -> NelvarThicketField:
 	art = NelvarThicketArt.new(data, player, actors, sway)
 	var field := art.paint()
-	puffballs.setup(data, art.puff_arts, player, actors, spores)
-	spores.palette = NelvarPuffballs.SPORES
-	spores.plume_palette = NelvarPuffballs.JET
+	spores.palette = NelvarSporeClouds.SPORES
+	spores.plume_palette = NelvarSporeClouds.JET
 	spores.setup(data, PackedVector2Array(), PackedVector2Array())
+	spore_clouds = NelvarSporeClouds.new()
+	spore_clouds.name = "SporeClouds"
+	spore_clouds.player = player
+	spore_clouds.setup(spores, data.world_seed)
+	add_child(spore_clouds)
+	puffballs.setup(data, art.puff_arts, player, actors, spore_clouds)
 	rafts.setup(data, art.raft_arts)
 	return field
 
@@ -330,7 +374,6 @@ func _process(delta: float) -> void:
 	rafts.sync(clock)
 	art.fade(player.global_position, delta)
 	var gusts := NelvarWind.gusts_in(self)
-	puffballs.gusts = gusts
 	spores.gusts = gusts
 	_pop_dew(gusts)
 	light.update(time, view, player.global_position)

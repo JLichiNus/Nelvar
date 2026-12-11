@@ -45,8 +45,6 @@ const BONE_SHADE := Color8(98, 90, 76)
 const ROOT_BARK: Array[Color] = [Color8(54, 40, 32), Color8(84, 64, 48), Color8(116, 90, 66)]
 const PAD: Array[Color] = [Color8(30, 86, 50), Color8(44, 112, 58), Color8(66, 140, 68), Color8(98, 168, 84), Color8(136, 194, 104)]
 const PAD_RIM := Color8(24, 60, 42)
-const PUFF: Array[Color] = [Color8(150, 140, 110), Color8(196, 186, 156), Color8(226, 220, 196), Color8(246, 242, 228)]
-const PUFF_SKIN: Array[Color] = [Color8(88, 70, 48), Color8(124, 102, 72), Color8(160, 138, 102)]
 const REED_GREEN: Array[Color] = [Color8(34, 78, 50), Color8(50, 102, 56), Color8(84, 138, 72), Color8(150, 176, 106)]
 
 
@@ -872,29 +870,8 @@ func paint_raft(raft: NelvarThicketData.Raft) -> NelvarSpriteArt:
 
 # --- The hazards' sprites -------------------------------------------------------------------
 
-## A puffball: whole (a pale ball with fine warts), or burst (a crumpled brown skin).
+## A puffball: whole (a pale ball with fine warts), or burst (a crumpled brown skin):
+## NelvarPuffballLook, which the Mushroom passing for one is painted with too.
 func paint_puffball(puffball: NelvarThicketData.Puffball, burst: bool) -> NelvarSpriteArt:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = puffball.appearance_seed
-	var r := puffball.radius / STEP
-	var canvas := NelvarSpriteCanvas.new(puffball.center, Rect2(-r * 1.3 - 4.0, -r * 2.2 - 5.0, r * 2.6 + 8.0, r * 2.6 + 8.0))
-	canvas.shadow(Vector2(-1.0, 0.5), Vector2(r * 1.05, r * 0.3 + 0.5))
-	if burst:
-		var skin := NelvarSpriteCanvas.make_blob(rng, Vector2(0.0, -r * 0.35), Vector2(r * 0.95, r * 0.4), -0.1, 0.4, 2.0, 0.25)
-		canvas.blob(skin, PUFF_SKIN)
-		for y in range(-int(r * 0.25) - 1, 1):
-			for x in range(-int(r * 0.3), int(r * 0.3) + 1):
-				if Vector2(x / (r * 0.3), y / (r * 0.18)).length() < 1.0:
-					canvas.put_at(Vector2(x, y - r * 0.55), HOLLOW_DARK, 0.1)
-		canvas.outline_silhouette(OUTLINE, 0.45)
-		return NelvarSpriteArt.from_canvas(canvas)
-	var ball := NelvarSpriteCanvas.make_blob(rng, Vector2(0.0, -r * 0.95), Vector2(r, r * 0.92), 0.05, 0.12, 2.0, 0.06)
-	canvas.blob(ball, PUFF)
-	var inner := canvas.interior()
-	for i in int(inner.size() * 0.06):
-		var p := inner[rng.randi_range(0, inner.size() - 1)]
-		canvas.image.set_pixelv(p, PUFF[0] if rng.randf() < 0.6 else PUFF[3])
-	canvas.outline_silhouette(PUFF_SKIN[0], 0.42)
-	# The little mouth at the top it bursts from.
-	canvas.put_at(Vector2(0.0, -r * 1.82), PUFF_SKIN[1], 0.4)
-	return NelvarSpriteArt.from_canvas(canvas)
+	return NelvarPuffballLook.paint(puffball.center, puffball.radius, puffball.appearance_seed,
+		NelvarPuffballLook.State.BURST if burst else NelvarPuffballLook.State.WHOLE)

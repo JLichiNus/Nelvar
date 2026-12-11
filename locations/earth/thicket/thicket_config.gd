@@ -63,6 +63,19 @@ extends Resource
 ## Hazards keep this far from the start.
 @export var start_clearance: float = 300.0
 
+@export_group("Mushrooms")
+## Mushrooms asleep among the puffballs (NelvarMushroom), each in a group of its own.
+@export var mushrooms: Vector2i = Vector2i(3, 4)
+## The puffball it passes for: its radius.
+@export var mushroom_radius: float = 34.0
+## From the edge of a puffball of its group.
+@export var mushroom_puffball_gap: Vector2 = Vector2(50.0, 110.0)
+@export var mushroom_start_clearance: float = 700.0
+## Between two Mushrooms (so a group of puffballs has one at most).
+@export var mushroom_gap: float = 450.0
+## From the Rhino Beetle's lair's spots.
+@export var mushroom_lair_gap: float = 300.0
+
 @export_group("Spiders")
 ## Giants with a spider in the crown and its webs at their feet.
 @export var spiders: Vector2i = Vector2i(2, 3)

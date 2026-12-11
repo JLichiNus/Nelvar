@@ -1,6 +1,6 @@
 class_name NelvarFrozenBeast
 extends NelvarMiniBoss
-## Вмёрзший: the ice cave's mini-boss (GDD §4.14, ENEMIES.md «Вмёрзший»). An ancient beast — a
+## Вмёрзший: the ice cave's mini-boss (GDD §4.15, ENEMIES.md «Вмёрзший»). An ancient beast — a
 ## bison's hump and horns, a mole's shovel paws, a white bear's fur — frozen into the wall of
 ## the cave's biggest cold hall. Big (a body of ~56×40 art pixels) and fast (run_speed, the
 ## player runs at 300). Touching it is safe; only its attacks hurt.
@@ -17,7 +17,7 @@ extends NelvarMiniBoss
 ##    then (STIR: `stirred`, the lair cracks its face); its heartbeat is heard from far off.
 ##    The player in its hall and near, or a hit, wakes it (WAKE: a cone on the floor), it
 ##    bursts out (BURST: shards of ice along the cone's rays, `broke_out`). The first hit on it
-##    in the wall passes ×2 (NelvarMiniBoss.sleeper_scale).
+##    in the wall passes ×2 (NelvarEnemy.sleeper_scale).
 ## 3. Its shell (phase 1): three slabs of ice, hits pass ×shell_scale[slabs]. Only the world
 ##    knocks one off: a crash into a wall, a pillar or a rock faster than crash_speed (STUN),
 ##    a fall into a crevasse (CLIMB), a geyser throwing it up (toss(): TOSSED, then STUN).

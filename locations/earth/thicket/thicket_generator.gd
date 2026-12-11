@@ -4,8 +4,8 @@ extends NelvarThicketThingStage
 ## it, the start on a southern clearing with a giant right north of it, the giants inside,
 ## the ponds, the fallen giant, the clearings, the ant trails between them (a spanning tree
 ## and a few loops, found round the trunks, the ponds and the fallen giant), the lily pads
-## and the rafts, the hazards, the spiders' webs, the Rhino Beetle's lair and everything
-## lying about.
+## and the rafts, the hazards, the spiders' webs, the Rhino Beetle's lair, the Mushrooms
+## among the puffballs and everything lying about.
 ##
 ## Every stage draws from its own seeded generator, so changing one stage leaves the others
 ## as they were. Solid things keep a passage wider than a hopper between them; trails, the
@@ -33,6 +33,7 @@ func generate(config: NelvarThicketConfig, world_seed: int) -> NelvarThicketData
 	_hazards(_rng("hazards"))
 	_lair(_rng("lair"))
 	_webs(_rng("webs"))
+	_sleeper_mushrooms(_rng("mushrooms"))
 	_data.index_hazards()
 	_things(_rng("things"))
 	_data.finish()

@@ -205,6 +205,15 @@ class Puffball:
 		return regrow <= 0.0
 
 
+## A Mushroom (NelvarMushroom on the map) asleep among the puffballs, passing for one of them.
+class Mushroom:
+	## On the map's pixel grid (its look keeps to it).
+	var center := Vector2.ZERO
+	## The puffball it passes for.
+	var radius := 34.0
+	var appearance_seed := 0
+
+
 ## A spider's web at the foot of a giant (NelvarSpiderWeb on the map), stretched between
 ## two roots out of its trunk on the south side; the giant's spider sits in the crown over it.
 class Web:
@@ -280,6 +289,7 @@ var rafts: Array[Raft] = []
 var loops: Array[PondLoop] = []
 var fallen: Fallen
 var puffballs: Array[Puffball] = []
+var mushrooms: Array[Mushroom] = []
 var webs: Array[Web] = []
 ## The Rhino Beetle's lair; null when none fitted.
 var beetle_lair: Lair
@@ -294,7 +304,7 @@ var bounds := Rect2()
 var now := 0.0
 
 const _HAZARD_CELL := 256.0
-## Cell -> the puffballs near it.
+## Cell -> the puffballs and the Mushrooms near it.
 var _hazard_grid := {}
 
 
@@ -370,9 +380,19 @@ func spider_giants() -> Array[int]:
 
 
 func puffball_at(point: Vector2, margin: float = 0.0) -> Puffball:
-	for puffball: Puffball in _hazard_grid.get(Vector2i((point / _HAZARD_CELL).floor()), []):
-		if point.distance_to(puffball.center) < puffball.radius + margin:
+	for item: Variant in _hazard_grid.get(Vector2i((point / _HAZARD_CELL).floor()), []):
+		var puffball := item as Puffball
+		if puffball != null and point.distance_to(puffball.center) < puffball.radius + margin:
 			return puffball
+	return null
+
+
+## The Mushroom standing at the point (within `margin` of its look's radius), or null.
+func mushroom_at(point: Vector2, margin: float = 0.0) -> Mushroom:
+	for item: Variant in _hazard_grid.get(Vector2i((point / _HAZARD_CELL).floor()), []):
+		var mushroom := item as Mushroom
+		if mushroom != null and point.distance_to(mushroom.center) < mushroom.radius + margin:
+			return mushroom
 	return null
 
 
@@ -505,19 +525,26 @@ func giant_at(point: Vector2, margin: float = 0.0) -> Giant:
 	return null
 
 
-## Files each puffball in the cells within 120 beyond it (puffball_at asks one cell).
+## Files each puffball and Mushroom in the cells within 120 beyond it (puffball_at and
+## mushroom_at ask one cell).
 func index_hazards() -> void:
 	_hazard_grid.clear()
 	for puffball in puffballs:
-		var reach := puffball.radius + 120.0
-		var from := Vector2i(((puffball.center - Vector2.ONE * reach) / _HAZARD_CELL).floor())
-		var to := Vector2i(((puffball.center + Vector2.ONE * reach) / _HAZARD_CELL).floor())
-		for y in range(from.y, to.y + 1):
-			for x in range(from.x, to.x + 1):
-				var key := Vector2i(x, y)
-				if not _hazard_grid.has(key):
-					_hazard_grid[key] = []
-				_hazard_grid[key].append(puffball)
+		_file_hazard(puffball, puffball.center, puffball.radius)
+	for mushroom in mushrooms:
+		_file_hazard(mushroom, mushroom.center, mushroom.radius)
+
+
+func _file_hazard(item: Object, center: Vector2, radius: float) -> void:
+	var reach := radius + 120.0
+	var from := Vector2i(((center - Vector2.ONE * reach) / _HAZARD_CELL).floor())
+	var to := Vector2i(((center + Vector2.ONE * reach) / _HAZARD_CELL).floor())
+	for y in range(from.y, to.y + 1):
+		for x in range(from.x, to.x + 1):
+			var key := Vector2i(x, y)
+			if not _hazard_grid.has(key):
+				_hazard_grid[key] = []
+			_hazard_grid[key].append(item)
 
 
 # --- Standing, landing, spawning --------------------------------------------------------
@@ -536,7 +563,7 @@ func is_blocked(point: Vector2, radius: float) -> bool:
 
 ## Free ground for a body of `radius` (the enemy spawner's question): on the floor, out of
 ## the water, clear of trunks, the fallen giant (and its tunnel), solid things, the
-## puffballs and the spiders' webs.
+## puffballs, the Mushrooms and the spiders' webs.
 func has_clearance(point: Vector2, radius: float) -> bool:
 	if not super.has_clearance(point, radius):
 		return false
@@ -546,7 +573,7 @@ func has_clearance(point: Vector2, radius: float) -> bool:
 		return false
 	if web_at(point, radius) != null:
 		return false
-	return puffball_at(point, radius) == null
+	return puffball_at(point, radius) == null and mushroom_at(point, radius) == null
 
 
 ## Where a fall brings the player back: firm ground well away from the water (a lily pad

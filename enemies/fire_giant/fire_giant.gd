@@ -1,6 +1,6 @@
 class_name NelvarFireGiant
 extends NelvarMiniBoss
-## Огненный гигант: the volcano's mini-boss (GDD §4.14, ENEMIES.md «Огненный гигант»). A giant
+## Огненный гигант: the volcano's mini-boss (GDD §4.15, ENEMIES.md «Огненный гигант»). A giant
 ## of red-hot boulders held together by magma, a third of the screen tall and slow (a step of
 ## walk_speed, the player runs at 300). Open from every side: no armour. Touching it is safe;
 ## only its attacks hurt.
@@ -748,7 +748,7 @@ func _nearest_shore(from: Vector2) -> Vector2:
 
 # --- what attacks do to it -----------------------------------------------------------
 
-## Lying in its lair: the first hit on the heap is doubled (NelvarMiniBoss.sleeper_scale).
+## Lying in its lair: the first hit on the heap is doubled (NelvarEnemy.sleeper_scale).
 func _asleep() -> bool:
 	return _state == State.HEAP or _state == State.SCOOP
 

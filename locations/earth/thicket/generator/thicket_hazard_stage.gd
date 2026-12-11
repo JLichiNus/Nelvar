@@ -1,7 +1,8 @@
 class_name NelvarThicketHazardStage
 extends NelvarThicketWaterStage
 ## The hazards stage of the giant forest's generator: puffballs on the damp ground, the
-## spiders' webs at the giants' feet and the room rules they keep.
+## spiders' webs at the giants' feet, the Mushrooms among the puffballs and the room rules
+## they keep.
 
 ## The lair's spots keep within these angles round their trunk (degrees, 90: straight south).
 const LAIR_SOUTH := Vector2(20.0, 160.0)
@@ -70,6 +71,46 @@ func _puffballs(rng: RandomNumberGenerator) -> void:
 			placed += 1
 		if placed > 0:
 			groups += 1
+
+
+## The Mushrooms (NelvarMushroom): each in a group of puffballs, mushroom_puffball_gap from
+## the edge of one of them, with the room of a puffball (_hazard_room); far from the start,
+## the lair's spots and each other (so one in a group at most), never on a web. On the map's
+## pixel grid. (The generator gives this stage its own random stream: the puffballs, the
+## webs and the lair stay as they were.)
+func _sleeper_mushrooms(rng: RandomNumberGenerator) -> void:
+	if _data.puffballs.is_empty():
+		return
+	var wanted := rng.randi_range(_config.mushrooms.x, _config.mushrooms.y)
+	var radius := _config.mushroom_radius
+	for attempt in 400:
+		if _data.mushrooms.size() >= wanted:
+			break
+		var puffball := _data.puffballs[rng.randi_range(0, _data.puffballs.size() - 1)]
+		var out := puffball.radius + rng.randf_range(_config.mushroom_puffball_gap.x, _config.mushroom_puffball_gap.y)
+		var point := puffball.center + Vector2.from_angle(rng.randf() * TAU) * out
+		point = (point / NelvarPixelArt.PIXEL).round() * NelvarPixelArt.PIXEL
+		if _sleeper_room(point, radius):
+			var mushroom := NelvarThicketData.Mushroom.new()
+			mushroom.center = point
+			mushroom.radius = radius
+			mushroom.appearance_seed = rng.randi()
+			_data.mushrooms.append(mushroom)
+
+
+func _sleeper_room(point: Vector2, radius: float) -> bool:
+	if point.distance_to(_data.spawn_position) < _config.mushroom_start_clearance:
+		return false
+	if not _hazard_room(point, radius, 40.0) or _data.web_at(point, radius + 20.0) != null:
+		return false
+	if _data.beetle_lair != null:
+		for spot in _data.beetle_lair.spots:
+			if point.distance_to(spot) < _config.mushroom_lair_gap:
+				return false
+	for other in _data.mushrooms:
+		if point.distance_to(other.center) < _config.mushroom_gap:
+			return false
+	return true
 
 
 ## The spiders' webs: at the feet of 2–3 inner giants (not dead ones, not the Rhino

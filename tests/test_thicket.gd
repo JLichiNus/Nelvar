@@ -37,6 +37,7 @@ func _run() -> void:
 			continue
 		_check_layout(data, config)
 		_check_webs(data, config)
+		_check_mushrooms(data, config)
 		_check_lair(data, config)
 		if index < 2:
 			_check(_fingerprint(generator.generate(config, world_seed)) == _fingerprint(data),
@@ -158,6 +159,33 @@ func _check_webs(data: NelvarThicketData, config: NelvarThicketConfig) -> void:
 		if data.web_at(thing.position) != null:
 			covered += 1
 	_check(astray == 0 and covered == 0, context + "%d webs out of place, %d things in a web" % [astray, covered])
+
+
+## 3–4 Mushrooms, each 50–110 from a puffball's edge, far from the start and from each other,
+## off the webs, on the pixel grid; no thing stands on one.
+func _check_mushrooms(data: NelvarThicketData, config: NelvarThicketConfig) -> void:
+	var context := "Seed %d: " % data.world_seed
+	var astray := 0
+	for mushroom in data.mushrooms:
+		var near := false
+		for puffball in data.puffballs:
+			var gap := mushroom.center.distance_to(puffball.center) - puffball.radius
+			if gap >= config.mushroom_puffball_gap.x - 3.0 and gap <= config.mushroom_puffball_gap.y + 3.0:
+				near = true
+		var apart := true
+		for other in data.mushrooms:
+			if other != mushroom and other.center.distance_to(mushroom.center) < config.mushroom_gap:
+				apart = false
+		if not near or not apart or mushroom.center.distance_to(data.spawn_position) < config.mushroom_start_clearance \
+				or data.web_at(mushroom.center, mushroom.radius) != null or mushroom.center != (mushroom.center / PIXEL).round() * PIXEL:
+			astray += 1
+	var covered := 0
+	for thing in data.things:
+		if data.mushroom_at(thing.position, (thing.radius if thing.solid else 0.0)) != null:
+			covered += 1
+	_check(data.mushrooms.size() >= config.mushrooms.x and data.mushrooms.size() <= config.mushrooms.y
+		and astray == 0 and covered == 0,
+		context + "%d Mushrooms, %d out of place, %d things on one" % [data.mushrooms.size(), astray, covered])
 
 
 ## The Rhino Beetle's lair: its spots far from the start, dry, free, clear of the webs; no
@@ -361,6 +389,13 @@ func _check_scene() -> void:
 		and beetle.global_position.distance_to(data.beetle_lair.spots[0]) < 40.0
 		and game.rejection_cap() == NelvarRejection.BOSS_CAP and ids == [&"rejection", &"mini_boss"],
 		"The Rhino Beetle: %s at its lair, cap %.0f, objectives %s" % [beetle != null, game.rejection_cap(), ids])
+	# The Mushrooms asleep where the map put them, passing for puffballs.
+	var asleep := 0
+	for mushroom: NelvarMushroom in game.mushrooms:
+		if mushroom.is_inside_tree() and not mushroom.can_be_held() and data.mushroom_at(mushroom.global_position) != null:
+			asleep += 1
+	_check(asleep == data.mushrooms.size() and not data.mushrooms.is_empty(),
+		"Mushrooms asleep on the map: %d of %d" % [asleep, data.mushrooms.size()])
 	# It sits the other checks out (it would fight the player over the map).
 	if beetle != null:
 		beetle.process_mode = Node.PROCESS_MODE_DISABLED
@@ -368,8 +403,9 @@ func _check_scene() -> void:
 	for enemy in get_nodes_in_group("enemies"):
 		if enemy == beetle:
 			continue
-		# The map puts the spiders by their giants; the spawner's enemies stand clear.
-		if not enemy is NelvarSpider and not data.has_clearance(enemy.global_position, 18.0):
+		# The map puts the spiders by their giants and the Mushrooms among the puffballs; the
+		# spawner's enemies stand clear.
+		if not enemy is NelvarSpider and not enemy is NelvarMushroom and not data.has_clearance(enemy.global_position, 18.0):
 			misplaced += 1
 		enemy.queue_free()
 	_check(misplaced == 0, "%d enemies appeared in a trunk, the water or a hazard" % misplaced)
@@ -497,10 +533,11 @@ func _check_puffball(game: Node, data: NelvarThicketData, player: NelvarPlayer) 
 	_shoot(game, player, from, from.direction_to(ball.spec.center))
 	for i in 30:
 		await physics_frame
-	_check(not ball.spec.whole() and not balls.clouds.is_empty(), "A shot did not burst a puffball")
-	if balls.clouds.is_empty():
+	var clouds := balls.spore_clouds.clouds
+	_check(not ball.spec.whole() and not clouds.is_empty(), "A shot did not burst a puffball")
+	if clouds.is_empty():
 		return
-	var cloud: NelvarPuffballs.Cloud = balls.clouds[balls.clouds.size() - 1]
+	var cloud: NelvarSporeClouds.Cloud = clouds[clouds.size() - 1]
 	await create_timer(0.7).timeout
 	var health := player.health
 	await _place(player, cloud.center)

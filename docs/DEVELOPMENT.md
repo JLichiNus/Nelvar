@@ -351,7 +351,7 @@ picking up from 30%. Sounds: `assets/audio/sfx/rejection_*.wav`
 sum, the next map starts with full health; everything else of the run carries as with
 `enter()`.
 
-A map's mini-boss holds the reality (GDD §1.2, §4.14): `NelvarRejection.set_level` keeps
+A map's mini-boss holds the reality (GDD §1.2, §4.15): `NelvarRejection.set_level` keeps
 the level at `cap()` — the map's `rejection_cap()` (`NelvarLocation`: `BOSS_CAP` 90 while
 its mini-boss lives, else `FULL`) — unless `past_cap` (the console's `force_level`), and
 emits `capped` the first time it stops there (the meter pulses slowly while
@@ -574,7 +574,28 @@ of reach of blows at arm's length: the Devourer's flame swipe and ash trail pass
   holds it hanging. It mends a torn web (`SPIN`) when the player is far. Art:
   `NelvarSpiderArt`. `/spawn spider` brings it with a web of its own
   (`NelvarSpider.place_with_web`).
-- **Мини-боссы** (`enemies/mini_boss.gd`, `@abstract NelvarMiniBoss`; GDD §4.14) — one a
+- **Гриб** (`enemies/mushroom/`, the giant forest only) — the second enemy the map puts
+  (`head_count()` 0): asleep among the puffballs it is painted by the puffballs' own brush
+  (`NelvarPuffballLook`, `locations/earth/common/puffball_look.gd`, `WHOLE`, on the map's
+  pixel grid 4, not `FIGURE_TEXEL`; its poses are more `State`s of the same ball, kept per
+  instance since the dither follows its spot), its position snapped to the grid, the
+  `OcclusionOutline` off, `can_be_held()` false, a `Stem` StaticBody on LowObstacles blocking
+  the way like a puffball (its own body is on Enemies only). States `DORMANT`, `WAKE`
+  (0.9 s: squat, stretch, a puff of spores — rule 1), `AWAKE`, `AIM`, `PUFF`, `DEFLATED`,
+  `STUNNED`, `SETTLE` (back to sleep after 10 s with the player past 600). The volley is
+  `NelvarMushroomSprout` (`mushroom_sprout.gd`, added to the Mushroom's parent: it outlives
+  it): the dashed ring from the shot (z −1), the spore over everything while it flies, then
+  a toadstool (`NelvarMushroomArt`) whose `Hit` Area2D on the Enemies layer pops it on
+  `take_damage`; a player walking into it or an enemy in `on_ground()` at it pops it too.
+  Every cloud goes through `NelvarSporeClouds` (`locations/earth/common/spore_clouds.gd`):
+  the puffballs' clouds moved there, each `Cloud` carries its own `swell`, `linger` and
+  damage; it reads its own gusts (`NelvarWind.gusts_in(get_parent())`) and skips enemies in
+  the `spore_proof` group (the Mushroom). The map makes one beside its `Spores`;
+  `find_or_make()` gives the player's scene's one, or makes one with its own `NelvarSmoke`
+  (a test, `/spawn mushroom` elsewhere). The first hit on a sleeper is the base's now
+  (`NelvarEnemy.sleeper_scale`, `sleeper_stun`, `_asleep()`, `_on_sleeper_hit()`): the
+  Mushroom is stunned, the mini-bosses only doubled as before.
+- **Мини-боссы** (`enemies/mini_boss.gd`, `@abstract NelvarMiniBoss`; GDD §4.15) — one a
   map, put by the map in its lair (`NelvarLocation.set_mini_boss()`, which also hands it the
   map's number in the run, `location_number`); `head_count()` 0. Health
   `base_health × (1 + health_growth × (n − 1))` (`boss_health()`). It lives its own life
@@ -593,7 +614,7 @@ of reach of blows at arm's length: the Devourer's flame swipe and ash trail pass
   `apply_hold` fades in a row: a hold within `hold_memory` (10 s) of the last one's end lasts
   `hold_fade` (×0.5) of that one, and after `hold_stacks` (3) none (no `_on_hold` either)
   until the memory passes. The first hit on it asleep in its lair passes ×`sleeper_scale`
-  (2) in `take_damage`, before `_absorb`; a boss says when it sleeps by `_asleep()`.
+  (2) in `NelvarEnemy.take_damage`, before `_absorb`; a boss says when it sleeps by `_asleep()`.
   A long body is hit through `NelvarEnemyHurtbox` (`enemies/enemy_hurtbox.gd`): an Area2D on
   the Enemies layer that hands `take_damage`, `apply_knockback`, `apply_hold`,
   `guards_from` to its enemy, whose own body is then off the Enemies layer (layer 0), so
@@ -997,6 +1018,12 @@ Enemies:
   (`spider_snap_*`) and it lands on its back with a soft thump (`spider_thud_*`); it
   chitters when hit (`spider_hurt_*`) and dies curling up (`spider_death_*`). A web tears
   with a dry crackle (`web_tear_*`).
+- **Mushroom** wakes with a dry crackle in three jerks and a sigh of spores
+  (`mushroom_wake_*`), swells with a creak before a volley (`mushroom_charge_*`), lobs it
+  with a dull "pff" (`mushroom_shoot_*`), hisses as it shrinks before its cloud
+  (`mushroom_hiss_*`; the cloud itself is a puffball's `puffball_pop`), thuds softly when hit
+  (`mushroom_hurt_*`) and crumples (`mushroom_death_*`). A sprout whistles thinly as it swells
+  (`sprout_swell_*`) and pops quieter than a puffball (`sprout_pop_*`).
 - **Rhino Beetle** (`tools/gen_sfx.py`, all chitin and earth): heavy steps
   (`rhino_step_*`, with a small camera quake), its armour clacks when a hit glances off
   (`rhino_clack_*`), it digs (`rhino_dig_*`, also its lair's quiet digging) and tosses
@@ -1215,6 +1242,11 @@ earth's `NelvarEarthData`, so its things and the spawner work with it):
   before it (`arena`, `lair_arena`) is dry floor and solid things keep off it (`_fits`).
   With no clearing that has room, the south side of any inner giant far enough (`clearing`
   −1); none at all (about one seed in 60): no lair and no mini-boss.
+- **Mushrooms** (`_sleeper_mushrooms`, after the webs, its own stream `mushrooms`;
+  `NelvarThicketData.Mushroom`, `mushroom_at`, in the hazards' grid): 3–4, each 50–110 from
+  the edge of a puffball with a puffball's room (`_hazard_room`), at least 700 from the
+  start, 300 from the lair's spots and 450 from each other, off the webs, on the pixel
+  grid. Things (`_fits`) and the spawner (`has_clearance`) keep off them.
 
 Playing it (`NelvarThicketMain`):
 
@@ -1227,7 +1259,8 @@ Playing it (`NelvarThicketMain`):
 - **Puffballs** (`NelvarPuffballs`) burst from a shot, the wave, a falling acorn or a walk
   into them: a cloud of 120–170 swells for 0.6 s and thins out over 5 s (3 damage every
   0.5 s to the player, 8 to enemies). The wave drives the whole cloud its way, a shot blows
-  a hole in it (the spores are `NelvarSmoke` in the spores' palette). They grow back after
+  a hole in it (the spores are `NelvarSmoke` in the spores' palette; the clouds are
+  `NelvarSporeClouds`, `spore_clouds`, made in `_paint_world` and shared with the Mushrooms). They grow back after
   20 s.
 - **Acorns and branches** (`NelvarFalling`) fall only under an oak (never over a clearing):
   a shadow grows for 1.1 s (40% aimed where the player is going), then the acorn strikes
@@ -1245,7 +1278,9 @@ Playing it (`NelvarThicketMain`):
   (`_beetle`: `beetle`, with `falling`, `puffballs`, the data as its ground) and the lair's
   dug ground (`NelvarThicketLair`, `thicket_lair.gd`: pits by the bark and heaps of earth in
   the floor's art pixels), and makes it the map's mini-boss; a preview holds it out of the
-  tree until `_let_loose()`. The first time the meter stops at its cap the map says
+  tree until `_let_loose()`. It puts the Mushrooms asleep among the puffballs
+  (`_mushrooms`, `mushrooms`, with the map's `spore_clouds`; a preview holds them too). The
+  first time the meter stops at its cap the map says
   «Чаща держится за своего хозяина» (`HINT_CAP`).
 
 The light: the crowns' shade is multiplied over everything (`canopy_shade.gdshader`: a
@@ -1259,7 +1294,7 @@ tunnel's rotten floor, the ring's roots beyond the edge. Ants march along the tr
 step round the player, big leaves glide down with their shadows. F3 shows the ring and the
 trunks, the clearings and trails, the oaks' reach, the puffballs, the spore clouds, the
 rafts and lily pads, the webs with the spiders' alarm round them, the spiders' perches
-and leashes, the tunnel's walls. Beetles crawl up the bark; eyes glint now and then
+and leashes, the Mushrooms (body, wake radius, cloud reach, volley range), the tunnel's walls. Beetles crawl up the bark; eyes glint now and then
 in a trunk's hollow. The warnings are heard as well as seen (`tools/gen_sfx.py`:
 `acorn_rustle`, `acorn_thud`, `branch_crack`, `puffball_pop`).
 
@@ -1643,6 +1678,7 @@ godot --headless --path . --script tests/test_butterfly.gd
 godot --headless --path . --script tests/test_shark.gd
 godot --headless --path . --script tests/test_pterodactyl.gd
 godot --headless --path . --script tests/test_spider.gd
+godot --headless --path . --script tests/test_mushroom.gd
 godot --headless --path . --script tests/test_rhino_beetle.gd
 godot --headless --path . --script tests/test_sky_jelly.gd
 godot --headless --path . --script tests/test_icicler.gd
@@ -1820,6 +1856,17 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   compression that spare the player, a push that scatters the column and smudges the
   trail till every ant is on a trail again, three ants for one kill, the spawner bringing
   one column of 4–6 at one spot.
+- **Mushroom** — in a bare world (its clouds its own): asleep it is a puffball (the same
+  look and place, no outline, compression does not pick it); the player near wakes it with
+  a shudder no shorter than 0.9 s and nothing before its end; a volley lays three sprouts
+  where the player is and 70 to the sides, a sprout pops 2–3 s after its fall into a cloud
+  that hurts the player standing in it; walking off as the ring goes solid is safe; a hit on
+  a sprout's `Hit` pops it at once; up close its cloud comes 0.5 s after the hiss, walking off
+  at the hiss is safe, then it lies let out 2.5 s with no attacks; the first hit asleep is ×2
+  and stuns it with no cloud, the second ×1; compression breaks off a volley; a cloud hurts a
+  hopper but not the Mushroom, the wave drives a sprout's cloud; `head_count()` 0, one kill,
+  its sprouts pop after its death. The giant forest's test checks the Mushrooms' placement
+  and that they sleep on the map.
 - **Devourer** — the Soul Devourer's attacks and souls with held Hoppers: the swipe hits in
   front only and feeds half a soul, a kill sends a soul flying; the brand waits for its delay,
   keeps to its range and gives a soul more for a kill; the dash moves, spares the body, hits

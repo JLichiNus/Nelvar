@@ -31,6 +31,12 @@ const SNARE_GUARD := 3.0
 ## of a crowd (an ant) is a share, so crowds do not race the meters.
 @export var kill_share: float = 1.0
 
+@export_category("Asleep")
+## The first hit on it while it sleeps (_asleep()) passes this many times (before its guard)…
+@export var sleeper_scale: float = 2.0
+## …and stuns it this long (its own _on_sleeper_hit() does it; 0: no stun).
+@export var sleeper_stun: float = 0.0
+
 @export_category("Knockback")
 ## The share of a push that moves it: a rooted enemy is only rocked.
 @export var knockback_scale: float = 1.0
@@ -68,6 +74,8 @@ var _player: Node2D
 ## The look's springy squash (scale + _pulse) and how fast it moves; _kick() jolts it.
 var _pulse := Vector2.ZERO
 var _pulse_velocity := Vector2.ZERO
+## The first hit on it asleep has been taken (×sleeper_scale): only once.
+var _sleeper_hit := false
 ## Blinking (_blinking()): time left with the eyes shut, and till the next blink.
 var _blink_left := 0.0
 var _next_blink := 0.0
@@ -124,15 +132,23 @@ static func _ground_still() -> bool:
 
 ## `from`: where the hit came from (a shot's last point, the player who cast a wave);
 ## INF — from every side (a fall, compression), which no guard turns aside. An enemy
-## with a guard of its own (the Shield Bearer's shield) takes the hit in _absorb.
+## with a guard of its own (the Shield Bearer's shield) takes the hit in _absorb. The first
+## hit on it asleep (_asleep()) passes ×sleeper_scale, before the guard.
 func take_damage(amount: float, from: Vector2 = Vector2.INF) -> void:
 	if _dead:
 		return
+	var woken := false
+	if not _sleeper_hit and amount > 0.0 and _asleep():
+		_sleeper_hit = true
+		woken = true
+		amount *= sleeper_scale
 	amount = _absorb(amount, from)
 	if amount <= 0.0:
 		return
 	health -= amount
 	_flash()
+	if woken:
+		_on_sleeper_hit()
 	_on_hurt()
 	_play_hurt_sound()
 	if health <= 0.0:
@@ -398,6 +414,17 @@ func _count_kill() -> void:
 
 ## Hit and still alive or not: a jolt of its own (the flash and the cry are done).
 func _on_hurt() -> void:
+	pass
+
+
+## Asleep (a mini-boss in its lair, a Mushroom passing for a puffball): the first hit on it
+## passes ×sleeper_scale.
+func _asleep() -> bool:
+	return false
+
+
+## The first hit on it asleep landed (before _on_hurt): a stun of its own (sleeper_stun).
+func _on_sleeper_hit() -> void:
 	pass
 
 

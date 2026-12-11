@@ -35,6 +35,7 @@ const TESTS := [
 	["shark", [], 120],
 	["pterodactyl", [], 120],
 	["spider", [], 120],
+	["mushroom", [], 120],
 	["rhino_beetle", [], 120],
 	["fire_giant", [], 120],
 	["frozen_beast", [], 120],

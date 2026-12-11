@@ -516,6 +516,102 @@ def puffball_pop(variant: int) -> np.ndarray:
     return soft_edges(finish(sound, -5.0), 0.002, 0.08)
 
 
+# --- the Mushroom (the giant forest) ---------------------------------------------
+
+def mushroom_wake(variant: int) -> np.ndarray:
+    """A dry crackle of skin splitting, three jerks, and a breathy sigh of spores."""
+    rng = np.random.default_rng(35100 + variant)
+    t = seconds(0.9)
+    sound = np.zeros_like(t)
+    for k, start in enumerate((0.0, 0.3, 0.6)):
+        x = t - start - 0.01 * variant
+        grains = (rng.random(t.size) < 0.004) * rng.standard_normal(t.size)
+        crack = bandpass(grains + 0.2 * rng.standard_normal(t.size), 1800 + 300 * k, 1.1)
+        sound += crack * np.exp(-np.maximum(x, 0) / 0.05) * (x >= 0)
+    sigh = bandpass(pink_noise(t.size, rng), glide(t, [(0, 900), (0.9, 2200)]), 0.9)
+    sigh /= np.max(np.abs(sigh))
+    sound += 0.25 * sigh * np.sin(np.pi * np.clip(t / 0.9, 0, 1)) ** 2
+    return soft_edges(finish(sound, -4.0, 1.2), 0.003, 0.06)
+
+
+def mushroom_charge(variant: int) -> np.ndarray:
+    """It swells: a soft rising creak of stretched skin and a breath drawn in."""
+    rng = np.random.default_rng(35200 + variant)
+    t = seconds(0.7)
+    breath = bandpass(pink_noise(t.size, rng), glide(t, [(0, 500), (0.7, 1600 + 100 * variant)]), 1.2)
+    breath /= np.max(np.abs(breath))
+    creak_rate = glide(t, [(0, 30), (0.7, 70)])
+    creak = np.maximum(0, np.sin(2 * np.pi * np.cumsum(creak_rate) / RATE)) ** 8
+    creak *= bandpass(rng.standard_normal(t.size), 600, 2.0)
+    sound = breath * (t / 0.7) ** 1.5 + 0.4 * creak * (t / 0.7)
+    return soft_edges(finish(sound, -7.0), 0.03, 0.04)
+
+
+def mushroom_shoot(variant: int) -> np.ndarray:
+    """A dull "pff": the volley of spores lobbed out of its mouth."""
+    rng = np.random.default_rng(35300 + variant)
+    t = seconds(0.35)
+    thump = np.sin(2 * np.pi * glide(t, [(0, 180 + 20 * variant), (0.35, 70)]).cumsum() / RATE) * np.exp(-t / 0.04)
+    puff = bandpass(pink_noise(t.size, rng), glide(t, [(0, 1400), (0.35, 500)]), 0.8)
+    puff /= np.max(np.abs(puff))
+    sound = 0.6 * thump + puff * np.clip(t / 0.01, 0, 1) * np.exp(-t / 0.09)
+    return soft_edges(finish(sound, -4.5), 0.002, 0.05)
+
+
+def sprout_swell(variant: int) -> np.ndarray:
+    """A thin whistle rising as a sprout swells to burst."""
+    rng = np.random.default_rng(35400 + variant)
+    t = seconds(0.6)
+    tone = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 900 + 80 * variant), (0.6, 2400)])) / RATE)
+    air = bandpass(rng.standard_normal(t.size), glide(t, [(0, 1500), (0.6, 4000)]), 1.5)
+    air /= np.max(np.abs(air))
+    sound = (0.35 * tone + air) * (t / 0.6) ** 2
+    return soft_edges(finish(sound, -9.0), 0.02, 0.01)
+
+
+def sprout_pop(variant: int) -> np.ndarray:
+    """A sprout bursts: a small papery pop and a short hiss (quieter than a puffball)."""
+    rng = np.random.default_rng(35500 + variant)
+    t = seconds(0.35)
+    pop = bandpass(rng.standard_normal(t.size), 900 + 120 * variant, 1.6) * np.exp(-t / 0.01)
+    hiss = bandpass(pink_noise(t.size, rng), glide(t, [(0, 3600), (0.35, 1800)]), 0.8)
+    hiss /= np.max(np.abs(hiss))
+    sound = pop + 0.35 * hiss * np.clip(t / 0.02, 0, 1) * np.exp(-t / 0.1)
+    return soft_edges(finish(sound, -7.0), 0.002, 0.05)
+
+
+def mushroom_hiss(variant: int) -> np.ndarray:
+    """It shrinks before its cloud: a tightening hiss through a pinched mouth."""
+    rng = np.random.default_rng(35600 + variant)
+    t = seconds(0.5)
+    hiss = bandpass(pink_noise(t.size, rng), glide(t, [(0, 2000 + 200 * variant), (0.5, 5200)]), 1.4)
+    hiss /= np.max(np.abs(hiss))
+    sound = hiss * np.clip(t / 0.05, 0, 1) * (0.5 + 0.5 * t / 0.5)
+    return soft_edges(finish(sound, -6.0), 0.01, 0.02)
+
+
+def mushroom_hurt(variant: int) -> np.ndarray:
+    """A soft spongy thud with a puff of dust."""
+    rng = np.random.default_rng(35700 + variant)
+    t = seconds(0.18)
+    thud = np.sin(2 * np.pi * (150 + 25 * variant) * t) * np.exp(-t / 0.03)
+    dust = bandpass(rng.standard_normal(t.size), 1100 + 150 * variant, 1.0) * np.exp(-t / 0.04)
+    sound = thud + 0.6 * dust
+    return soft_edges(finish(sound, -5.0), 0.002, 0.03)
+
+
+def mushroom_death(variant: int) -> np.ndarray:
+    """It crumples: a crunch of dry skin and a long sigh of dust running out."""
+    rng = np.random.default_rng(35800 + variant)
+    t = seconds(0.8)
+    grains = (rng.random(t.size) < 0.01) * rng.standard_normal(t.size)
+    crunch = bandpass(grains + 0.3 * rng.standard_normal(t.size), 1400 + 200 * variant, 0.9) * np.exp(-t / 0.08)
+    sigh = bandpass(pink_noise(t.size, rng), glide(t, [(0, 1800), (0.8, 600)]), 0.8)
+    sigh /= np.max(np.abs(sigh))
+    sound = crunch + 0.4 * sigh * np.clip(t / 0.05, 0, 1) * np.exp(-t / 0.3)
+    return soft_edges(finish(sound, -4.5), 0.002, 0.08)
+
+
 # --- ants (the giant forest) ---------------------------------------------------
 
 def ant_rear(variant: int) -> np.ndarray:
@@ -2747,6 +2843,14 @@ SOUNDS = {
     "acorn_thud": (acorn_thud, 2),
     "branch_crack": (branch_crack, 0),
     "puffball_pop": (puffball_pop, 2),
+    "mushroom_wake": (mushroom_wake, 2),
+    "mushroom_charge": (mushroom_charge, 2),
+    "mushroom_shoot": (mushroom_shoot, 2),
+    "sprout_swell": (sprout_swell, 2),
+    "sprout_pop": (sprout_pop, 3),
+    "mushroom_hiss": (mushroom_hiss, 2),
+    "mushroom_hurt": (mushroom_hurt, 3),
+    "mushroom_death": (mushroom_death, 2),
 
     "ant_rear": (ant_rear, 2),
     "ant_bite": (ant_bite, 3),

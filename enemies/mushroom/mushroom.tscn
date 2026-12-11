@@ -1,0 +1,65 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://enemies/mushroom/mushroom.gd" id="1_script"]
+[ext_resource type="Script" path="res://fx/occlusion_outline.gd" id="2_outline"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/mushroom_wake.tres" id="3_wake"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/mushroom_charge.tres" id="4_charge"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/mushroom_shoot.tres" id="5_shoot"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/mushroom_hiss.tres" id="6_hiss"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/sprout_swell.tres" id="7_swell"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/sprout_pop.tres" id="8_pop"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/mushroom_hurt.tres" id="9_hurt"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/mushroom_death.tres" id="10_death"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_body"]
+radius = 30.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_stem"]
+radius = 30.0
+
+[node name="Mushroom" type="CharacterBody2D" groups=["enemies"]]
+collision_layer = 8
+collision_mask = 0
+motion_mode = 1
+script = ExtResource("1_script")
+max_health = 100.0
+death_duration = 0.6
+sleeper_stun = 1.2
+knockback_scale = 0.0
+wake_stream = ExtResource("3_wake")
+charge_stream = ExtResource("4_charge")
+shoot_stream = ExtResource("5_shoot")
+hiss_stream = ExtResource("6_hiss")
+swell_stream = ExtResource("7_swell")
+pop_stream = ExtResource("8_pop")
+hurt_stream = ExtResource("9_hurt")
+death_stream = ExtResource("10_death")
+
+[node name="Shadow" type="Node2D" parent="."]
+
+[node name="Visual" type="Node2D" parent="."]
+
+[node name="Body" type="Sprite2D" parent="Visual"]
+centered = false
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_body")
+
+[node name="Stem" type="StaticBody2D" parent="."]
+collision_layer = 32
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Stem"]
+shape = SubResource("CircleShape2D_stem")
+
+[node name="OcclusionOutline" type="CanvasGroup" parent="." node_paths=PackedStringArray("sources")]
+script = ExtResource("2_outline")
+sources = [NodePath("../Visual/Body")]
+outline_color = Color(0.94, 0.9, 0.7, 0.95)
+fill_color = Color(0.8, 0.76, 0.6, 0.2)
+
+[node name="HurtSound" type="AudioStreamPlayer2D" parent="."]
+volume_db = -4.0
+max_distance = 1600.0
+panning_strength = 0.5
+bus = &"SFX"

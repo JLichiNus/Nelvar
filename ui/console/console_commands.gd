@@ -26,6 +26,9 @@ const ENEMIES := {
 	"snowballs": {"scene": "res://enemies/snowball/snowball.tscn", "title": "Снежные шарики"},
 	# Comes with a web of its own at the cursor and sits in the crown over it.
 	"spider": {"scene": "res://enemies/spider/spider.tscn", "title": "Паук-тенётник (с сетью)"},
+	# Asleep at the cursor, passing for a puffball (on the map's pixel grid); its clouds are the
+	# giant forest's, or its own off it (NelvarSporeClouds.find_or_make).
+	"mushroom": {"scene": "res://enemies/mushroom/mushroom.tscn", "title": "Гриб (спит под видом дождевика)"},
 	# On the ceiling over the cursor: the dark hall's, or a circle round the cursor off one.
 	"icicler": {"scene": "res://enemies/icicler/icicler.tscn", "title": "Сосульник (на потолке)"},
 	# Under the clouds at the cursor; with no sky there it still comes, and comes up anywhere.
