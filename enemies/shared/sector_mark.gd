@@ -1,10 +1,10 @@
-class_name NelvarBashMark
+class_name NelvarSectorMark
 extends Node2D
-## Where the Shield Bearer's side bash will land (NelvarShieldBearer): while it swings, a
-## dashed sector grows on the floor from its body toward the player — its two sides and
-## its far arc, every line with a dark twin under it, so it shows on the pale ice. On the
-## bash it flashes light for a moment and goes. World positions (top_level), z -1 under
-## everything that stands; pixels on the world grid.
+## Where a close blow will land (the Shield Bearer's side bash, the Salamander's tail
+## whip): while it swings, a dashed sector grows on the floor from its body toward the
+## player — its two sides and its far arc, every line with a dark twin under it, so it
+## shows on pale ice. On the blow it flashes light for a moment and goes. World positions
+## (top_level), z -1 under everything that stands; pixels on the world grid.
 
 const TEXEL := NelvarPixelArt.FIGURE_TEXEL
 const DASH_PERIOD := 12.0
@@ -26,12 +26,13 @@ var _way := Vector2.RIGHT
 var _progress := 0.0
 
 
-func setup(bearer: NelvarShieldBearer) -> void:
-	radius = bearer.bash_reach
-	half_angle = deg_to_rad(bearer.bash_half_angle_degrees)
-	color = bearer.mark_color
-	lock_color = bearer.mark_lock_color
-	dark = bearer.mark_dark
+func configure(reach: float, half_angle_degrees: float, mark_color: Color, mark_lock_color: Color,
+		mark_dark: Color) -> void:
+	radius = reach
+	half_angle = deg_to_rad(half_angle_degrees)
+	color = mark_color
+	lock_color = mark_lock_color
+	dark = mark_dark
 
 
 func _ready() -> void:
@@ -51,7 +52,7 @@ func show_sector(center: Vector2, way: Vector2, progress: float) -> void:
 	queue_redraw()
 
 
-## The bash: a light flash of the sector, then it goes.
+## The blow: a light flash of the sector, then it goes.
 func strike() -> void:
 	if not _shown:
 		return

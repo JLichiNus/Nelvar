@@ -4,10 +4,10 @@ extends "res://tests/support/enemy_test.gd"
 ## flies, nor one still standing firm after a shove; caught, the player is dragged toward
 ## it — across the lava, if it is there — and a fall into the lava takes them off the
 ## tongue; it picks a spot across the lava to shoot from (leaping a channel to get there);
-## with no lava it pulls the player to its jaws and bites (8, then no shove for a second);
-## three hits, a wave or compression tear the tongue off; a miss leaves it standing for a
-## second; pushed into the lava it dives and comes out on the shore; its death lets the
-## player go and is counted.
+## with no lava it pulls the player to its jaws and bites (14, then no shove for a second);
+## 30 damage, a wave or compression tear the tongue off; a player close by is whipped by
+## its tail (6) and shoved off; a miss leaves it standing for a second; pushed into the
+## lava it dives and comes out on the shore; its death lets the player go and is counted.
 ## Run: godot --headless --path . --script tests/test_salamander.gd
 
 const SALAMANDER_SCENE := preload("res://enemies/salamander/salamander.tscn")
@@ -48,12 +48,13 @@ func _run() -> void:
 	await _check_place()
 	await _check_bite()
 	await _check_breaks()
+	await _check_whip()
 	await _check_stuck()
 	await _check_lava()
 	await _check_death()
 	if is_instance_valid(_world):
 		_world.free()
-	_finish("%d salamander checks; art, signal, step aside, flight, guard, drag, place, bite, breaks, miss, lava, death."
+	_finish("%d salamander checks; art, signal, step aside, flight, guard, drag, place, bite, breaks, whip, miss, lava, death."
 		% _checks)
 
 
@@ -205,6 +206,7 @@ func _check_place() -> void:
 	_add_player(Vector2(40, 0))
 	var salamander := _add_salamander(Vector2(100, 0), ground, false)
 	salamander.stalk_give_up = 100.0
+	salamander._whip_cooldown_left = 100.0
 	var leapt := false
 	for i in 360:
 		await _wait_frames(1)
@@ -216,7 +218,7 @@ func _check_place() -> void:
 		% [leapt, salamander.state(), salamander.global_position.round()])
 
 
-# With no lava it pulls the player to its jaws: 8 damage, then no shove for a second.
+# With no lava it pulls the player to its jaws: 14 damage, then no shove for a second.
 func _check_bite() -> void:
 	var made: Array = await _pulled()
 	var player: NelvarPlayer = made[0]
@@ -229,14 +231,29 @@ func _check_bite() -> void:
 	_check(not player.shove(Vector2.RIGHT * 500.0, 0.3), "A shove took half a second after the bite")
 
 
-# Three hits, a wave or compression tear the tongue off.
+# A player standing close is whipped (after the windup) and shoved away.
+func _check_whip() -> void:
+	_fresh_world()
+	var player := _add_player(Vector2(40, 0))
+	var salamander := _add_salamander(Vector2.ZERO)
+	salamander._tongue_cooldown_left = 100.0
+	var health := player.health
+	await _until(salamander, State.WHIP, 60)
+	await _wait_frames(20)
+	_check(is_equal_approx(health - player.health, salamander.whip_damage) and player.global_position.x > 90.0,
+		"The whip took %.1f health and left the player at %s" % [health - player.health, player.global_position.round()])
+
+
+# The break damage, a wave or compression tear the tongue off.
 func _check_breaks() -> void:
 	var made: Array = await _pulled()
 	var player: NelvarPlayer = made[0]
 	var salamander: NelvarSalamander = made[1]
-	for i in 3:
-		salamander.take_damage(1.0)
-	_check(not player.is_tethered() and salamander.state() == State.STAGGER, "Three hits did not tear the tongue off")
+	salamander.take_damage(salamander.break_damage * 0.5)
+	var held := player.is_tethered()
+	salamander.take_damage(salamander.break_damage * 0.5)
+	_check(held and not player.is_tethered() and salamander.state() == State.STAGGER,
+		"Half the break damage let go (%s) or all of it held on" % [not held])
 	made = await _pulled()
 	player = made[0]
 	salamander = made[1]

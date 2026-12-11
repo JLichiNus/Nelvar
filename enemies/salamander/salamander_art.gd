@@ -56,6 +56,8 @@ const LOOKS := {
 	Pose.STUCK: [0.4, 0.0, 0.0, 0.25, 1.2, 0.1, 0.9, -2.0, 1.0, 0.5, false],
 	Pose.STAGGER: [1.6, 1.2, -4.0, -0.55, 0.4, -0.15, 0.85, 1.0, 0.0, 0.0, false],
 	Pose.DEATH: [0.8, 0.0, 4.0, 0.3, 0.0, 0.0, 1.0, -1.0, 1.0, 0.0, true],
+	Pose.COIL: [0.8, 0.0, 12.0, -0.3, 0.4, -0.1, 0.75, -1.0, 0.0, 0.0, false],
+	Pose.WHIP: [1.2, 0.6, -14.0, 0.25, 0.6, 0.0, 0.95, 1.0, 0.0, 0.0, false],
 }
 
 enum Part { NONE, BODY, BELLY, SPOT, LEG, EYE, COLLAR, THROAT }

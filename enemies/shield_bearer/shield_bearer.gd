@@ -193,7 +193,7 @@ var _body_index := -1
 var _shield_index := -1
 var _shield_stage := -1
 var _dust: NelvarRunnerDust
-var _bash_mark: NelvarBashMark
+var _bash_mark: NelvarSectorMark
 var _stars: Stars
 
 @onready var shadow_sprite: Sprite2D = $Shadow/Sprite
@@ -240,8 +240,8 @@ func _ready() -> void:
 	shadow_sprite.texture = NelvarShieldBearerArt.shadow(self)
 	shadow_sprite.scale = Vector2.ONE * pixel_size
 	raise_sound.stream = raise_stream
-	_bash_mark = NelvarBashMark.new()
-	_bash_mark.setup(self)
+	_bash_mark = NelvarSectorMark.new()
+	_bash_mark.configure(bash_reach, bash_half_angle_degrees, mark_color, mark_lock_color, mark_dark)
 	add_child(_bash_mark)
 	_dust = DUST_SCRIPT.new()
 	add_child(_dust)

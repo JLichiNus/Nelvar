@@ -23,13 +23,14 @@ extends NelvarEnemy
 ##    stick: it is rolled in at once.
 ##
 ## A wave in the aim knocks it off (STAGGER) and the shot is lost; compression cancels the
-## shot. On the tongue a wave or compression tears it off at once, and so do three hits of
-## anything: it staggers. Pushed into the lava it dives like the little salamanders do
+## shot. On the tongue a wave or compression tears it off at once, and so does 30 damage
+## of anything: it staggers. Pushed into the lava it dives like the little salamanders do
 ## (DIVE), burnt, and crawls out on the nearest shore coughing; off the summit's edge it
 ## falls like anyone. Before it has seen the player it basks by the lava.
 
-enum State { IDLE, STALK, AIM, SHOOT, LATCH, PULL, RECOIL, STUCK, RETRACT, LEAP, STAGGER, DIVE }
-enum Pose { IDLE, RUN_0, RUN_1, RUN_2, LOOK, CROUCH, LEAP, AIM, PULL, STUCK, STAGGER, DEATH }
+enum State { IDLE, STALK, AIM, SHOOT, LATCH, PULL, RECOIL, STUCK, RETRACT, LEAP, STAGGER, DIVE,
+	WHIP_WINDUP, WHIP }
+enum Pose { IDLE, RUN_0, RUN_1, RUN_2, LOOK, CROUCH, LEAP, AIM, PULL, STUCK, STAGGER, DEATH, COIL, WHIP }
 
 const DUST_SCRIPT := preload("res://enemies/runner/runner_dust.gd")
 ## Art canvas in texels; PIVOT is the body's ground middle on it, at the Visual's origin.
@@ -101,23 +102,40 @@ const NAV_STEPS: Array[Vector2i] = [
 
 @export_category("Tongue")
 @export var tongue_range: float = 240.0
-@export var tongue_half_width: float = 6.0
+@export var tongue_half_width: float = 16.0
 @export var tongue_speed: float = 1600.0
 @export var tongue_cooldown := Vector2(4.0, 6.0)
 
 @export_category("Pull")
-@export var latch_time: float = 0.25
+@export var latch_time: float = 0.1
 @export var pull_speed: float = 240.0
 @export var pull_max: float = 1.2
 ## A player that moved less than a quarter of the pull in this long is stuck: it lets go.
 @export var stall_time: float = 0.3
 ## The player this near the mouth is bitten.
 @export var bite_distance: float = 26.0
-@export var bite_damage: float = 8.0
-## Hits of anything on it while it holds the player that tear the tongue off.
-@export var hits_to_break: int = 3
+@export var bite_damage: float = 14.0
+## Damage of anything taken while it holds the player that tears the tongue off.
+@export var break_damage: float = 30.0
 @export var recoil_time: float = 0.5
 @export var recoil_distance: float = 60.0
+
+@export_category("Whip")
+## A player on foot this near, it turns its back and whips them with its tail, shoving
+## them off — toward the lava, if there is lava near behind them.
+@export var whip_reach: float = 60.0
+@export var whip_half_angle_degrees: float = 70.0
+@export var whip_windup: float = 0.4
+## It stands after the whip this long, open to anything.
+@export var whip_recover: float = 0.4
+@export var whip_cooldown: float = 2.5
+@export var whip_damage: float = 6.0
+@export var whip_push: float = 520.0
+@export var whip_push_time: float = 0.3
+## The shove turns up to this far (degrees) from straight away toward lava it finds
+## within whip_lava_reach of the player.
+@export var whip_lava_turn_degrees: float = 50.0
+@export var whip_lava_reach: float = 90.0
 
 @export_category("Miss")
 @export var stuck_time: float = 1.0
@@ -219,12 +237,16 @@ var _tongue_from := Vector2.ZERO
 var _tip_distance := 0.0
 var _tip := Vector2.ZERO
 var _retract_from := Vector2.INF
-## The pull: hits taken, where the player was at the last look for a stall, and when.
-var _pull_hits := 0
+## The pull: its health when it caught the player, where the player was at the last look
+## for a stall, and when.
+var _pull_from_health := 0.0
 var _stall_from := Vector2.ZERO
 var _stall_left := 0.0
 ## The leap: from, to, and what it was doing before it.
 var _recoil_dir := Vector2.RIGHT
+## The whip: the way to the player it swings at, and the time till the next.
+var _whip_dir := Vector2.RIGHT
+var _whip_cooldown_left := 0.0
 var _leap_from := Vector2.ZERO
 var _leap_to := Vector2.ZERO
 var _hop := 0.0
@@ -239,6 +261,7 @@ var _step_left := 0.0
 var _pull_sound_left := 0.0
 var _dust: NelvarRunnerDust
 var _lane: NelvarGroundLane
+var _whip_mark: NelvarSectorMark
 var _tongue: NelvarSalamanderTongue
 
 @onready var body: Sprite2D = $Visual/Body
@@ -263,6 +286,9 @@ func _ready() -> void:
 	_lane = NelvarGroundLane.new()
 	_lane.configure(tongue_half_width, mark_color, mark_lock_color, mark_dark, true)
 	add_child(_lane)
+	_whip_mark = NelvarSectorMark.new()
+	_whip_mark.configure(whip_reach, whip_half_angle_degrees, mark_color, mark_lock_color, mark_dark)
+	add_child(_whip_mark)
 	_tongue = NelvarSalamanderTongue.new()
 	_tongue.configure(tongue_color, tongue_tip, mark_dark)
 	add_child(_tongue)
@@ -295,6 +321,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		_state_time -= delta
 		_tongue_cooldown_left -= delta
+		_whip_cooldown_left -= delta
 		match _state:
 			State.IDLE:
 				_update_idle(delta)
@@ -318,6 +345,10 @@ func _physics_process(delta: float) -> void:
 				_update_leap()
 			State.STAGGER:
 				_update_stagger(delta)
+			State.WHIP_WINDUP:
+				_update_whip_windup(delta)
+			State.WHIP:
+				_update_whip(delta)
 	if _state == State.LEAP:
 		_knockback_velocity = Vector2.ZERO
 		return
@@ -376,8 +407,7 @@ func fall() -> void:
 func _on_hurt() -> void:
 	_kick(Vector2(-0.14, 0.16))
 	if _state == State.LATCH or _state == State.PULL:
-		_pull_hits += 1
-		if _pull_hits >= hits_to_break:
+		if _pull_from_health - health >= break_damage:
 			_snap()
 		return
 	if not _alerted:
@@ -391,6 +421,9 @@ func _on_knockback() -> void:
 		State.AIM:
 			_cancel_aim(stagger_cooldown)
 			_stagger(stagger_time)
+		State.WHIP_WINDUP:
+			_whip_mark.clear()
+			_stagger(stagger_time)
 		State.LATCH, State.PULL:
 			_snap()
 		State.LEAP, State.DIVE:
@@ -403,6 +436,9 @@ func _on_hold() -> void:
 	match _state:
 		State.AIM:
 			_cancel_aim(stagger_cooldown)
+			_hunt()
+		State.WHIP_WINDUP:
+			_whip_mark.clear()
 			_hunt()
 		State.SHOOT:
 			_lane.clear()
@@ -517,6 +553,9 @@ func _update_stalk(delta: float) -> void:
 	var player := _player_node()
 	if player == null or player.global_position.distance_to(global_position) > forget_range:
 		_go_idle()
+		return
+	if _can_whip(player):
+		_start_whip(player)
 		return
 	_stalked += delta
 	_search_left -= delta
@@ -1068,7 +1107,7 @@ func _roll_in_tongue() -> void:
 func _latch() -> void:
 	_lane.clear()
 	_locked = false
-	_pull_hits = 0
+	_pull_from_health = health
 	_kick(Vector2(-0.2, 0.22))
 	NelvarOneShotSound.play(get_parent(), stick_stream, global_position, -1.0, randf_range(1.05, 1.15), 0.0)
 	_enter(State.LATCH, latch_time)
@@ -1201,6 +1240,86 @@ func _update_stagger(delta: float) -> void:
 		_hunt()
 
 
+# --- the tail whip ---------------------------------------------------------------------
+
+## The player on foot within the whip's reach, and the whip ready.
+func _can_whip(player: NelvarPlayer) -> bool:
+	return _whip_cooldown_left <= 0.0 and _on_foot(player) and not player.is_grabbed() \
+			and not player.is_tethered() \
+			and player.global_position.distance_to(global_position) <= whip_reach
+
+
+func _start_whip(player: NelvarPlayer) -> void:
+	var to := player.global_position - global_position
+	_whip_dir = to.normalized() if to.length_squared() > 1.0 else Vector2.from_angle(_heading)
+	_move_velocity = Vector2.ZERO
+	_kick(Vector2(-0.08, 0.1))
+	NelvarOneShotSound.play(get_parent(), hiss_stream, global_position, -6.0, randf_range(1.3, 1.4), 0.0)
+	_whip_mark.show_sector(global_position, _whip_dir, 0.0)
+	_enter(State.WHIP_WINDUP, whip_windup)
+
+
+func _update_whip_windup(delta: float) -> void:
+	_brake(delta, 3000.0)
+	_whip_mark.show_sector(global_position, _whip_dir, _progress())
+	if _state_time <= 0.0:
+		_whip()
+
+
+## A body of `radius` at `point` is in the whip's sector.
+func in_whip_sector(point: Vector2, radius: float) -> bool:
+	var to := point - global_position
+	var distance := to.length()
+	if distance > whip_reach + radius:
+		return false
+	if distance <= radius + 4.0:
+		return true
+	return absf(_whip_dir.angle_to(to)) <= deg_to_rad(whip_half_angle_degrees) + asin(minf(radius / distance, 1.0))
+
+
+func _whip() -> void:
+	_enter(State.WHIP, whip_recover)
+	_whip_cooldown_left = whip_cooldown
+	_whip_mark.strike()
+	_kick(Vector2(0.2, -0.15))
+	NelvarOneShotSound.play(get_parent(), snap_stream, global_position, -2.0, randf_range(0.75, 0.85), 0.0)
+	var player := _player_node()
+	if not _on_foot(player) or player.is_grabbed() or player.is_tethered():
+		return
+	if not in_whip_sector(player.global_position, NelvarPlayer.BODY_RADIUS):
+		return
+	player.take_damage(whip_damage, global_position)
+	player.shove(whip_way(player.global_position) * whip_push, whip_push_time)
+
+
+## The way the whip shoves a player at `at`: straight away from it, or turned up to
+## whip_lava_turn_degrees toward the nearest lava (any drop) within whip_lava_reach.
+func whip_way(at: Vector2) -> Vector2:
+	var away := at - global_position
+	var out := away.normalized() if away.length_squared() > 1.0 else _whip_dir
+	if ground == null:
+		return out
+	var best := out
+	var nearest := INF
+	var turn := deg_to_rad(whip_lava_turn_degrees)
+	for k: float in [0.0, 0.5, -0.5, 1.0, -1.0]:
+		var way := out.rotated(turn * k)
+		var d := 12.0
+		while d <= whip_lava_reach and d < nearest:
+			if ground.fall_at(at + way * d) != NelvarGround.NO_DROP:
+				nearest = d
+				best = way
+				break
+			d += PROBE
+	return best
+
+
+func _update_whip(delta: float) -> void:
+	_brake(delta, 3000.0)
+	if _state_time <= 0.0:
+		_hunt()
+
+
 # --- the lava -----------------------------------------------------------------------------
 
 func _update_dive(delta: float) -> void:
@@ -1238,6 +1357,7 @@ func _let_everything_go() -> void:
 	if player != null:
 		player.untether()
 	_lane.clear()
+	_whip_mark.clear()
 	_tongue.clear()
 	_locked = false
 	_retract_from = Vector2.INF
@@ -1273,6 +1393,12 @@ func _update_look(delta: float) -> void:
 		State.STAGGER:
 			pose = Pose.STAGGER
 			shake = 1.0 if int(_anim_time * 20.0) % 2 == 0 else -1.0
+		State.WHIP_WINDUP:
+			pose = Pose.COIL
+			if _state_time < 0.15:
+				shake = 1.0 if int(_anim_time * 30.0) % 2 == 0 else -1.0
+		State.WHIP:
+			pose = Pose.WHIP
 	if _hold_left > 0.0:
 		pose = Pose.STAGGER
 		shake = 1.0 if int(_anim_time * 24.0) % 2 == 0 else -1.0
@@ -1293,6 +1419,10 @@ func _turn(delta: float) -> void:
 			rate = TURN_RATE * 3.0
 		State.LEAP:
 			way = _leap_to - _leap_from
+		State.WHIP_WINDUP, State.WHIP:
+			# Its back to the player: the tail swings at them.
+			way = -_whip_dir
+			rate = TURN_RATE * 3.0
 		_:
 			if _move_velocity.length() > 20.0:
 				way = _move_velocity
