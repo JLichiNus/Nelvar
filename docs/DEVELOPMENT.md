@@ -6,7 +6,7 @@ pipeline work, and how to run the checks. Game rules and numbers are in
 
 ## Running
 
-Open `project.godot` in **Godot 4.7.2** and press **F5**. No external
+Open `project.godot` in **Godot 4.8** and press **F5**. No external
 dependencies are required.
 
 Each run gets a new random seed; the first map takes it as its own, printed to
@@ -19,7 +19,7 @@ after `--`:
 godot --path . -- --seed=20261120
 ```
 
-Here `godot` means the path to your Godot 4.7.2 executable.
+Here `godot` means the path to your Godot 4.8 executable.
 
 With no developer start option on, «Играть» opens one of the maps marked
 `random_start` in the catalog (the air islands, the volcano, the ice cave and the giant
