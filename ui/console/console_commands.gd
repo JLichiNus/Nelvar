@@ -16,6 +16,7 @@ const ENEMIES := {
 	"whistler": {"scene": "res://enemies/whistler/whistler.tscn", "title": "Свистун"},
 	"runner": {"scene": "res://enemies/runner/runner.tscn", "title": "Бегунок"},
 	"butterfly": {"scene": "res://enemies/butterfly/butterfly.tscn", "title": "Бабочка"},
+	"mosquito": {"scene": "res://enemies/mosquito/mosquito.tscn", "title": "Комар"},
 	"shield": {"scene": "res://enemies/shield_bearer/shield_bearer.tscn", "title": "Щитоносец"},
 	"ptero": {"scene": "res://enemies/pterodactyl/pterodactyl.tscn", "title": "Птица (птеродактиль)"},
 	# Only in lava: it comes up in the nearest lava to the cursor.

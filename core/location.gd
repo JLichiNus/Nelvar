@@ -23,7 +23,7 @@ extends Node2D
 ## _build() takes it instead of generating. Opened any other way, a map generates in
 ## _build() as before.
 ##
-## A map may have a mini-boss (NelvarMiniBoss, GDD §4.15): it puts it in itself and hands it
+## A map may have a mini-boss (NelvarMiniBoss, GDD §4.16): it puts it in itself and hands it
 ## to set_mini_boss(). While it lives the Rejection stops at BOSS_CAP (rejection_cap()); its
 ## death gives the last share and the map's objectives() say what is left to leave the map.
 ##

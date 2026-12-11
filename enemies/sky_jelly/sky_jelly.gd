@@ -1,6 +1,6 @@
 class_name NelvarSkyJelly
 extends NelvarMiniBoss
-## Небесная медуза: the air islands' mini-boss (GDD §4.15, ENEMIES.md «Небесная медуза»). A
+## Небесная медуза: the air islands' mini-boss (GDD §4.16, ENEMIES.md «Небесная медуза»). A
 ## huge pale pink dome, half see-through and pearly (~92 art pixels across, a quarter of the
 ## screen), hanging over the clearing of the farthest large island; under it its tentacles drag
 ## over the grass, and its shadow lies there. The shadow is where it is (global_position): the

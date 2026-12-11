@@ -1,6 +1,6 @@
 class_name NelvarFireGiant
 extends NelvarMiniBoss
-## Огненный гигант: the volcano's mini-boss (GDD §4.15, ENEMIES.md «Огненный гигант»). A giant
+## Огненный гигант: the volcano's mini-boss (GDD §4.16, ENEMIES.md «Огненный гигант»). A giant
 ## of red-hot boulders held together by magma, a third of the screen tall and slow (a step of
 ## walk_speed, the player runs at 300). Open from every side: no armour. Touching it is safe;
 ## only its attacks hurt.

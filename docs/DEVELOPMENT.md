@@ -351,7 +351,7 @@ picking up from 30%. Sounds: `assets/audio/sfx/rejection_*.wav`
 sum, the next map starts with full health; everything else of the run carries as with
 `enter()`.
 
-A map's mini-boss holds the reality (GDD §1.2, §4.15): `NelvarRejection.set_level` keeps
+A map's mini-boss holds the reality (GDD §1.2, §4.16): `NelvarRejection.set_level` keeps
 the level at `cap()` — the map's `rejection_cap()` (`NelvarLocation`: `BOSS_CAP` 90 while
 its mini-boss lives, else `FULL`) — unless `past_cap` (the console's `force_level`), and
 emits `capped` the first time it stops there (the meter pulses slowly while
@@ -513,6 +513,25 @@ of reach of blows at arm's length: the Devourer's flame swipe and ash trail pass
   windup sends it tumbling, compression breaks the windup off. Before it notices the
   player it sits on bushes (`NelvarGround.resting_spots`). It mostly flies over things: its
   mask is the world's big obstacles and the brinks, not the small rocks.
+- **Комар** (`enemies/mosquito/`, the islands only) — the second chaser: a small dark
+  mosquito that flies low like the Butterfly (the same capsule by its shadow; the way round
+  trunks, keeping to the land and apart from its kind is `NelvarLowFlight`, shared with
+  the Butterfly) and weaves across its way (`_weave()`, added to the velocity, not
+  smoothed). With the player on the ground 60–130 off it winds up still while a thin strip
+  (`NelvarMosquitoStabMark`, z −1) turns after the player and locks, then darts along it;
+  a hit leaves it sated (`BLOATED`: slow, no attacks, digests in 12 s). Sated, `_absorb`
+  turns any hit into `burst_after(0)` (a push in the same frame makes it 0.25 s, so a
+  wave throws it first; a trunk or an enemy it runs into bursts it at once); the burst
+  is a lethal hit of its own and leaves `NelvarMosquitoSplash`, which hurts every enemy
+  within 70 on its first physics frame (never the player) and calls `burst_after` on
+  sated ones. From afar it shoots a `NelvarMosquitoThorn` (an Area2D on the Enemies layer,
+  like the Snowball's icicle: the shot breaks it, `deflect()` turns it) that, if it reaches
+  the end of its way over land, sprouts into a spike: a `StaticBody2D` on
+  `NelvarObstacle.LOW_OBSTACLE_LAYER` plus the area round it (hurts the player on foot, a
+  ground enemy once), in the `mosquito_spikes` group (at most six, the oldest withers). It
+  waits to sprout while the player or a ground enemy stands on the spot. Gusts of the
+  `hopper_gusts` group within 26 of its shadow send it tumbling round them and lose it the
+  player; it polls them every frame in free flight, every 0.1 s otherwise.
 - **Огненная акула** (`enemies/shark/`, the volcano only) — the first enemy that lives in
   a drop: it swims in the crater's lava (`NelvarGround.swim_depth`), steering like the
   butterfly (`STEER_ANGLES`) toward lava deeper than `swim_margin` and never moving into
@@ -595,7 +614,7 @@ of reach of blows at arm's length: the Devourer's flame swipe and ash trail pass
   (a test, `/spawn mushroom` elsewhere). The first hit on a sleeper is the base's now
   (`NelvarEnemy.sleeper_scale`, `sleeper_stun`, `_asleep()`, `_on_sleeper_hit()`): the
   Mushroom is stunned, the mini-bosses only doubled as before.
-- **Мини-боссы** (`enemies/mini_boss.gd`, `@abstract NelvarMiniBoss`; GDD §4.15) — one a
+- **Мини-боссы** (`enemies/mini_boss.gd`, `@abstract NelvarMiniBoss`; GDD §4.16) — one a
   map, put by the map in its lair (`NelvarLocation.set_mini_boss()`, which also hands it the
   map's number in the run, `location_number`); `head_count()` 0. Health
   `base_health × (1 + health_growth × (n − 1))` (`boss_health()`). It lives its own life
@@ -858,7 +877,7 @@ blinking, a sound fading out and handing its dust or air to the parent on death
 (`_leave_behind`). The art is painted once per look and kept by `NelvarEnemyArt`
 (also the round shadow; the whistler's bubbles use it too); the runner's and the
 whistler's pixel painting is in `NelvarRunnerArt` and `NelvarWhistlerArt` (the
-butterfly's in `NelvarButterflyArt`, the shark's in `NelvarSharkArt`, the pterodactyl's in
+butterfly's in `NelvarButterflyArt`, the mosquito's in `NelvarMosquitoArt`, the shark's in `NelvarSharkArt`, the pterodactyl's in
 `NelvarPterodactylArt`), in the colours of
 their scenes' exports.
 
@@ -1001,6 +1020,13 @@ Enemies:
   (`butterfly_windup_*`, 0.7 s), claps out a gust on the flap (`butterfly_flap_*`), flicks
   dryly when hit (`butterfly_hurt_*`) and crumbles into a fading flutter
   (`butterfly_death_*`).
+- **Mosquito** whines in short snatches in flight (`mosquito_buzz_*`, lower when sated),
+  its whine climbs through the windup (`mosquito_windup_*`, 0.6 s; pitched down and quieter
+  for the thorn's aim), the stab is a short "tsyk" (`mosquito_stab_*`), drinking a wet slurp
+  (`mosquito_drink_*`), the thorn leaves with a dry crack (`mosquito_shoot_*`), a spike
+  pushes out with a woody crunch (`mosquito_sprout_*`, pitched up when a thorn or spike
+  breaks), a sated one bursts with a wet pop (`mosquito_pop_*`, in place of its death sound),
+  it squeals when hit (`mosquito_hurt_*`) and its whine sputters out (`mosquito_death_*`).
 - **Fire Shark** hisses quietly as its fin cuts the lava (`shark_swim_*`, heard only
   close by; the same hiss when a shot passes over it), boils with quickening bubbles
   over a rising rumble before it strikes (`shark_boil_*`, 0.8 s), gulps and spits
@@ -1675,6 +1701,7 @@ godot --headless --path . --script tests/test_flow.gd
 godot --headless --path . --script tests/test_whistler.gd
 godot --headless --path . --script tests/test_runner.gd
 godot --headless --path . --script tests/test_butterfly.gd
+godot --headless --path . --script tests/test_mosquito.gd
 godot --headless --path . --script tests/test_shark.gd
 godot --headless --path . --script tests/test_pterodactyl.gd
 godot --headless --path . --script tests/test_spider.gd
@@ -1797,6 +1824,15 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   it; shots dodged from afar, not close up or in the stall; the wave's tumble and
   compression breaking the windup; sitting on a bush and waking; death. In the real
   islands (`world`), a shove off the middle of a bridge is a fall.
+- **Mosquito** — every pose painted and distinct; the strip from the start of the windup,
+  locked 0.25 s before the stab, the stab not before 0.6 s; the stab hurting a player on
+  the strip on the ground and leaving it sated, not one behind it or in flight; a step
+  aside 0.2 s into the windup getting out at 60, 95 and 130; sated it is slow and does not
+  stab; a hit bursts it, the splash hurts an enemy near, bursts another sated one and
+  spares the player (both kills counted); it digests; a thorn on the player hurts and
+  grows nothing; a missed thorn grows into a spike that hurts a player on foot and breaks
+  under a shot; a thorn under a standing player waits; a wave in the windup tumbles it,
+  compression breaks it off; a hopper's gust tumbles it and it is lost after; death.
 - **Shark** — on a bare shore (lava west of x = 0): a shot passes over it under the lava
   and compression does not pick it until it is out; the spit boils 0.8 s, lands where
   the player stood and hurts by the spit's damage, misses one who stepped aside after it,

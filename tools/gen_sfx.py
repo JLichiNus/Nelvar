@@ -727,6 +727,115 @@ def butterfly_death(variant: int) -> np.ndarray:
     return soft_edges(finish(sound, -5.0), 0.002, 0.05)
 
 
+# --- the mosquito (the air islands) ----------------------------------------------
+
+def mosquito_buzz(variant: int) -> np.ndarray:
+    """A thin whine of wings: a high buzzy tone with a quick wobble, a short snatch."""
+    rng = np.random.default_rng(45000 + variant)
+    t = seconds(0.32)
+    freq = 620 + 40 * variant + 25 * np.sin(2 * np.pi * (7 + variant) * t)
+    phase = 2 * np.pi * np.cumsum(freq) / RATE
+    tone = np.sign(np.sin(phase)) * 0.5 + np.sin(2 * phase) * 0.35 + np.sin(3 * phase) * 0.2
+    tone = bandpass(tone, 1500 + 100 * variant, 0.8)
+    air = bandpass(rng.standard_normal(t.size), 4000, 1.5) * 0.08
+    sound = (tone / np.max(np.abs(tone)) + air) * np.sin(np.pi * t / t[-1]) ** 0.6
+    return soft_edges(finish(sound, -9.0), 0.02, 0.04)
+
+
+def mosquito_windup(variant: int) -> np.ndarray:
+    """The whine climbs (0.6 s) and tightens toward the stab."""
+    rng = np.random.default_rng(46000 + variant)
+    t = seconds(0.6)
+    freq = glide(t, [(0, 600 + 30 * variant), (0.6, 1500 + 60 * variant)])
+    freq = freq * (1.0 + 0.02 * np.sin(2 * np.pi * 9 * t))
+    phase = 2 * np.pi * np.cumsum(freq) / RATE
+    tone = np.sign(np.sin(phase)) * 0.4 + np.sin(2 * phase) * 0.4
+    tone = bandpass(tone, glide(t, [(0, 1400), (0.6, 3200)]), 0.9)
+    tone /= np.max(np.abs(tone))
+    hiss = bandpass(rng.standard_normal(t.size), 5000, 1.2) * 0.1
+    sound = (tone + hiss) * (0.35 + 0.65 * (t / t[-1]) ** 1.3)
+    return soft_edges(finish(sound, -5.0), 0.02, 0.01)
+
+
+def mosquito_stab(variant: int) -> np.ndarray:
+    """A short "tsyk": a bright hiss that snaps shut."""
+    rng = np.random.default_rng(47000 + variant)
+    t = seconds(0.14)
+    hiss = bandpass(rng.standard_normal(t.size), glide(t, [(0, 5000 + 300 * variant), (0.14, 7500)]), 1.4)
+    hiss *= np.exp(-t / 0.035)
+    tick = bandpass(rng.standard_normal(t.size), 2500, 2.0) * np.exp(-t / 0.004)
+    return soft_edges(finish(hiss + 0.8 * tick, -5.0), 0.001, 0.02)
+
+
+def mosquito_drink(variant: int) -> np.ndarray:
+    """A wet slurp: a few low gulps, bubbling up in pitch."""
+    rng = np.random.default_rng(48000 + variant)
+    t = seconds(0.32)
+    sound = np.zeros(t.size)
+    for k, at in enumerate([0.0, 0.09, 0.19]):
+        local = np.maximum(t - at, 0.0)
+        freq = 260 + 70 * k + 30 * variant + 900 * local
+        gulp = np.sin(2 * np.pi * np.cumsum(freq) / RATE) * np.exp(-local / 0.04) * (t >= at)
+        sound += gulp
+    wet = lowpass(rng.standard_normal(t.size), 1200) * 0.4 * np.exp(-t / 0.2)
+    return soft_edges(finish(sound + wet, -6.0), 0.003, 0.03)
+
+
+def mosquito_shoot(variant: int) -> np.ndarray:
+    """A dry crack and a tiny whistle as the thorn leaves."""
+    rng = np.random.default_rng(49000 + variant)
+    t = seconds(0.2)
+    crack = bandpass(rng.standard_normal(t.size), 2200 + 200 * variant, 1.2) * np.exp(-t / 0.01)
+    freq = glide(t, [(0, 2600), (0.2, 1800)])
+    whistle = np.sin(2 * np.pi * np.cumsum(freq) / RATE) * whoosh_envelope(t, 0.03) * 0.3
+    return soft_edges(finish(crack + whistle, -5.0, 1.2), 0.001, 0.03)
+
+
+def mosquito_sprout(variant: int) -> np.ndarray:
+    """A woody crunch as the spike pushes out of the ground."""
+    rng = np.random.default_rng(50000 + variant)
+    t = seconds(0.3)
+    grains = crackle(t, rng, 120 + 20 * variant) * np.exp(-t / 0.1)
+    thud = lowpass(rng.standard_normal(t.size), 400) * np.exp(-t / 0.05)
+    return soft_edges(finish(grains + 0.8 * thud, -5.0, 1.3), 0.002, 0.04)
+
+
+def mosquito_pop(variant: int) -> np.ndarray:
+    """A wet pop: a quick low burst and a spatter."""
+    rng = np.random.default_rng(51000 + variant)
+    t = seconds(0.45)
+    freq = glide(t, [(0, 380 + 40 * variant), (0.06, 120)])
+    pop = np.sin(2 * np.pi * np.cumsum(freq) / RATE) * np.exp(-t / 0.035)
+    burst = bandpass(rng.standard_normal(t.size), 1400, 0.8) * np.exp(-t / 0.02)
+    drops = (rng.random(t.size) < glide(t, [(0, 0.004), (0.45, 0.0005)])).astype(float)
+    spatter = bandpass(drops, 2500, 1.0) * 6.0 * (t > 0.03) * np.exp(-t / 0.2)
+    return soft_edges(finish(pop + 0.7 * burst + spatter, -3.0), 0.001, 0.05)
+
+
+def mosquito_hurt(variant: int) -> np.ndarray:
+    """A tiny high squeal cut short."""
+    rng = np.random.default_rng(52000 + variant)
+    t = seconds(0.1)
+    freq = glide(t, [(0, 1700 + 120 * variant), (0.1, 1200)])
+    squeal = np.sign(np.sin(2 * np.pi * np.cumsum(freq) / RATE)) * whoosh_envelope(t, 0.01)
+    squeal = bandpass(squeal, 2500, 1.0)
+    flick = bandpass(rng.standard_normal(t.size), 4000, 1.3) * np.exp(-t / 0.01)
+    return soft_edges(finish(squeal + flick, -7.0), 0.002, 0.02)
+
+
+def mosquito_death(variant: int) -> np.ndarray:
+    """The whine drops and sputters out."""
+    rng = np.random.default_rng(53000 + variant)
+    t = seconds(0.5)
+    freq = glide(t, [(0, 700 + 40 * variant), (0.5, 220)])
+    phase = 2 * np.pi * np.cumsum(freq) / RATE
+    stutter = (np.sin(2 * np.pi * glide(t, [(0, 30), (0.5, 8)]) * t) > -0.3).astype(float)
+    tone = bandpass(np.sign(np.sin(phase)), glide(t, [(0, 1600), (0.5, 600)]), 0.9) * stutter
+    tick = bandpass(rng.standard_normal(t.size), 3000, 1.5) * np.exp(-t / 0.01)
+    sound = tone / np.max(np.abs(tone)) * np.exp(-t / 0.25) + 0.5 * tick
+    return soft_edges(finish(sound, -6.0), 0.002, 0.05)
+
+
 # --- the fire shark (the volcano) ------------------------------------------------
 
 def bubble_blips(t: np.ndarray, rng: np.random.Generator, rate, low: float, high: float) -> np.ndarray:
@@ -2862,6 +2971,16 @@ SOUNDS = {
     "butterfly_flap": (butterfly_flap, 2),
     "butterfly_hurt": (butterfly_hurt, 3),
     "butterfly_death": (butterfly_death, 2),
+
+    "mosquito_buzz": (mosquito_buzz, 3),
+    "mosquito_windup": (mosquito_windup, 2),
+    "mosquito_stab": (mosquito_stab, 2),
+    "mosquito_drink": (mosquito_drink, 2),
+    "mosquito_shoot": (mosquito_shoot, 2),
+    "mosquito_sprout": (mosquito_sprout, 2),
+    "mosquito_pop": (mosquito_pop, 3),
+    "mosquito_hurt": (mosquito_hurt, 3),
+    "mosquito_death": (mosquito_death, 2),
 
     "shark_swim": (shark_swim, 3),
     "shark_boil": (shark_boil, 2),

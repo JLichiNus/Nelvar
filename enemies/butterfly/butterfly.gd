@@ -21,21 +21,15 @@ extends NelvarEnemy
 ##
 ## The brinks do not stop it (its mask has no NelvarGround.EDGE_LAYER) and the sky does
 ## not take it (is_airborne()): it may cross a gap or be blown over the clouds. Still it
-## keeps to the land: over it, it turns aside a little to stay there (_steer), and it
-## hangs, circles and sits only over land.
+## keeps to the land: over it, it turns aside a little to stay there (_steer,
+## NelvarLowFlight), and it hangs, circles and sits only over land.
 
 const DUST_SCRIPT := preload("res://enemies/runner/runner_dust.gd")
 ## Art canvas in texels; PIVOT is the body's middle on it, at the Visual's origin.
 const CANVAS := Vector2i(40, 32)
 const PIVOT := Vector2(20.0, 17.0)
-## Angles tried, in turn, to get round a trunk (radians).
-const STEER_ANGLES: Array[float] = [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.3, -2.3]
 ## Turns tried to bring the approach point back over land (a narrow bridge, a cape).
 const LAND_TURNS: Array[float] = [0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6]
-## Over land, it turns at most this far (radians) to stay over it; further, it crosses the sky.
-const LAND_DETOUR := 1.0
-## How far ahead it looks for land under its way.
-const LAND_LOOKAHEAD := 36.0
 
 enum State { IDLE, APPROACH, WINDUP, FLAP, STALL, DODGE, TUMBLE }
 enum Pose { SIT, FLY_0, FLY_1, FLY_2, FLY_3, OPEN, FLAP, STALL, TUMBLE }
@@ -462,35 +456,12 @@ func _over_land(from: Vector2, way: Vector2) -> bool:
 
 
 func _separation() -> Vector2:
-	var push := Vector2.ZERO
-	var at := global_position
-	for other in _swarm:
-		if other == self or other.is_dead():
-			continue
-		var away := at - other.global_position
-		var distance := away.length()
-		if distance > 0.01 and distance < separation_radius:
-			push += away / distance * (1.0 - distance / separation_radius)
-	return push
+	return NelvarLowFlight.separation(self, _swarm, separation_radius)
 
 
-# Round trunks; over land, it turns up to LAND_DETOUR to keep land under its way, and
-# only past that takes the straight way over the sky.
+# Round trunks, keeping to the land (NelvarLowFlight.steer).
 func _steer(direction: Vector2) -> Vector2:
-	var keep_land := ground != null and ground.is_walkable(global_position)
-	var first_free := Vector2.ZERO
-	for angle in STEER_ANGLES:
-		var candidate := direction.rotated(angle * _side)
-		if test_move(global_transform, candidate * 20.0):
-			continue
-		if not keep_land:
-			return candidate
-		if first_free == Vector2.ZERO:
-			first_free = candidate
-		if absf(angle) <= LAND_DETOUR \
-				and ground.is_walkable(global_position + candidate * LAND_LOOKAHEAD):
-			return candidate
-	return first_free if first_free != Vector2.ZERO else direction
+	return NelvarLowFlight.steer(self, ground, direction, _side)
 
 
 func _start_windup() -> void:

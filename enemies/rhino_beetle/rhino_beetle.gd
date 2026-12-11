@@ -1,6 +1,6 @@
 class_name NelvarRhinoBeetle
 extends NelvarMiniBoss
-## Жук-носорог: the thicket's mini-boss (GDD §4.15, ENEMIES.md «Мини-боссы»). A great
+## Жук-носорог: the thicket's mini-boss (GDD §4.16, ENEMIES.md «Мини-боссы»). A great
 ## beetle, a quarter of the screen tall, as fast as a running player and vicious: it presses
 ## in close and attacks almost without a pause. Armoured in front: a hit from its front arc
 ## (armor_arc) passes at armor_scale, with a click of chitin and white sparks off its

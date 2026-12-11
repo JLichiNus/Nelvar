@@ -195,7 +195,7 @@ func _check_land_side() -> void:
 
 
 # The brinks do not stop it and the sky does not take it; by a brink it turns along the
-# land rather than over the sky, but with no land within LAND_DETOUR it goes straight on.
+# land rather than over the sky, but with no land within NelvarLowFlight.LAND_DETOUR it goes straight on.
 func _check_sky() -> void:
 	_fresh_world()
 	var ground := EdgeGround.new()
