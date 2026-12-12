@@ -504,18 +504,31 @@ func _check_walls_hold(_game: Node, data: NelvarCaveData, player: NelvarPlayer) 
 		return
 	var from: Vector2 = spot[0]
 	var toward: Vector2 = spot[1]
-	await _place(player, from)
+	# The depth is measured against the collision's own segments: wall_depth is no true
+	# distance at a wall's corners (it reads 7 too deep there while the body only touches).
+	var near := PackedVector2Array()
+	var chunks := NelvarCaveWalls.segments(data)
+	for key: Vector2i in chunks:
+		var list: PackedVector2Array = chunks[key]
+		for i in range(0, list.size(), 2):
+			if Geometry2D.get_closest_point_to_segment(from, list[i], list[i + 1]).distance_to(from) < 300.0:
+				near.append_array([list[i], list[i + 1]])
 	var deepest: Array[float] = [-INF]
-	await _push(player, toward, 1.0, true, 50, func() -> bool:
-		deepest[0] = maxf(deepest[0], data.wall_depth(player.global_position))
-		return false)
+	var measure := func() -> bool:
+		var point := player.global_position
+		var gap := INF
+		for i in range(0, near.size(), 2):
+			gap = minf(gap, Geometry2D.get_closest_point_to_segment(point, near[i], near[i + 1]).distance_to(point))
+		# Past the zero line the whole body is in the wall.
+		deepest[0] = maxf(deepest[0], BODY - gap if data.wall_depth(point) < 0.0 else BODY + gap)
+		return false
+	await _place(player, from)
+	await _push(player, toward, 1.0, true, 50, measure)
 	await _place(player, from)
 	player.call("_try_speed_boost")
 	_check(player.is_airborne(), "The flight did not start")
-	await _push(player, toward, 1.0, true, 50, func() -> bool:
-		deepest[0] = maxf(deepest[0], data.wall_depth(player.global_position))
-		return false)
-	_check(deepest[0] < -BODY + 6.0, "The player got %.0f into a wall" % (deepest[0] + BODY))
+	await _push(player, toward, 1.0, true, 50, measure)
+	_check(deepest[0] < 6.0, "The player got %.0f into a wall" % deepest[0])
 	await _fast_wait(3.5)
 
 
