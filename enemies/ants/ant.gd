@@ -17,6 +17,12 @@ extends NelvarEnemy
 ##   every ant on the map (enrage_all()): for a while they are redder, faster, rush the
 ##   player from far off, bite sooner and harder, and a scattered one hardly stops.
 ##
+## - The soldier. On a late map (is_late()) the ant that heads a column (gather(), or one
+##   that comes alone) is a soldier (soldier_*): bigger, a big head and dark mandibles,
+##   tougher. It rears longer and rattles louder, the arc of its bite lit on the ground
+##   under it, and its bite grips: the player cannot walk for a moment but may still
+##   attack. A push or compression lets go. Killed, it hands the lead on as any leader does.
+##
 ## One ant counts as a third of a kill (kill_share in the scene).
 
 ## Art canvas in texels. ORIGIN, the node's origin on it, is on the ground under the
@@ -83,6 +89,18 @@ enum Pose { WALK_0, WALK_1, WALK_2, WALK_3, REAR, BITE }
 @export var rage_lost_time: float = 0.3
 @export var rage_tint := Color(1.0, 0.55, 0.5)
 
+@export_category("Soldier (late maps)")
+@export var soldier_health: float = 160.0
+## The look is this much bigger.
+@export var soldier_scale: float = 1.25
+## It rears this long (rear_time for the others)…
+@export var soldier_rear_time: float = 0.7
+## …and its bite holds the player still (they may still attack) this long.
+@export var soldier_grip_time: float = 0.6
+@export var soldier_mandible_color := Color("0d0503")
+## The arc of its bite on the ground while it rears.
+@export var bite_arc_color := Color(1.0, 0.82, 0.55, 0.55)
+
 @export_category("Visual")
 @export_range(1, 8, 1) var pixel_size: int = 3
 @export var outline_color := Color("1c0b07")
@@ -135,6 +153,10 @@ var _anim_time := 0.0
 var _pose := -1
 ## How long it stays enraged (enrage()).
 var _rage_left := 0.0
+## A soldier (make_soldier()).
+var _soldier := false
+## Seconds its bite still holds the player.
+var _grip_left := 0.0
 
 @onready var shadow_sprite: Sprite2D = $Shadow/Sprite
 @onready var body: Sprite2D = $Visual/Body
@@ -153,8 +175,8 @@ func _ready() -> void:
 	rear_sound.stream = rear_stream
 	_seek_player()
 	_set_pose(Pose.WALK_0)
-	# Not gathered into a column by whoever brought it: a column of its own.
-	_start_trail.call_deferred()
+	# Not gathered into a column by whoever brought it: a column of its own, which it heads.
+	_start_trail.call_deferred(true)
 
 
 func _enter_tree() -> void:
@@ -189,6 +211,23 @@ func gather(group: Array[NelvarEnemy]) -> void:
 	column.lay(ants[0].global_position)
 	column.leader = ants[0]
 	ants[0].trail_index = column.last_index()
+	if ants[0].is_late():
+		ants[0].make_soldier()
+
+
+## The column's head on a late map: tougher, bigger, a longer rear and a bite that grips.
+func make_soldier() -> void:
+	if _soldier or is_dead():
+		return
+	_soldier = true
+	max_health = soldier_health
+	health = soldier_health
+	_pose = -1
+	_set_pose(Pose.WALK_0)
+
+
+func is_soldier() -> bool:
+	return _soldier
 
 
 # --- what attacks do to it (NelvarEnemy) ---------------------------------------
@@ -199,12 +238,14 @@ func _on_hurt() -> void:
 
 # A push scatters the column and smudges the trail where it was.
 func _on_knockback() -> void:
+	_grip_left = 0.0
 	NelvarAntTrail.smudge_all(global_position, smudge_radius)
 	_lose()
 
 
-# R compression: held still; a bite it was in is lost.
+# R compression: held still; a bite it was in is lost, and a grip lets go.
 func _on_hold() -> void:
+	_grip_left = 0.0
 	if _state == State.REAR or _state == State.BITE:
 		_fade_out(rear_sound, 0.06)
 		_enter(State.RECOVER, recover_time)
@@ -256,6 +297,10 @@ func _physics_process(delta: float) -> void:
 		return
 	_seek_player()
 	_rage_left -= delta
+	if _grip_left > 0.0:
+		_grip_left -= delta
+		if _player_alive() and _player.has_method("slow_down"):
+			_player.call("slow_down", 0.0)
 	if _hold_left > 0.0:
 		_move_velocity = Vector2.ZERO
 		if _count_hold(delta):
@@ -311,9 +356,12 @@ func _process(delta: float) -> void:
 		shake = 1.0 if int(_anim_time * 25.0) % 2 == 0 else -1.0
 	_set_pose(pose)
 	body.self_modulate = rage_tint if is_enraged() else Color.WHITE
-	visual.position = Vector2(shake * pixel_size, (PIVOT.y - ORIGIN.y) * pixel_size)
-	visual.scale = Vector2(_facing, 1.0) * (Vector2.ONE + _pulse) * _appear
-	shadow.scale = Vector2.ONE * _appear
+	var size := soldier_scale if _soldier else 1.0
+	visual.position = Vector2(shake * pixel_size, (PIVOT.y - ORIGIN.y) * pixel_size * size)
+	visual.scale = Vector2(_facing, 1.0) * (Vector2.ONE + _pulse) * _appear * size
+	shadow.scale = Vector2.ONE * _appear * size
+	if _soldier:
+		queue_redraw()
 
 
 func _enter(state: State, time: float = 0.0) -> void:
@@ -456,10 +504,13 @@ func _leave_trail() -> void:
 	trail = null
 
 
-## A trail of its own, which it leads.
-func _start_trail() -> void:
+## A trail of its own, which it leads. `heading`: it came alone (not gathered into a
+## column): on a late map it is the soldier of its column of one.
+func _start_trail(heading: bool = false) -> void:
 	if is_dead() or trail != null or not is_inside_tree():
 		return
+	if heading and is_late():
+		make_soldier()
 	var column := _new_trail()
 	column.lay(global_position)
 	_take_trail(column, column.last_index())
@@ -524,13 +575,17 @@ func _wander(delta: float) -> void:
 # --- the bite --------------------------------------------------------------------------
 
 func _start_rear(to_player: Vector2) -> void:
-	_enter(State.REAR, rage_rear_time if is_enraged() else rear_time)
+	var rear := soldier_rear_time if _soldier else rear_time
+	# Enraged it rears as much sooner as any ant does.
+	_enter(State.REAR, rear * rage_rear_time / maxf(rear_time, 0.01) if is_enraged() else rear)
 	_bite_dir = to_player.normalized()
 	if absf(_bite_dir.x) > 0.05:
 		_facing = signf(_bite_dir.x)
 	_kick(Vector2(-0.08, 0.1))
 	if rear_sound.stream != null:
-		rear_sound.volume_db = -3.0
+		# The soldier's rattle: louder and lower.
+		rear_sound.volume_db = 3.0 if _soldier else -3.0
+		rear_sound.pitch_scale = 0.8 if _soldier else 1.0
 		rear_sound.play()
 
 
@@ -543,6 +598,28 @@ func _bite() -> void:
 			and _player.global_position.distance_to(global_position) <= bite_hit \
 			and _player.has_method("take_damage"):
 		_player.call("take_damage", bite_damage * (rage_damage if is_enraged() else 1.0), global_position)
+		if _soldier:
+			_grip_left = soldier_grip_time
+
+
+## The soldier's bite arc on the ground while it rears: a band of bite_hit round it toward
+## where it bites, on the world grid.
+func _draw() -> void:
+	if not _soldier or _state != State.REAR or is_dead():
+		return
+	var texel := float(pixel_size)
+	var rise := 1.0 - clampf(_state_time / maxf(soldier_rear_time, 0.01), 0.0, 1.0)
+	var color := Color(bite_arc_color, bite_arc_color.a * (0.5 + 0.5 * rise))
+	var r := bite_hit / texel
+	var size := ceili(r) + 1
+	var snap := (global_position / texel).round() * texel - global_position
+	for y in range(-size, size + 1):
+		for x in range(-size, size + 1):
+			var p := Vector2(x + 0.5, y + 0.5)
+			var d := p.length()
+			if d > r or d < r - 2.0 or p.normalized().dot(_bite_dir) < 0.35:
+				continue
+			draw_rect(Rect2(snap + Vector2(x, y) * texel, Vector2.ONE * texel), color)
 
 
 func _player_airborne() -> bool:
@@ -569,12 +646,15 @@ func _set_pose(pose: Pose) -> void:
 
 
 func _break_off() -> void:
+	_grip_left = 0.0
 	_fade_out(rear_sound, 0.06)
 	_leave_trail()
 
 
 # It flips onto its back, a few bits of shell fly, and it fades.
 func _on_death() -> void:
+	_grip_left = 0.0
+	queue_redraw()
 	_move_velocity = Vector2.ZERO
 	_set_pose(Pose.WALK_0)
 	NelvarPixelBurst.spawn(get_parent(), global_position + Vector2(0.0, -12.0), base_color, 8)

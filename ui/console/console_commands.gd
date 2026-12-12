@@ -54,6 +54,8 @@ const OWNERS := {
 	"spontaneous": NelvarMutation.SPONTANEOUS,
 }
 const MAX_SPAWN := 50
+## The highest map number /map takes.
+const MAX_MAP := 9
 ## Several spawned enemies scatter this far around the cursor.
 const SPAWN_SCATTER := 70.0
 ## A Fire Shark not over lava comes up in the nearest lava this near the cursor.
@@ -84,6 +86,7 @@ func register() -> void:
 	_tree.add(_kill())
 	_tree.add(_mini_boss())
 	_tree.add(_spawner())
+	_tree.add(_map())
 	_tree.add(_tp())
 	_tree.add(_timescale())
 	_tree.add(_rejection_command())
@@ -435,6 +438,8 @@ func _spawn_enemies(a: Dictionary) -> void:
 		# hopper's lava comes from the crater.
 		if spawner != null and enemy is NelvarEnemy:
 			(enemy as NelvarEnemy).ground = spawner.get_ground()
+			# The map's number (/map): late moves, a mini-boss's health.
+			(enemy as NelvarEnemy).location_number = spawner.map_number()
 		parent.add_child(enemy)
 		if enemy.has_method("play_spawn_animation"):
 			enemy.call("play_spawn_animation", APPEAR_DURATION)
@@ -457,6 +462,9 @@ func _spawn_spiders(scene: PackedScene, parent: Node2D, center: Vector2, count: 
 		var at := center + Vector2(SPIDER_SCATTER * i, 0.0)
 		var spider := NelvarSpider.place_with_web(scene, parent, at, randi())
 		spider.ground = ground
+		var spawner := _spawner_node()
+		if spawner != null:
+			spider.location_number = spawner.map_number()
 		if ground != null and ground.has_method("sun_at"):
 			spider.crown_cover = ground
 
@@ -546,6 +554,34 @@ func _spawner() -> NelvarConsoleNode:
 	return N.literal("spawner", "враги появляются сами или нет").then(
 		N.literal("on").runs(func(_a: Dictionary) -> void: set_spawning.call(true)), [
 		N.literal("off").runs(func(_a: Dictionary) -> void: set_spawning.call(false))])
+
+
+## The map's number the enemies play by (GDD §6.2): the spawner's crowd and the late moves
+## (from map 3), without playing the run that far.
+func _map() -> NelvarConsoleNode:
+	return N.literal("map", "номер локации для врагов: толпа и поздние приёмы (с 3-й)").runs(func(_a: Dictionary) -> void:
+		var spawner := _spawner_node()
+		if spawner == null:
+			_tree.error("Здесь нет спавнера врагов.")
+			return
+		_tree.good("Локация №%d." % spawner.map_number())
+	).then(N.integer("number", 1, MAX_MAP).runs(_set_map))
+
+
+## The spawner and every enemy alive but the mini-bosses (their health is set already).
+func _set_map(a: Dictionary) -> void:
+	var spawner := _spawner_node()
+	if spawner == null:
+		_tree.error("Здесь нет спавнера врагов.")
+		return
+	var number: int = a["number"]
+	spawner.location_number = number
+	for node in _scene_tree.get_nodes_in_group(&"enemies"):
+		if node is NelvarEnemy and not node is NelvarMiniBoss:
+			(node as NelvarEnemy).location_number = number
+	_tree.good("Локация №%d: до %d врагов, раз в %s с; поздние приёмы %s." % [
+		number, spawner.current_max_alive(), _num(spawner.current_interval()),
+		"открыты" if number >= NelvarEnemy.LATE_FROM else "закрыты"])
 
 
 func _enemy_options() -> Array:

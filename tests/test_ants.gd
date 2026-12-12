@@ -22,9 +22,10 @@ func _run() -> void:
 	await _check_push()
 	await _check_kill_share()
 	await _check_spawner()
+	await _check_soldier()
 	if is_instance_valid(_world):
 		_world.free()
-	_finish("%d ant checks; art, column round a wall, bite, dodge, hold, rage, push, kill share, spawner." % _checks)
+	_finish("%d ant checks; art, column round a wall, bite, dodge, hold, rage, push, kill share, spawner, soldier." % _checks)
 
 
 func _add_ant(at: Vector2) -> NelvarAnt:
@@ -242,3 +243,31 @@ func _check_spawner() -> void:
 			same += 1
 	_check(leaders == 1 and same == ants.size(), "Not one column: %d leaders, %d on the trail" % [leaders, same])
 	spawner.set_process(false)
+
+
+## On a late map the column the map calls in (spawn_group) is headed by a soldier, its only one.
+func _check_soldier() -> void:
+	_fresh_world()
+	var player := _add_player(Vector2(1000, 1000))
+	var kind := NelvarEnemyKind.new()
+	kind.scene = ANT_SCENE
+	kind.group = Vector2i(4, 4)
+	var spawner := NelvarEnemySpawner.new()
+	spawner.enemy_kinds = [kind]
+	spawner.player = player
+	spawner.auto_start = false
+	spawner.location_number = 3
+	spawner.spawn_area = Rect2(0, 0, 400, 400)
+	spawner.min_distance_from_player = 0.0
+	_world.add_child(spawner)
+	var ants := spawner.spawn_group(kind)
+	await _wait_frames(2)
+	var soldiers := 0
+	var head_ok := false
+	for enemy in ants:
+		var ant := enemy as NelvarAnt
+		if ant.is_soldier():
+			soldiers += 1
+			head_ok = ant.is_leading() and ant.health == ant.soldier_health
+	_check(ants.size() == 4 and soldiers == 1 and head_ok,
+		"Late column of %d: %d soldiers, the soldier leads with its health %s" % [ants.size(), soldiers, head_ok])

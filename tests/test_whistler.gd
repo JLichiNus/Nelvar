@@ -27,8 +27,9 @@ func _run() -> void:
 	await _check_hold_breaks_breath()
 	await _check_death()
 	await _check_spawner_caps()
+	await _check_ring()
 	_world.free()
-	_finish("%d whistler checks; art, fan, trill, hits, flight, burst, deflect, hold, death, spawner." % _checks)
+	_finish("%d whistler checks; art, fan, trill, hits, flight, burst, deflect, hold, death, spawner, ring." % _checks)
 
 
 func _add_whistler(at: Vector2, trill_chance: float) -> NelvarWhistler:
@@ -203,3 +204,19 @@ func _check_spawner_caps() -> void:
 			hoppers += 1
 	_check(whistlers == 2, "Spawner made %d Whistlers past their cap" % whistlers)
 	_check(hoppers == 6, "Spawner made %d hoppers" % hoppers)
+
+
+## On a late map a ring's breath blows ring_count bubbles out every way.
+func _check_ring() -> void:
+	_fresh_world()
+	_add_player(Vector2(300, 16))
+	var whistler := _add_whistler(Vector2.ZERO, 0.0)
+	whistler.location_number = 3
+	whistler.ring_chance = 1.0
+	await _wait_frames(int((0.05 + whistler.ring_inhale_duration) * 60.0) + 6)
+	var bubbles := _bubbles()
+	var sum := Vector2.ZERO
+	for bubble in bubbles:
+		sum += bubble.direction
+	_check(bubbles.size() == whistler.ring_count and sum.length() < 0.1,
+		"Ring blew %d bubbles (want %d), all ways summed %.2f" % [bubbles.size(), whistler.ring_count, sum.length()])

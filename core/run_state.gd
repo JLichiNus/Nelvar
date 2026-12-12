@@ -45,6 +45,15 @@ static func pick_seed() -> int:
 	return int(rng.randi())
 
 
+## The number of the map `player` plays in its run, from 1: the visits its run has made
+## (the map being played is the last). 1 without a player or a run (a test, the arena).
+static func map_number_of(player: Node) -> int:
+	var run: Variant = player.get(&"run") if is_instance_valid(player) else null
+	if run is NelvarRunState:
+		return maxi((run as NelvarRunState).visits.size(), 1)
+	return 1
+
+
 ## The seed of visit `number` (from 0) of this run, to map `id`: the run's own seed for
 ## the first, a mix of the three for the rest.
 func seed_for_visit(id: StringName, number: int) -> int:

@@ -20,6 +20,10 @@ extends NelvarEnemy
 ## thorn instead (NelvarMosquitoThorn): it hangs, raises its abdomen, a dashed line and a
 ## cross show where the thorn will fly and stick in. A thorn that misses grows into a
 ## spike for a while (a low obstacle that hurts whoever touches it).
+## On a late map (is_late()) the shot is a fan of three (fan_*): the abdomen is raised
+## longer, three lines and crosses show, and the thorns stick in side by side, fan_spacing
+## apart across the way to the player: a short wall of spikes. It is flown over, walked
+## round or broken like any spike; the wave turns the thorns onto enemies.
 ##
 ## A stab that drew blood leaves it sated (BLOATED): it drinks for drink_time, then flies
 ## off slow and low with a big red belly and does not attack. Any hit bursts it (a wave
@@ -106,6 +110,13 @@ enum Pose { FLY_0, FLY_1, WINDUP, STAB, RECOVER, BLOATED_0, BLOATED_1, SHOOT, TU
 @export var thorn_overshoot: float = 40.0
 @export var thorn_damage: float = 8.0
 @export var thorn_deflected_damage: float = 15.0
+@export_category("Thorn fan (late maps)")
+## The aim of a fan lasts this much longer than shoot_aim_time…
+@export var fan_extra_aim: float = 0.2
+## …and its three thorns stick in this far apart (world units, across the way).
+@export var fan_spacing: float = 28.0
+
+@export_category("Spike")
 @export var spike_radius: float = 12.0
 @export var spike_life: float = 6.0
 @export var spike_damage: float = 5.0
@@ -216,6 +227,11 @@ var _anim_time := 0.0
 var _buzz_left := 0.0
 var _pose := -1
 var _mark: NelvarMosquitoStabMark
+## The fan's two side lines (late maps).
+var _side_marks: Array[NelvarMosquitoStabMark] = []
+## The aim going on is a fan of three; how long the aim lasts.
+var _fan := false
+var _shoot_aim_length := 0.7
 var _dust: NelvarRunnerDust
 
 @onready var shadow_sprite: Sprite2D = $Shadow/Sprite
@@ -238,6 +254,11 @@ func _ready() -> void:
 	_mark = NelvarMosquitoStabMark.new()
 	_mark.setup(self)
 	add_child(_mark)
+	for i in 2:
+		var side := NelvarMosquitoStabMark.new()
+		side.setup(self)
+		add_child(side)
+		_side_marks.append(side)
 	_dust = DUST_SCRIPT.new()
 	add_child(_dust)
 	_seek_player()
@@ -614,7 +635,9 @@ func _update_bloated(delta: float) -> void:
 
 
 func _start_shoot_aim() -> void:
-	_enter(State.SHOOT_AIM, shoot_aim_time)
+	_fan = is_late()
+	_shoot_aim_length = shoot_aim_time + (fan_extra_aim if _fan else 0.0)
+	_enter(State.SHOOT_AIM, _shoot_aim_length)
 	_aim_dir = (_player.global_position - global_position).normalized()
 	_shot_distance = clampf(global_position.distance_to(_player.global_position), shoot_range.x, shoot_range.y)
 	_move_velocity *= 0.2
@@ -639,16 +662,39 @@ func _update_shoot_aim(delta: float) -> void:
 
 
 func _show_shot(locked: bool) -> void:
-	var grown := 1.0 - _state_time / maxf(shoot_aim_time, 0.01)
-	_mark.show_shot(global_position, global_position + _aim_dir * (_shot_distance + thorn_overshoot), grown, locked)
+	var grown := 1.0 - _state_time / maxf(_shoot_aim_length, 0.01)
+	var reach := _shot_distance + thorn_overshoot
+	var ways := shot_ways()
+	_mark.show_shot(global_position, global_position + ways[0] * reach, grown, locked)
+	for i in _side_marks.size():
+		if i + 1 < ways.size():
+			_side_marks[i].show_shot(global_position, global_position + ways[i + 1] * reach, grown, locked)
+
+
+## The ways the thorns of this shot fly: the aim, and on a fan the two beside it, turned so
+## they stick in fan_spacing apart.
+func shot_ways() -> Array[Vector2]:
+	var ways: Array[Vector2] = [_aim_dir]
+	if _fan:
+		var turn := atan2(fan_spacing, maxf(_shot_distance + thorn_overshoot, 1.0))
+		ways.append(_aim_dir.rotated(-turn))
+		ways.append(_aim_dir.rotated(turn))
+	return ways
+
+
+func _clear_marks() -> void:
+	_mark.clear()
+	for side in _side_marks:
+		side.clear()
 
 
 func _fire() -> void:
-	_mark.clear()
-	var thorn := NelvarMosquitoThorn.new()
-	thorn.setup(self)
-	get_parent().add_child(thorn)
-	thorn.launch(global_position + _aim_dir * 10.0, _aim_dir, _shot_distance + thorn_overshoot - 10.0)
+	_clear_marks()
+	for way in shot_ways():
+		var thorn := NelvarMosquitoThorn.new()
+		thorn.setup(self)
+		get_parent().add_child(thorn)
+		thorn.launch(global_position + way * 10.0, way, _shot_distance + thorn_overshoot - 10.0)
 	NelvarOneShotSound.play(get_parent(), shoot_stream, global_position, -4.0, randf_range(0.95, 1.08), 0.0)
 	_kick(Vector2(-0.15, 0.15))
 	_move_velocity = -_aim_dir * 60.0
@@ -688,7 +734,7 @@ func _update_tumble(delta: float) -> void:
 
 
 func _cancel_attack() -> void:
-	_mark.clear()
+	_clear_marks()
 	_fade_out(windup_sound, 0.08)
 	if _state == State.STAB:
 		_end_stab()
@@ -853,7 +899,7 @@ func _break_off() -> void:
 func _on_death() -> void:
 	_move_velocity = Vector2.ZERO
 	_burst_left = INF
-	_mark.clear()
+	_clear_marks()
 	if _bursting:
 		visual.visible = false
 		shadow.visible = false

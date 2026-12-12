@@ -47,9 +47,10 @@ func _run() -> void:
 	await _check_mend()
 	await _check_hunt()
 	await _check_count()
+	await _check_spit()
 	if is_instance_valid(_world):
 		_world.free()
-	_finish("%d spider checks; art, hidden, slow, catch, signal, bite, walk away, hang, thread, wave, tear, mend, hunt, count." % _checks)
+	_finish("%d spider checks; art, hidden, slow, catch, signal, bite, walk away, hang, thread, wave, tear, mend, hunt, count, spit." % _checks)
 
 
 ## A web of its own and the spider over it, at the origin (as the console puts them).
@@ -304,3 +305,25 @@ func _check_count() -> void:
 	await _wait_frames(60)
 	_check(player.level_kills == kills + 1 and is_instance_valid(web) and web.is_inside_tree(),
 		"Death: kills %d -> %d, web left %s" % [kills, player.level_kills, is_instance_valid(web)])
+
+
+## On a late map a player near the crown but away from its webs is spat at: halfway down,
+## then a small web lies where they stood.
+func _check_spit() -> void:
+	_fresh_world()
+	var player := _add_player(Vector2(0, 250))
+	var spider := _add_spider()
+	spider.location_number = 3
+	spider._spit_left = 0.0
+	var spat := await _until(spider, State.SPIT, 30)
+	var laid: NelvarSpiderWeb = null
+	for _i in 90:
+		await _wait_frames(1)
+		for child in _world.get_children():
+			if child is NelvarSpiderWeb and (child as NelvarSpiderWeb).rootless:
+				laid = child
+		if laid != null:
+			break
+	_check(spat and laid != null and laid.contains(player.global_position),
+		"Spit: spat %s, small web %s, under the player %s" % [spat, laid != null,
+			laid != null and laid.contains(player.global_position)])

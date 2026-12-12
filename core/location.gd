@@ -116,6 +116,8 @@ func _enter_tree() -> void:
 	if spawner != null:
 		spawner.rng = visit.rng("spawner")
 		spawner.held = visit.preview
+		# From the visit, not the run's visits: a map made ahead knows its number already.
+		spawner.location_number = visit.number + 1
 	var own_player := _cast_player(get_node(^"Actors/Player") as NelvarPlayer, spawner)
 	if visit.preview:
 		_quiet(own_player)

@@ -57,9 +57,10 @@ func _run() -> void:
 	await _check_swim()
 	await _check_prey()
 	await _check_death()
+	await _check_leap()
 	if is_instance_valid(_world):
 		_world.free()
-	_finish("%d shark checks; art, hidden, spit, step aside, deflect, bite, dodge, hold, fall, swim, prey, death." % _checks)
+	_finish("%d shark checks; art, hidden, spit, step aside, deflect, bite, dodge, hold, fall, swim, prey, death, leap." % _checks)
 
 
 func _add_shark(at: Vector2, ground: NelvarGround, delay := 0.05) -> NelvarShark:
@@ -322,3 +323,23 @@ func _check_death() -> void:
 		"A dead shark stays an enemy or is not counted")
 	await _wait_frames(int(shark.death_duration * 60.0) + 10)
 	_check(not is_instance_valid(shark), "A dead shark was not freed")
+
+
+# Late, a player in the middle of a floe 100 wide: the shark leaps over it from one side,
+# hurts the player in its strip and comes down in the lava on the other side.
+func _check_leap() -> void:
+	_fresh_world()
+	var ground := LavaGround.new()
+	ground.far_shore = 100.0
+	var player := _add_player(Vector2(50, 0))
+	var shark := _add_shark(Vector2(-200, 0), ground)
+	shark.location_number = 3
+	# No spit from afar on the way: only the leap hurts.
+	shark._spit_cooldown_left = 100.0
+	var health := player.health
+	var leapt := await _until(shark, State.LEAP, 400)
+	await _wait_frames(45)
+	_check(leapt and is_equal_approx(health - player.health, shark.leap_damage)
+			and shark.global_position.x > ground.far_shore and shark.is_hidden(),
+		"Leap: leapt %s, took %.1f health, at %s (state %d)" % [leapt, health - player.health,
+			shark.global_position.round(), shark.state()])

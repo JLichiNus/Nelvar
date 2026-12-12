@@ -52,9 +52,10 @@ func _run() -> void:
 	await _check_hold()
 	await _check_perch()
 	await _check_death()
+	await _check_far_gust()
 	if is_instance_valid(_world):
 		_world.free()
-	_finish("%d butterfly checks; art, shove, signal, flap, fan, flight, step, land side, sky, dodge, wave, hold, bush, death." % _checks)
+	_finish("%d butterfly checks; art, shove, signal, flap, fan, flight, step, land side, sky, dodge, wave, hold, bush, death, far gust." % _checks)
 
 
 func _add_butterfly(at: Vector2, ground: NelvarGround = null) -> NelvarButterfly:
@@ -282,3 +283,20 @@ func _check_death() -> void:
 		"A dead Butterfly stays an enemy or is not counted")
 	await _wait_frames(int(butterfly.death_duration * 60.0) + 10)
 	_check(not is_instance_valid(butterfly), "A dead Butterfly was not freed")
+
+
+## On a late map, with the player at far_gust_range, it winds up long and sends an arc of
+## wind along the ground that carries the player away from it.
+func _check_far_gust() -> void:
+	_fresh_world()
+	var player := _add_player(Vector2(220, 0))
+	var butterfly := _add_butterfly(Vector2.ZERO)
+	butterfly.location_number = 3
+	butterfly.fly_speed = 0.0
+	butterfly._far_cooldown_left = 0.0
+	await _wait_frames(2)
+	butterfly._wake()
+	var start := player.global_position.x
+	await _wait_frames(ceili((butterfly.far_gust_windup + 200.0 / butterfly.far_gust_speed) * 60.0) + 40)
+	var moved := player.global_position.x - start
+	_check(moved > 30.0 and moved < 120.0, "Far gust moved the player %.0f away (want ~60)" % moved)

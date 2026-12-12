@@ -31,11 +31,17 @@ extends NelvarEnemy
 ##
 ## A wave low in the descent sends it tumbling and the attack is lost; compression breaks
 ## an attack off and holds it where it is.
+## 4. Rock (late maps, is_late()). Now and then, circling, it hangs low over the player and
+##    cries (ROCK): the shadow of a rock grows on the ground under the player, following
+##    them slower than a step; then it lets go a burning rock (NelvarMagmaSpit, the Fire
+##    Shark's clot) that falls rock_fall_time onto where the shadow locked and splashes lava
+##    there like a Fire Hopper's (the crater's blot; with no crater, a hit of its own).
+##    Hanging low it is in reach: a wave sends it tumbling, compression calls the rock off.
 ## Before it notices the player it soars in wide circles and rests now and then.
 
 enum State {
 	IDLE, CHASE, CIRCLE, STOOP, SWOOP, CARRY, MISS, CLIMB,
-	PASS_DESCEND, PASS, PULL_UP, PERCH, LAND, REST, TAKEOFF, TUMBLE,
+	PASS_DESCEND, PASS, PULL_UP, PERCH, LAND, REST, TAKEOFF, TUMBLE, ROCK,
 }
 enum Pose {
 	GLIDE, FLAP_0, FLAP_1, FLAP_2, STOOP, CARRY_0, CARRY_1, PASS, TUMBLE,
@@ -43,6 +49,7 @@ enum Pose {
 }
 
 const DUST_SCRIPT := preload("res://enemies/runner/runner_dust.gd")
+const ROCK_SCENE := preload("res://enemies/shark/magma_spit.tscn")
 ## Art canvas in texels; PIVOT is the body's middle on it, at the Visual's origin.
 const CANVAS := Vector2i(58, 52)
 const PIVOT := Vector2(29.0, 26.0)
@@ -61,7 +68,7 @@ const REST_DIRECTIONS := 16
 ## Turns tried to keep a run on firm ground.
 const RUN_TURNS: Array[float] = [0.6, -0.6, 1.2, -1.2, 1.9, -1.9, PI]
 ## States an attack is being got ready or made in: another one waits.
-const ATTACK_STATES: Array[State] = [State.STOOP, State.SWOOP, State.CARRY, State.PASS_DESCEND, State.PASS]
+const ATTACK_STATES: Array[State] = [State.STOOP, State.SWOOP, State.CARRY, State.PASS_DESCEND, State.PASS, State.ROCK]
 
 @export_category("Flight")
 @export var fly_speed: float = 280.0
@@ -134,6 +141,23 @@ const ATTACK_STATES: Array[State] = [State.STOOP, State.SWOOP, State.CARRY, Stat
 @export var pull_up_time: float = 0.6
 @export var pull_up_height: float = 40.0
 @export var bite_cooldown := Vector2(3.0, 5.0)
+
+@export_category("Rock (late maps)")
+## Circling a player on foot for rock_after seconds, it drops a rock instead with this
+## chance (once a circling), no oftener than rock_cooldown.
+@export var rock_chance: float = 0.5
+@export var rock_after: float = 0.6
+@export var rock_cooldown := Vector2(8.0, 12.0)
+## It hangs this long, the rock's shadow following the player at rock_follow (slower than
+## a step); then lets go, and the rock falls rock_fall_time onto where the shadow locked.
+@export var rock_aim_time: float = 0.9
+@export var rock_follow: float = 200.0
+@export var rock_fall_time: float = 0.4
+## How low it hangs: in reach (reach_height) of a wave and compression.
+@export var rock_hover_height: float = 30.0
+## The splash's reach and its damage to a player on the ground in it.
+@export var rock_radius: float = 30.0
+@export var rock_damage: float = 10.0
 
 @export_category("Rest")
 ## After this many attacks (a count in the range) it rests with rest_chance, no more often
@@ -266,6 +290,35 @@ var _lane: NelvarGroundLane
 var _circle_shape: CircleShape2D
 ## On the Enemies layer (not is_hidden()).
 var _exposed := true
+## The rock: its cooldown, asked once this circling, and its shadow on the ground.
+var _rock_cooldown_left := 0.0
+var _rock_asked := false
+var _rock_shadow: RockShadow
+
+
+## The shadow of the rock it is about to drop: a dark spot growing on the ground with a
+## smouldering rim, lighter once it locks.
+class RockShadow extends Node2D:
+	const TEXEL := NelvarPixelArt.FIGURE_TEXEL
+	var radius := 30.0
+	var progress := 0.0
+	var dark := Color(0.1, 0.03, 0.05, 0.75)
+	var rim := Color(1.0, 0.72, 0.42, 0.95)
+
+	func _ready() -> void:
+		z_index = -1
+		top_level = true
+
+	func _draw() -> void:
+		var r := radius * lerpf(0.3, 1.0, progress)
+		draw_circle(Vector2.ZERO, r, Color(dark, dark.a * lerpf(0.35, 0.8, progress)))
+		var steps := maxi(12, ceili(TAU * r / TEXEL))
+		for i in steps:
+			if i % 3 == 2:
+				continue
+			var at := Vector2.from_angle(TAU * i / steps) * r
+			var cell := ((global_position + at) / TEXEL).floor() * TEXEL - global_position
+			draw_rect(Rect2(cell, Vector2(TEXEL, TEXEL)), Color(rim, rim.a * lerpf(0.4, 1.0, progress)))
 
 @onready var body: Sprite2D = $Visual/Body
 @onready var shadow_mark: NelvarPterodactylShadow = $Shadow
@@ -285,6 +338,7 @@ func _ready() -> void:
 	_idle_rest_left = randf_range(idle_rest_gap.x, idle_rest_gap.y)
 	_rest_after_now = randi_range(rest_after.x, rest_after.y)
 	_rest_gap_left = rest_gap * 0.5
+	_rock_cooldown_left = randf_range(rock_cooldown.x, rock_cooldown.y) * 0.3
 	body.scale = Vector2.ONE * pixel_size
 	body.offset = Vector2(CANVAS) * 0.5 - PIVOT
 	# Its own shape: the radius changes between the air and the ground.
@@ -311,6 +365,7 @@ func _enter_tree() -> void:
 
 func _exit_tree() -> void:
 	_flock.erase(self)
+	_clear_rock_shadow()
 
 
 func _physics_process(delta: float) -> void:
@@ -326,6 +381,7 @@ func _physics_process(delta: float) -> void:
 		_grab_cooldown_left -= delta
 		_bite_cooldown_left -= delta
 		_rest_gap_left -= delta
+		_rock_cooldown_left -= delta
 		match _state:
 			State.IDLE:
 				_update_idle(delta)
@@ -359,6 +415,8 @@ func _physics_process(delta: float) -> void:
 				_update_rest(delta)
 			State.TAKEOFF:
 				_update_takeoff(delta)
+			State.ROCK:
+				_update_rock(delta)
 			State.TUMBLE:
 				_brake(delta, 300.0)
 				_height = move_toward(_height, soar_height * 0.75, climb_rate * delta)
@@ -454,7 +512,7 @@ func _on_knockback() -> void:
 	match _state:
 		State.CARRY, State.SWOOP, State.PASS:
 			_knockback_velocity = Vector2.ZERO
-		State.STOOP, State.PASS_DESCEND:
+		State.STOOP, State.PASS_DESCEND, State.ROCK:
 			_tumble()
 
 
@@ -469,6 +527,9 @@ func _on_hold() -> void:
 		State.PASS_DESCEND, State.PASS:
 			_lane.clear()
 			_bite_cooldown_left = randf_range(bite_cooldown.x, bite_cooldown.y)
+			_enter(State.CHASE)
+		State.ROCK:
+			_cancel_rock()
 			_enter(State.CHASE)
 		State.CIRCLE, State.TUMBLE, State.MISS, State.CLIMB, State.PULL_UP, State.PERCH:
 			_enter(State.CHASE)
@@ -650,6 +711,7 @@ func _start_circle(player: NelvarPlayer) -> void:
 	_circle_radius = randf_range(circle_radius.x, circle_radius.y)
 	_circled = 0.0
 	_check_left = 0.0
+	_rock_asked = false
 	_carry_end = Vector2.INF
 	_cry_left = randf_range(0.2, 0.6)
 	_enter(State.CIRCLE, randf_range(circle_time.x, circle_time.y))
@@ -666,6 +728,11 @@ func _update_circle(delta: float) -> void:
 	_circle_angle += circle_speed / maxf(_circle_radius, 1.0) * delta * _side
 	var spot := player.global_position + Vector2.from_angle(_circle_angle) * _circle_radius
 	_fly_toward(spot, fly_speed * 1.6, delta)
+	if not _rock_asked and _circled >= rock_after and _rock_cooldown_left <= 0.0 and is_late():
+		_rock_asked = true
+		if randf() < rock_chance and _on_foot(player) and _free_to_attack(player):
+			_start_rock(player)
+			return
 	_check_left -= delta
 	if _check_left <= 0.0:
 		_check_left = circle_check
@@ -814,6 +881,72 @@ func _cancel_stoop() -> void:
 	global_position += _offset
 	_offset = Vector2.ZERO
 	_locked = false
+
+
+# --- the rock (late maps) -------------------------------------------------------
+
+## It stops and cries; the rock's shadow appears under the player.
+func _start_rock(player: NelvarPlayer) -> void:
+	_move_velocity = Vector2.ZERO
+	_clear_rock_shadow()
+	_rock_shadow = RockShadow.new()
+	_rock_shadow.radius = rock_radius
+	_rock_shadow.dark = mark_dark
+	_rock_shadow.rim = mark_color
+	add_child(_rock_shadow)
+	_rock_shadow.global_position = player.global_position
+	_kick(Vector2(0.18, -0.2))
+	NelvarOneShotSound.play(get_parent(), cry_stream, global_position, -1.0, randf_range(0.85, 0.95), 0.0)
+	_enter(State.ROCK, rock_aim_time)
+
+
+## Hanging low, the shadow growing after the player; at the end the rock goes.
+func _update_rock(delta: float) -> void:
+	_brake(delta, 1400.0)
+	_height = move_toward(_height, rock_hover_height, maxf(climb_rate, 160.0) * delta)
+	var player := _player_node()
+	if not is_instance_valid(_rock_shadow):
+		_climb()
+		return
+	if player != null:
+		_rock_shadow.global_position = _rock_shadow.global_position.move_toward(
+			player.global_position, rock_follow * delta)
+		if absf(player.global_position.x - global_position.x) > 1.0:
+			_facing = signf(player.global_position.x - global_position.x)
+	_rock_shadow.progress = _progress()
+	_rock_shadow.queue_redraw()
+	if _state_time > 0.0:
+		return
+	_drop_rock(_rock_shadow.global_position)
+	_clear_rock_shadow()
+	_attacks += 1
+	_rock_cooldown_left = randf_range(rock_cooldown.x, rock_cooldown.y)
+	_climb()
+
+
+## The burning rock from its claws onto `point`: the volcano's blot of lava there.
+func _drop_rock(point: Vector2) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var rock := ROCK_SCENE.instantiate() as NelvarMagmaSpit
+	rock.radius = rock_radius
+	rock.damage = rock_damage
+	parent.add_child(rock)
+	rock.launch(global_position, point, rock_fall_time, 8.0, _height, ground)
+	NelvarOneShotSound.play(parent, swoop_stream, global_position, -4.0, randf_range(1.15, 1.25), 0.0)
+
+
+## The rock is called off (a wave, compression, its death): no rock, the cooldown again.
+func _cancel_rock() -> void:
+	_clear_rock_shadow()
+	_rock_cooldown_left = randf_range(rock_cooldown.x, rock_cooldown.y)
+
+
+func _clear_rock_shadow() -> void:
+	if is_instance_valid(_rock_shadow):
+		_rock_shadow.queue_free()
+	_rock_shadow = null
 
 
 # --- the bite on the pass -------------------------------------------------------
@@ -1030,6 +1163,8 @@ func _tumble() -> void:
 	if _state == State.STOOP:
 		_cancel_stoop()
 		_grab_cooldown_left = randf_range(grab_cooldown.x, grab_cooldown.y)
+	elif _state == State.ROCK:
+		_cancel_rock()
 	else:
 		_lane.clear()
 		_bite_cooldown_left = randf_range(bite_cooldown.x, bite_cooldown.y)
@@ -1100,6 +1235,9 @@ func _update_look(delta: float) -> void:
 				_facing = signf(_move_velocity.x)
 		State.CLIMB, State.PULL_UP, State.MISS:
 			pose = flaps[beat]
+		State.ROCK:
+			# Hanging: quick beats on the spot.
+			pose = flaps[int((_anim_time + _phase) * flap_rate * 1.5) % 4]
 			if absf(_move_velocity.x) > 20.0:
 				_facing = signf(_move_velocity.x)
 		State.STOOP, State.SWOOP:
@@ -1204,11 +1342,15 @@ func _update_sounds(delta: float) -> void:
 func _break_off() -> void:
 	_drop()
 	_lane.clear()
+	if _state == State.ROCK:
+		_cancel_rock()
+		_enter(State.CHASE)
 	_locked = false
 
 
 # It falls, tumbling, and crumbles to ash on the ground; over the lava, into it in sparks.
 func _on_death() -> void:
+	_clear_rock_shadow()
 	_move_velocity = Vector2.ZERO
 	_offset = Vector2.ZERO
 	_set_pose(Pose.DEATH)

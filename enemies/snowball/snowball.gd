@@ -22,6 +22,11 @@ extends NelvarEnemy
 ##    arrow (NelvarChargeMark). A wave or a geyser breaks the clump back into three,
 ##    fanned out along the push; so does a charge into a wall, which leaves them tumbling.
 ##    The clump counts as three for the spawner (head_count) and its kill as three.
+## 6. Volley (a late map, is_late()). Now and then (volley_cooldown) the band's ones on
+##    the ring all aim at once: icicles up and glowing for volley_time, a thin line from
+##    each to the player that locks volley_lock_time before they throw together, from
+##    every side. The gaps between the lines are where to stand; a wave or compression
+##    breaks the windup of those it reaches.
 ##
 ## Before it notices the player the band rolls about its hall, better on the ice.
 
@@ -33,6 +38,7 @@ const CLUMP_CANVAS := Vector2i(36, 36)
 const CLUMP_PIVOT := Vector2(18.0, 32.0)
 ## Angles tried, in turn, to get round a column (radians).
 const STEER_ANGLES: Array[float] = [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.3, -2.3]
+const VOLLEY_LINE := preload("res://enemies/snowball/volley_line.gd")
 
 enum State {
 	PATROL, ROLL, STAND, AIM, THROWN, STAB_WINDUP, STAB, RECOVER, DODGE, HUDDLE, TUMBLE,
@@ -84,6 +90,16 @@ enum Pose {
 @export var icicle_damage: float = 5.0
 @export var deflected_damage: float = 15.0
 @export var deflected_speed_scale: float = 1.8
+
+@export_category("Volley")
+## On a late map the band throws together now and then: the windup (icicles glowing)…
+@export var volley_time: float = 0.8
+## …the aim locked this long before the throw…
+@export var volley_lock_time: float = 0.25
+## …no oftener than this for a band (the first half as long after it notices the player)…
+@export var volley_cooldown: float = 10.0
+## …and only with at least this many of it ready on the ring.
+@export var volley_least: int = 3
 
 @export_category("Stab")
 ## It stands for a stab this near the player (between the centres)...
@@ -245,6 +261,9 @@ var _view := -1
 var _flip := 1.0
 var _dust: NelvarRunnerDust
 var _charge_mark: NelvarChargeMark
+## The aim going on is the band's volley (a late map), and its line on the floor.
+var _volley := false
+var _volley_line: VOLLEY_LINE
 
 @onready var shadow_sprite: Sprite2D = $Shadow/Sprite
 @onready var body: Sprite2D = $Visual/Body
@@ -272,6 +291,11 @@ func _ready() -> void:
 	_charge_mark = NelvarChargeMark.new()
 	_charge_mark.setup(self)
 	add_child(_charge_mark)
+	_volley_line = VOLLEY_LINE.new()
+	_volley_line.color = mark_color
+	_volley_line.lock_color = mark_lock_color
+	_volley_line.dark = mark_dark
+	add_child(_volley_line)
 	_seek_player()
 	_update_look(0.0)
 	# Not gathered into a band by whoever brought it: a band of its own.
@@ -518,6 +542,10 @@ func _enter(state_to: State, time: float = 0.0) -> void:
 	_state = state_to
 	_state_time = time
 	_locked = false
+	if state_to != State.AIM and _volley:
+		# Thrown or broken off: the volley's line goes.
+		_volley = false
+		_volley_line.clear()
 
 
 func _back_to_roll() -> void:
@@ -654,15 +682,47 @@ func _update_aim(delta: float, grip: float) -> void:
 	_brake(delta, grip, 3.0)
 	if not _locked:
 		_face_player(delta)
-		if _state_time <= aim_lock_time:
+		if _state_time <= (volley_lock_time if _volley else aim_lock_time):
 			_locked = true
 			_aim_target = _player.global_position if _player_alive() else global_position + facing() * 100.0
 			_aim_dir = (_aim_target - global_position).normalized()
 			if _aim_dir == Vector2.ZERO:
 				_aim_dir = facing()
 			_facing = _aim_dir.angle()
+	if _volley:
+		var target := _aim_target if _locked else (_player.global_position if _player_alive() else global_position)
+		_volley_line.show_line(global_position, target, _locked)
 	if _state_time <= 0.0:
 		_throw()
+
+
+## Ready to join the band's volley: rolling on its ring (not a clump, not going in for a
+## stab or called to a huddle), in throw range of a player it sees, the line clear.
+func can_volley() -> bool:
+	if _clump or _stabbing or _state != State.ROLL or not _player_alive() or _player_airborne():
+		return false
+	if band != null and band.gathering.has(self):
+		return false
+	var to := _player.global_position - global_position
+	var distance := to.length()
+	if distance < throw_range.x or distance > throw_range.y:
+		return false
+	return clear_line(global_position, _player.global_position) and _player_sees()
+
+
+## Its part in the band's volley: a long windup, the icicle up and glowing, its line on the floor.
+func start_volley() -> void:
+	_enter(State.AIM, volley_time)
+	_volley = true
+	_move_velocity = Vector2.ZERO
+	_kick(Vector2(-0.1, 0.14))
+	if aim_sound.stream != null:
+		aim_sound.volume_db = -8.0
+		aim_sound.play()
+
+
+func is_in_volley() -> bool:
+	return _volley and _state == State.AIM
 
 
 func _throw() -> void:
@@ -862,6 +922,7 @@ func _break_clump(push: Vector2, tumble: float) -> void:
 			break
 		var piece := scene.instantiate() as NelvarSnowball
 		piece.ground = ground
+		piece.location_number = location_number
 		piece.position = position + way.orthogonal() * k * 14.0
 		if band != null:
 			band.join(piece)
@@ -1117,8 +1178,9 @@ func _update_look(delta: float) -> void:
 			State.STAND:
 				pose = Pose.STAND
 			State.AIM:
-				pose = Pose.AIM_FLASH if _state_time <= aim_lock_time else Pose.AIM
-				if _state_time <= aim_lock_time:
+				# In a volley the icicle glows the whole windup.
+				pose = Pose.AIM_FLASH if _volley or _state_time <= aim_lock_time else Pose.AIM
+				if _state_time <= (volley_lock_time if _volley else aim_lock_time):
 					shake = 1.0 if int(_anim_time * 30.0) % 2 == 0 else -1.0
 			State.THROWN:
 				pose = Pose.THROWN

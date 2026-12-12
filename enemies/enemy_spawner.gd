@@ -16,12 +16,22 @@ extends Node2D
 var held := false
 var _start_asked := false
 var _held_ground: NelvarGround
+## The crowd on the run's first map; later maps grow it by the tables below.
 @export var initial_count: int = 25
 @export var max_alive: int = 15
 @export var spawn_interval: float = 2.5
 @export var min_distance_from_player: float = 450.0
 @export var spawn_area := Rect2(80, 80, 3296, 1784)
 @export var spawn_attempts: int = 10
+
+@export_category("Growth by map")
+## The crowd grows with the map's number (GDD §6.2), whatever the reality: entry n−1 is map
+## n, the last holds past the end. Each table is read as a share of its first entry, which
+## scales the spawner's own number (max_alive, spawn_interval, initial_count): the default
+## spawner gets the very numbers in the tables. Every kind's own cap grows as max_alive.
+@export var max_alive_by_map := PackedInt32Array([15, 17, 20, 23])
+@export var spawn_interval_by_map := PackedFloat32Array([2.5, 2.2, 1.9, 1.6])
+@export var initial_count_by_map := PackedInt32Array([25, 27, 30, 33])
 
 @export_category("Generated world")
 @export var max_distance_from_player: float = 1100.0
@@ -39,6 +49,9 @@ var _held_ground: NelvarGround
 
 ## The share of max_alive allowed at once: a mini-boss's fight halves the crowd round it.
 var limit_scale := 1.0
+## The map's number in the run, from 1 (the map sets it from its visit, the console's /map);
+## 0: the player's run counts it. Its enemies get it (NelvarEnemy.location_number).
+var location_number := 0
 ## Where and what appears. The map seeds it from its visit (NelvarLocation), random otherwise.
 var rng := RandomNumberGenerator.new()
 var _spawn_time_left := 0.0
@@ -67,10 +80,47 @@ func start(ground: NelvarGround = null) -> void:
 		push_warning("Не назначена сцена врага для спавнера.")
 		return
 	_ground = ground
-	for _i in initial_count:
+	for _i in roundi(initial_count * _growth_of(initial_count_by_map)):
 		_try_spawn()
-	_spawn_time_left = spawn_interval
+	_spawn_time_left = current_interval()
 	set_process(true)
+
+
+## The map's number in the run, from 1: as the map set it, else the player's run's.
+func map_number() -> int:
+	if location_number > 0:
+		return location_number
+	return NelvarRunState.map_number_of(player)
+
+
+## How many may be alive at once on this map, before a mini-boss's limit_scale.
+func current_max_alive() -> int:
+	return roundi(max_alive * _crowd_growth())
+
+
+## Seconds between spawns on this map.
+func current_interval() -> float:
+	return spawn_interval * _growth_of(spawn_interval_by_map)
+
+
+## `kind`'s own cap on this map (0: none): it grows as max_alive does, or the whole growth
+## would go to the kinds with no cap of their own (the Hopper).
+func cap_of(kind: NelvarEnemyKind) -> int:
+	if kind.max_alive <= 0:
+		return 0
+	return maxi(roundi(kind.max_alive * _crowd_growth()), kind.max_alive)
+
+
+func _crowd_growth() -> float:
+	return _growth_of(max_alive_by_map)
+
+
+## The table's entry for this map as a share of its first (1 for an empty table).
+func _growth_of(table: Variant) -> float:
+	var size: int = table.size()
+	if size == 0 or float(table[0]) <= 0.0:
+		return 1.0
+	return float(table[clampi(map_number() - 1, 0, size - 1)]) / float(table[0])
 
 
 ## The map's ground its enemies get (null in the test arena).
@@ -91,12 +141,12 @@ func _process(delta: float) -> void:
 	_spawn_time_left -= delta
 	if _spawn_time_left > 0.0:
 		return
-	_spawn_time_left = spawn_interval
+	_spawn_time_left = current_interval()
 	_try_spawn()
 
 
 func _try_spawn() -> void:
-	var room := roundi(max_alive * limit_scale) - _alive_count()
+	var room := roundi(current_max_alive() * limit_scale) - _alive_count()
 	if room <= 0:
 		return
 	var kind := _pick_kind(room)
@@ -106,8 +156,9 @@ func _try_spawn() -> void:
 	if point == null:
 		return
 	var count := mini(rng.randi_range(kind.group.x, maxi(kind.group.x, kind.group.y)), room)
-	if kind.max_alive > 0:
-		count = mini(count, kind.max_alive - _alive_of(kind.scene))
+	var cap := cap_of(kind)
+	if cap > 0:
+		count = mini(count, cap - _alive_of(kind.scene))
 	_spawn_group_at(kind, point, count)
 
 
@@ -149,6 +200,7 @@ func _spawn_one(scene: PackedScene, point: Vector2) -> NelvarEnemy:
 		return null
 	enemy.position = to_local(point)
 	enemy.ground = _ground
+	enemy.location_number = map_number()
 	add_child(enemy)
 	enemy.play_spawn_animation(appear_duration)
 	return enemy
@@ -174,7 +226,8 @@ func _pick_kind(room: int) -> NelvarEnemyKind:
 		var least := maxi(kind.group.x, 1)
 		if least > room:
 			continue
-		if kind.max_alive > 0 and int(alive.get(kind.scene.resource_path, 0)) + least > kind.max_alive:
+		var cap := cap_of(kind)
+		if cap > 0 and int(alive.get(kind.scene.resource_path, 0)) + least > cap:
 			continue
 		open.append(kind)
 		total += kind.weight

@@ -15,6 +15,10 @@ extends NelvarEnemy
 ##    is frozen in the floor: it neither turns nor moves (the window for a flank).
 ## 3. Side bash (BASH_WINDUP 0.35 s -> BASH). A player close at its side (not behind) is
 ##    shoved away by the shield (NelvarPlayer.shove, which slides on longer on ice).
+##    On a late map (is_late()) it bashes both ways at once: a longer windup (both_windup)
+##    with the shield drawn in to its chest and a sector lit on each side, the player's
+##    and its mirror over `facing`; the back is never hit. After it, it stands OPEN for
+##    both_recover. A wave or compression in the windup breaks it off, as the side bash.
 ##
 ## A wave into the shield knocks it off balance; a wave from the side or behind turns its
 ## back to the player; R compression drops the shield. Each leaves it OPEN for a moment:
@@ -98,6 +102,12 @@ enum Pose { WALK_0, WALK_1, BARE }
 @export var bash_damage: float = 6.0
 ## It stands after the bash this long.
 @export var bash_recover: float = 0.3
+
+@export_category("Bash both ways")
+## On a late map the bash sweeps both sides: its windup, longer than bash_windup…
+@export var both_windup: float = 0.55
+## …and how long it stands open on every side after it.
+@export var both_recover: float = 1.0
 
 @export_category("Open")
 @export var open_time: float = 1.2
@@ -194,6 +204,10 @@ var _shield_index := -1
 var _shield_stage := -1
 var _dust: NelvarRunnerDust
 var _bash_mark: NelvarSectorMark
+## The bash going on sweeps both sides (a late map): its second sector, toward _bash_other.
+var _both := false
+var _bash_other := Vector2.LEFT
+var _other_mark: NelvarSectorMark
 var _stars: Stars
 
 @onready var shadow_sprite: Sprite2D = $Shadow/Sprite
@@ -243,6 +257,9 @@ func _ready() -> void:
 	_bash_mark = NelvarSectorMark.new()
 	_bash_mark.configure(bash_reach, bash_half_angle_degrees, mark_color, mark_lock_color, mark_dark)
 	add_child(_bash_mark)
+	_other_mark = NelvarSectorMark.new()
+	_other_mark.configure(bash_reach, bash_half_angle_degrees, mark_color, mark_lock_color, mark_dark)
+	add_child(_other_mark)
 	_dust = DUST_SCRIPT.new()
 	add_child(_dust)
 	_stars = Stars.new()
@@ -282,8 +299,10 @@ func _physics_process(delta: float) -> void:
 					_enter(State.APPROACH)
 			State.BASH_WINDUP:
 				_brake(delta)
-				_bash_mark.show_sector(global_position, _bash_dir,
-					1.0 - _state_time / maxf(bash_windup, 0.01))
+				var swing := 1.0 - _state_time / maxf(_bash_windup_length(), 0.01)
+				_bash_mark.show_sector(global_position, _bash_dir, swing)
+				if _both:
+					_other_mark.show_sector(global_position, _bash_other, swing)
 				if _state_time <= 0.0:
 					_bash()
 			State.BASH:
@@ -489,6 +508,7 @@ func _open(time: float) -> void:
 func _cancel_attack() -> void:
 	_cancel_trail()
 	_bash_mark.clear()
+	_other_mark.clear()
 
 
 func _cancel_trail() -> void:
@@ -704,28 +724,48 @@ func _can_bash(to: Vector2) -> bool:
 
 func _start_bash(to: Vector2) -> void:
 	_bash_dir = to.normalized()
-	_enter(State.BASH_WINDUP, bash_windup)
+	_both = is_late()
+	# The player's side mirrored over the way it looks: the other side, never the back.
+	var front := facing()
+	_bash_other = (front * 2.0 * _bash_dir.dot(front) - _bash_dir).normalized()
+	_enter(State.BASH_WINDUP, _bash_windup_length())
 	_move_velocity = Vector2.ZERO
-	_kick(Vector2(-0.05, 0.08))
-	NelvarOneShotSound.play(get_parent(), swing_stream, global_position, -4.0, 1.0, 0.0)
+	_kick(Vector2(-0.05, 0.08) * (1.6 if _both else 1.0))
+	NelvarOneShotSound.play(get_parent(), swing_stream, global_position, -4.0, 0.85 if _both else 1.0, 0.0)
 	_bash_mark.show_sector(global_position, _bash_dir, 0.0)
+	if _both:
+		_other_mark.show_sector(global_position, _bash_other, 0.0)
+
+
+func _bash_windup_length() -> float:
+	return both_windup if _both else bash_windup
 
 
 ## A body of `radius` at `point` is in the bash's sector.
+## Both ways (a late map): in either of its two sectors.
 func in_bash_sector(point: Vector2, radius: float) -> bool:
+	return _in_sector(point, radius, _bash_dir) or (_both and _in_sector(point, radius, _bash_other))
+
+
+func _in_sector(point: Vector2, radius: float, way: Vector2) -> bool:
 	var to := point - global_position
 	var distance := to.length()
 	if distance > bash_reach + radius:
 		return false
 	if distance <= radius + 4.0:
 		return true
-	return absf(_bash_dir.angle_to(to)) <= deg_to_rad(bash_half_angle_degrees) + asin(minf(radius / distance, 1.0))
+	return absf(way.angle_to(to)) <= deg_to_rad(bash_half_angle_degrees) + asin(minf(radius / distance, 1.0))
 
 
 func _bash() -> void:
 	_enter(State.BASH, bash_recover)
 	_bash_cooldown_left = bash_cooldown
 	_bash_mark.strike()
+	if _both:
+		# Swung out both ways it stands open on every side: the window for the flank.
+		_other_mark.strike()
+		_enter(State.OPEN, both_recover)
+		_open_streak = 0.0
 	_kick(Vector2(0.15, -0.1))
 	NelvarOneShotSound.play(get_parent(), bash_stream, global_position, -2.0, 1.0, 0.0)
 	var player := _player as NelvarPlayer
@@ -803,8 +843,15 @@ func _update_look(delta: float) -> void:
 		State.STUCK:
 			lift = -2.0
 		State.BASH_WINDUP:
-			var t := 1.0 - _state_time / maxf(bash_windup, 0.01)
-			shield_angle = rotate_toward(_facing, _bash_dir.angle(), t * PI * 0.6)
+			var t := 1.0 - _state_time / maxf(_bash_windup_length(), 0.01)
+			if _both:
+				# Drawn in to its chest, low and shaking at the last: it swings out both ways.
+				_shield_jolt = maxf(_shield_jolt, 2.0 * t)
+				lift = -2.0 * t
+				if t > 0.6:
+					shake = 1.0 if int(_anim_time * 30.0) % 2 == 0 else -1.0
+			else:
+				shield_angle = rotate_toward(_facing, _bash_dir.angle(), t * PI * 0.6)
 		State.BASH:
 			shield_angle = _bash_dir.angle()
 		State.OPEN:

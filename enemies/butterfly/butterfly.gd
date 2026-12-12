@@ -19,12 +19,19 @@ extends NelvarEnemy
 ## wings and sends it tumbling; compression breaks off the windup. Before it notices the
 ## player it flutters from bush to bush (NelvarGround.resting_spots) and sits on them.
 ##
+## On a late map (is_late()) it also pushes from afar (far_gust_*): with the player in
+## far_gust_range it opens its wings as for a flap but twice as long, and sends a slow arc of
+## wind along the ground (butterfly_far_gust.gd) that carries a player it meets ~60 away
+## from it. A step aside or a flight over it misses it; a shot breaks it, a wave turns it
+## onto the enemies; a wave or compression in the long windup breaks it off as for a flap.
+##
 ## The brinks do not stop it (its mask has no NelvarGround.EDGE_LAYER) and the sky does
 ## not take it (is_airborne()): it may cross a gap or be blown over the clouds. Still it
 ## keeps to the land: over it, it turns aside a little to stay there (_steer,
 ## NelvarLowFlight), and it hangs, circles and sits only over land.
 
 const DUST_SCRIPT := preload("res://enemies/runner/runner_dust.gd")
+const FAR_GUST_SCRIPT := preload("res://enemies/butterfly/butterfly_far_gust.gd")
 ## Art canvas in texels; PIVOT is the body's middle on it, at the Visual's origin.
 const CANVAS := Vector2i(40, 32)
 const PIVOT := Vector2(20.0, 17.0)
@@ -82,6 +89,21 @@ enum Pose { SIT, FLY_0, FLY_1, FLY_2, FLY_3, OPEN, FLAP, STALL, TUMBLE }
 @export var enemy_push: float = 300.0
 @export var stall_duration: float = 0.8
 @export var flap_cooldown := Vector2(2.0, 3.5)
+
+@export_category("Gust from afar")
+## On a late map, with the player this far (min, max), it sends a gust along the ground…
+@export var far_gust_range := Vector2(180.0, 260.0)
+## …after a windup this long…
+@export var far_gust_windup: float = 1.2
+## …no oftener than this (seconds, a range).
+@export var far_gust_cooldown := Vector2(4.0, 6.0)
+## The arc's speed (slower than a walk), its way, half its width, and its shove (push dying
+## down over push_time: about push·time/2 far).
+@export var far_gust_speed: float = 150.0
+@export var far_gust_distance: float = 330.0
+@export var far_gust_half_width: float = 46.0
+@export var far_gust_push: float = 300.0
+@export var far_gust_push_time: float = 0.4
 
 @export_category("Dodge")
 ## It sees shots only with the shooter further than this.
@@ -162,6 +184,9 @@ var _next_sit_open := 2.0
 var _pose := -1
 var _gust: NelvarButterflyGust
 var _dust: NelvarRunnerDust
+## The windup going on is for a gust from afar (late maps), not a flap.
+var _far := false
+var _far_cooldown_left := 0.0
 
 @onready var shadow_sprite: Sprite2D = $Shadow/Sprite
 @onready var body: Sprite2D = $Visual/Body
@@ -175,6 +200,7 @@ func _ready() -> void:
 	_height = fly_height
 	_home = global_position
 	_flap_cooldown_left = randf_range(first_delay.x, first_delay.y)
+	_far_cooldown_left = randf_range(far_gust_cooldown.x, far_gust_cooldown.y) * 0.5
 	body.scale = Vector2.ONE * pixel_size
 	body.offset = Vector2(CANVAS) * 0.5 - PIVOT
 	shadow_sprite.texture = NelvarButterflyArt.shadow(self)
@@ -215,6 +241,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		_state_time -= delta
 		_flap_cooldown_left -= delta
+		_far_cooldown_left -= delta
 		_dodge_cooldown_left -= delta
 		if _state == State.IDLE or _state == State.APPROACH:
 			_try_dodge()
@@ -408,6 +435,9 @@ func _update_approach(delta: float) -> void:
 	var slow := clampf(to_target.length() / 60.0, 0.3, 1.0)
 	_fly_toward(to_target, fly_speed * slow, delta)
 	var distance := global_position.distance_to(_player.global_position)
+	if _far_gust_due(distance):
+		_start_windup(true)
+		return
 	var in_range := distance >= strike_range.x and distance <= strike_range.y
 	_in_range_time = _in_range_time + delta if in_range else 0.0
 	if _flap_cooldown_left <= 0.0 and in_range \
@@ -464,15 +494,28 @@ func _steer(direction: Vector2) -> Vector2:
 	return NelvarLowFlight.steer(self, ground, direction, _side)
 
 
-func _start_windup() -> void:
-	_enter(State.WINDUP, windup_duration)
+## A gust from afar is due: a late map, the cooldowns over, the player at far_gust_range
+## with nothing between.
+func _far_gust_due(distance: float) -> bool:
+	if not is_late() or _far_cooldown_left > 0.0 or _flap_cooldown_left > 0.0:
+		return false
+	if distance < far_gust_range.x or distance > far_gust_range.y:
+		return false
+	return not test_move(global_transform, (_player.global_position - global_position) * 0.9)
+
+
+## `far`: the long windup of a gust from afar (no fan on the ground: its arc is seen instead).
+func _start_windup(far: bool = false) -> void:
+	_far = far
+	_enter(State.WINDUP, far_gust_windup if far else windup_duration)
 	_aim_dir = (_player.global_position - global_position).normalized()
 	_move_velocity *= 0.3
 	_kick(Vector2(0.2, -0.1))
 	if windup_sound.stream != null:
 		windup_sound.volume_db = -3.0
 		windup_sound.play()
-	_gust.aim(_aim_dir, 0.0, false)
+	if not far:
+		_gust.aim(_aim_dir, 0.0, false)
 
 
 func _update_windup(delta: float) -> void:
@@ -481,11 +524,41 @@ func _update_windup(delta: float) -> void:
 	if not locked and _player_alive():
 		var wanted := (_player.global_position - global_position).angle()
 		_aim_dir = Vector2.from_angle(rotate_toward(_aim_dir.angle(), wanted, aim_turn_speed * delta))
-	_gust.aim(_aim_dir, 1.0 - _state_time / maxf(windup_duration, 0.01), locked)
+	if not _far:
+		_gust.aim(_aim_dir, 1.0 - _state_time / maxf(windup_duration, 0.01), locked)
 	if randf() < 0.45:
 		_gust.pull_air(Vector2(0.0, -_height))
 	if _state_time <= 0.0:
-		_flap()
+		if _far:
+			_send_far_gust()
+		else:
+			_flap()
+
+
+## The long windup ends: the arc runs off along the ground the way it aimed; it hangs after
+## the beat as after a flap.
+func _send_far_gust() -> void:
+	_far = false
+	_far_cooldown_left = randf_range(far_gust_cooldown.x, far_gust_cooldown.y)
+	_enter(State.FLAP, flap_time)
+	_kick(Vector2(-0.25, 0.2))
+	_move_velocity = -_aim_dir * 70.0
+	NelvarOneShotSound.play(get_parent(), flap_stream, global_position, -2.0, 0.8, 0.0)
+	var parent := get_parent()
+	if parent == null:
+		return
+	var arc: Area2D = FAR_GUST_SCRIPT.new()
+	arc.speed = far_gust_speed
+	arc.max_distance = far_gust_distance
+	arc.half_width = far_gust_half_width
+	arc.push = far_gust_push
+	arc.push_time = far_gust_push_time
+	arc.enemy_push = enemy_push
+	arc.ground = ground
+	arc.color = fan_color
+	arc.dark_color = fan_dark
+	parent.add_child(arc)
+	arc.launch(global_position + _aim_dir * 20.0, _aim_dir)
 
 
 ## The flap: the fan becomes a gust; the player and enemies in it are pushed.
@@ -523,6 +596,7 @@ func _tumble() -> void:
 
 
 func _cancel_windup() -> void:
+	_far = false
 	_fade_out(windup_sound, 0.08)
 	_gust.clear()
 

@@ -12,6 +12,8 @@ extends Area2D
 ## - The RMB wave bats it back (deflect): it flies on the way the wave goes, as fast, on
 ##   the player's attacks layer, and hurts the enemies it meets, a ray over the clouds
 ##   too (under them a ray is off every layer).
+## - A lead clot (the last of a late volley, `lead`) has a dark core, and a cross on the
+##   ground marks where it was aimed (mark_at) until it is past it.
 
 const LAYER_WORLD := 1
 const LAYER_PLAYER := 2
@@ -40,12 +42,20 @@ const TAIL_GAP := 0.045
 @export var wind_rim := Color("9fd3ea")
 @export var wind_outline := Color("2c4a6b")
 @export var shadow_color := Color(0.12, 0.2, 0.42, 0.25)
+## A lead clot's core and its cross on the ground.
+@export var lead_core := Color("3a5688")
+@export var mark_color := Color(0.85, 0.95, 1.0, 0.95)
+@export var mark_dark := Color(0.16, 0.25, 0.48, 0.6)
 
 @export_category("Sound")
 @export var pop_stream: AudioStream
 @export var deflect_stream: AudioStream
 
 var direction := Vector2.RIGHT
+## Aimed ahead of the player (NelvarCloudRay.lead_target()): a dark core.
+var lead := false
+## Where its cross is on the ground; Vector2.INF: none (or it is past it).
+var mark_at := Vector2.INF
 var _deflected := false
 var _popped := false
 var _travelled := 0.0
@@ -98,6 +108,10 @@ func _physics_process(delta: float) -> void:
 	if _travelled >= max_distance:
 		_pop(false)
 		return
+	# Past its aim (or turned back): the cross goes.
+	if mark_at != Vector2.INF and (_deflected or (mark_at - global_position).dot(direction) < -radius):
+		mark_at = Vector2.INF
+		queue_redraw()
 	if not _deflected:
 		_check_player()
 
@@ -112,6 +126,23 @@ func _process(delta: float) -> void:
 		_dust.emit(at + Vector2(randf_range(-3, 3), randf_range(-3, 3)), -direction * 20.0,
 			tail_color, randf_range(0.25, 0.4), 2 if randf() < 0.4 else 1, 6.0)
 	_update_visual()
+	if mark_at != Vector2.INF:
+		queue_redraw()
+
+
+# A cross of cloud on the ground where a lead clot is aimed, a dark twin under it.
+func _draw() -> void:
+	if mark_at == Vector2.INF:
+		return
+	var texel := float(pixel_size)
+	var center := mark_at - global_position
+	var pulse := 0.75 + 0.25 * sin(_age * 14.0)
+	for k in range(-3, 4):
+		for s in [-1.0, 1.0]:
+			var at: Vector2 = center + Vector2(k, k * s) * texel
+			var cell := ((global_position + at) / texel).floor() * texel - global_position
+			draw_rect(Rect2(cell + Vector2(0.0, texel), Vector2(texel, texel)), mark_dark)
+			draw_rect(Rect2(cell, Vector2(texel, texel)), Color(mark_color, mark_color.a * pulse))
 
 
 # Polled every frame, not on body_entered: a player who flies into the clot and lands in
@@ -206,8 +237,9 @@ func _update_visual() -> void:
 	var look := frame + (2 if _deflected else 0)
 	if look != _shown:
 		_shown = look
-		sprite.texture = NelvarEnemyArt.texture("cloud_bolt|%d|%s|%d|%s" % [look, radius, pixel_size,
-			[core_color, rim_color, outline_color, wind_rim, wind_outline]], _paint.bind(frame, _deflected))
+		sprite.texture = NelvarEnemyArt.texture("cloud_bolt|%d|%s|%d|%s|%s" % [look, radius, pixel_size,
+			[core_color, rim_color, outline_color, wind_rim, wind_outline], lead_core if lead else null],
+			_paint.bind(frame, _deflected))
 	var grow := clampf(_age / maxf(grow_duration, 0.01), 0.0, 1.0)
 	visual.scale = Vector2.ONE * lerpf(0.4, 1.0, grow)
 	visual.position = Vector2(0.0, -roundf(float_height / pixel_size) * pixel_size)
@@ -231,7 +263,9 @@ func _paint(frame: int, deflected: bool) -> Image:
 			if dist > 1.0:
 				continue
 			var color := core_color
-			if dist > 1.0 - 1.1 / r:
+			if lead and dist < 0.45:
+				color = lead_core
+			elif dist > 1.0 - 1.1 / r:
 				color = outline
 			elif d.y > r * 0.25 or dist > 0.72:
 				color = rim

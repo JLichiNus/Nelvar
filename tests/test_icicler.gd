@@ -55,9 +55,10 @@ func _run() -> void:
 	await _check_wave()
 	await _check_wall()
 	_check_spawner()
+	await _check_cascade()
 	if is_instance_valid(_world):
 		_world.free()
-	_finish("%d icicler checks; art, hidden, crawl, signal, impact, flying, walk away, prey, firm, stuck, thrust, dodge, close, wave, wall, spawner." % _checks)
+	_finish("%d icicler checks; art, hidden, crawl, signal, impact, flying, walk away, prey, firm, stuck, thrust, dodge, close, wave, wall, spawner, cascade." % _checks)
 
 
 func _add_icicler(at: Vector2, ground: NelvarGround = null, delay := 0.2) -> NelvarIcicler:
@@ -346,3 +347,25 @@ func _check_spawner() -> void:
 			if (node as Node2D).global_position.x >= 300.0:
 				outside += 1
 	_check(count > 0 and outside == 0, "The spawner put %d, %d of them off the ceiling" % [count, outside])
+
+
+## On a late map the fall shakes 2–3 small icicles loose: each with its shadow on the
+## floor from the impact, in a line going away from it, none down yet.
+func _check_cascade() -> void:
+	_fresh_world()
+	_add_player(Vector2.ZERO)
+	var icicler := _add_icicler(Vector2(30, 10))
+	icicler.location_number = 3
+	var fell := await _until(icicler, State.STUCK, 200)
+	var at := icicler.global_position
+	var made := get_nodes_in_group(&"icicler_cascade")
+	var ordered := true
+	var waiting := true
+	var last := 0.0
+	for icicle: Node2D in made:
+		var distance := icicle.global_position.distance_to(at)
+		ordered = ordered and distance > last
+		last = distance
+		waiting = waiting and not icicle.call("has_fallen")
+	_check(fell and made.size() >= 2 and made.size() <= 3 and ordered and waiting,
+		"Cascade: fell %s, %d icicles, in a line %s, waiting %s" % [fell, made.size(), ordered, waiting])

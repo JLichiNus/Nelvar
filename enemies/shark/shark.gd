@@ -19,12 +19,19 @@ extends NelvarEnemy
 ## holds. In the lava it is airborne (is_airborne()): the map's land hazards do not
 ## touch it; pushed off the shore into the lava, it dives unhurt (fall()).
 ##
+## 3. Leap (late maps, is_late()). A player on a floe no wider than leap_width is leapt
+##    over: the fin goes under by one side of the floe, the lava boils there (0.8 s) and
+##    the strip of the leap lies across the floe, locking 0.3 s before; the shark leaps
+##    out and over the floe in an arc to the lava on the other side, hurting whoever is
+##    in the strip as it passes. A wave in the leap knocks it down onto the floe, where it
+##    thrashes linger_time as after a bite; compression holds it as in a lunge.
+##
 ## Where the lava does not lead to its target (a floe across the way, a ford too
 ## shallow), it goes deep and comes up somewhere nearer (DEEP). Before it notices the
 ## player it circles its pool, and now and then bites a Fire Hopper or a resting
 ## Pterodactyl at the lava's edge.
 
-enum State { ROAM, STALK, AMBUSH, BOIL, SURFACE, OUT, DIVE, LUNGE, LINGER, RETURN, DEEP }
+enum State { ROAM, STALK, AMBUSH, BOIL, SURFACE, OUT, DIVE, LUNGE, LINGER, RETURN, DEEP, LEAP }
 enum Pose { FIN_0, FIN_1, FIN_2, BOIL, SURFACE, SPIT, OUT, DIVE, LUNGE, LINGER_0, LINGER_1 }
 
 const DUST_SCRIPT := preload("res://enemies/runner/runner_dust.gd")
@@ -34,6 +41,8 @@ const SPIT_SCENE := preload("res://enemies/shark/magma_spit.tscn")
 const CANVAS := Vector2i(48, 32)
 const PIVOT := Vector2(24.0, 22.0)
 const LAYER_ENEMIES := 8
+## Ways across a floe tried for a leap (half a turn of them).
+const LEAP_DIRECTIONS := 8
 ## Directions tried, in turn, to swim round a floe (radians).
 const STEER_ANGLES: Array[float] = [0.0, 0.45, -0.45, 0.9, -0.9, 1.4, -1.4, 2.0, -2.0]
 ## A shore point by a victim is looked for this many ways round it, at three distances.
@@ -116,6 +125,16 @@ const HIDDEN_STATES: Array[State] = [State.ROAM, State.STALK, State.AMBUSH, Stat
 @export var linger_time: float = 1.2
 @export var return_time: float = 0.4
 
+@export_category("Leap (late maps)")
+## A player on a floe no wider than this (along the leap) is leapt over, no oftener than
+## leap_cooldown; the boil before it, the arc's time and height, its damage.
+@export var leap_width: float = 120.0
+@export var leap_cooldown := Vector2(6.0, 9.0)
+@export var leap_boil_time: float = 0.8
+@export var leap_time: float = 0.5
+@export var leap_height: float = 40.0
+@export var leap_damage: float = 15.0
+
 @export_category("Visual")
 @export_range(1, 8, 1) var pixel_size: int = 3
 @export var outline_color := Color("0d0806")
@@ -182,6 +201,14 @@ var _lunge_edge := Vector2.ZERO
 var _lunge_to := Vector2.ZERO
 var _return_from := Vector2.ZERO
 var _return_to := Vector2.ZERO
+## The leap: the ambush and boil are for one; from and to (lava on either side), the
+## floe's edges between; the player hurt already; its cooldown.
+var _leaping := false
+var _leap_from := Vector2.ZERO
+var _leap_to := Vector2.ZERO
+var _leap_edges: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]
+var _leap_hit := false
+var _leap_cooldown_left := 0.0
 ## Going deep: toward what, and whether it has already moved to where it comes up.
 var _deep_toward := Vector2.ZERO
 var _deep_moved := false
@@ -254,6 +281,7 @@ func _physics_process(delta: float) -> void:
 		_bite_cooldown_left -= delta
 		_attack_lock_left -= delta
 		_hunt_left -= delta
+		_leap_cooldown_left -= delta
 		if _in_lava_state() and _state != State.DEEP and _depth(global_position) < 0.0:
 			# A sunk stone came up over it.
 			_go_deep(_target if _target != Vector2.INF else global_position)
@@ -288,6 +316,8 @@ func _physics_process(delta: float) -> void:
 				_update_return()
 			State.DEEP:
 				_update_deep()
+			State.LEAP:
+				_update_leap()
 	_move(delta)
 	_hiss_shots()
 
@@ -326,9 +356,12 @@ func _on_hurt() -> void:
 		_wake()
 
 
-# A wave before the spit knocks it out of the shark: it dives without it.
+# A wave before the spit knocks it out of the shark: it dives without it. In a leap it is
+# knocked down where it is: onto the floe (thrashing) or into the lava.
 func _on_knockback() -> void:
-	if _state == State.SURFACE:
+	if _state == State.LEAP:
+		_knock_down()
+	elif _state == State.SURFACE:
 		_spit_cooldown_left = randf_range(spit_cooldown.x, spit_cooldown.y)
 		_enter(State.DIVE, dive_time)
 
@@ -345,7 +378,7 @@ func _on_hold() -> void:
 			_enter(State.OUT, out_time)
 		State.DIVE:
 			_enter(State.OUT, out_time)
-		State.LUNGE, State.RETURN:
+		State.LUNGE, State.RETURN, State.LEAP:
 			_mark.clear()
 			_lift = 0.0
 			_bite_cooldown_left = randf_range(bite_cooldown.x, bite_cooldown.y)
@@ -420,7 +453,8 @@ func _enter(state_to: State, time: float = 0.0) -> void:
 
 
 func _in_lava_state() -> bool:
-	return _state != State.LUNGE and _state != State.LINGER and _state != State.RETURN
+	return _state != State.LUNGE and _state != State.LINGER and _state != State.RETURN \
+		and _state != State.LEAP
 
 
 ## How deep the lava is at the point (no map: lava everywhere).
@@ -460,6 +494,7 @@ func _go_roam() -> void:
 
 func _after_attack() -> void:
 	_victim = null
+	_leaping = false
 	if _alerted and _player_alive() and _player.global_position.distance_squared_to(global_position) \
 			< forget_range * forget_range:
 		_retarget_left = 0.0
@@ -552,6 +587,10 @@ func _update_stalk(delta: float) -> void:
 	if _search_left <= 0.0:
 		_search_left = bite_search_time
 		if _bite_cooldown_left <= 0.0 and _can_attack() and _on_foot(_player):
+			if is_late() and _leap_cooldown_left <= 0.0 and _plan_leap(_player.global_position):
+				_ambush(_player, _leap_from)
+				_leaping = true
+				return
 			var shore := _shore_near(_player.global_position)
 			if shore != Vector2.INF:
 				_ambush(_player, shore)
@@ -625,12 +664,14 @@ func _update_ambush(delta: float) -> void:
 	if _search_left <= 0.0:
 		_search_left = bite_search_time
 		var shore := _shore_near(_victim.global_position)
+		if _leaping:
+			shore = _leap_from if _plan_leap(_victim.global_position) else Vector2.INF
 		if shore == Vector2.INF or _state_time <= 0.0:
 			_after_attack()
 			return
 		_shore = shore
 		_target = shore
-	if _victim.global_position.distance_to(_shore) > bite_reach + 40.0:
+	if _victim.global_position.distance_to(_shore) > (leap_width + swim_margin * 2.0 if _leaping else bite_reach) + 40.0:
 		_after_attack()
 		return
 	var to := _shore - global_position
@@ -649,9 +690,12 @@ func _submerged() -> bool:
 
 func _start_boil(bite: bool) -> void:
 	_bite = bite
-	_enter(State.BOIL, bite_boil_time if bite else boil_time)
+	_enter(State.BOIL, (leap_boil_time if _leaping else bite_boil_time) if bite else boil_time)
 	_kick(Vector2(0.15, -0.12))
-	if bite:
+	if bite and _leaping:
+		_aim_dir = (_leap_to - _leap_from).normalized()
+		_facing = signf(_aim_dir.x) if absf(_aim_dir.x) > 0.1 else _facing
+	elif bite:
 		_aim_dir = (_victim.global_position - global_position).normalized()
 		_facing = signf(_aim_dir.x) if absf(_aim_dir.x) > 0.1 else _facing
 		_plan_lunge()
@@ -674,16 +718,22 @@ func _update_boil(delta: float) -> void:
 			_after_attack()
 			return
 		var locked := _state_time <= aim_lock_time
-		if not locked:
+		if _leaping:
+			_boil.stretch = _aim_dir
+			_mark.show_strip(_leap_edges[0], _leap_edges[1], progress, locked)
+		elif not locked:
 			var wanted := (_victim.global_position - global_position).angle()
 			_aim_dir = Vector2.from_angle(rotate_toward(_aim_dir.angle(), wanted, aim_turn_speed * delta))
 			_plan_lunge()
-		_boil.stretch = _aim_dir
-		_mark.show_strip(_lunge_edge, _lunge_to, progress, locked)
+		if not _leaping:
+			_boil.stretch = _aim_dir
+			_mark.show_strip(_lunge_edge, _lunge_to, progress, locked)
 	if _state_time > 0.0:
 		return
 	_boil.stop()
-	if _bite:
+	if _bite and _leaping:
+		_leap()
+	elif _bite:
 		_lunge()
 	else:
 		_kick(Vector2(-0.2, 0.25))
@@ -694,6 +744,8 @@ func _cancel_boil() -> void:
 	_boil.stop()
 	_mark.clear()
 	_fade_out(boil_sound, 0.1)
+	if _leaping:
+		_leap_cooldown_left = randf_range(leap_cooldown.x, leap_cooldown.y)
 	if _bite:
 		_bite_cooldown_left = randf_range(bite_cooldown.x, bite_cooldown.y)
 	else:
@@ -809,6 +861,102 @@ func _update_linger(delta: float) -> void:
 		return
 	if _state_time <= 0.0:
 		_start_return()
+
+
+# --- the leap over a floe (late maps) ---------------------------------------------
+
+## A way across the floe `at` stands on, no wider than leap_width, with lava deep enough
+## on both sides: _leap_from (the side nearer the shark), _leap_to and the floe's edges
+## between. The narrowest of LEAP_DIRECTIONS; false when `at` is not on such a floe.
+func _plan_leap(at: Vector2) -> bool:
+	if _depth(at) > 0.0:
+		return false
+	var best := INF
+	for i in LEAP_DIRECTIONS:
+		var way := Vector2.from_angle(PI * i / LEAP_DIRECTIONS)
+		var ahead := _edge_along(at, way)
+		var behind := _edge_along(at, -way)
+		if ahead == Vector2.INF or behind == Vector2.INF:
+			continue
+		var width := ahead.distance_to(behind)
+		var out_ahead := ahead + way * (swim_margin + 10.0)
+		var out_behind := behind - way * (swim_margin + 10.0)
+		if width >= best or _depth(out_ahead) < swim_margin or _depth(out_behind) < swim_margin:
+			continue
+		best = width
+		var near_ahead := out_ahead.distance_squared_to(global_position) < out_behind.distance_squared_to(global_position)
+		_leap_from = out_ahead if near_ahead else out_behind
+		_leap_to = out_behind if near_ahead else out_ahead
+		_leap_edges[0] = ahead if near_ahead else behind
+		_leap_edges[1] = behind if near_ahead else ahead
+	return best < INF
+
+
+## The lava's edge from `at` along `way`, no further than leap_width (Vector2.INF: none).
+func _edge_along(at: Vector2, way: Vector2) -> Vector2:
+	var d := 4.0
+	while d <= leap_width:
+		if _depth(at + way * d) > 0.0:
+			return at + way * d
+		d += 4.0
+	return Vector2.INF
+
+
+func _leap() -> void:
+	_leap_hit = false
+	_lunge_from = global_position
+	_return_to = _leap_to
+	_mark.clear()
+	_enter(State.LEAP, leap_time)
+	_kick(Vector2(0.3, -0.25))
+	NelvarOneShotSound.play(get_parent(), lunge_stream, global_position, -1.0, randf_range(0.85, 0.95), 0.0)
+	wake.ring(global_position, 0.4, true)
+	for i in 8:
+		var way := _aim_dir.rotated(randf_range(-1.2, 1.2))
+		_dust.emit(global_position + way * 8.0, way * randf_range(80.0, 180.0) + Vector2(0, -60),
+			[seam_color, mouth_color, wake_crest][i % 3], randf_range(0.3, 0.55), 1, -200.0)
+
+
+## The arc over the floe: whoever is in the strip as it passes over is hurt, once; down in
+## the lava on the far side it is under again.
+func _update_leap() -> void:
+	var t := clampf(1.0 - _state_time / maxf(_state_length, 0.01), 0.0, 1.0)
+	var before := global_position
+	global_position = _lunge_from.lerp(_leap_to, t)
+	_lift = sin(PI * t) * leap_height
+	var player := _player as NelvarPlayer
+	if not _leap_hit and player != null and _on_foot(player):
+		var closest := Geometry2D.get_closest_point_to_segment(player.global_position, before, global_position)
+		if closest.distance_to(player.global_position) < lunge_width * 0.5 + NelvarPlayer.BODY_RADIUS:
+			_leap_hit = true
+			player.take_damage(leap_damage, global_position)
+	if t < 1.0:
+		return
+	_leap_cooldown_left = randf_range(leap_cooldown.x, leap_cooldown.y)
+	_bite_cooldown_left = randf_range(bite_cooldown.x, bite_cooldown.y)
+	_land_from_leap()
+
+
+## Down from a leap (its end or a wave): into the lava, or onto the floe to thrash there.
+func _land_from_leap() -> void:
+	_leaping = false
+	_lift = 0.0
+	if _depth(global_position) > 0.0:
+		_splash_in()
+		return
+	_aim_dir = (_leap_to - _lunge_from).normalized()
+	_return_to = _leap_to
+	for i in 6:
+		_dust.emit(global_position + Vector2(randf_range(-20, 20), 0), Vector2(randf_range(-50, 50), randf_range(-40, -10)),
+			Color(0.3, 0.22, 0.18, 0.7), randf_range(0.4, 0.7), 2, 20.0)
+	_enter(State.LINGER, linger_time)
+
+
+## A wave in the leap: it falls where it is.
+func _knock_down() -> void:
+	_leap_cooldown_left = randf_range(leap_cooldown.x, leap_cooldown.y)
+	_kick(Vector2(0.3, -0.3))
+	_land_from_leap()
 
 
 ## Back down the shore into the lava it came from (or the nearest).
@@ -1023,7 +1171,7 @@ func _update_look(delta: float) -> void:
 	if _swim_velocity.length() > 15.0 and absf(_swim_velocity.x) > 8.0 and _in_lava_state() \
 			and _state != State.BOIL:
 		_facing = signf(_swim_velocity.x)
-	elif _state == State.LUNGE or _state == State.LINGER:
+	elif _state == State.LUNGE or _state == State.LINGER or _state == State.LEAP:
 		_facing = signf(_aim_dir.x) if absf(_aim_dir.x) > 0.1 else _facing
 	var beat := int((_anim_time + _phase) * 5.0) % 4
 	var pose: int = [Pose.FIN_0, Pose.FIN_1, Pose.FIN_2, Pose.FIN_1][beat]
@@ -1042,7 +1190,7 @@ func _update_look(delta: float) -> void:
 			pose = Pose.SPIT if _state_length - _state_time < 0.18 else Pose.OUT
 		State.DIVE:
 			pose = Pose.DIVE
-		State.LUNGE:
+		State.LUNGE, State.LEAP:
 			pose = Pose.LUNGE
 		State.LINGER, State.RETURN:
 			pose = [Pose.LINGER_0, Pose.LINGER_1][int(_anim_time * 7.0) % 2]
@@ -1057,7 +1205,8 @@ func _update_look(delta: float) -> void:
 	visual.position = Vector2(shake * pixel_size, -roundf(_lift / pixel_size) * pixel_size)
 	visual.scale = (Vector2.ONE + _pulse) * _appear
 	var swimming := shown and _in_lava_state() and _swim_velocity.length() > 30.0
-	var on_land := _state == State.LUNGE or _state == State.LINGER or _state == State.RETURN
+	var on_land := _state == State.LUNGE or _state == State.LINGER or _state == State.RETURN \
+		or _state == State.LEAP
 	wake.follow(global_position, _swim_velocity, swimming, on_land)
 	if _state == State.AMBUSH and not shown:
 		_ripple_left -= delta

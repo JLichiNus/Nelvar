@@ -22,6 +22,12 @@ extends NelvarEnemy
 ##    stands there open to anything, then rolls it in (RETRACT). Over the lava it does not
 ##    stick: it is rolled in at once.
 ##
+## 6. Tongue and tail (late maps, is_late()). From the moment it catches the player, the
+##    sector of its tail burns on the ground toward them; dragged all the way, the player
+##    takes the tail instead of the jaws: hurt as by the bite and thrown (NelvarPlayer.launch,
+##    a throw: no shove guard holds it) toward the nearest lava (whip_way). Torn off the
+##    tongue (a wave, compression, 30 damage), let go or missed, there is no strike.
+##
 ## A wave in the aim knocks it off (STAGGER) and the shot is lost; compression cancels the
 ## shot. On the tongue a wave or compression tears it off at once, and so does 30 damage
 ## of anything: it staggers. Pushed into the lava it dives like the little salamanders do
@@ -137,6 +143,15 @@ const NAV_STEPS: Array[Vector2i] = [
 @export var whip_lava_turn_degrees: float = 50.0
 @export var whip_lava_reach: float = 90.0
 
+@export_category("Tongue and tail (late maps)")
+## The tail's sector grows this long from the catch (then burns whole till the strike).
+@export var combo_warn: float = 0.4
+## The strike's damage (instead of the bite's) and the throw: its speed, height and time.
+@export var combo_damage: float = 14.0
+@export var combo_throw_speed: float = 260.0
+@export var combo_throw_height: float = 24.0
+@export var combo_throw_time: float = 0.35
+
 @export_category("Miss")
 @export var stuck_time: float = 1.0
 @export var retract_time: float = 0.3
@@ -247,6 +262,9 @@ var _recoil_dir := Vector2.RIGHT
 ## The whip: the way to the player it swings at, and the time till the next.
 var _whip_dir := Vector2.RIGHT
 var _whip_cooldown_left := 0.0
+## Late: the player on the tongue will be whipped once bitten; how long since the catch.
+var _combo := false
+var _combo_time := 0.0
 var _leap_from := Vector2.ZERO
 var _leap_to := Vector2.ZERO
 var _hop := 0.0
@@ -474,6 +492,10 @@ func _enter(state_to: State, time: float = 0.0) -> void:
 	_state = state_to
 	_state_time = time
 	_state_length = time
+	# Off the tongue without the bite (torn off, let go, lost): no whip after it.
+	if _combo and state_to != State.LATCH and state_to != State.PULL:
+		_combo = false
+		_whip_mark.clear()
 
 
 func _progress() -> float:
@@ -1111,6 +1133,19 @@ func _latch() -> void:
 	_kick(Vector2(-0.2, 0.22))
 	NelvarOneShotSound.play(get_parent(), stick_stream, global_position, -1.0, randf_range(1.05, 1.15), 0.0)
 	_enter(State.LATCH, latch_time)
+	_combo = is_late()
+	_combo_time = 0.0
+	if _combo:
+		_show_combo(0.0)
+
+
+## The tail's sector toward the player on the tongue (late maps), `delta` on from the last.
+func _show_combo(delta: float) -> void:
+	if not _combo:
+		return
+	_combo_time += delta
+	_whip_dir = _aim_dir
+	_whip_mark.show_sector(global_position, _whip_dir, _combo_time / maxf(combo_warn, 0.01))
 
 
 ## The player the tongue holds, or null when it holds no one any more.
@@ -1121,7 +1156,7 @@ func _held_player() -> NelvarPlayer:
 	return null
 
 
-func _update_latch(_delta: float) -> void:
+func _update_latch(delta: float) -> void:
 	_move_velocity = Vector2.ZERO
 	var player := _held_player()
 	if player == null:
@@ -1129,6 +1164,7 @@ func _update_latch(_delta: float) -> void:
 		return
 	player.drag(Vector2.ZERO)
 	_aim_toward(player.global_position)
+	_show_combo(delta)
 	_tongue.show_tongue(mouth_toward(_aim_dir), player.global_position)
 	if _state_time <= 0.0:
 		_stall_from = player.global_position
@@ -1144,6 +1180,7 @@ func _update_pull(delta: float) -> void:
 		_lost_hold()
 		return
 	_aim_toward(player.global_position)
+	_show_combo(delta)
 	var mouth := mouth_toward(_aim_dir)
 	var to := mouth - player.global_position
 	if to.length() <= bite_distance:
@@ -1176,11 +1213,30 @@ func _lost_hold() -> void:
 
 
 func _bite(player: NelvarPlayer) -> void:
+	if _combo:
+		_tail_strike(player)
+		return
 	player.take_damage(bite_damage, global_position)
 	player.untether()
 	NelvarOneShotSound.play(get_parent(), bite_stream, global_position, -1.0, randf_range(0.95, 1.05), 0.0)
 	_kick(Vector2(0.25, -0.2))
 	_recoil(player.global_position)
+
+
+## Late: at its mouth the player takes the tail, its sector burning since the catch:
+## hurt, thrown toward the nearest lava, let go. It stands whip_recover after, open.
+func _tail_strike(player: NelvarPlayer) -> void:
+	_combo = false
+	_tongue.clear()
+	_retract_from = Vector2.INF
+	_tongue_cooldown_left = randf_range(tongue_cooldown.x, tongue_cooldown.y)
+	_whip_cooldown_left = whip_cooldown
+	_whip_mark.strike()
+	_kick(Vector2(0.2, -0.15))
+	NelvarOneShotSound.play(get_parent(), snap_stream, global_position, -2.0, randf_range(0.75, 0.85), 0.0)
+	player.take_damage(combo_damage, global_position)
+	player.launch(whip_way(player.global_position) * combo_throw_speed, combo_throw_height, combo_throw_time)
+	_enter(State.WHIP, whip_recover)
 
 
 ## Lets go of a player it cannot pull any further (stuck on a stone, or too long).

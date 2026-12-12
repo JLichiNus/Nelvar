@@ -3,7 +3,8 @@ extends RefCounted
 ## The Snowballs that came together (NelvarSnowball): one crowd. It notices the player as
 ## one, hands each Snowball its place on a ring round the player (from different sides,
 ## like the ants' SLOTS), keeps the throws and the stabs in turn, and makes three of
-## them huddle and stick into a clump now and then.
+## them huddle and stick into a clump now and then. On a late map it throws a volley now
+## and then: every one ready on the ring at once (NelvarSnowball.start_volley).
 ##
 ## A band has no node of its own: its first living member ticks it every physics frame
 ## (tick()). Its numbers are that member's exports.
@@ -40,6 +41,8 @@ var _check_left := HUDDLE_CHECK
 var _patrol_wait := 0.0
 var _roll_left := 0.0
 var _mark: NelvarHuddleMark
+## Seconds till the next volley may come (a late map).
+var _volley_left := 0.0
 
 
 func join(snowball: NelvarSnowball) -> void:
@@ -78,6 +81,7 @@ func alert() -> void:
 	if player != null:
 		_base_angle = (_center() - player.global_position).angle()
 	huddle_cooldown = maxf(huddle_cooldown, _numbers().huddle_after_notice)
+	_volley_left = _numbers().volley_cooldown * 0.5
 	for member in members:
 		if is_instance_valid(member):
 			member.wake()
@@ -108,6 +112,10 @@ func tick(snowball: NelvarSnowball, delta: float) -> void:
 		if huddle_left <= 0.0:
 			_stick()
 		return
+	if alerted:
+		_volley_left -= delta
+		if _volley_left <= 0.0:
+			try_volley()
 	if not gathering.is_empty():
 		_gather_left -= delta
 		if _gather_left <= 0.0:
@@ -162,6 +170,27 @@ func claim_stab(snowball: NelvarSnowball) -> bool:
 		if is_instance_valid(member) and member != snowball and member.is_stabbing():
 			stabbing += 1
 	return stabbing < _numbers().max_stabbers
+
+
+## A volley, on a late map: every one ready on the ring (NelvarSnowball.can_volley) aims at
+## once, if there are volley_least of them; then not again for volley_cooldown. Too few:
+## it asks again in a second.
+func try_volley() -> bool:
+	var numbers := _numbers()
+	if numbers == null or not numbers.is_late():
+		_volley_left = 1.0
+		return false
+	var ready: Array[NelvarSnowball] = []
+	for member in members:
+		if is_instance_valid(member) and not member.is_dead() and member.can_volley():
+			ready.append(member)
+	if ready.size() < numbers.volley_least:
+		_volley_left = 1.0
+		return false
+	_volley_left = numbers.volley_cooldown
+	for member in ready:
+		member.start_volley()
+	return true
 
 
 # --- the huddle and the clump ----------------------------------------------------

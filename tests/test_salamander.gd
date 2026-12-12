@@ -52,9 +52,10 @@ func _run() -> void:
 	await _check_stuck()
 	await _check_lava()
 	await _check_death()
+	await _check_combo()
 	if is_instance_valid(_world):
 		_world.free()
-	_finish("%d salamander checks; art, signal, step aside, flight, guard, drag, place, bite, breaks, whip, miss, lava, death."
+	_finish("%d salamander checks; art, signal, step aside, flight, guard, drag, place, bite, breaks, whip, miss, lava, death, tongue and tail."
 		% _checks)
 
 
@@ -306,3 +307,21 @@ func _check_death() -> void:
 	salamander.take_damage(salamander.max_health)
 	_check(salamander.is_dead() and player.level_kills == kills + 1, "Its death was not counted")
 	_check(not player.is_tethered(), "Its death did not let the player go")
+
+
+# Late, the player dragged all the way takes the tail instead of the jaws, its sector shown
+# from the pull: hurt, let go and thrown off.
+func _check_combo() -> void:
+	var made: Array = _facing()
+	var player: NelvarPlayer = made[0]
+	var salamander: NelvarSalamander = made[1]
+	salamander.location_number = 3
+	var pulled := await _until(salamander, State.PULL, 180)
+	var warned := salamander._whip_mark._shown
+	var health := player.health
+	var whipped := await _until(salamander, State.WHIP, 90)
+	var thrown := player.is_launched() and not player.is_tethered()
+	_check(pulled and warned and whipped and thrown
+			and is_equal_approx(health - player.health, salamander.combo_damage),
+		"Tongue and tail: pulled %s, sector %s, strike %s, thrown %s, took %.1f health" % [pulled, warned,
+			whipped, thrown, health - player.health])

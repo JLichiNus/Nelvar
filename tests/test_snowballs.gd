@@ -35,9 +35,10 @@ func _run() -> void:
 	await _check_wall()
 	await _check_kills()
 	await _check_spawner()
+	await _check_volley()
 	if is_instance_valid(_world):
 		_world.free()
-	_finish("%d snowball checks; art, dodge, aim, throw, step, icicle, stab, clump, wave, wall, kills, spawner."
+	_finish("%d snowball checks; art, dodge, aim, throw, step, icicle, stab, clump, wave, wall, kills, spawner, volley."
 		% _checks)
 
 
@@ -348,3 +349,30 @@ func _check_spawner() -> void:
 	_add_snowball(Vector2(-300, 0))
 	await _wait_frames(1)
 	_check(clump != null and spawner._alive_count() == 4, "The spawner counted %d, not 4" % spawner._alive_count())
+
+
+## On a late map a band on its ring throws a volley: every one of it aims at once and they
+## all throw together.
+func _check_volley() -> void:
+	_fresh_world()
+	_add_player(Vector2.ZERO)
+	var band: Array[NelvarEnemy] = []
+	for i in 4:
+		var snowball := _add_snowball(Vector2.from_angle(TAU * i / 4.0 + 0.3) * 200.0)
+		snowball.location_number = 3
+		band.append(snowball)
+	band[0].gather(band)
+	await _wait_frames(2)
+	var first := band[0] as NelvarSnowball
+	first.band.alert()
+	await _wait_frames(2)
+	first.band._volley_left = 0.0
+	await _wait_frames(2)
+	var aiming := 0
+	for snowball: NelvarSnowball in band:
+		aiming += 1 if snowball.is_in_volley() else 0
+	await _wait_frames(int(first.volley_time * 60.0) + 2)
+	var icicles := 0
+	for node in _world.get_children():
+		icicles += 1 if node is NelvarIcicle else 0
+	_check(aiming == 4 and icicles == 4, "Volley: %d of 4 aimed at once, %d icicles flew" % [aiming, icicles])

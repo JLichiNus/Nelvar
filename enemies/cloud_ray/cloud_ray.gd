@@ -15,6 +15,11 @@ extends NelvarEnemy
 ##    (0.8 s), and it sweeps low along the edge past the player, a wing over the brink:
 ##    harmless, a window for close attacks. Compression holds it there (can_be_held()).
 ##
+## On a late map (is_late()) the last clot of a volley is aimed ahead (lead_*): where the
+## player will be in lead_time, walking on as they walk now. It is bigger, with a dark core,
+## and a cross shows on the ground where it is aimed from the moment it is shot: a sharp
+## turn or a stop takes the player out of its way. A wave bats it back like the others.
+##
 ## A wave over the clouds drives it away from the island (out, never toward the land),
 ## breaks off its volley and keeps it from shooting for scare_time; it bats its clots
 ## back. With the player away from every brink it drifts under the clouds off the nearest
@@ -87,6 +92,15 @@ const SHADOW_FALL := Vector2(-0.45, 0.6)
 @export var bolt_radius: float = 8.0
 @export var bolt_damage: float = 8.0
 @export var deflected_damage: float = 15.0
+
+@export_category("Lead clot")
+## On a late map the volley's last clot is aimed where the player will be this many seconds
+## on, at their present velocity…
+@export var lead_time: float = 0.5
+## …no nearer to the ray than this (else straight at the player)…
+@export var lead_min_distance: float = 80.0
+## …and is this much bigger than the others.
+@export var lead_radius_scale: float = 1.4
 
 @export_category("Pass")
 @export var volleys_before_pass: int = 2
@@ -572,7 +586,8 @@ func _update_volley(delta: float) -> void:
 		_enter(State.HOVER, hover_time)
 
 
-## A clot straight at where the player is now.
+## A clot straight at where the player is now; on a late map the volley's last one at
+## where they will be (lead_target()), bigger, its aim crossed on the ground.
 func _fire() -> void:
 	var parent := get_parent()
 	if parent == null:
@@ -584,11 +599,29 @@ func _fire() -> void:
 	bolt.damage = bolt_damage
 	bolt.deflected_damage = deflected_damage
 	bolt.float_height = hover_height
+	var way := _heading
+	if _shots_left == 1 and is_late() and _player_alive():
+		var aim := lead_target()
+		way = (aim - global_position).normalized()
+		bolt.lead = true
+		bolt.mark_at = aim
+		bolt.radius = bolt_radius * lead_radius_scale
 	parent.add_child(bolt)
-	bolt.launch(global_position, _heading)
+	bolt.launch(global_position, way)
 	_recoil = -_heading * 2.0
 	_kick(Vector2(-0.15, 0.12))
 	NelvarOneShotSound.play(parent, shot_stream, global_position, -3.0, randf_range(0.95, 1.08), 0.0)
+
+
+## Where the player will be in lead_time at their present velocity; the player themself
+## when that is nearer to the ray than lead_min_distance.
+func lead_target() -> Vector2:
+	var at := _player.global_position
+	var body := _player as CharacterBody2D
+	var ahead := at + (body.velocity * lead_time if body != null else Vector2.ZERO)
+	if ahead.distance_to(global_position) < lead_min_distance:
+		return at
+	return ahead
 
 
 func _dive() -> void:

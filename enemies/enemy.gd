@@ -17,6 +17,8 @@ extends CharacterBody2D
 const LETHAL_DAMAGE := 10000.0
 ## Let out of a web (snare()), it is not caught by one again for this long: time to walk out.
 const SNARE_GUARD := 3.0
+## The map number from which the late moves open by default (GDD §6.2: maps 3 and 4).
+const LATE_FROM := 3
 
 @export_category("Health")
 @export var max_health: float = 40.0
@@ -52,6 +54,12 @@ const SNARE_GUARD := 3.0
 ## What is underfoot (the spawner gives the map's ground); null — no map (the test
 ## arena): open ground everywhere.
 var ground: NelvarGround
+## The map's number in the run, from 1 (the spawner or the map passes it); 0: the player's
+## run counts it (NelvarRunState.map_number_of). Late maps open new moves (is_late()), and a
+## mini-boss's health grows with it.
+var location_number := 0
+## The map number from which its late moves open (GDD §6.2).
+var late_from := LATE_FROM
 var health: float
 var _dead := false
 ## Held still by anything (compression or a web): the longer of the two. The enemies read
@@ -278,6 +286,20 @@ func is_hidden() -> bool:
 ## Ray is caught only on its pass along the edge).
 func can_be_held() -> bool:
 	return not is_hidden()
+
+
+## The map's number in the run, from 1: as the spawner or the map set it, else the
+## player's run's visits (1 outside a run).
+func map_number() -> int:
+	if location_number > 0:
+		return location_number
+	_seek_player()
+	return NelvarRunState.map_number_of(_player)
+
+
+## On a late map (map_number() from late_from on): the moves of the late maps are open.
+func is_late() -> bool:
+	return map_number() >= late_from
 
 
 ## How many of the spawner's enemies it stands for (NelvarEnemySpawner counts these, not

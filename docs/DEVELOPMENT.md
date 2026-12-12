@@ -53,7 +53,9 @@ few seconds; the mouse wheel scrolls them back while the console is open.
   maximum); `remove` and `set` pass armor and invulnerability;
 - `/god [on|off]`, `/cooldowns reset|off|on`, `/level set|add <n>`;
 - `/spawn <enemy> [count]` (at the cursor, on the map's ground), `/kill [enemy|boss]`
-  (without an argument every enemy but the bosses: the One and a mini-boss), `/spawner on|off`.
+  (without an argument every enemy but the bosses: the One and a mini-boss), `/spawner on|off`,
+  `/map [n]` (the map's number the spawner and every living enemy but a mini-boss play by:
+  the crowd of that map and, from 3, the late moves; `/spawn` puts enemies with it).
   `rhino` is the Rhino Beetle, `jelly` the Sky Jelly and `giant` the Fire Giant, in its fight at once with its bar
   and no lair (it neither caps the Rejection nor joins the objectives); `/miniboss kill` kills the map's mini-boss
   (or one called up) as if in the fight, reward and all, to try the way on without it. `hopper` is the
@@ -469,6 +471,16 @@ walkable ground around the player, away from trunks and rocks. Weights, caps
 and behaviour are in `GDD.md` §4.
 The spawner counts heads, not nodes (`NelvarEnemy.head_count()`, 1 by default): a
 Snowball clump is three, so breaking it takes nobody over `max_alive` or its kind's cap.
+The crowd grows with the map's number in the run (`GDD.md` §6.2), not the reality:
+`max_alive_by_map`, `spawn_interval_by_map` and `initial_count_by_map` (15/17/20/23,
+2.5/2.2/1.9/1.6 s, 25/27/30/33 for maps 1–4, the last row past them) scale the spawner's
+own numbers as shares of their first row, and every kind's own cap grows as `max_alive`
+does (`cap_of`, rounded). The map gives its spawner its number from the visit
+(`location_number`, `visit.number + 1`: a map made ahead knows it already); without one the
+player's run counts it (`NelvarRunState.map_number_of`). The spawner passes it to every
+enemy it puts (`NelvarEnemy.location_number`); one put otherwise asks the run.
+`NelvarEnemy.is_late()` (map number from `late_from`, 3 by default) opens the enemies'
+late moves; a mini-boss's health grows with the same `map_number()`.
 A pointed shot (the LMB wind shot) calls `take_shot(amount, from, direction)` when the
 target has it (`NelvarEnemy` and `NelvarEnemyHurtbox` do: by default it is `take_damage`), so
 an enemy can tell a shot from a blow. `is_overhead()` (false by default) says an enemy is out
@@ -488,7 +500,11 @@ of reach of blows at arm's length: the Devourer's flame swipe and ash trail pass
   fewer than `max_active` of the kind alive; it is chosen at the start of a longer
   windup (`effect_windup`), and from then a mark (`NelvarHopperMark`, or the blot's
   own cracks) shows where and how wide, follows a push and goes if the jump breaks
-  off. The red `hopper.tscn` without a landing is left to the console and the tests;
+  off. On a late map a natural landing is followed, at `double_jump_chance` (0.4), by a
+  second jump `double_jump_reach` (half) as long after a `double_jump_pause` (0.25 s) sit,
+  with a dim mark down from the first landing (the element's own if the first was a landing
+  jump); a push in the jump or the sit, compression and roots call it off.
+  The red `hopper.tscn` without a landing is left to the console and the tests;
   the test arena brings the four elemental ones. Slows go through
   `NelvarPlayer.slow_down()`: the strongest of a frame wins.
 - **Свистун** (`enemies/whistler/`) — a hollow sack of dry reed rooted in the

@@ -33,9 +33,10 @@ func _run() -> void:
 	await _check_hold()
 	await _check_clouds()
 	await _check_count()
+	await _check_path()
 	_release()
 	_world.free()
-	_finish("%d mushroom checks; disguise, wake, volley, walk-off, shot, cloud up close, sleeper, hold, clouds, count." % _checks)
+	_finish("%d mushroom checks; disguise, wake, volley, walk-off, shot, cloud up close, sleeper, hold, clouds, count, path." % _checks)
 
 
 func _add_mushroom(at: Vector2) -> NelvarMushroom:
@@ -297,3 +298,33 @@ func _check_count() -> void:
 			popped += 1
 	_check(head == 0 and kills[0] == 1 and popped == 3 and _cloud_count() >= before + 3,
 		"Count: head %d, kills %d, sprouts popped after its death %d" % [head, kills[0], popped])
+
+
+## On a late map a path volley lays 3–4 sprouts on the line from it through the player,
+## popping one after another outward.
+func _check_path() -> void:
+	_fresh_world()
+	var mushroom := _add_mushroom(Vector2.ZERO)
+	mushroom.volley_gap = Vector2(30, 30)
+	mushroom.location_number = 3
+	mushroom.path_chance = 1.0
+	_add_player(Vector2(260, 130))
+	await _wait_frames(2)
+	_wake_now(mushroom, 0.0)
+	var frames := 0
+	while mushroom.sprouts().is_empty() and frames < 120:
+		await physics_frame
+		frames += 1
+	var sprouts := mushroom.sprouts().duplicate()
+	var way := Vector2(260, 130).normalized()
+	var off_line := 0
+	var out_of_order := 0
+	for i in sprouts.size():
+		var at: Vector2 = sprouts[i].global_position
+		if absf(way.orthogonal().dot(at)) > NelvarMushroom.STEP:
+			off_line += 1
+		if i > 0 and (way.dot(at) <= way.dot(sprouts[i - 1].global_position)
+				or not is_equal_approx(sprouts[i].fuse - sprouts[i - 1].fuse, mushroom.path_step)):
+			out_of_order += 1
+	_check(sprouts.size() >= 3 and sprouts.size() <= 4 and off_line == 0 and out_of_order == 0,
+		"The path: %d sprouts, %d off the line, %d not popping in turn outward" % [sprouts.size(), off_line, out_of_order])

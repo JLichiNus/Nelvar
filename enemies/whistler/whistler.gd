@@ -9,6 +9,10 @@ extends NelvarEnemy
 ##
 ## The LMB shot bursts a bubble, the RMB wave sends it back (whistler_bubble),
 ## R compression breaks off the breath. Touching it hurts only a little.
+##
+## On a late map (is_late()) about one breath in three (ring_*) is a ring: a longer
+## breath that swells the sack far more than a fan's, then ring_count slower bubbles
+## out every way with gaps to stand in between. Never two rings in a row.
 
 const BUBBLE_SCENE := preload("res://enemies/whistler/whistler_bubble.tscn")
 const TRAIL_SCRIPT := preload("res://fx/wind_projectile_trail.gd")
@@ -24,7 +28,7 @@ const FEET := 16.0
 const MOUTH_HEIGHT := 19.0
 
 enum State { IDLE, INHALE, BLOW, RECOVER }
-enum Pattern { FAN, TRILL }
+enum Pattern { FAN, TRILL, RING }
 enum Eyes { LEFT, CENTER, RIGHT, CLOSED }
 
 @export_category("Attack")
@@ -45,6 +49,16 @@ enum Eyes { LEFT, CENTER, RIGHT, CLOSED }
 @export var bubble_speed: float = 170.0
 @export var trill_bubble_speed: float = 215.0
 @export var bubble_damage: float = 10.0
+
+@export_category("Ring (late maps)")
+## On a late map: the chance a breath is a ring (never after a ring).
+@export_range(0.0, 1.0) var ring_chance: float = 0.33
+@export var ring_count: int = 8
+@export var ring_bubble_speed: float = 140.0
+## A ring's breath: longer than a fan's…
+@export var ring_inhale_duration: float = 1.3
+## …and the sack swells this many times as much.
+@export var ring_swell_depth: float = 1.7
 
 @export_category("Visual")
 ## The art (NelvarWhistlerArt) is painted in these.
@@ -76,6 +90,8 @@ enum Eyes { LEFT, CENTER, RIGHT, CLOSED }
 
 var _state := State.IDLE
 var _pattern := Pattern.FAN
+## How long the breath going on lasts (a ring's is longer).
+var _inhale_length := 0.9
 var _state_time := 0.0
 var _shots_left := 0
 var _shot_time := 0.0
@@ -211,8 +227,12 @@ func _update_recover(delta: float) -> void:
 
 
 func _start_inhale() -> void:
-	_pattern = Pattern.TRILL if randf() < trill_chance else Pattern.FAN
-	_enter(State.INHALE, inhale_duration)
+	if is_late() and _pattern != Pattern.RING and randf() < ring_chance:
+		_pattern = Pattern.RING
+	else:
+		_pattern = Pattern.TRILL if randf() < trill_chance else Pattern.FAN
+	_inhale_length = ring_inhale_duration if _pattern == Pattern.RING else inhale_duration
+	_enter(State.INHALE, _inhale_length)
 	_air_carry = 0.0
 	if inhale_sound.stream != null:
 		inhale_sound.volume_db = 0.0
@@ -220,11 +240,15 @@ func _start_inhale() -> void:
 
 
 func _update_inhale(delta: float) -> void:
-	var progress := 1.0 - clampf(_state_time / maxf(inhale_duration, 0.01), 0.0, 1.0)
+	var progress := 1.0 - clampf(_state_time / maxf(_inhale_length, 0.01), 0.0, 1.0)
 	if _state_time > aim_lock_time:
 		_turn_toward_player(delta, 1.0)
-	# A trill swells less: the breath is spent on three small blows.
-	var depth := 0.75 if _pattern == Pattern.TRILL else 1.0
+	# A trill swells less: the breath is spent on three small blows; a ring far more.
+	var depth := 1.0
+	if _pattern == Pattern.TRILL:
+		depth = 0.75
+	elif _pattern == Pattern.RING:
+		depth = ring_swell_depth
 	_swell = depth * progress * progress * (3.0 - 2.0 * progress)
 	_emit_inhale_air(delta, progress)
 	if _state_time <= 0.0:
@@ -242,6 +266,13 @@ func _start_blow() -> void:
 		NelvarOneShotSound.play(get_parent(), blow_stream, _mouth_position(), -2.0, 1.0, 0.0)
 		_release_breath(1.0, 12)
 		_state_time = 0.3
+	elif _pattern == Pattern.RING:
+		# Every way round, the first straight at the player.
+		for i in ring_count:
+			_shoot(_aim_angle + TAU * i / maxi(ring_count, 1), ring_bubble_speed)
+		NelvarOneShotSound.play(get_parent(), blow_stream, _mouth_position(), 0.0, 0.85, 0.0)
+		_release_breath(1.0, 18)
+		_state_time = 0.35
 	else:
 		_shots_left = trill_count
 		_shot_time = 0.0

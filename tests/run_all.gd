@@ -47,6 +47,7 @@ const TESTS := [
 	["shield_bearer", [], 120],
 	["snowballs", [], 120],
 	["hopper", [], 120],
+	["spawner", [], 60],
 	["ants", [], 120],
 	["devourer", [], 120],
 	["sculptor", [], 120],

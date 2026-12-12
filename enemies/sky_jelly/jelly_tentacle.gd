@@ -44,8 +44,6 @@ enum State { CRAWL, RISE, LASH, REST }
 @export var crawl_stream: AudioStream
 @export var lash_stream: AudioStream
 
-## The map's number in the run (its health grows with it), from 1; 0: 1.
-var location_number := 0
 
 var _state := State.CRAWL
 var _state_time := 0.0
@@ -101,8 +99,8 @@ class Body extends Node2D:
 
 
 func _ready() -> void:
-	var number := maxi(location_number, 1)
-	max_health = base_health * (1.0 + health_growth * (number - 1))
+	# Its health grows with the map's number (NelvarEnemy.map_number(): the jelly passes its own).
+	max_health = base_health * (1.0 + health_growth * (map_number() - 1))
 	super()
 	_facing = Vector2.from_angle(randf() * TAU)
 	_cooldown_left = randf_range(lash_cooldown.x, lash_cooldown.y) * 0.6

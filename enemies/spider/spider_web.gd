@@ -13,6 +13,8 @@ extends Node2D
 ## - The player's wave (a gust wider than a shot) or compression over it tears it: what
 ##   it holds goes free, and a torn web neither slows nor catches until it is mended.
 ## - alarm(): the ground near it, where the spider in the crown above notices the player.
+## - A spider's spit on a late map (spider_spit.gd) lays a small one: `rootless`, gone after
+##   `life` seconds (and soon after it is torn).
 ##
 ## The node stands top_level at the root's foot by the trunk (the hub of the threads); its
 ## outline and the roots are in its own coordinates. The art is painted once per look on
@@ -35,6 +37,8 @@ const DEW := Color("bfe3ec")
 const DEW_SHINE := Color("ffffff")
 ## Torn threads burst in this colour.
 const TEAR_COLOR := Color(0.93, 0.95, 0.95)
+## A web with a life fades away over this long at its end.
+const LIFE_FADE := 0.4
 
 @export var slow: float = 0.35
 @export var trail_slow: float = 0.6
@@ -53,6 +57,10 @@ var roots := PackedVector2Array()
 ## The outline: from the bark along one root, the sagging outer edge, back along the other.
 var polygon := PackedVector2Array()
 var appearance_seed := 0
+## Laid by a spit, not between roots: no roots are painted.
+var rootless := false
+## Seconds it lasts (a spit's web); 0: for good. Torn, it goes at once.
+var life := 0.0
 
 var _torn := false
 var _torn_time := 0.0
@@ -183,11 +191,7 @@ func tear(direction: Vector2 = Vector2.ZERO) -> void:
 	_torn_time = 0.0
 	_weave = 1.0
 	_trail_left = 0.0
-	for enemy in _caught:
-		if is_instance_valid(enemy):
-			enemy.free_snare()
-	_caught.clear()
-	_wraps.queue_redraw()
+	_let_go_all()
 	var parent := get_parent()
 	if parent != null:
 		var push := direction.normalized() * 60.0
@@ -196,6 +200,15 @@ func tear(direction: Vector2 = Vector2.ZERO) -> void:
 			NelvarPixelBurst.spawn(parent, at + push * 0.2, TEAR_COLOR, 6, Vector2(40.0, 110.0), 0.5, 80.0, 140.0)
 		NelvarOneShotSound.play(parent, tear_stream, middle(), -3.0, randf_range(0.95, 1.08), 0.05)
 	_refresh_look()
+
+
+## What it holds goes free.
+func _let_go_all() -> void:
+	for enemy in _caught:
+		if is_instance_valid(enemy):
+			enemy.free_snare()
+	_caught.clear()
+	_wraps.queue_redraw()
 
 
 ## The spider mends it: from torn, the threads come in from the roots (0..1).
@@ -217,6 +230,15 @@ func stop_weave() -> void:
 # --- every frame ----------------------------------------------------------------
 
 func _physics_process(delta: float) -> void:
+	if life > 0.0:
+		life -= delta
+		if _torn:
+			life = minf(life, LIFE_FADE)
+		modulate.a = clampf(life / LIFE_FADE, 0.0, 1.0)
+		if life <= 0.0:
+			_let_go_all()
+			queue_free()
+			return
 	if _torn:
 		_torn_time += delta
 		return
@@ -290,7 +312,7 @@ func _refresh_look() -> void:
 	var step := WEAVE_STEPS if not _torn else floori(_weave * WEAVE_STEPS)
 	if _torn and _weave >= 1.0:
 		step = -1
-	var key := "web|%d|%s|%d" % [appearance_seed, roots, step]
+	var key := "web|%d|%s|%d|%s" % [appearance_seed, roots, step, rootless]
 	if key == _look:
 		return
 	_look = key
@@ -352,8 +374,9 @@ func _paint(step: int) -> Image:
 			var mid := (from + to) * 0.5 + (hub - (from + to) * 0.5) * rng.randf_range(-0.4, -0.1)
 			threads.append([from, mid])
 			threads.append([mid, to])
-	for root in [[a_from, a_to], [b_from, b_to]]:
-		_paint_root(image, root[0], root[1])
+	if not rootless:
+		for root in [[a_from, a_to], [b_from, b_to]]:
+			_paint_root(image, root[0], root[1])
 	for thread: Array in threads:
 		_line(image, thread[0], thread[1], THREAD if step != -1 else THREAD_DIM)
 	if step >= WEAVE_STEPS:

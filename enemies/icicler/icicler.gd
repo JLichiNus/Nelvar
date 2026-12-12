@@ -23,6 +23,12 @@ extends NelvarEnemy
 ##    the player on it; a wall catches the point (WALL_STUCK). Then it gets up (RECOVER).
 ##    A push or compression in the windup breaks it off (STAGGER).
 ##
+## On a late map (is_late()) its fall shakes cascade_count small icicles off the ceiling
+## (cascade_icicle.gd, not enemies): from the impact toward the player, cascade_spacing
+## apart, each with its own growing shadow and snow; they drop one after another
+## (cascade_first, then every cascade_step). A step across the line is enough; a player in
+## flight is not hit. Only over firm floor under its ceiling: the line ends where that ends.
+##
 ## Its origin is the point of its shadow on the floor; the body hangs _height above it.
 ## It never goes back up: after the fall it is a ground enemy till it dies.
 
@@ -48,6 +54,7 @@ const TURN_TIME := 0.25
 ## slanting aim (radians).
 const LANCE_MIDDLE := 24.0
 const LANCE_TILT := 0.9
+const CASCADE_SCRIPT := preload("res://enemies/icicler/cascade_icicle.gd")
 
 @export_category("Ceiling")
 @export var ceiling_height: float = 420.0
@@ -71,6 +78,18 @@ const LANCE_TILT := 0.9
 @export var impact_radius: float = 34.0
 @export var impact_damage: float = 20.0
 @export var prey_damage: float = 30.0
+
+@export_category("Cascade")
+## On a late map the fall shakes this many small icicles loose (from x to y)…
+@export var cascade_count := Vector2i(2, 3)
+## …in a line toward the player this far apart (the first this far from the impact)…
+@export var cascade_spacing: float = 44.0
+## …the first dropping this long after the impact, each next cascade_step later…
+@export var cascade_first: float = 0.55
+@export var cascade_step: float = 0.25
+## …each hurting a player on the ground this near.
+@export var cascade_radius: float = 18.0
+@export var cascade_damage: float = 8.0
 
 @export_category("Stuck")
 @export var stuck_time: float = 3.0
@@ -451,6 +470,8 @@ func _impact() -> void:
 			hit = true
 	_kick(Vector2(0.25, -0.3))
 	var parent := get_parent()
+	if is_late():
+		_shake_cascade()
 	if parent != null:
 		NelvarPixelBurst.spawn(parent, global_position + Vector2(0.0, -6.0), light_color, 10,
 			Vector2(60.0, 170.0), 0.5, 80.0, 420.0)
@@ -458,6 +479,29 @@ func _impact() -> void:
 			Vector2(40.0, 110.0), 0.7, 90.0, 300.0)
 	NelvarOneShotSound.play(parent, impact_stream, global_position, -1.0 if hit else -3.0,
 		randf_range(0.95, 1.05), 0.0)
+
+
+## The small icicles its fall shakes loose (a late map), in a line toward the player (any
+## way when they stand on it), over firm floor under its ceiling. Returns how many.
+func _shake_cascade() -> int:
+	var parent := get_parent()
+	if parent == null:
+		return 0
+	var way := Vector2.from_angle(randf() * TAU)
+	if _player_alive() and _player.global_position.distance_to(global_position) > 8.0:
+		way = global_position.direction_to(_player.global_position)
+	var count := randi_range(cascade_count.x, maxi(cascade_count.x, cascade_count.y))
+	var made := 0
+	for i in count:
+		var at := global_position + way * cascade_spacing * (i + 1)
+		if not _on_ceiling(at) or not _firm(at):
+			break
+		var icicle: CASCADE_SCRIPT = CASCADE_SCRIPT.new()
+		parent.add_child(icicle)
+		icicle.setup(self, at, cascade_first + cascade_step * i, cascade_radius, cascade_damage)
+		icicle.add_to_group(&"icicler_cascade")
+		made += 1
+	return made
 
 
 func _update_stuck() -> void:

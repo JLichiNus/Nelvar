@@ -22,9 +22,10 @@ func _run() -> void:
 	await _check_wave_knocks_down()
 	await _check_hold()
 	await _check_death()
+	await _check_double_dash()
 	if is_instance_valid(_world):
 		_world.free()
-	_finish("%d runner checks; art, chase, dash, skid, wall, bonk, edge, wave, hold, death." % _checks)
+	_finish("%d runner checks; art, chase, dash, skid, wall, bonk, edge, wave, hold, death, double dash." % _checks)
 
 
 func _add_runner(at: Vector2, first_delay: float = 0.05) -> NelvarRunner:
@@ -171,3 +172,21 @@ func _check_death() -> void:
 	_check(not runner.is_in_group(&"enemies"), "A dead Runner stays an enemy")
 	await _wait_frames(int(runner.death_duration * 60.0) + 10)
 	_check(not is_instance_valid(runner), "A dead Runner was not freed")
+
+
+## On a late map a dash that ran its course is followed by a second, shorter windup.
+func _check_double_dash() -> void:
+	_fresh_world()
+	_add_player(Vector2(300, 0))
+	var runner := _add_runner(Vector2(0, -runner_feet()))
+	runner.location_number = 3
+	runner.double_dash_chance = 1.0
+	var dashed := false
+	var second := false
+	for _i in 120:
+		await physics_frame
+		dashed = dashed or runner._state == NelvarRunner.State.DASH
+		if dashed and runner._state == NelvarRunner.State.WINDUP:
+			second = runner._second_dash and runner._windup_length == runner.double_windup
+			break
+	_check(second, "Late Runner: no second windup after its dash (state %d)" % runner._state)

@@ -18,6 +18,11 @@ extends NelvarEnemy
 ## puffballs' (NelvarSporeClouds): the wave drives them onto the enemies; they never hurt it
 ## ("spore_proof").
 ##
+## On a late map (is_late()) a volley is now and then a path (path_*): 3–4 spores in a line
+## from it out through the player, all shown at once, popping one after another outward
+## path_step apart: a wave of clouds runs along the line. A step across it is safe; a shot
+## that pops a sprout early leaves a hole in it.
+##
 ## The first hit on it asleep passes ×2 and stuns it (sleeper_stun, stars, no cloud). The
 ## player gone far for sleep_time: it settles back into a puffball (no second ×2). R
 ## compression holds it and breaks off AIM and PUFF. Rooted: knockback only rocks it.
@@ -70,6 +75,16 @@ enum State { DORMANT, WAKE, AWAKE, AIM, PUFF, DEFLATED, STUNNED, SETTLE }
 @export var sprout_enemy_damage: float = 8.0
 ## A foot this close to a sprout (beyond the body) pops it.
 @export var sprout_step_reach: float = 10.0
+
+@export_category("Path (late maps)")
+## On a late map: the chance a volley is a path.
+@export_range(0.0, 1.0) var path_chance: float = 0.5
+## How many spores a path has (x..y).
+@export var path_count := Vector2i(3, 4)
+## Between two spores of a path, along the line (their clouds just meet).
+@export var path_spacing: float = 80.0
+## Each spore of a path pops this much later than the one before, outward.
+@export var path_step: float = 0.3
 
 @export_category("Cloud up close")
 @export var puff_reach: float = 100.0
@@ -348,7 +363,8 @@ func _let_out() -> void:
 
 
 ## The volley: a spore where the player is and one to each side across the line to them, at
-## once; a spot off the floor (water, a trunk, a puffball, another Mushroom) gets none.
+## once; on a late map now and then a path instead (_path_spots()). A spot off the floor
+## (water, a trunk, a puffball, another Mushroom) gets none.
 func _shoot() -> void:
 	var parent := get_parent()
 	if parent == null or not _player_alive():
@@ -356,12 +372,19 @@ func _shoot() -> void:
 	var at := _player.global_position
 	var across := (at - global_position).normalized().orthogonal()
 	var spots: Array[Vector2] = [at]
-	for i in range(1, spores_per_volley):
-		var side := 1.0 if i % 2 == 1 else -1.0
-		spots.append(at + across * side_offset * side * ceili(i / 2.0))
+	var path := is_late() and randf() < path_chance
+	if path:
+		spots = _path_spots(at)
+	else:
+		for i in range(1, spores_per_volley):
+			var side := 1.0 if i % 2 == 1 else -1.0
+			spots.append(at + across * side_offset * side * ceili(i / 2.0))
 	var clouds := _clouds()
 	var shot := false
-	for spot in spots:
+	# A path's spores share one fuse, each path_step later than the one before it.
+	var fuse := randf_range(sprout_fuse.x, sprout_fuse.y)
+	for index in spots.size():
+		var spot := spots[index]
 		if _sprouts.size() >= max_sprouts:
 			break
 		if ground != null and not ground.can_spawn_at(spot, SPORE_ROOM):
@@ -370,7 +393,7 @@ func _shoot() -> void:
 		sprout.flight_time = flight_time
 		sprout.arc_height = arc_height
 		sprout.grow_time = sprout_grow
-		sprout.fuse = randf_range(sprout_fuse.x, sprout_fuse.y)
+		sprout.fuse = fuse + path_step * index if path else randf_range(sprout_fuse.x, sprout_fuse.y)
 		sprout.warn = sprout_warn
 		sprout.cloud_radius = sprout_cloud_radius
 		sprout.cloud_swell = sprout_cloud_swell
@@ -389,6 +412,17 @@ func _shoot() -> void:
 	if shot:
 		_kick(Vector2(-0.14, 0.2))
 		NelvarOneShotSound.play(parent, shoot_stream, _mouth(), -3.0, randf_range(0.95, 1.05), 0.0)
+
+
+## A path's spots, nearest it first: path_count of them path_spacing apart on the line from
+## it through the player `at`, one before the player, then the player's spot and on past.
+func _path_spots(at: Vector2) -> Array[Vector2]:
+	var way := global_position.direction_to(at)
+	var count := randi_range(path_count.x, maxi(path_count.x, path_count.y))
+	var spots: Array[Vector2] = []
+	for i in count:
+		spots.append(at + way * path_spacing * (i - 1))
+	return spots
 
 
 func _clouds() -> NelvarSporeClouds:

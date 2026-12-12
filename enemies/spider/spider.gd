@@ -20,12 +20,19 @@ extends NelvarEnemy
 ##    and then. A torn web is mended (SPIN) `regrow_delay` after it was torn, while the
 ##    player is far: it comes down over the web and weaves it again from the roots; a hit
 ##    or the player coming near breaks it off.
+## 5. The spit (late maps, is_late()). When the player is not where it bites (no web's
+##    alarm) but within `spit_range` of the perch, it comes halfway down (SPIT,
+##    spit_descend): a pale ring under the player follows them, is fixed and turns warm as a
+##    ball of sticky thread flies to it (spit_flight), and a small web (spit_radius) lies
+##    there for spit_web_life seconds (spider_spit.gd). Halfway down its thread can be
+##    cut; a push or compression before the throw breaks the spit off; the wave and
+##    compression tear the small web like any other.
 ##
 ## The map puts it, not the spawner (head_count() 0). Its origin is the point of its shadow
 ## on the ground; the body hangs _height above it, the collider on the body (on the ground,
 ## at its feet). The webs are their own nodes and stay when it dies.
 
-enum State { PERCH, DESCEND, DROP, HANG, SWING, CLIMB, WAIT, FALL, STUNNED, RUN, SPIN }
+enum State { PERCH, DESCEND, DROP, HANG, SWING, CLIMB, WAIT, FALL, STUNNED, RUN, SPIN, SPIT }
 enum Pose { DESCEND, HANG_0, HANG_1, BITE, FALLEN_0, FALLEN_1, RUN_0, RUN_1, CLIMB, DEATH }
 
 const CANVAS := Vector2i(40, 34)
@@ -40,6 +47,7 @@ const BODY_TOP := 16.0
 const SPIN_DESCEND := 0.8
 ## How near the perch it starts to climb its giant (RUN).
 const PERCH_REACH := 14.0
+const SPIT_SCRIPT := preload("res://enemies/spider/spider_spit.gd")
 
 @export_category("Crown")
 @export var crown_height: float = 520.0
@@ -82,6 +90,19 @@ const PERCH_REACH := 14.0
 @export var spin_retry: float = 10.0
 @export var prey_damage: float = 30.0
 @export var hunt_gap: float = 6.0
+
+@export_category("Spit (late maps)")
+## The player this near the perch (and not by a web) is spat at.
+@export var spit_range: float = 360.0
+## Seconds between two spits (the first comes after a share of it).
+@export var spit_gap := Vector2(5.0, 8.0)
+## Halfway down (to spit_height), the ring under the player following them…
+@export var spit_descend: float = 0.6
+@export var spit_height: float = 260.0
+## …then fixed while the ball flies.
+@export var spit_flight: float = 0.3
+@export var spit_radius: float = 40.0
+@export var spit_web_life: float = 6.0
 
 @export_category("Visual")
 @export_range(1, 8, 1) var pixel_size: int = 3
@@ -140,6 +161,9 @@ var _snap_left := 0.0
 var _snap_height := 0.0
 var _circle_shape: CircleShape2D
 var _thread: NelvarSpiderThread
+## The spit's ring before the throw (null otherwise), and the time till the next spit.
+var _spit: Node2D
+var _spit_left := 0.0
 
 @onready var body: Sprite2D = $Visual/Body
 @onready var shadow_mark: NelvarSpiderShadow = $Shadow
@@ -154,6 +178,7 @@ func _ready() -> void:
 	global_position = perch
 	_phase = randf() * TAU
 	_height = crown_height
+	_spit_left = randf_range(spit_gap.x, spit_gap.y) * 0.4
 	body.scale = Vector2.ONE * pixel_size
 	body.offset = Vector2(CANVAS) * 0.5 - PIVOT
 	_circle_shape = (collision_shape.shape as CircleShape2D).duplicate()
@@ -195,6 +220,7 @@ func _physics_process(delta: float) -> void:
 	_seek_player()
 	_hunt_left -= delta
 	_spin_retry_left -= delta
+	_spit_left -= delta
 	if _hold_left > 0.0:
 		_move_velocity = Vector2.ZERO
 		if _count_hold(delta):
@@ -231,6 +257,8 @@ func _physics_process(delta: float) -> void:
 				_update_run()
 			State.SPIN:
 				_update_spin()
+			State.SPIT:
+				_update_spit()
 	_update_swing(delta)
 	if _grounded:
 		velocity = _move_velocity + _knockback_velocity
@@ -278,6 +306,7 @@ func cut() -> void:
 	if is_dead() or _grounded or not _thread_on():
 		return
 	_abandon_spin(false)
+	_cancel_spit()
 	_locked = false
 	_snap_height = _height
 	_snap_left = 0.35
@@ -305,6 +334,9 @@ func _on_knockback() -> void:
 		State.DESCEND, State.DROP:
 			_locked = false
 			_enter(State.SWING, swing_time)
+		State.SPIT:
+			if _cancel_spit():
+				_enter(State.SWING, swing_time)
 
 
 # Compression: the descent stops (no bite); it hangs where it is.
@@ -317,6 +349,9 @@ func _on_hold() -> void:
 		State.SPIN:
 			_abandon_spin(true)
 			_enter(State.HANG, hang_time)
+		State.SPIT:
+			if _cancel_spit():
+				_enter(State.HANG, hang_time)
 
 
 ## The state it is in (tests and the console).
@@ -366,6 +401,9 @@ func _update_perch() -> void:
 	var player := _alarmed_by()
 	if player != null:
 		_descend(player)
+		return
+	if _spit_due():
+		_begin_spit()
 		return
 	if _hunt_left <= 0.0:
 		var prey := _prey()
@@ -552,6 +590,63 @@ func _update_spin() -> void:
 		_climb()
 
 
+## A late map, its time come, the player on foot within spit_range of the perch.
+func _spit_due() -> bool:
+	if _spit_left > 0.0 or not _player_alive() or not is_late():
+		return false
+	var player := _player as NelvarPlayer
+	if player != null and (player.is_airborne() or player.is_falling()):
+		return false
+	return _player.global_position.distance_to(perch) <= spit_range
+
+
+## Halfway down over the perch, the ring under the player.
+func _begin_spit() -> void:
+	_spit_left = randf_range(spit_gap.x, spit_gap.y)
+	_locked = false
+	_swing = 0.0
+	_swing_speed = 0.0
+	global_position = perch
+	var spit := SPIT_SCRIPT.new()
+	spit.radius = spit_radius
+	spit.web_life = spit_web_life
+	spit.lead = spit_descend + spit_flight
+	spit.color = silk_color
+	spit.dark = ring_dark
+	spit.locked_color = ring_color
+	get_parent().add_child(spit)
+	spit.aim(_player.global_position)
+	_spit = spit
+	NelvarOneShotSound.play(get_parent(), descend_stream, global_position, -6.0, randf_range(1.05, 1.15), 0.0)
+	_enter(State.SPIT, spit_descend + spit_flight)
+
+
+func _update_spit() -> void:
+	var t := clampf((_state_length - _state_time) / maxf(spit_descend, 0.01), 0.0, 1.0)
+	_height = lerpf(crown_height, spit_height, 1.0 - (1.0 - t) * (1.0 - t))
+	if not _locked and is_instance_valid(_spit):
+		if _player_alive():
+			_spit.call(&"aim", _player.global_position)
+		if _state_time <= spit_flight:
+			_locked = true
+			_spit.call(&"throw", body_position(), _state_time)
+			_spit = null
+			_kick(Vector2(0.16, -0.2))
+			NelvarOneShotSound.play(get_parent(), bite_stream, body_position(), -8.0, randf_range(1.2, 1.35), 0.0)
+	if _state_time <= 0.0:
+		_climb()
+
+
+## The spit's ring goes before the throw; true if there was one (a thrown ball lands).
+func _cancel_spit() -> bool:
+	if not is_instance_valid(_spit):
+		_spit = null
+		return false
+	_spit.call(&"cancel")
+	_spit = null
+	return true
+
+
 ## The mending is broken off: the web stays torn; `retry`: not again for spin_retry.
 func _abandon_spin(retry: bool) -> void:
 	if is_instance_valid(_spin_web):
@@ -577,7 +672,7 @@ func _update_swing(delta: float) -> void:
 
 func _thread_on() -> bool:
 	match _state:
-		State.DESCEND, State.DROP, State.HANG, State.SWING:
+		State.DESCEND, State.DROP, State.HANG, State.SWING, State.SPIT:
 			return true
 		State.SPIN, State.CLIMB:
 			return _height <= seen_height
@@ -612,7 +707,7 @@ func _update_look(delta: float) -> void:
 	var tilt := 0.0
 	var bob := 0.0
 	match _state:
-		State.DESCEND:
+		State.DESCEND, State.SPIT:
 			pose = Pose.DESCEND if not _locked else Pose.BITE
 		State.DROP:
 			pose = Pose.BITE
@@ -701,6 +796,7 @@ func _draw_stars() -> void:
 
 
 func _break_off() -> void:
+	_cancel_spit()
 	_locked = false
 	if is_instance_valid(_spin_web):
 		_spin_web.stop_weave()
@@ -709,7 +805,12 @@ func _break_off() -> void:
 
 
 # The thread snaps; the body drops to the ground with its legs curled and fades away.
+func _exit_tree() -> void:
+	_cancel_spit()
+
+
 func _on_death() -> void:
+	_cancel_spit()
 	_move_velocity = Vector2.ZERO
 	_set_pose(Pose.DEATH)
 	stars.queue_redraw()

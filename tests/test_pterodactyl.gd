@@ -6,7 +6,8 @@ extends "res://tests/support/enemy_test.gd"
 ## after); it carries only over firm ground and does not grab by the very edge; high up
 ## no hit, push or hold reaches it; resting a hit hurts it; the pass bites a player in its
 ## lane, not one who stepped aside; resting it is on the ground, and pushed into the lava
-## it is burnt and takes off; its death lets the player go and is counted.
+## it is burnt and takes off; its death lets the player go and is counted. On a late map,
+## circling, it drops a burning rock whose lava comes where the rock's shadow locked.
 ## Run: godot --headless --path . --script tests/test_pterodactyl.gd
 
 const PTERO_SCENE := preload("res://enemies/pterodactyl/pterodactyl.tscn")
@@ -28,6 +29,33 @@ class EdgeGround extends NelvarGround:
 		return -point.x
 
 
+## The crater's lava as the rock asks it (NelvarLavaSplashes.add_blot): it keeps the point.
+class BlotHost extends RefCounted:
+	var points: Array[Vector2] = []
+
+	func can_add_blot() -> bool:
+		return true
+
+	func add_blot(point: Vector2, _radius: float, _warn: float, _by: Node, _damage: float = -1.0) -> Node2D:
+		points.append(point)
+		return null
+
+
+## Firm ground everywhere, the crater's lava host on it.
+class HostGround extends NelvarGround:
+	func fall_at(_point: Vector2) -> int:
+		return NO_DROP
+
+	func can_spawn_at(_point: Vector2, _radius: float) -> bool:
+		return true
+
+	func is_safe_landing(_point: Vector2) -> bool:
+		return true
+
+	func is_firm_drop(_point: Vector2, _radius: float) -> bool:
+		return true
+
+
 func _initialize() -> void:
 	call_deferred("_run")
 
@@ -44,9 +72,10 @@ func _run() -> void:
 	await _check_bite_dodged()
 	await _check_rest()
 	await _check_death()
+	await _check_rock()
 	if is_instance_valid(_world):
 		_world.free()
-	_finish("%d pterodactyl checks; art, signal, walk away, grab, firm, out of reach, flight, bite, dodge, rest, death." % _checks)
+	_finish("%d pterodactyl checks; art, signal, walk away, grab, firm, out of reach, flight, bite, dodge, rest, death, rock." % _checks)
 
 
 ## A Pterodactyl already up and hunting at `at`, its grab ready (or not), its bite not.
@@ -295,3 +324,27 @@ func _check_death() -> void:
 	_check(ptero.is_dead() and player.level_kills == kills + 1, "Its death was not counted")
 	await _landed(player, 60)
 	_check(not player.is_grabbed(), "Its death did not let the player go")
+
+
+# Late, circling, it hangs and drops the rock: the lava comes where the shadow locked, by
+# the player who stood still.
+func _check_rock() -> void:
+	_fresh_world()
+	var ground := HostGround.new()
+	var host := BlotHost.new()
+	ground.landing_host = host
+	var player := _add_player(Vector2.ZERO)
+	var ptero := _add_ptero(Vector2(120, 0), ground)
+	ptero.location_number = 3
+	ptero.circle_time = Vector2(3.0, 3.0)
+	ptero.rock_chance = 1.0
+	ptero._rock_cooldown_left = 0.0
+	var hung := await _until(ptero, State.ROCK, 120)
+	var locked := Vector2.INF
+	for i in 90:
+		if ptero.state() == State.ROCK and is_instance_valid(ptero._rock_shadow):
+			locked = ptero._rock_shadow.global_position
+		await _wait_frames(1)
+	_check(hung and host.points.size() == 1 and host.points[0].distance_to(locked) < 1.0
+			and locked.distance_to(player.global_position) < ptero.rock_radius,
+		"Rock: hung %s, lava at %s, shadow locked at %s" % [hung, host.points, locked])

@@ -35,9 +35,10 @@ func _run() -> void:
 	await _check_hold()
 	await _check_gust()
 	await _check_death()
+	await _check_fan()
 	if is_instance_valid(_world):
 		_world.free()
-	_finish("%d mosquito checks; art, signal, stab, strip, flight, step, sated, splash, digest, thorn, spike, wave, hold, gust, death." % _checks)
+	_finish("%d mosquito checks; art, signal, stab, strip, flight, step, sated, splash, digest, thorn, spike, wave, hold, gust, death, fan." % _checks)
 
 
 func _add_mosquito(at: Vector2) -> NelvarMosquito:
@@ -338,3 +339,20 @@ func _check_death() -> void:
 		"A dead Mosquito stays an enemy or is not counted")
 	await _wait_frames(int(mosquito.death_duration * 60.0) + 10)
 	_check(not is_instance_valid(mosquito), "A dead Mosquito was not freed")
+
+
+# On a late map the shot is a fan: three thorns, their crosses fan_spacing apart.
+func _check_fan() -> void:
+	_fresh_world()
+	_add_player(Vector2(300, 0))
+	var mosquito := _add_mosquito(Vector2.ZERO)
+	mosquito.fly_speed = 0.0
+	mosquito.location_number = 3
+	await _wait_frames(2)
+	mosquito._start_shoot_aim()
+	var ways := mosquito.shot_ways()
+	var reach := mosquito._shot_distance + mosquito.thorn_overshoot
+	var gap := (ways[0] * reach).distance_to(ways[1] * reach) if ways.size() == 3 else 0.0
+	await _wait_frames(ceili((mosquito.shoot_aim_time + mosquito.fan_extra_aim) * 60.0) + 3)
+	_check(_thorns().size() == 3 and absf(gap - mosquito.fan_spacing) < 2.0,
+		"A late shot gave %d thorns, %.0f apart" % [_thorns().size(), gap])

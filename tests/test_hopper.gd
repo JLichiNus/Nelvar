@@ -71,9 +71,10 @@ func _run() -> void:
 	await _check_gust()
 	await _check_spikes()
 	_check_maps()
+	await _check_double_jump()
 	if is_instance_valid(_world):
 		_world.free()
-	_finish("%d hopper checks; art, jumps, unsafe ground, ice, walls, contact, wave, hold, spawn, death; landings: cooldown, mark, resin, gust, spikes, maps." % _checks)
+	_finish("%d hopper checks; art, jumps, unsafe ground, ice, walls, contact, wave, hold, spawn, death; landings: cooldown, mark, resin, gust, spikes, maps; double jump." % _checks)
 
 
 func _add_hopper(at: Vector2, idle: float = IDLE, ground: NelvarGround = null,
@@ -558,3 +559,31 @@ func _check_maps() -> void:
 		var own := "res://enemies/hopper/%s/hopper_%s.tscn" % [maps[path], maps[path]]
 		_check(text.contains(own) and not text.contains("res://enemies/hopper/hopper.tscn"),
 			"%s does not bring the %s hopper only" % [path.get_file(), maps[path]])
+
+
+## On a late map a landing is followed by a second jump half as long, with its mark down
+## from the first landing; on an early map it is not.
+func _check_double_jump() -> void:
+	_fresh_world()
+	var late := _add_hopper(Vector2.ZERO, NEVER)
+	late.location_number = 3
+	late.double_jump_chance = 1.0
+	var early := _add_hopper(Vector2(600.0, 0.0), NEVER)
+	early.double_jump_chance = 1.0
+	for hopper: NelvarHopper in [late, early]:
+		hopper._idle_time_left = 0.05
+	await _wait_takeoff(late)
+	while _jumping(late):
+		await physics_frame
+	var marked := is_instance_valid(late._mark)
+	var second := await _wait_takeoff(late, 30)
+	var length := late._jump_velocity.length() * late.jump_duration
+	var short := length >= late.jump_distance_min * late.double_jump_reach - 1.0 \
+		and length <= late.jump_distance_max * late.double_jump_reach + 1.0
+	var early_again := false
+	for _i in 30:
+		await physics_frame
+		early_again = early_again or (early._second_jump and _jumping(early))
+	_check(second and marked and short and not early_again,
+		"Double jump: late second %s (marked %s, %.0f long), early second %s" % [
+			second, marked, length, early_again])

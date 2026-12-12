@@ -51,10 +51,11 @@ func _run() -> void:
 	await _check_wave()
 	await _check_deflect()
 	await _check_pass()
+	await _check_lead()
 	_check_spawner()
 	if is_instance_valid(_world):
 		_world.free()
-	_finish("%d cloud ray checks; art, hidden, stand, signal, clot, step aside, over the clouds, wave, batted back, pass, spawner." % _checks)
+	_finish("%d cloud ray checks; art, hidden, stand, signal, clot, step aside, over the clouds, wave, batted back, pass, lead clot, spawner." % _checks)
 
 
 ## A fresh world counting the clots shot in it.
@@ -258,3 +259,27 @@ func _check_spawner() -> void:
 			if child.global_position.x < -600.0 or child.global_position.x > -180.0:
 				outside += 1
 	_check(count > 0 and outside == 0, "The spawner brought %d rays, %d off 180–600 in the sky" % [count, outside])
+
+
+## On a late map the volley's last clot is aimed where a walking player will be in
+## lead_time, a cross on the ground there; it is bigger than the others.
+func _check_lead() -> void:
+	_sky_world()
+	var player := _add_player(PLAYER_AT)
+	var ray := _add_ray(Vector2(-220, 0))
+	ray.location_number = 3
+	_press(Vector2.DOWN)
+	await _wait_frames(30)
+	var bolts: Array[NelvarCloudBolt] = []
+	_world.child_entered_tree.connect(func(node: Node) -> void:
+		if node is NelvarCloudBolt:
+			bolts.append(node))
+	ray._shots_left = 1
+	ray._fire()
+	var ahead := player.global_position + player.velocity * ray.lead_time
+	_release()
+	var bolt: NelvarCloudBolt = bolts.back() if not bolts.is_empty() else null
+	var aimed := bolt != null and bolt.lead and bolt.mark_at.distance_to(ahead) < 4.0 \
+		and bolt.direction.dot((ahead - ray.global_position).normalized()) > 0.999 \
+		and ahead.y > player.global_position.y + 50.0 and bolt.radius > ray.bolt_radius
+	_check(aimed, "Late volley's last clot not aimed ahead (bolt %s, ahead %s)" % [bolt, ahead])

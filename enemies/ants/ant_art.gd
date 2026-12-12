@@ -7,6 +7,10 @@ extends RefCounted
 ## up: a taller silhouette that reads from afar) and the bite (the head thrust forward and
 ## down). The colours and the pixel size are the ant's exports; one texture per look is
 ## kept for every ant (NelvarEnemyArt). Images are NelvarAnt.CANVAS texels.
+## A soldier (NelvarAnt.is_soldier()) has a bigger head and heavy dark mandibles.
+
+## A soldier's head is this much bigger.
+const SOLDIER_HEAD := 1.35
 
 ## Light from the upper left, towards the viewer.
 const LIGHT := Vector3(-0.45, -0.65, 0.61)
@@ -21,10 +25,10 @@ static func shadow(a: NelvarAnt) -> ImageTexture:
 
 
 static func _texture(a: NelvarAnt, kind: String, variant: int, painter: Callable) -> ImageTexture:
-	var key := "ant|%s|%d|%d|%s" % [kind, variant, a.pixel_size, [
+	var key := "ant|%s|%s|%d|%d|%s" % [kind, "soldier" if a.is_soldier() else "worker", variant, a.pixel_size, [
 		a.outline_color, a.shade_color, a.base_color, a.light_color, a.gaster_shade, a.gaster_base,
 		a.gaster_light, a.eye_color, a.eye_shine, a.leg_color, a.leg_far_color, a.mandible_color,
-		a.shadow_color]]
+		a.shadow_color, a.soldier_mandible_color]]
 	return NelvarEnemyArt.texture(key, painter)
 
 
@@ -41,9 +45,15 @@ static func paint(a: NelvarAnt, pose: NelvarAnt.Pose) -> Image:
 	_blob(image, shape["gaster"][0], shape["gaster"][1], gaster)
 	_blob(image, shape["petiole"], Vector2(1.4, 1.2), red)
 	_blob(image, shape["thorax"][0], shape["thorax"][1], red)
-	_blob(image, shape["head"][0], shape["head"][1], red)
-	# The eye: dark, with a glint.
+	var soldier := a.is_soldier()
 	var head: Vector2 = shape["head"][0]
+	var head_radii: Vector2 = shape["head"][1]
+	if soldier:
+		# The bigger head swells forward, away from the thorax.
+		head += Vector2(head_radii.x * (SOLDIER_HEAD - 1.0) * 0.6, 0.0)
+		head_radii *= SOLDIER_HEAD
+	_blob(image, head, head_radii, red)
+	# The eye: dark, with a glint.
 	var eye := Vector2i((head + Vector2(0.8, -0.9)).floor())
 	_put(image, eye, a.eye_color)
 	_put(image, eye + Vector2i.RIGHT, a.eye_color)
@@ -51,7 +61,13 @@ static func paint(a: NelvarAnt, pose: NelvarAnt.Pose) -> Image:
 	_put(image, eye + Vector2i(1, 1), a.eye_color)
 	_put(image, eye, a.eye_shine)
 	for mandible: PackedVector2Array in shape["mandibles"]:
-		_polyline(image, mandible, a.mandible_color)
+		if soldier:
+			# Heavy and dark: pushed out with the head, two pixels thick.
+			var heavy := _shift(mandible, head_radii.x * (SOLDIER_HEAD - 1.0))
+			_polyline(image, heavy, a.soldier_mandible_color)
+			_polyline(image, _shift(heavy, -1.0), a.soldier_mandible_color)
+		else:
+			_polyline(image, mandible, a.mandible_color)
 	_polyline(image, shape["antennae"][0], a.leg_color)
 	for i in range(3, 6):
 		_polyline(image, legs[i], a.leg_color)

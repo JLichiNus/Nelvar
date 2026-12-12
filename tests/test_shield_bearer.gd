@@ -27,12 +27,13 @@ func _run() -> void:
 	await _check_step_aside()
 	await _check_room()
 	await _check_bash()
+	await _check_bash_both()
 	await _check_wave()
 	await _check_hold()
 	await _check_death()
 	if is_instance_valid(_world):
 		_world.free()
-	_finish("%d shield bearer checks; art, shield, broken, touch, trail, step, room, bash, wave, hold, death." % _checks)
+	_finish("%d shield bearer checks; art, shield, broken, touch, trail, step, room, bash, both ways, wave, hold, death." % _checks)
 
 
 ## A Bearer at `at` looking right that neither walks nor turns, its first trail far off.
@@ -219,6 +220,26 @@ func _check_bash() -> void:
 	_check(ice[2] > stone[2] * 1.5, "On ice the bash carried %.0f, on stone %.0f" % [ice[2], stone[2]])
 	var back: Array = await _bash_case(Vector2(-50, 0), 1.0)
 	_check(not back[0] and back[1] == 0.0, "A player behind was bashed")
+
+
+## On a late map the bash sweeps both sides: a player who slips to the other side in its
+## windup is shoved all the same, and then it stands open.
+func _check_bash_both() -> void:
+	_fresh_world()
+	var player := _add_player(Vector2(0, 50))
+	var bearer := _add_bearer(Vector2.ZERO)
+	bearer.location_number = 3
+	await _wait_frames(2)
+	bearer._bash_cooldown_left = 0.0
+	await _wait_frames(3)
+	var winding := bearer.state() == State.BASH_WINDUP
+	player.global_position = Vector2(0, -50)
+	var shoved := false
+	for i in int(bearer.both_windup * 60.0) + 6:
+		await physics_frame
+		shoved = shoved or player.is_shoved()
+	_check(winding and shoved and bearer.state() == State.OPEN,
+		"Late bash: winding %s, the other side shoved %s, then %s" % [winding, shoved, bearer.state()])
 
 
 func _check_wave() -> void:

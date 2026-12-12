@@ -68,8 +68,6 @@ const DEFEAT_TITLE := "ПОВЕРЖЕН"
 @export var hold_fade: float = 0.5
 @export var hold_stacks: int = 3
 
-## The map's number in the run, from 1 (the map sets it); 0: the player's run counts it.
-var location_number := 0
 ## The phase it is in, from 0.
 var phase := 0
 ## The map's boss bar, null where there is none (a test, an arena).
@@ -95,18 +93,6 @@ func _ready() -> void:
 ## Its health on this map: base_health, health_growth more for every map before it.
 func boss_health() -> float:
 	return base_health * (1.0 + health_growth * (map_number() - 1))
-
-
-## The map's number in the run, from 1: as the map set it, else the player's run's visits
-## (1 outside a run).
-func map_number() -> int:
-	if location_number > 0:
-		return location_number
-	_seek_player()
-	var run: Variant = _player.get(&"run") if is_instance_valid(_player) else null
-	if run is NelvarRunState:
-		return maxi((run as NelvarRunState).visits.size(), 1)
-	return 1
 
 
 ## Not one of the spawner's: it never counts it nor brings one.
