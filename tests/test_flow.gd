@@ -1,8 +1,9 @@
 extends "res://tests/support/nelvar_test.gd"
 ## The run's flow: the run's seed reproduces its visits and its first map; GameFlow is the
 ## one place scenes change — a curtain, one change at a time, a visit handed to the map, the
-## run carried on to the next map, the pause and /timescale left behind, a death back to
-## the main menu, /restart a new run on the same map, a map that cannot be made refused.
+## run carried on to the next map, the pause and /timescale left behind, a death to the
+## run's summary and from it a new run or the main menu, /restart a new run on the same map,
+## a map that cannot be made refused.
 ## The Rejection: the realities' order from the run's seed, the meter's rules, the rupture
 ## and the tear that carries the run on to a reality not yet seen.
 ## Run: godot --headless --path . --script tests/test_flow.gd
@@ -23,7 +24,7 @@ func _run() -> void:
 	_check_seeds()
 	_check_route()
 	await _check_flow()
-	_finish("%d flow checks; seeds, visits, the route, the curtain, one change at a time, pause, the Rejection, death, restart." % _checks)
+	_finish("%d flow checks; seeds, visits, the route, the curtain, one change at a time, pause, the Rejection, restart, death and the summary." % _checks)
 
 
 # --- Seeds and visits ------------------------------------------------------------------
@@ -172,19 +173,97 @@ func _check_flow() -> void:
 		return
 	_check(restarted.player is NelvarSoulDevourer, "restart() did not keep the run's Wanderer")
 
-	# A death: back to the main menu after the delay, the run over.
-	restarted.player.set_health(0.0)
-	await create_timer(_flow.DEATH_DELAY * 0.5).timeout
-	_check(current_scene == restarted, "A death left the map before its delay")
-	var started := Time.get_ticks_msec()
-	while (_flow.busy or current_scene == restarted) and Time.get_ticks_msec() - started < 10000:
-		await process_frame
-	_check(current_scene != null and current_scene.scene_file_path == _flow.MENU_SCENE,
-		"A death did not go back to the main menu")
-	_check(_flow.run == null and _flow.location == null and not _flow.busy, "The run outlived the death")
-	_check(not curtain.visible and not paused, "The menu came up under the curtain or paused")
+	# A death: the run's summary after the delay, the run over; then «Ещё раз», a won run's
+	# summary and «В меню».
+	var summary = await _check_death(restarted, curtain)
+	if summary == null:
+		return
+	await _check_summary_buttons(summary, curtain)
 	_check(not _flow.restart(), "restart() went somewhere from the main menu")
 
+
+
+# --- The end of a run --------------------------------------------------------------------
+
+## `game`'s player kills, gains a mutation, plays a moment and dies: after the delay the run's
+## summary shows what the run was. The summary, or null if it did not come.
+func _check_death(game, curtain: CanvasItem):
+	var run: NelvarRunState = _flow.run
+	var director: NelvarMutationDirector = game.player.get_node("Mutations")
+	var gained: StringName = director.catalog()[0].id
+	_check(director.grant(gained, 1), "A mutation could not be granted")
+	for i in 3:
+		game.player.register_kill()
+	var time_before := run.time
+	await create_timer(0.3).timeout
+	_check(run.time > time_before and is_equal_approx(run.time, run.visits[-1].time + _earlier_time(run)),
+		"The run's clock or the visit's did not run on the map")
+	game.player.set_health(0.0)
+	var time_at_death := run.time
+	await create_timer(_flow.DEATH_DELAY * 0.5).timeout
+	_check(current_scene == game, "A death left the map before its delay")
+	_check(is_equal_approx(run.time, time_at_death), "The run's clock ran on after the death")
+	var started := Time.get_ticks_msec()
+	while (_flow.busy or current_scene == game) and Time.get_ticks_msec() - started < 10000:
+		await process_frame
+	var summary := current_scene as NelvarRunSummary
+	_check(summary != null, "A death did not show the run's summary")
+	_check(_flow.run == null and _flow.location == null and not _flow.busy, "The run outlived the death")
+	_check(not curtain.visible and not paused, "The summary came up under the curtain or paused")
+	if summary == null:
+		return null
+	_check(summary.run == run and not summary.won, "The summary is not of the run just lost")
+	_check(run.player.kills == 3, "The run did not count its kills (%d)" % run.player.kills)
+	_check(int(run.visits[-1].stages.get(gained, 0)) == 1, "The last visit did not keep its mutations")
+	# One map passed through, three realities not reached, the Void.
+	_check(summary.shards.size() == 5 and summary.ended_shard == summary.shards[0],
+		"The route is wrong: %d stops" % summary.shards.size())
+	_check(summary.tiles.size() == 1, "The mutation gained is not under its map")
+	_check(not summary.is_revealed() and summary.again_button.focus_mode == Control.FOCUS_NONE,
+		"The buttons took keys before the summary was up")
+	summary.skip_reveal()
+	_check(summary.is_revealed() and summary.again_button.has_focus() and summary.ended_shard.crack == 1.0,
+		"Skipping did not show the whole summary with «Ещё раз» in focus")
+	_check(NelvarRunSummary.format_time(3701.0) == "1:01:41" and NelvarRunSummary.format_time(61.9) == "1:01",
+		"The time is not written as m:ss or h:mm:ss")
+	return summary
+
+
+## Seconds of `run` before its last visit.
+func _earlier_time(run: NelvarRunState) -> float:
+	var total := 0.0
+	for i in run.visits.size() - 1:
+		total += float(run.visits[i].time)
+	return total
+
+
+## «Ещё раз» starts a new run of the same Wanderer; a won run's summary; «В меню».
+func _check_summary_buttons(summary: NelvarRunSummary, curtain: CanvasItem) -> void:
+	var lost: NelvarRunState = summary.run
+	summary.again_button.pressed.emit()
+	var again = await _settled()
+	_check(again != null and _flow.run != lost and _flow.run.wanderer == lost.wanderer and again.player.level == 1,
+		"«Ещё раз» did not start a new run of the same Wanderer")
+	if again == null:
+		return
+	_check(_flow.finish_run(true), "finish_run() refused")
+	var started := Time.get_ticks_msec()
+	while (_flow.busy or current_scene == again) and Time.get_ticks_msec() - started < 10000:
+		await process_frame
+	var victory := current_scene as NelvarRunSummary
+	_check(victory != null and victory.won and victory.ended_shard == null
+		and victory.shards[0].look == NelvarRouteShard.Look.WON, "A won run did not show its summary as won")
+	if victory == null:
+		return
+	victory.skip_reveal()
+	victory.menu_button.pressed.emit()
+	started = Time.get_ticks_msec()
+	while (_flow.busy or current_scene == victory) and Time.get_ticks_msec() - started < 10000:
+		await process_frame
+	_check(current_scene != null and current_scene.scene_file_path == _flow.MENU_SCENE,
+		"«В меню» did not go back to the main menu")
+	_check(_flow.run == null and not _flow.busy, "A run is going in the main menu")
+	_check(not curtain.visible and not paused, "The menu came up under the curtain or paused")
 
 
 # The meter on `game` grows by its rules, tears at full and the tear carries the run on.
