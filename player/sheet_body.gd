@@ -5,9 +5,13 @@ extends NelvarWandererBody
 ## sheet per animation, a row per view (VIEWS), a column per frame. The body does not
 ## mirror: it looks at the cursor by the nearest view.
 ## Standing it plays `idle`, moving either way `move`. A body with a `tilt` sheet leans
-## between them smoothly: its lean runs from 0 (idle) to 1 (move) over TILT_TIME, and while
-## it is between, the sprite holds the `tilt` frame for that much lean (the frames are the
-## lean's steps, evenly between the two), so tapping a key does not snap the body over.
+## between them smoothly: its lean is a vector in the body's own frame (x — the way it looks,
+## y — to its right) that runs toward the way it moves (or back to zero) over TILT_TIME, and
+## while it is shorter than full, the sprite holds the `tilt` frame for that much lean (the
+## frames are the lean's steps, evenly between the two), so tapping a key does not snap the
+## body over. A body that also has `move_b`, `move_l`, `move_r` (and their `tilt_b`, …) leans
+## the way it goes: backing away it leans back, sideways it leans aside; turning from one to
+## another, the lean passes through the steps between.
 ## Attacks (play_attack()) play over
 ## them and go back when done; a higher priority is not cut by a lower one. `hurt` (the
 ## lowest) is cut by any attack. Animations in held_attacks() wait on their last frame
@@ -21,7 +25,10 @@ extends NelvarWandererBody
 ## frame_rates(), attack_priority(), rate_scaled(), held_attacks().
 
 const BASES: Array[StringName] = [&"idle", &"move", &"death"]
-const LOOPS: Array[StringName] = [&"idle", &"move"]
+const LOOPS: Array[StringName] = [&"idle", &"move", &"move_b", &"move_l", &"move_r"]
+## The ways a body may lean while it moves, by the angle from where it looks: suffixes of
+## the `move` and `tilt` sheets.
+const LEAN_SIDES: Array[String] = ["", "_r", "_b", "_l"]
 ## A body with a `tilt` sheet leans from idle to move (and back) over this long.
 const TILT_TIME := 0.2
 ## Death fades the body to DEAD_COLOR over this long.
@@ -37,8 +44,9 @@ var _attack_rate := 1.0
 var _dead := false
 var _flash_tween: Tween
 var _material: ShaderMaterial
-## 0 — upright (idle), 1 — leaning as in move; only for a body with a `tilt` sheet.
-var _tilt := 0.0
+## The lean in the body's own frame (x — ahead, y — to its right): zero upright, length 1 —
+## leaning as in move; only for a body with a `tilt` sheet.
+var _lean := Vector2.ZERO
 ## The idle/move cycle's frame when the tilt took over: it goes on from there after.
 var _loop_frame := 0
 var _loop_progress := 0.0
@@ -119,27 +127,44 @@ func animate(direction: Vector2, aim_direction: Vector2, _airborne: bool, _runni
 	var moving := direction.length_squared() > 0.01
 	var tilts := frame_counts().has(&"tilt")
 	if tilts:
-		var step := get_physics_process_delta_time() / TILT_TIME
-		_tilt = move_toward(_tilt, 1.0 if moving else 0.0, step)
+		var look := aim_direction.angle() if aim_direction.length_squared() > 0.0001 else 0.0
+		var target := direction.normalized().rotated(-look) if moving else Vector2.ZERO
+		_lean = _lean.move_toward(target, get_physics_process_delta_time() / TILT_TIME)
 	if attack != &"":
 		_play(attack)
 		return
-	if tilts and _tilt > 0.0 and _tilt < 1.0:
-		_show_tilt()
+	if not tilts:
+		_play(&"move" if moving else &"idle")
 		return
-	_play(&"move" if (_tilt >= 1.0 if tilts else moving) else &"idle")
+	var amount := _lean.length()
+	if amount < 0.001:
+		_play(&"idle")
+	elif amount >= 0.999:
+		_play(StringName("move" + lean_side()))
+	else:
+		_show_tilt(amount)
 
 
 ## How far the body leans now: 0 upright, 1 as in move.
 func tilt() -> float:
-	return _tilt
+	return _lean.length()
+
+
+## Which way it leans: "" ahead, "_b" back, "_l" / "_r" to its left / right — or "" for a
+## body with only the one `move`.
+func lean_side() -> String:
+	if not frame_counts().has(&"move_b"):
+		return ""
+	var quarter := posmod(roundi(_lean.angle() / (PI / 2.0)), 4)
+	return LEAN_SIDES[quarter]
 
 
 # The `tilt` frame for the lean now, held (not played): its frames are the lean's steps.
-func _show_tilt() -> void:
-	var count: int = frame_counts()[&"tilt"]
-	var index := clampi(roundi(_tilt * (count + 1)) - 1, 0, count - 1)
-	var animation := StringName("tilt_%d" % view)
+func _show_tilt(amount: float) -> void:
+	var base := "tilt" + lean_side()
+	var count: int = frame_counts()[StringName(base)]
+	var index := clampi(roundi(amount * (count + 1)) - 1, 0, count - 1)
+	var animation := StringName("%s_%d" % [base, view])
 	var current := String(sprite.animation)
 	if StringName(current.substr(0, current.rfind("_"))) in LOOPS:
 		_loop_frame = sprite.frame
@@ -218,7 +243,7 @@ func _play(base: StringName, restart := false) -> void:
 	var same := current_base == base or (base in LOOPS and current_base in LOOPS)
 	var frame := sprite.frame
 	var progress := sprite.frame_progress
-	if base in LOOPS and current_base == &"tilt":
+	if base in LOOPS and String(current_base).begins_with("tilt"):
 		same = true
 		frame = _loop_frame
 		progress = _loop_progress

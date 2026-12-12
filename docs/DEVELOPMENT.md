@@ -253,10 +253,14 @@ shoulder crystals pointing up, no arms — a long ice blade hangs from each shou
 four-sided crystal, `blade()`) — and under the core a tail of aurora (`tail_points()`: crystal
 segments from ice to green to violet, swaying with the pose) with sparks around it; nothing is
 under it in the sheets (the game draws the shadow). Every animation in 24 views, frames 40 × 40
-with the ground at row 36. The body (`NelvarFrostboundBody`) plays `idle` and `move`, leaning
-between them through `tilt` (four held frames of the lean's steps: `NelvarSheetBody` runs a
-lean from 0 to 1 over `TILT_TIME` and shows the frame for it, so quick taps never snap the body
-over — any sheet body with a `tilt` sheet gets this), the attacks
+with the ground at row 36. The body (`NelvarFrostboundBody`) plays `idle` and a `move` for
+each way it goes against where it looks (`move` ahead, `move_b` backing away, `move_l` /
+`move_r` aside: a back lean or a roll in the model), leaning into them through `tilt`,
+`tilt_b`, `tilt_l`, `tilt_r` (four held frames of the lean's steps: `NelvarSheetBody` keeps the
+lean as a vector in the body's own frame, runs it toward the way it moves over `TILT_TIME`,
+picks the side by its angle and the frame by its length, so quick taps never snap the body over
+and a turn passes through the steps — any sheet body with a `tilt` sheet gets this, and the
+sides if it has `move_b`), the attacks
 `slash_r` / `slash_l` (the blades take turns), `spin` (the torso turns a full circle with the
 blades out), `slide`, `tomb`, `hurt` and `death` (it falls into a heap). Everything is in the
 body's sheets: no separate sprites. `tests/frostbound_shots.gd` (not a test) saves screenshots of

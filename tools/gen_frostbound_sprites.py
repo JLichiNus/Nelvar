@@ -16,9 +16,12 @@
 
 Анимации (кадры и скорость — FRAMES, FPS; NelvarFrostboundBody знает их же):
   idle     парит, покачивается, хвост вьётся
-  move     ядро подаётся вперёд, клинки и хвост отстают
+  move     идёт туда, куда смотрит: ядро подаётся вперёд, клинки и хвост отстают
+  move_b   пятится: откинулся назад, хвост и клинки уходят вперёд
+  move_l   идёт влево от взгляда: кренится влево, хвост уходит вправо (move_r — зеркально)
   tilt     наклон между idle и move: кадр — доля наклона (TILT), игра выбирает кадр сама,
-           пока он разгоняется или тормозит, — наклон не прыгает
+           пока он разгоняется или тормозит, — наклон не прыгает; tilt_b, tilt_l, tilt_r —
+           то же к move_b, move_l, move_r
   slash_r  Удар клинком (ЛКМ) правым: замах сбоку-сзади, рубит наискось вперёд
   slash_l  то же левым
   spin     Круговой разрез (ПКМ): клинки в стороны, полный оборот
@@ -65,11 +68,13 @@ DW, DH = W * K, H * K
 CX, GROUND = DW / 2, DH - 8
 # Дизайн-единиц на единицу модели (у Ваятеля — SCULPTOR_SCALE).
 UNIT = 1.0
-FRAMES = {"idle": 12, "move": 12, "tilt": 4, "slash_r": 5, "slash_l": 5, "spin": 6, "slide": 5, "tomb": 6,
+FRAMES = {"idle": 12, "move": 12, "move_b": 12, "move_l": 12, "move_r": 12,
+          "tilt": 4, "tilt_b": 4, "tilt_l": 4, "tilt_r": 4, "slash_r": 5, "slash_l": 5, "spin": 6, "slide": 5, "tomb": 6,
           "hurt": 4, "death": 12}
-FPS = {"idle": 8, "move": 10, "tilt": 1, "slash_r": 18, "slash_l": 18, "spin": 20, "slide": 25, "tomb": 18,
+FPS = {"idle": 8, "move": 10, "move_b": 10, "move_l": 10, "move_r": 10,
+       "tilt": 1, "tilt_b": 1, "tilt_l": 1, "tilt_r": 1, "slash_r": 18, "slash_l": 18, "spin": 20, "slide": 25, "tomb": 18,
        "hurt": 16, "death": 10}
-LOOPS = {"idle", "move"}
+LOOPS = {"idle", "move", "move_b", "move_l", "move_r"}
 # Доли наклона кадров tilt: от покоя (0) к ходьбе (1), концы — сами idle и move.
 TILT = (0.2, 0.4, 0.6, 0.8)
 
@@ -270,10 +275,12 @@ class Figure:
 @dataclass
 class Pose:
     lean: float = 0.06            # наклон торса вперёд, рад
+    roll: float = 0.0             # крен вбок: + — вправо
     bob: float = 0.0              # всё тело выше (+)
     yaw: float = 0.0              # поворот торса: + уводит правое плечо назад
     raise_: float = 0.0           # наплечные кристаллы взмыли вверх
-    trail: float = 0.0            # хвост отстаёт на ходу
+    trail: float = 0.0            # хвост отстаёт на ходу (− — уходит вперёд)
+    trail_side: float = 0.0       # хвост уходит влево (+) — когда он идёт вправо
     blade_r: tuple = (0.06, -1.0, 0.2)   # куда смотрит клинок (координаты торса)
     blade_l: tuple = (0.06, -1.0, -0.2)
     glow: float = 0.8
@@ -293,13 +300,16 @@ def blend(a, b, t):
 
 
 def upper(pose, point):
-    """Точка торса в покое -> точка модели: поворот, наклон вокруг PIVOT, парение."""
+    """Точка торса в покое -> точка модели: поворот, наклон и крен вокруг PIVOT, парение."""
     x, y, z = point
     c, s = math.cos(pose.yaw), math.sin(pose.yaw)
     x, z = x * c - z * s, x * s + z * c
     c, s = math.cos(pose.lean), math.sin(pose.lean)
     y -= PIVOT
-    return x * c + y * s, PIVOT + HOVER + pose.bob + y * c - x * s, z
+    x, y = x * c + y * s, y * c - x * s
+    c, s = math.cos(pose.roll), math.sin(pose.roll)
+    y, z = y * c - z * s, z * c + y * s
+    return x, PIVOT + HOVER + pose.bob + y, z
 
 
 def blade(pose, sign):
@@ -321,7 +331,7 @@ def tail_points(pose, phase):
         t = i / (count - 1)
         sway = math.sin(math.tau * (pose.sway - t * 0.55)) * 3.2 * t
         back = -pose.trail * 7.0 * t * t
-        side = sway * 0.9
+        side = sway * 0.9 - pose.trail_side * 7.0 * t * t
         y = 16.0 - t * 14.5
         points.append((back + sway * 0.4, y, side))
     return points
@@ -382,6 +392,10 @@ def figure(view, pose, phase):
 
 REST = Pose()
 MOVE = replace(REST, lean=0.26, trail=1.0, blade_r=(-0.12, -1.0, 0.24), blade_l=(-0.12, -1.0, -0.24))
+# Пятится: откинут назад, хвост и клинки уходят вперёд.
+MOVE_B = replace(REST, lean=-0.2, trail=-0.8, blade_r=(0.3, -1.0, 0.24), blade_l=(0.3, -1.0, -0.24))
+# Идёт вправо от взгляда: крен вправо, хвост и клинки уходят влево.
+MOVE_R = replace(REST, roll=0.22, trail_side=0.9, blade_r=(0.06, -1.0, 0.0), blade_l=(0.06, -1.0, -0.42))
 # Удар правым: замах сбоку-сзади, удар наискось вперёд-влево, проводка.
 WIND_R = replace(REST, lean=-0.02, yaw=0.35, blade_r=(-0.5, 0.35, 1.0))
 CUT_R = replace(REST, lean=0.22, yaw=-0.25, blade_r=(1.0, -0.15, 0.35))
@@ -399,7 +413,11 @@ def mirror(pose):
     def flip(p):
         return p[0], p[1], -p[2]
 
-    return replace(pose, yaw=-pose.yaw, blade_l=flip(pose.blade_r), blade_r=flip(pose.blade_l))
+    return replace(pose, yaw=-pose.yaw, roll=-pose.roll, trail_side=-pose.trail_side,
+                   blade_l=flip(pose.blade_r), blade_r=flip(pose.blade_l))
+
+
+MOVES = {"move": MOVE, "move_b": MOVE_B, "move_r": MOVE_R, "move_l": mirror(MOVE_R)}
 
 
 def pose_at(name, i):
@@ -409,12 +427,13 @@ def pose_at(name, i):
                        glow=REST.glow + wave(phase, 0.0, 0.15), sway=phase,
                        blade_r=_add(REST.blade_r, (0.0, 0.0, wave(phase, 0.15, 0.05))),
                        blade_l=_add(REST.blade_l, (0.0, 0.0, wave(phase, 0.35, -0.05))))
-    if name == "move":
-        return replace(MOVE, bob=wave(phase * 2, 0.0, 0.7), sway=phase * 2,
-                       blade_r=_add(MOVE.blade_r, (wave(phase, 0.0, 0.12), 0.0, 0.0)),
-                       blade_l=_add(MOVE.blade_l, (wave(phase, 0.5, 0.12), 0.0, 0.0)))
-    if name == "tilt":
-        return blend(REST, MOVE, TILT[i])
+    if name in MOVES:
+        base = MOVES[name]
+        return replace(base, bob=wave(phase * 2, 0.0, 0.7), sway=phase * 2,
+                       blade_r=_add(base.blade_r, (wave(phase, 0.0, 0.12), 0.0, 0.0)),
+                       blade_l=_add(base.blade_l, (wave(phase, 0.5, 0.12), 0.0, 0.0)))
+    if name.startswith("tilt"):
+        return blend(REST, MOVES["move" + name[4:]], TILT[i])
     if name in ("slash_r", "slash_l"):
         pose = (WIND_R, CUT_R, FOLLOW_R, blend(FOLLOW_R, REST, 0.5), blend(FOLLOW_R, REST, 0.85))[i]
         pose = replace(pose, sway=phase)

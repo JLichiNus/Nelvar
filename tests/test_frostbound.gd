@@ -362,6 +362,19 @@ func _check_look() -> void:
 	_check(String(body.sprite.animation).begins_with("tilt_"), "Stopping, the body snaps to %s" % body.sprite.animation)
 	await _wait(NelvarSheetBody.TILT_TIME + 0.1)
 	_check(String(body.sprite.animation).begins_with("idle_"), "Stopped, the body plays %s" % body.sprite.animation)
+	# Наклон — туда, куда он идёт относительно взгляда: пятится — назад, вбок — вбок.
+	frostbound.aim_direction = Vector2.RIGHT
+	for way: Array in [[&"move_left", "move_b_", "tilt_b_"], [&"move_down", "move_r_", "tilt_r_"],
+			[&"move_up", "move_l_", "tilt_l_"], [&"move_right", "move_%d" % NelvarWandererBody.view_for(Vector2.RIGHT), "tilt_"]]:
+		Input.action_press(way[0])
+		await _wait(0.06)
+		_check(String(body.sprite.animation).begins_with(way[2]),
+			"Starting %s while looking right, the body leans as %s" % [way[0], body.sprite.animation])
+		await _wait(NelvarSheetBody.TILT_TIME)
+		_check(String(body.sprite.animation).begins_with(way[1]),
+			"Going %s while looking right, the body plays %s" % [way[0], body.sprite.animation])
+		Input.action_release(way[0])
+		await _wait(NelvarSheetBody.TILT_TIME + 0.1)
 	frostbound.take_damage(5.0)
 	_check(body.attack == &"hurt", "A hit does not rock the body (%s)" % body.attack)
 	frostbound.set_health(0.0)
