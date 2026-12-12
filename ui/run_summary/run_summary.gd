@@ -43,8 +43,6 @@ const PIXEL_FONT := preload("res://assets/fonts/nelvar_pixel.fnt")
 const BACKDROP_SHADER := preload("res://ui/run_summary/summary_backdrop.gdshader")
 const HOVER_SOUND := preload("res://assets/audio/sfx/ui_hover.wav")
 const CLICK_SOUND := preload("res://assets/audio/sfx/ui_click.wav")
-const CRACK_SOUND := preload("res://assets/audio/sfx/rejection_tear_crackle.wav")
-const WON_SOUND := preload("res://assets/audio/sfx/rejection_arrive.wav")
 const MutationText := preload("res://ui/mutations/mutation_text.gd")
 ## Seconds of the coming up.
 const START_DELAY := 0.35
@@ -84,7 +82,6 @@ var _idle_style: StyleBox
 var _pressed_style: StyleBox
 var _hover_sound: AudioStreamPlayer
 var _click_sound: AudioStreamPlayer
-var _effect_sound: AudioStreamPlayer
 var _button_sounds: NelvarButtonSounds
 var _mutations := {}
 
@@ -108,7 +105,6 @@ func _ready() -> void:
 	_accent = _reality.accent if _reality != null else Color.WHITE
 	_hover_sound = _make_player(HOVER_SOUND, -6.0)
 	_click_sound = _make_player(CLICK_SOUND, -6.0)
-	_effect_sound = _make_player(CRACK_SOUND, -8.0)
 	_button_sounds = NelvarButtonSounds.new(_hover_sound, _click_sound)
 
 	_build_backdrop()
@@ -529,12 +525,7 @@ func _reveal() -> void:
 		for slot in _stop_tiles(stop):
 			_tween.tween_property(slot, "modulate:a", 1.0, TILE_STEP)
 	if ended_shard != null:
-		_tween.tween_callback(_effect_sound.play)
 		_tween.tween_property(ended_shard, "crack", 1.0, CRACK_TIME)
-	elif won:
-		_tween.tween_callback(func() -> void:
-			_effect_sound.stream = WON_SOUND
-			_effect_sound.play())
 	_tween.tween_property(_bottom, "modulate:a", 1.0, FADE_TIME)
 	_tween.tween_callback(_on_revealed)
 
