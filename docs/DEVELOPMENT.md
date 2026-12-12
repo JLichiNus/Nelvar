@@ -309,8 +309,9 @@ seed and the visits made so far — is the run's state (`NelvarRunState`,
 
 **`GameFlow`** (`core/game_flow.gd`, an autoload) is the only place scenes change:
 `start_run()` («Играть»), `enter(id, entry)` (one map to the next), `restart()`
-(`/restart`: a new run on the same map; the combat arena is made again) and
-`to_menu()` (the pause menu, a death). A change draws a curtain (a `CanvasLayer` over
+(`/restart`: a new run on the same map; the combat arena is made again), `finish_run(won)`
+(a death, the end of the ending: the run's summary) and `to_menu()` (the pause menu, the
+summary). A change draws a curtain (a `CanvasLayer` over
 everything but the console, working during the pause), pauses the game under it, loads
 and makes the next scene under the curtain, swaps scenes with `change_scene_to_node`,
 then — the map being ready — activates it (its reality's music through `GameMusic`,
@@ -333,9 +334,23 @@ The map hands its player the run (`NelvarPlayer.attach()`, in the map's `_enter_
 before the player is ready), so the player and its mutation director
 (`NelvarPlayerProgress`, `NelvarMutationState`) restore and change the run's state in
 place and the next map's player goes on where the last one stopped. The player knows
-nothing of `GameFlow`: it only emits `died`. **Any death goes back to the main menu**
-after `GameFlow.DEATH_DELAY` (1.5 s, paused with the game); the run is over. A death
-screen will take that place.
+nothing of `GameFlow`: it only emits `died`. **Any death ends the run**: after
+`GameFlow.DEATH_DELAY` (1.5 s, paused with the game) `finish_run(false)` shows the run's
+summary; the Void's ending calls `finish_run(true)` when it is over.
+
+**The run's summary** (`NelvarRunSummary`, `ui/run_summary/`, GDD §1.5). `finish_run()`
+hides the map's interface (every `CanvasLayer` of layer 4 and up), keeps the next frame as
+a picture (none headless), brings the curtain down and swaps in the summary with
+`setup(run, won, frame)`; the run is then no longer going (`GameFlow.run` is null). What
+it shows comes from the run: `NelvarRunState.time` and each visit's `time` (counted by
+`GameFlow._process` while a map is played and its player alive), `player.kills`, and each
+visit's `stages` — the mutations' stages as the visit ended (`close_visit()`, called by
+`NelvarVisit.next()` and by `finish_run()`), so a map's tiles are the mutations whose
+stage rose there. The route's gems and their dashed path are drawn in art pixels
+(`NelvarRouteShard`, `NelvarRouteShard.Path`); the backdrop is
+`summary_backdrop.gdshader`. «Ещё раз» is `start_run(null, run.wanderer)`; Esc and
+«В меню» are `to_menu()`. `/restart` does nothing on the summary.
+`tests/summary_shots.gd` saves pictures of it (needs a display; see its header).
 
 ### The Rejection
 
@@ -1200,8 +1215,11 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   curtain down before the scene changes, lets one change through at a time, refuses a
   map that cannot be made and leaves the old scene, hands the map its visit and the
   player the run, carries the run to the next map, leaves the pause and slow motion
-  behind, sends a death to the main menu after its delay, and `/restart` starts a new
-  run on the same map. The Rejection: a run's seed picks its realities' order, four
+  behind, and `/restart` starts a new run on the same map; a death after its delay shows
+  the run's summary (the run's clock and the visit's ran and stopped at the death, the
+  kills and the last visit's mutations kept, the route with the cracked gem, the tile under
+  its map, no keys before it is up, skipping shows it all), «Ещё раз» starts a new run of
+  the same Wanderer, a won run shows as won and «В меню» goes back to the main menu. The Rejection: a run's seed picks its realities' order, four
   different realities and then the Void; the meter grows with time, kills and
   mutations and stops at full, which tears the reality and opens rifts; the tear carries
   the run on to a reality not yet seen, with the left meter in the sum, full health,

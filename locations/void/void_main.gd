@@ -319,7 +319,7 @@ func _on_boss_phase(phase: int) -> void:
 
 
 ## The Only One is defeated: the end of the run plays (NelvarVoidEnding), then the run is
-## handed back to GameFlow if this map is the one played.
+## handed back to GameFlow (its summary, as won) if this map is the one played.
 func _on_fight_won() -> void:
 	if player.is_dead():
 		return
@@ -332,7 +332,7 @@ func _on_fight_won() -> void:
 
 func _on_ending_finished() -> void:
 	if GameFlow.location == self:
-		GameFlow.to_menu()
+		GameFlow.finish_run(true)
 
 
 ## How awake the Void's sky is: 0 calm, 1 the fight, more for a moment (a flinch).

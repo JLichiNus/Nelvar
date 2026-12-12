@@ -387,6 +387,7 @@ func register_kill() -> void:
 		return
 	heal(stats.value(&"kill_heal"))
 	enemy_killed.emit()
+	run.player.kills += 1
 	level_kills += 1
 	while level_kills >= kills_to_next_level():
 		level_kills -= kills_to_next_level()
