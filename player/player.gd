@@ -70,6 +70,9 @@ const AIR_STATS: Array[StringName] = [
 ## Share of the usual steering left while thrown through the air (launch()).
 @export var launch_control: float = 0.35
 
+## Slippery ground does not make it slide (the Frostbound, GDD §2.5.1): it ignores traction.
+@export var sure_footed: bool = false
+
 @export_category("Damage")
 ## Base damage at level 1; every level adds base_damage_per_level. Attacks deal
 ## a percentage of it (RoR2-style; the percentages are on the Attacks node).
@@ -324,7 +327,8 @@ func _physics_process(delta: float) -> void:
 		* ability_speed_scale
 	# Mutations change acceleration and braking together.
 	var handling := stats.value(&"acceleration") / acceleration
-	var rate := (acceleration if direction != Vector2.ZERO else deceleration) * traction
+	var rate := (acceleration if direction != Vector2.ZERO else deceleration) \
+		* (1.0 if sure_footed else traction)
 	rate *= handling
 	velocity = velocity.move_toward(target_velocity, rate * delta)
 	move_and_slide()

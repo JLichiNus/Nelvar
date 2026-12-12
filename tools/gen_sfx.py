@@ -746,8 +746,120 @@ def sculptor_palisade(variant: int) -> np.ndarray:
     return finish(soft_edges(1.4 * hit + fracture + 0.7 * debris + rumble, 0.001, 0.15), -1.0, drive=1.5)
 
 
+# --- Frostbound: ice, air and crystalline fragments -------------------------
+
+def ice_tinks(t: np.ndarray, rng: np.random.Generator, starts) -> np.ndarray:
+    sound = np.zeros_like(t)
+    for start in starts:
+        x = np.maximum(t - start, 0)
+        freq = rng.uniform(1300, 2400)
+        env = np.sin(np.pi / 2 * np.minimum(x / 0.002, 1)) ** 2 * np.exp(-x / 0.055)
+        sound += (np.sin(2 * np.pi * freq * x) + 0.3 * np.sin(2 * np.pi * freq * 1.73 * x)) * env * (t >= start)
+    return sound
+
+
+def frostbound_slash(variant: int) -> np.ndarray:
+    """A blade of ice cuts the air: a quick bright swish with a glassy edge."""
+    rng = np.random.default_rng(40000 + variant)
+    t = seconds(0.26)
+    air = bandpass(pink_noise(t.size, rng), glide(t, [(0, 2600 + 120 * variant), (0.12, 1500), (0.26, 900)]), 0.8)
+    air /= np.max(np.abs(air))
+    freq = glide(t, [(0, 2300 + 90 * variant), (0.26, 1700)])
+    ring = np.sin(2 * np.pi * np.cumsum(freq) / RATE) * np.exp(-t / 0.05)
+    sound = air * whoosh_envelope(t, 0.035) + 0.12 * ring
+    return finish(soft_edges(sound, 0.001, 0.05), -8.0)
+
+
+def frostbound_slash_hit(variant: int) -> np.ndarray:
+    """The blade bites: a crisp crack of ice on flesh."""
+    rng = np.random.default_rng(41000 + variant)
+    t = seconds(0.22)
+    knock = bandpass(rng.standard_normal(t.size), 1500 + 150 * variant, 1.0) * np.exp(-t / 0.014)
+    crack = highpass(rng.standard_normal(t.size), 2500) * np.exp(-t / 0.006)
+    sound = knock + 0.6 * crack + 0.3 * ice_tinks(t, rng, [0.004, 0.02])
+    return finish(soft_edges(sound, 0.001, 0.04), -7.0)
+
+
+def frostbound_spin(variant: int) -> np.ndarray:
+    """Both blades whirl around the body: a full turning whoosh with a ringing edge."""
+    rng = np.random.default_rng(42000 + variant)
+    t = seconds(0.42)
+    centre = glide(t, [(0, 900), (0.2, 2400), (0.42, 1100)])
+    air = bandpass(pink_noise(t.size, rng), centre, 0.8)
+    air /= np.max(np.abs(air))
+    wobble = 0.65 + 0.35 * np.sin(2 * np.pi * 7.0 * t)
+    ring = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 1600), (0.42, 2200)])) / RATE) * np.exp(-t / 0.18)
+    sound = air * whoosh_envelope(t, 0.12) * wobble + 0.1 * ring + 0.2 * ice_tinks(t, rng, [0.03, 0.2])
+    return finish(soft_edges(sound, 0.003, 0.06), -5.0)
+
+
+def frostbound_slide(variant: int) -> np.ndarray:
+    """It skates forward on its own ice: a hissing glide."""
+    rng = np.random.default_rng(43000 + variant)
+    t = seconds(0.32)
+    hiss = bandpass(pink_noise(t.size, rng), glide(t, [(0, 3400), (0.32, 2000)]), 0.6)
+    hiss /= np.max(np.abs(hiss))
+    scrape = highpass(rng.standard_normal(t.size), 5000) * 0.25
+    sound = (hiss + scrape) * whoosh_envelope(t, 0.06)
+    return finish(soft_edges(sound, 0.003, 0.06), -7.0)
+
+
+def frostbound_crystals(variant: int) -> np.ndarray:
+    """Crystals burst out of the ground along the slide: a rippling crunch of ice."""
+    rng = np.random.default_rng(44000 + variant)
+    t = seconds(0.7)
+    sound = np.zeros_like(t)
+    for onset in np.linspace(0.0, 0.18, 6):
+        dt = np.maximum(t - onset, 0)
+        sound += (t >= onset) * bandpass(rng.standard_normal(t.size), rng.uniform(1700, 2600), 0.9) \
+            * np.exp(-dt / 0.03) * 0.5
+    thud = boom(t, rng, 0.0, 0.08, 140 + 6 * variant)
+    sound += 0.6 * thud + 0.3 * ice_tinks(t, rng, rng.uniform(0.05, 0.5, 8))
+    return finish(soft_edges(sound, 0.001, 0.08), -3.5, drive=1.1)
+
+
+def frostbound_tomb(variant: int) -> np.ndarray:
+    """A blast of cold seals everything ahead in ice: a rushing gust that sets with a crack."""
+    rng = np.random.default_rng(45000 + variant)
+    t = seconds(1.0)
+    gust = svf(pink_noise(t.size, rng), glide(t, [(0, 600), (0.25, 2600), (1.0, 900)]), 0.8, 'band')
+    gust /= np.max(np.abs(gust))
+    gust *= np.exp(-t / 0.3) * np.minimum(t / 0.03, 1)
+    crack = highpass(pink_noise(t.size, rng), 1500) * np.exp(-np.maximum(t - 0.08, 0) / 0.08) * (t >= 0.08)
+    groan = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 260), (1.0, 120)])) / RATE) * np.exp(-t / 0.4)
+    sound = gust + 0.8 * crack + 0.3 * groan + 0.3 * ice_tinks(t, rng, rng.uniform(0.1, 0.7, 10))
+    return finish(soft_edges(sound, 0.002, 0.12), -2.0, drive=1.2)
+
+
+def frostbound_shatter(variant: int) -> np.ndarray:
+    rng = np.random.default_rng(46000 + variant)
+    t = seconds(0.6)
+    smash = bandpass(rng.standard_normal(t.size), 2600, 0.9) * np.exp(-t / 0.045)
+    fragments = ice_tinks(t, rng, rng.uniform(0.015, 0.38, 9))
+    sound = smash + 0.3 * fragments + 0.2 * crackle(t, rng, 65) * np.exp(-t / 0.18)
+    return finish(soft_edges(sound, 0.001, 0.07), -4.0)
+
+
+def frostbound_freeze(variant: int) -> np.ndarray:
+    rng = np.random.default_rng(47000 + variant)
+    t = seconds(0.35)
+    crunch = bandpass(rng.standard_normal(t.size), 2100, 0.9) * whoosh_envelope(t, 0.035)
+    sound = crunch + 0.45 * crackle(t, rng, 90) * np.exp(-t / 0.14) + 0.2 * ice_tinks(t, rng, [0.035, 0.09, 0.16])
+    return finish(soft_edges(sound, 0.002, 0.05), -4.0)
+
+
 # name -> (builder, variants); 0 variants = a single file <name>.wav.
 SOUNDS = {
+    "frostbound_slash": (frostbound_slash, 3),
+    "frostbound_slash_hit": (frostbound_slash_hit, 3),
+    "frostbound_spin": (frostbound_spin, 2),
+    "frostbound_slide": (frostbound_slide, 2),
+    "frostbound_crystals": (frostbound_crystals, 2),
+    "frostbound_tomb": (frostbound_tomb, 2),
+    "frostbound_shatter": (frostbound_shatter, 3),
+    "frostbound_freeze": (frostbound_freeze, 2),
+
+
     "sculptor_hammer_swing": (sculptor_hammer_swing, 3),
     "sculptor_hammer_hit": (sculptor_hammer_hit, 3),
     "sculptor_spikes": (sculptor_spikes, 2),
@@ -802,6 +914,14 @@ def main(names: list[str]) -> None:
             write(name, build(0))
         for variant in range(1, variants + 1):
             write(f"{name}_{variant}", build(variant))
+        # The randomizer over the variants, if the sound has none yet (the older ones were
+        # written by hand in the same form).
+        if variants > 0 and not (OUT / f"{name}.tres").exists():
+            lines = [f'[gd_resource type="AudioStreamRandomizer" load_steps={variants + 1} format=3]', '']
+            lines += [f'[ext_resource type="AudioStream" path="res://assets/audio/sfx/{name}_{i}.wav" id="{i}"]' for i in range(1, variants + 1)]
+            lines += ['', '[resource]', 'playback_mode = 0', 'random_pitch = 1.06', f'streams_count = {variants}']
+            lines += [f'stream_{i - 1}/stream = ExtResource("{i}")' for i in range(1, variants + 1)]
+            (OUT / f"{name}.tres").write_text("\n".join(lines) + "\n")
         print(f"{name}: {max(variants, 1)} file(s) -> {OUT}")
 
 

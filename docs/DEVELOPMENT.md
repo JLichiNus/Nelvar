@@ -161,12 +161,12 @@ the sparks off its shoulders and mane and the trail of its column in flight, ash
 chest while souls burn out, and how it takes a hit, a soul and its death.
 `tests/devourer_shots.gd` (not a test) saves screenshots of all of it on the volcano.
 
-**Souls** live in the run (`NelvarPlayerProgress.souls`, halves count) and carry between maps;
-`NelvarSoulDevourer` keeps their rules (kill, half a soul for a feeding hit, the damage bonus,
-a soul into the chest healing `SOUL_HEAL`, a hit knocking one out at most once per
-`KNOCK_GAP`, burnout) and emits `souls_changed` for the HUD (`NelvarSoulBar`).
+**Souls** (`NelvarSoulDevourer.souls`, halves count) are not part of the run: `take_run()`
+empties them, so every map starts with none. `NelvarSoulDevourer` keeps their rules (kill, half a soul for a feeding hit, the damage bonus,
+a killed enemy's soul into the chest healing `SOUL_HEAL`, a hit knocking one out at most
+once per `KNOCK_GAP` — it flies off and goes out, burnout) and emits `souls_changed` for the HUD (`NelvarSoulBar`).
 Its attacks call `on_hit()` through `NelvarDevourerHits.strike()`; a soul in the world —
-flying from a kill into the chest or dropped to be taken back — is a `NelvarSoul`.
+flying from a kill into the chest or knocked out and going out — is a `NelvarSoul`.
 
 **Abilities** (`devourer_abilities.gd`, node `Abilities` — not `Attacks`, which NelvarPlayer
 reads as Air's kit): cooldowns, damage percentages, the dash's motion (the Devourer moves its
@@ -200,7 +200,7 @@ written: `NelvarSculptorBody.frames()` cuts the `SpriteFrames` from them the fir
 them for the whole game. The body plays `idle` standing and `move` walking either way; attacks
 over them with Air's priority rule: `hammer`, `spikes`, `roots`, `palisade` (the stance, holding
 its last frame) and `palisade_release`; `hurt` (priority 0) and `death`. Its flash is
-`sculptor_flash.gdshader`. `tests/sculptor_shots.gd` (not a test) saves screenshots of all of it
+`player/sheet_flash.gdshader`. `tests/sculptor_shots.gd` (not a test) saves screenshots of all of it
 in the thicket.
 
 **Разлом** (GDD §2.4.2) has no HUD: the cracks are on the ground. `NelvarSculptorAbilities` keeps
@@ -237,6 +237,64 @@ on the ground like the Devourer's. **Roots** are a rule of every enemy (`enemies
 break off what would carry it away — the Runner loses its dash and stops walking, the Hopper
 cannot jump (it crouches and stands again); attacks from the spot (the Whistler's bubbles)
 go on.
+
+A body drawn as one sprite from sheets — the Sculptor's and the Frostbound's — is a
+`NelvarSheetBody` (`player/sheet_body.gd`, abstract): it cuts the `SpriteFrames` from the sheets
+once per game, turns to the cursor by views, plays idle and move, attacks over them by priority
+(`held_attacks()` wait on their last frame), the hurt rock and the death; the flash is
+`sheet_flash.gdshader`. A concrete body only tells its sheets, frame size, frames, rates and
+priorities.
+
+The Frostbound (`player/frostbound/`, GDD §2.5) is the Ice version's Wanderer, built the same way.
+Its art is a 3D model too (`tools/gen_frostbound_sprites.py`, made with the Sculptor's projection
+and light, but a model unit is half a sprite pixel: it stands as tall as the Devourer): a tall
+faceted core for chest and head with eyes on a dark facet and a green stone in the chest,
+shoulder crystals pointing up, no arms — a long ice blade hangs from each shoulder (a flattened
+four-sided crystal, `blade()`) — and under the core a tail of aurora (`tail_points()`: crystal
+segments from ice to green to violet, swaying with the pose) with sparks around it; nothing is
+under it in the sheets (the game draws the shadow). Every animation in 24 views, frames 40 × 40
+with the ground at row 36. The body (`NelvarFrostboundBody`) plays `idle` and `move`, leaning
+between them through `tilt` (four held frames of the lean's steps: `NelvarSheetBody` runs a
+lean from 0 to 1 over `TILT_TIME` and shows the frame for it, so quick taps never snap the body
+over — any sheet body with a `tilt` sheet gets this), the attacks
+`slash_r` / `slash_l` (the blades take turns), `spin` (the torso turns a full circle with the
+blades out), `slide`, `tomb`, `hurt` and `death` (it falls into a heap). Everything is in the
+body's sheets: no separate sprites. `tests/frostbound_shots.gd` (not a test) saves screenshots of
+all of it in the ice cave.
+
+**Стужа** (GDD §2.5.2) is a rule on the enemies, not on the Frostbound: `NelvarChill`
+(`attacks/frostbound/chill.gd`) is a child node `Chill` of whoever was chilled (an enemy, or the
+Only One through its hurtbox; never a bubble), made by `NelvarChill.of()`. It keeps the cold
+(0..1), lets it wear off after `DECAY_DELAY`, sets the host's `cold_scale` (each enemy multiplies
+its own walk, dash or jump by it; the Only One its walk) and tints the host's `modulate`; full
+cold freezes — `apply_hold()` for the freeze and an ice block drawn on the texel grid — and a
+thaw guards it from cold for `GUARD`. The Only One is never frozen: a freeze keeps it at full
+cold. Every blow of the Frostbound goes through `NelvarFrostboundHits.strike()`: a frozen target
+takes `shatter_multiplier()` and thaws (`NelvarChill.shatter()`, `NelvarEnemy.release_hold()`),
+one killed frozen bursts into a `NelvarShatter` (a ground ellipse hit after `DELAY`, which can
+kill the next frozen one: the chain), the Only One at full cold takes
+`boss_shatter_multiplier()`, any other is chilled by the blow's share times `chill_power()`.
+The enemies' side: `cold_scale` and `release_hold()`.
+
+**Abilities** (`frostbound_abilities.gd`, node `Abilities`): cooldowns, damage percentages, the
+blade that strikes next (the slashes take turns), the Slide (the Frostbound carries its body by
+`slide_velocity()`, like the Devourer's dash: `is_airborne()` keeps it unhurt and over hazards;
+it drops back to its walking speed after it, and the crystals burst out from where it started to
+where it stopped) and the camera shake. The attacks are in `attacks/frostbound/`:
+`NelvarBladeArc` (the slash and the spin: a sector — or a circle for the spin — hit at once with
+the Стужа rule, bubbles deflected, the living pushed along the swing or away, a cut flipbook on
+each one hit; the ice crescent is a sheet played at the chest — `blade_slash_sheet.png`, a row
+per angle and swing, like the Devourer's swipe, or `blade_spin_sheet.png` — scaled to the
+reach), `NelvarSlideCrystals`
+(a strip along the slide's segment, its depth counted double like every mark on the ground —
+`in_strip()`; after `DELAY` it hurts and freezes everyone in it with `force`, pops bubbles; the
+crystals are drawn on the texel grid, grow out of the ground, stand and sink back, blocking
+nothing) and `NelvarIceTomb` (`targets()` — who is in the ground cone toward the cursor, seen from
+the Frostbound; with no enemy among them the ability does nothing; `cast()` hurts and freezes
+them with `force`; the frost on the ground is one sprite whose texture holds each texel's
+distance in its alpha, and a small shader opens it from the Frostbound outward, then fades it).
+The player's `sure_footed` (set in its scene) makes slippery ground keep its
+grip; on ice it is `ICE_SPEED` faster.
 
 ## The run
 
@@ -536,6 +594,19 @@ The Sculptor (node `Voice`, `NelvarSculptorSounds`): stone and wood.
 - **Palisade (R)**: a rising rumble of the ground through the stance
   (`sculptor_palisade_stance.wav`), cut off by the spikes — a boom of cracking stone and falling
   debris (`sculptor_palisade_*`, at the Sculptor).
+
+The Frostbound (node `Voice`, `NelvarFrostboundSounds`): glassy, crystalline ice.
+
+- **Blade slash (LMB)**: a quick bright swish (`frostbound_slash_*`), a crisp crack of ice when it
+  bites — one a slash, however many it hits (`frostbound_slash_hit_*`, `NelvarBladeArc`).
+- **Spin (RMB)**: a whoosh turning all the way round with a ringing edge (`frostbound_spin_*`).
+- **Slide (Shift)**: a hissing glide (`frostbound_slide_*`); the crystals bursting out along it are
+  a rippling crunch of ice, heard there (`frostbound_crystals_*`, `NelvarSlideCrystals`).
+- **Ice tomb (R)**: a rushing gust of cold that sets with a crack, heard there
+  (`frostbound_tomb_*`, `NelvarIceTomb`).
+- **Стужа**: an enemy freezing gives a crunch of ice forming (`frostbound_freeze_*`,
+  `NelvarChill`); one killed frozen bursts with a glassy shatter and falling fragments
+  (`frostbound_shatter_*`, `NelvarShatter`).
 
 
 Enemies:
@@ -999,6 +1070,8 @@ folder: it has a `.gdignore`). Install their dependencies with
 | `gen_devourer_sprites.py` | the Soul Devourer's sheets `player/soul_devourer/sprites/devourer_<animation>.png` (idle and the attacks; a row per view, a column per frame) and their `SpriteFrames` `devourer_frames.tres`; `--preview FILE` also writes every animation's frames in six views enlarged, `--preview-only FILE` only that |
 | `gen_sculptor_attacks.py` | the Sculptor's attack art in `attacks/sculptor/`: the hammer's crack, the ridge's spike, the roots' clumps, tendrils and grip, the Palisade's spike, ring and burst; `--preview DIR` also writes them enlarged |
 | `gen_sculptor_sprites.py` | the Sculptor's sheets `player/sculptor/sprites/sculptor_<animation>.png` (a row per view, a column per frame; the game cuts its `SpriteFrames` itself); `--preview FILE` also writes six views enlarged, `--preview-only FILE --anims=…` only that |
+| `gen_frostbound_attacks.py` | the Frostbound's attack art in `attacks/frostbound/`: the blade slash's ice crescent (24 angles x 2 swings), the spin's full ring and the cut on an enemy, with the Devourer's canvas and noise; `--preview DIR` also writes them enlarged |
+| `gen_frostbound_sprites.py` | the Frostbound's sheets `player/frostbound/sprites/frostbound_<animation>.png` (a row per view, a column per frame; the game cuts its `SpriteFrames` itself), made with the Sculptor's renderer; `--preview FILE` also writes six views enlarged, `--preview-only FILE --anims=…` only that |
 | `gen_attack_sprites.py` | the sheets of the three attacks `attacks/*/…_sheet.png`; `--preview FILE` also writes an enlarged preview |
 | `gen_sfx.py` | sound effects, see [Effects](#effects) |
 | `gen_boss_sfx.py` | the boss's sounds, see [Boss sounds](#boss-sounds) |
@@ -1048,6 +1121,7 @@ godot --headless --path . --script tests/test_runner.gd
 godot --headless --path . --script tests/test_hopper.gd
 godot --headless --path . --script tests/test_devourer.gd
 godot --headless --path . --script tests/test_sculptor.gd
+godot --headless --path . --script tests/test_frostbound.gd
 godot --headless --path . --script tests/test_settings.gd
 godot --headless --path . --script tests/test_ui.gd
 ```
@@ -1161,6 +1235,18 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   letting go; the Palisade does nothing with no enemy around, roots the Sculptor in a
   vulnerable stance, then kills those inside its ground ellipse at once; every animation in
   every view, the HUD's icons, the hit and the death.
+- **Frostbound** — its attacks and Стужа with Hoppers: the blade slash hits everyone in its arc
+  in front and nobody behind or past its reach, chills by its share, waits its cooldown, and
+  three slashes freeze; cold slows an enemy, full cold freezes and holds it for the freeze time,
+  then a thaw guards it from cold, and cold wears off after its delay; a blow on a frozen enemy
+  does the shatter bonus and thaws it, one killed frozen bursts and the burst runs down a chain
+  of frozen neighbours, hurting and chilling the others and not reaching far ones; the spin hits
+  all around (not past its radius), chills by its share and throws them off; the Slide carries
+  the body its distance unhurt, then crystals freeze (even one just thawed) and hurt everyone in
+  its strip and nobody off it, and crumble; the tomb does nothing (no cooldown) with no enemy in
+  its cone, then freezes those in its cone for its time and nobody beside, behind or past it,
+  and its frost melts; armour, kit mutations (the Only One's share of the shatter, a longer
+  reach), every animation in every view, the HUD, the hit and the death.
 - **Settings** — every setting survives saving and loading (on a file of the test's
   own, `GameSettings.path`; the player's cfg is checked unchanged), a missing file
   gives the defaults, old keys carry over, bad values are clamped or ignored, a file

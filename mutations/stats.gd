@@ -81,6 +81,21 @@ const INFO := {
 	&"palisade_cooldown": {"label": "Перезарядка частокола", "good": -1},
 	&"palisade_radius": {"label": "Радиус частокола", "good": 1},
 
+	# The Frostbound's kit (NelvarFrostbound.KIT_STATS).
+	&"slash_cooldown": {"label": "Пауза между ударами клинком", "good": -1},
+	&"slash_damage": {"label": "Урон удара клинком", "good": 1, "base": 1.0},
+	&"slash_reach": {"label": "Длина удара клинком", "good": 1},
+	&"spin_cooldown": {"label": "Перезарядка Кругового разреза", "good": -1},
+	&"spin_damage": {"label": "Урон Кругового разреза", "good": 1, "base": 1.0},
+	&"spin_radius": {"label": "Радиус Кругового разреза", "good": 1},
+	&"slide_cooldown": {"label": "Перезарядка Скольжения", "good": -1},
+	&"slide_distance": {"label": "Дальность Скольжения", "good": 1},
+	&"tomb_cooldown": {"label": "Перезарядка Ледяной гробницы", "good": -1},
+	&"tomb_range": {"label": "Дальность Ледяной гробницы", "good": 1},
+	&"chill_power": {"label": "Сила холода", "good": 1, "base": 1.0},
+	&"freeze_time": {"label": "Длительность заморозки", "good": 1},
+	&"shatter_damage": {"label": "Урон раскола", "good": 1, "base": 1.0},
+
 	# Conditional and on/off stats: the mutation's own text describes them.
 	&"flight_unprotected": {"label": "", "good": -1, "weigh": 60.0},
 	&"still_armor": {"label": "", "good": 1, "weigh": 0.6},

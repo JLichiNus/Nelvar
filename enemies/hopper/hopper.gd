@@ -74,7 +74,7 @@ func _physics_process(delta: float) -> void:
 			State.JUMPING:
 				_update_jump(delta)
 
-	velocity = _jump_velocity + _knockback_velocity
+	velocity = _jump_velocity * cold_scale + _knockback_velocity
 	move_and_slide()
 	_bounce_off_walls()
 	_settle_knockback(delta, _grip())

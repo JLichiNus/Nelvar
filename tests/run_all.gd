@@ -34,6 +34,7 @@ const TESTS := [
 	["hopper", [], 120],
 	["devourer", [], 120],
 	["sculptor", [], 120],
+	["frostbound", [], 120],
 	["settings", [], 120],
 	["ui", [], 120],
 ]

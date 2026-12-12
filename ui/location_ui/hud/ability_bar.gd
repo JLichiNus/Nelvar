@@ -19,6 +19,10 @@ const ICONS := {
 	&"spikes": preload("res://assets/textures/ui/ability_spikes.png"),
 	&"roots": preload("res://assets/textures/ui/ability_roots.png"),
 	&"palisade": preload("res://assets/textures/ui/ability_palisade.png"),
+	&"slash": preload("res://assets/textures/ui/ability_slash.png"),
+	&"spin": preload("res://assets/textures/ui/ability_spin.png"),
+	&"slide": preload("res://assets/textures/ui/ability_slide.png"),
+	&"tomb": preload("res://assets/textures/ui/ability_tomb.png"),
 }
 ## Icons are 24x24 art pixels, stored already scaled by ICON_SCALE
 ## (see tools/gen_ui.py) and drawn 1:1.

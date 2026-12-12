@@ -1,8 +1,8 @@
 shader_type canvas_item;
 
-// The Sculptor's sprite (sculptor_body.gd): a flash toward `flash_color` — a hit taken, a
-// layer grown. Pixels stay whole; nothing new is drawn. The shadow baked into the sheets
-// (half-transparent pixels) does not flash.
+// A sheet body's sprite (sheet_body.gd: the Sculptor, the Frostbound): a flash toward
+// `flash_color` — a hit taken, a layer grown. Pixels stay whole; nothing new is drawn. The
+// shadow or frost baked into the sheets (half-transparent pixels) does not flash.
 
 uniform vec4 flash_color : source_color = vec4(1.0);
 uniform float flash = 0.0;

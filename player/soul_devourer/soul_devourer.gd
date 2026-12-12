@@ -3,12 +3,12 @@ extends NelvarPlayer
 ## Пожиратель душ — огненный Странник ближнего боя (GDD §2.3): копит души убитых и
 ## выплёскивает их Исходом.
 ##
-## Души (GDD §2.3.2) живут в забеге (NelvarPlayerProgress.souls) и переносятся между
-## локациями. Убийство даёт душу, несмертельный удар Взмахом, Клеймом или Рывком —
-## полдуши; каждая целая душа — +DAMAGE_PER_SOUL к урону. Душа, влетевшая в грудь (от
-## убитого или подобранная), лечит на SOUL_HEAL. Удар по Пожирателю вышибает душу — не
-## чаще раза в KNOCK_GAP (её можно подобрать, NelvarSoul), а если рядом враги и он долго не
-## бьёт — души выгорают.
+## Души (GDD §2.3.2) живут только в локации: каждая начинается с нуля (take_run()).
+## Убийство даёт душу, несмертельный удар Взмахом, Клеймом или Рывком — полдуши; каждая
+## целая душа — +DAMAGE_PER_SOUL к урону. Душа убитого, влетевшая в грудь, лечит на
+## SOUL_HEAL. Удар по Пожирателю вышибает душу — не чаще раза в KNOCK_GAP; она вылетает и
+## сразу гаснет (NelvarSoul.knock_out()). Если рядом враги и он долго не бьёт — души
+## выгорают.
 ##
 ## Способности — узел Abilities (NelvarDevourerAbilities): Взмах пламени, Клеймо, Рывок
 ## сквозь пепел, Исход. Его сцена (soul_devourer.tscn) без узлов Air-набора: нет Attacks,
@@ -18,8 +18,8 @@ extends NelvarPlayer
 signal souls_changed(souls: float, maximum: float)
 
 const MAX_SOULS := 50.0
-## Каждая целая душа прибавляет столько к множителю урона (0.01 — +1%).
-const DAMAGE_PER_SOUL := 0.01
+## Каждая целая душа прибавляет столько к множителю урона (0.005 — +0.5%).
+const DAMAGE_PER_SOUL := 0.005
 const KILL_SOULS := 1.0
 ## За несмертельный удар Взмахом, Клеймом или Рывком — за каждого задетого врага.
 const HIT_SOULS := 0.5
@@ -27,16 +27,14 @@ const HIT_SOULS := 0.5
 const LOST_SOULS := 1.0
 const KNOCK_GAP := 1.75
 ## Столько здоровья даёт каждая целая душа, влетевшая в грудь.
-const SOUL_HEAL := 4.0
+const SOUL_HEAL := 1.0
 ## Выгорание: враги ближе BURNOUT_RANGE, а Пожиратель BURNOUT_DELAY секунд не бьёт —
 ## гаснет по душе каждые BURNOUT_INTERVAL.
 const BURNOUT_DELAY := 6.0
-const BURNOUT_INTERVAL := 0.5
+const BURNOUT_INTERVAL := 1.0
 const BURNOUT_RANGE := 700.0
 ## Ids of the abilities, in the HUD's order (abilities()).
 const ABILITY_IDS: Array[StringName] = [&"swipe", &"brand", &"dash", &"exodus"]
-## Врождённое лечение за убийство (ОЗ), сверх души, которая прилетит в грудь.
-const KILL_HEAL := 2.0
 ## Характеристики набора Пожирателя, которые меняют мутации (GDD §3.5): его способности
 ## и души. Мутации Воздуха (полёт, снаряды, волна, сжатие) ему не выпадают.
 const KIT_STATS: Array[StringName] = [
@@ -46,15 +44,14 @@ const KIT_STATS: Array[StringName] = [
 	&"soul_power", &"soul_heal", &"burnout_delay", &"souls_lost",
 ]
 
-## Halves count; always within 0..MAX_SOULS.
-var souls: float:
-	get:
-		return run.player.souls
+## Halves count; always within 0..MAX_SOULS. Not part of the run: every location starts
+## with none.
+var souls := 0.0:
 	set(value):
 		value = clampf(snappedf(value, 0.5), 0.0, MAX_SOULS)
-		if is_equal_approx(value, run.player.souls):
+		if is_equal_approx(value, souls):
 			return
-		run.player.souls = value
+		souls = value
 		souls_changed.emit(value, MAX_SOULS)
 ## Seconds since the Devourer last hit anything (burnout).
 var _since_hit := 0.0
@@ -68,9 +65,10 @@ var _knock_left := 0.0
 @onready var aura: NelvarDevourerAura = $Aura
 
 
-## The run's souls come with it to a map made ahead.
+## The souls do not carry between locations: a map made ahead starts with none.
 func take_run(state: NelvarRunState) -> void:
 	super(state)
+	souls = 0.0
 	souls_changed.emit(souls, MAX_SOULS)
 
 
@@ -104,7 +102,6 @@ func kit_stats() -> Array[StringName]:
 
 func _ability_stat_bases() -> Dictionary:
 	return {
-		&"kill_heal": KILL_HEAL,
 		&"swipe_cooldown": kit.swipe_cooldown,
 		&"brand_cooldown": kit.brand_cooldown,
 		&"brand_range": kit.brand_range,
@@ -182,8 +179,8 @@ func world_node() -> Node:
 	return owner if owner != null else get_parent()
 
 
-## A dropped or flying soul reached the Devourer: `value` souls more and `heal` health
-## (times the soul_heal mutations).
+## A killed enemy's soul reached the Devourer: `value` souls more and `heal` health (times
+## the soul_heal mutations).
 func absorb_soul(value: float, heal_amount := 0.0) -> void:
 	if is_dead():
 		return
@@ -231,7 +228,7 @@ func _enemies_near() -> bool:
 	return false
 
 
-# Удар вышибает душу: она падает в стороне от удара, её можно подобрать.
+# Удар вышибает душу: она вылетает в сторону от удара и гаснет, вернуть её нельзя.
 func _on_damaged(_amount: float, from: Vector2) -> void:
 	var lost := minf(floorf(stats.value(&"souls_lost")), souls)
 	if lost <= 0.0 or is_dead() or _knock_left > 0.0:
@@ -242,13 +239,9 @@ func _on_damaged(_amount: float, from: Vector2) -> void:
 	var away := Vector2.from_angle(randf() * TAU)
 	if from.is_finite() and not from.is_equal_approx(global_position):
 		away = (global_position - from).normalized().rotated(randf_range(-0.6, 0.6))
-	_drop_soul(global_position + away * randf_range(46.0, 70.0), lost)
-
-
-func _drop_soul(at: Vector2, value: float) -> void:
 	var soul := _make_soul()
 	if soul != null:
-		soul.drop(at, value)
+		soul.knock_out(global_position + away * randf_range(46.0, 70.0))
 
 
 ## A soul leaves `from` and flies into the Devourer's chest; `value` souls on arrival.

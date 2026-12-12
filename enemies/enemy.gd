@@ -2,7 +2,7 @@
 class_name NelvarEnemy
 extends CharacterBody2D
 ## What every enemy has: health, a hit (a flash and a cry), knockback, the hold of R
-## compression, the Sculptor's roots, death and the fall into a drop. A concrete enemy (NelvarHopper,
+## compression, the Sculptor's roots, the Frostbound's cold, death and the fall into a drop. A concrete enemy (NelvarHopper,
 ## NelvarRunner, NelvarWhistler) adds only how it moves, attacks and looks, through the
 ## hooks at the end; it calls super() first in its _ready.
 ##
@@ -47,6 +47,9 @@ var _hold_left := 0.0
 ## Physics time (seconds) till which the Sculptor's roots hold it (apply_root()).
 var _rooted_until := -INF
 var _knockback_velocity := Vector2.ZERO
+## The Frostbound's cold (NelvarChill, GDD §2.5.2): the share of its own speed it keeps. A
+## concrete enemy multiplies its walk, dash or jump by it (not the pushes).
+var cold_scale := 1.0
 ## 0..1 while it appears (play_spawn_animation): the look scales with it.
 var _appear := 1.0
 var _last_hurt_sound := -INF
@@ -157,6 +160,12 @@ func apply_root(duration: float) -> void:
 
 func is_rooted() -> bool:
 	return not _dead and _physics_now() < _rooted_until
+
+
+## The hold ends now (the Frostbound shatters the ice it was frozen in).
+func release_hold() -> void:
+	if _hold_left > 0.0:
+		_hold_left = minf(_hold_left, 0.001)
 
 
 func play_spawn_animation(duration: float) -> void:

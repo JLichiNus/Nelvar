@@ -202,13 +202,13 @@ func _check_wanderer_choice() -> void:
 		"The choice did not open on the Wanderer chosen last")
 	_check(get_root().gui_get_focus_owner() == panel.start_button, "«Начать» is not in focus")
 	_check(await _until(func() -> bool: return menu._shown.id == &"fire"), "The menu did not turn into fire for the Soul Devourer")
-	_check(panel.stats_of(NelvarWanderers.SOUL_DEVOURER) == Vector3(120.0, 20.0, 280.0)
+	_check(panel.stats_of(NelvarWanderers.SOUL_DEVOURER) == Vector3(120.0, 10.0, 280.0)
 		and panel.stats_of(NelvarWanderers.AIR) == Vector3(100.0, 0.0, 300.0),
 		"The stats are not the Wanderers' scenes'")
 	var numbers: Array[String] = []
 	for value in panel._stat_values:
 		numbers.append(value.text)
-	_check(numbers == ["120", "20%", "280"], "The Soul Devourer's stats are not shown in numbers: %s" % [numbers])
+	_check(numbers == ["120", "10%", "280"], "The Soul Devourer's stats are not shown in numbers: %s" % [numbers])
 	var passive: NelvarAbilitySlot = panel._ability_slots[0]
 	_check(passive.visible and passive.ability.id == &"souls" and passive.ability.icon != null,
 		"The Soul Devourer's souls are not shown as its passive")
@@ -238,13 +238,25 @@ func _check_wanderer_choice() -> void:
 	_check(ids == [&"fault", &"hammer", &"spikes", &"roots", &"palisade"],
 		"The card does not show the Sculptor's Разлом and its four abilities: %s" % [ids])
 	await _check_hints_fit(menu, panel)
+	var ice: Button = panel._slots[NelvarWanderers.FROSTBOUND]
+	ice.grab_focus()
+	_check(panel.chosen == NelvarWanderers.FROSTBOUND, "Focusing the ice slot did not choose the Frostbound")
+	_check(await _until(func() -> bool: return menu._shown.id == &"ice"), "The menu did not turn into ice for the Frostbound")
+	_check(panel.stats_of(NelvarWanderers.FROSTBOUND) == Vector3(100.0, 10.0, 270.0), "The Frostbound's stats are not its scene's")
+	ids.clear()
+	for ability_slot in panel._ability_slots:
+		if ability_slot.visible:
+			ids.append(ability_slot.ability.id)
+	_check(ids == [&"chill", &"slash", &"spin", &"slide", &"tomb"],
+		"The card does not show the Frostbound's Стужа and its four abilities: %s" % [ids])
+	await _check_hints_fit(menu, panel)
 	slot.grab_focus()
 	await _until(func() -> bool: return menu._shown.id == &"air")
 	var empty := 0
 	for child in panel.slots.get_children():
 		if child is Button and (child as Button).disabled:
 			empty += 1
-	_check(panel.slots.get_child_count() == 4 and empty == 1, "Not one slot per reality, the one without a Wanderer empty")
+	_check(panel.slots.get_child_count() == 4 and empty == 0, "Not one slot per reality, each with its Wanderer")
 	var hints: Array[String] = []
 	panel.hint_changed.connect(func(text: String) -> void: hints.append(text))
 	panel._ability_slots[2].grab_focus()

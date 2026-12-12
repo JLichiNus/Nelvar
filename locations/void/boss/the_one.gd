@@ -56,6 +56,9 @@ var health := MAX_HEALTH
 var phase := 0
 var player: NelvarPlayer
 var arena_center := Vector2.ZERO
+## The Frostbound's cold (NelvarChill): the share of its walking speed it keeps. It is
+## never frozen.
+var cold_scale := 1.0
 ## Where ground hazards go (the world layer: under the actors, over the floor).
 var hazard_layer: Node2D
 var active := false
@@ -225,7 +228,7 @@ func _physics_process(delta: float) -> void:
 	if _walking and phase < 3:
 		var to_target := _walk_target - global_position
 		if to_target.length() > 12.0:
-			velocity = to_target.normalized() * WALK_SPEED * (1.35 if phase == 2 else 1.0)
+			velocity = to_target.normalized() * WALK_SPEED * (1.35 if phase == 2 else 1.0) * cold_scale
 	move_and_slide()
 	if _walking:
 		body.pose = &"walk" if velocity.length() > 1.0 else &"idle"

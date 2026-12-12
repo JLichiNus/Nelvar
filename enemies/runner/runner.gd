@@ -183,7 +183,7 @@ func _physics_process(delta: float) -> void:
 	# В корнях ноги не идут: только атаки с места.
 	if is_rooted():
 		_move_velocity = Vector2.ZERO
-	velocity = _move_velocity + _knockback_velocity
+	velocity = _move_velocity * cold_scale + _knockback_velocity
 	move_and_slide()
 	_check_collisions()
 	_settle_knockback(delta)
