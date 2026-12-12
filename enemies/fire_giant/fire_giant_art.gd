@@ -43,7 +43,7 @@ const BLOCK_CRACKS := 0.5
 enum Kind { NONE, ROCK, CHEST }
 
 ## Per pose: [drop, pitch, legs, arms, heap, held boulder]. legs: 0 stand, 1/2 step, 3 kneel,
-## 4 crouch, 5 tucked (air), 6 wide (landed). arms: see _arms().
+## 4 crouch, 5 tucked (air), 6 wide (landed), 7 walking (MOTION). arms: see _arms().
 const LOOKS := {
 	Pose.HEAP_0: [0.0, 0.0, 0, 0, 1.0, false],
 	Pose.HEAP_1: [0.0, 0.0, 0, 0, 0.94, false],
@@ -53,8 +53,16 @@ const LOOKS := {
 	Pose.WAKE_1: [4.0, 0.2, 4, 11, 0.42, false],
 	Pose.WAKE_2: [2.0, 0.1, 0, 0, 0.14, false],
 	Pose.STAND: [0.0, 0.05, 0, 0, 0.0, false],
-	Pose.WALK_0: [0.0, 0.08, 1, 1, 0.0, false],
-	Pose.WALK_1: [0.0, 0.08, 2, 2, 0.0, false],
+	Pose.STAND_1: [0.0, 0.05, 0, 0, 0.0, false],
+	Pose.STAND_2: [0.0, 0.04, 0, 0, 0.0, false],
+	Pose.WALK_0: [1.0, 0.08, 7, 18, 0.0, false],
+	Pose.WALK_1: [3.0, 0.12, 7, 18, 0.0, false],
+	Pose.WALK_2: [0.5, 0.1, 7, 18, 0.0, false],
+	Pose.WALK_3: [-0.5, 0.08, 7, 18, 0.0, false],
+	Pose.WALK_4: [1.0, 0.08, 7, 18, 0.0, false],
+	Pose.WALK_5: [3.0, 0.12, 7, 18, 0.0, false],
+	Pose.WALK_6: [0.5, 0.1, 7, 18, 0.0, false],
+	Pose.WALK_7: [-0.5, 0.08, 7, 18, 0.0, false],
 	Pose.FISTS_UP: [-1.0, -0.1, 0, 3, 0.0, false],
 	Pose.FISTS_DOWN_0: [6.0, 0.45, 6, 4, 0.0, false],
 	Pose.FISTS_DOWN_1: [7.0, 0.5, 6, 5, 0.0, false],
@@ -72,6 +80,28 @@ const LOOKS := {
 	Pose.DEATH_1: [8.0, 0.5, 3, 6, 0.55, false],
 	Pose.DEATH_2: [0.0, 0.0, 0, 0, 1.15, false],
 }
+## The walk's and the breath's poses (legs 7, arms 18): [right foot forward, its lift, left
+## foot forward, its lift, the right arm's swing (+ forward, the left one swings back), the
+## roll onto the foot it stands on (+ the right), the pelvis's shift that way, the breath
+## (the chest and shoulders up)]. A step is four frames: the contact (the front foot just
+## down, the back one on its toes), the body sinking onto it, the back leg passing high, then
+## reaching forward; the second step is the first one's mirror.
+const MOTION := {
+	Pose.STAND_1: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.9],
+	Pose.STAND_2: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.8],
+	Pose.WALK_0: [8.0, 0.0, -8.0, 1.5, -1.0, 0.0, 0.0, 0.0],
+	Pose.WALK_1: [4.0, 0.0, -9.0, 3.5, -0.6, 0.07, 1.5, -0.6],
+	Pose.WALK_2: [0.0, 0.0, -1.0, 8.0, 0.0, 0.06, 2.0, 0.0],
+	Pose.WALK_3: [-4.0, 0.5, 6.0, 4.5, 0.6, 0.03, 1.0, 0.6],
+	Pose.WALK_4: [-8.0, 1.5, 8.0, 0.0, 1.0, 0.0, 0.0, 0.0],
+	Pose.WALK_5: [-9.0, 3.5, 4.0, 0.0, 0.6, -0.07, -1.5, -0.6],
+	Pose.WALK_6: [-1.0, 8.0, 0.0, 0.0, 0.0, -0.06, -2.0, 0.0],
+	Pose.WALK_7: [6.0, 4.5, -4.0, 0.5, -0.6, -0.03, -1.0, 0.6],
+}
+## The leg's two bones (unscaled texels): the knee bends forward when the foot is nearer the
+## hip than both of them end to end.
+const THIGH := 8.0
+const SHIN := 8.0
 
 static var _images := {}
 static var _masks := {}
@@ -205,7 +235,8 @@ static func stop_warming() -> void:
 static func _warm_all(look: Look) -> void:
 	# The lair's and the fight's first poses first.
 	var order: Array[int] = [Pose.HEAP_0, Pose.HEAP_1, Pose.RISE_HALF, Pose.SCOOP, Pose.WAKE_0, Pose.WAKE_1,
-		Pose.WAKE_2, Pose.STAND, Pose.WALK_0, Pose.WALK_1]
+		Pose.WAKE_2, Pose.STAND, Pose.STAND_1, Pose.STAND_2, Pose.WALK_0, Pose.WALK_1, Pose.WALK_2,
+		Pose.WALK_3, Pose.WALK_4, Pose.WALK_5, Pose.WALK_6, Pose.WALK_7]
 	for pose: int in LOOKS:
 		if not order.has(pose):
 			order.append(pose)
@@ -233,7 +264,7 @@ static func heading_of(angle: float) -> float:
 ## [rock, mask] of a pose in a painted direction.
 static func paint(look: Look, pose: int, painted: int) -> Array:
 	var rig := Rig.new()
-	_build(rig, LOOKS[pose])
+	_build(rig, LOOKS[pose], MOTION.get(pose, []))
 	var screen := -PI * 0.5 + PI * painted / (PAINTED - 1)
 	var turn := heading_of(screen)
 	var basis := Basis(Vector3(cos(turn), sin(turn), 0.0), Vector3(-sin(turn), cos(turn), 0.0), Vector3(0.0, 0.0, 1.0))
@@ -269,18 +300,27 @@ static func _jitter(i: int, k: float) -> float:
 	return sin(i * 12.9898 + k * 78.233) * 0.5
 
 
-static func _build(rig: Rig, p: Array) -> void:
+static func _build(rig: Rig, p: Array, motion: Array) -> void:
 	var drop: float = p[0]
 	var pitch: float = p[1]
 	var legs: int = p[2]
 	var arms: int = p[3]
 	var heap: float = p[4]
 	var held: bool = p[5]
-	var pelvis := Vector3(0.0, 0.0, 21.0 - drop)
-	# The upper body leans round the pelvis.
-	var lean := _pitch(-pitch)
-	var up := func(point: Vector3) -> Vector3: return pelvis + lean * (point - Vector3(0.0, 0.0, 21.0))
-	_legs(rig, legs, pelvis)
+	if motion.is_empty():
+		motion = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+	var pelvis := Vector3(0.0, motion[6], 21.0 - drop)
+	# The upper body leans round the pelvis (and rolls onto the foot it stands on); a breath
+	# lifts it more the higher up it is, the shoulders most.
+	var lean := _pitch(-pitch) * _turn(motion[5], 0.0)
+	var breath: float = motion[7]
+	var up := func(point: Vector3) -> Vector3:
+		var lift := breath * clampf((point.z - 24.0) / 22.0, 0.0, 1.0)
+		return pelvis + lean * (point + Vector3(0.0, 0.0, lift) - Vector3(0.0, 0.0, 21.0))
+	if legs == 7:
+		_walk_legs(rig, pelvis, motion)
+	else:
+		_legs(rig, legs, pelvis)
 	rig.block(pelvis + Vector3(0.0, 0.0, 1.0), Vector3(10.0, 13.0, 7.0), lean)
 	rig.block(up.call(Vector3(4.0, 0.0, 29.0)), Vector3(8.5, 12.0, 7.0), lean)
 	rig.block(up.call(Vector3(1.0, 0.0, 41.0)), Vector3(12.5, 18.5, 13.5), lean, Kind.CHEST)
@@ -290,7 +330,7 @@ static func _build(rig: Rig, p: Array) -> void:
 	rig.block(up.call(Vector3(11.8, 0.0, 62.3)), Vector3(2.6, 7.5, 2.0), lean * _turn(0.0, 0.25))
 	for side in [-1.0, 1.0]:
 		rig.block(up.call(Vector3(0.0, side * 21.0, 48.0)), Vector3(8.5, 8.0, 7.5), lean * _turn(side * 0.15, 0.0))
-	_arms(rig, arms, up, held)
+	_arms(rig, arms, up, held, motion[4], breath)
 	if heap > 0.0:
 		_fall_apart(rig, heap)
 
@@ -329,9 +369,35 @@ static func _legs(rig: Rig, legs: int, pelvis: Vector3) -> void:
 		rig.block(foot + Vector3(2.5, 0.0, 3.0), Vector3(7.5, 5.5, 3.8))
 
 
-## The arms: [elbow, fist] of the right arm (y > 0) and of the left one, by `arms`.
-static func _arms(rig: Rig, arms: int, up: Callable, held: bool) -> void:
-	var down_r := [Vector3(2.0, 27.0, 34.0), Vector3(5.0, 28.0, 20.0)]
+## The walking legs: each foot `motion` puts it (forward, lifted), the knee where the two
+## bones meet, bent forward.
+static func _walk_legs(rig: Rig, pelvis: Vector3, motion: Array) -> void:
+	for side in [-1.0, 1.0]:
+		var hip := pelvis + Vector3(0.0, side * 10.0, -3.0)
+		var forward: float = motion[0] if side > 0.0 else motion[2]
+		var lift: float = motion[1] if side > 0.0 else motion[3]
+		var foot := Vector3(forward, side * 12.0, lift)
+		var ankle := foot + Vector3(0.0, 0.0, 3.0)
+		var reach := ankle - hip
+		var length := reach.length()
+		var knee := (hip + ankle) * 0.5
+		if length < THIGH + SHIN:
+			var along := reach / maxf(length, 0.001)
+			var bend := Vector3(-along.z, 0.0, along.x).normalized()
+			if bend.x < 0.0:
+				bend = -bend
+			knee += bend * sqrt(THIGH * THIGH - length * length * 0.25)
+		rig.cone(hip, knee, 6.5, 6.0)
+		rig.cone(knee, ankle, 6.0, 5.0)
+		rig.block(foot + Vector3(2.5, 0.0, 3.0), Vector3(7.5, 5.5, 3.8))
+
+
+## The arms: [elbow, fist] of the right arm (y > 0) and of the left one, by `arms`; arms 18
+## swing by `swing` (the right one forward, the left one back). A `breath` lifts the fists.
+static func _arms(rig: Rig, arms: int, up: Callable, held: bool, swing := 0.0, breath := 0.0) -> void:
+	var down_r := [Vector3(2.0, 27.0, 34.0), Vector3(5.0, 28.0, 20.0 + breath * 0.6)]
+	var swung := func(s: float) -> Array:
+		return [Vector3(2.0 + s * 3.5, 27.0, 34.0), Vector3(5.0 + s * 10.0, 28.0 - absf(s), 20.0 + absf(s) * 4.0)]
 	var sets := {
 		0: [down_r, down_r],
 		1: [[Vector3(5.0, 27.0, 34.0), Vector3(9.0, 28.0, 21.0)], [Vector3(-1.0, 27.0, 34.0), Vector3(-2.0, 28.0, 21.0)]],
@@ -350,6 +416,7 @@ static func _arms(rig: Rig, arms: int, up: Callable, held: bool) -> void:
 		15: [[Vector3(-8.0, 26.0, 28.0), Vector3(-15.0, 26.0, 17.0)], [Vector3(-8.0, 26.0, 28.0), Vector3(-15.0, 26.0, 17.0)]],
 		16: [[Vector3(0.0, 29.0, 53.0), Vector3(3.0, 33.0, 66.0)], [Vector3(0.0, 29.0, 53.0), Vector3(3.0, 33.0, 66.0)]],
 		17: [[Vector3(7.0, 28.0, 21.0), Vector3(11.0, 30.0, 4.0)], [Vector3(7.0, 28.0, 21.0), Vector3(11.0, 30.0, 4.0)]],
+		18: [swung.call(swing), swung.call(-swing)],
 	}
 	var pair: Array = sets.get(arms, sets[0])
 	for side in [1.0, -1.0]:

@@ -4,7 +4,8 @@ extends RefCounted
 ## NelvarShieldBearerArt colours. The view is NelvarShieldBearerArt's: a point (x, y) on
 ## the ground and z up is drawn at PIVOT + (x, y * SQUASH - z).
 ##
-## A hunched hulk of rock on two stumps (on a step its weight goes onto the other one): boulder shoulders, a small head sunk between them
+## A hunched hulk of rock on two stumps (on a step its weight goes onto the other one, its
+## free fist swinging against its legs, and it sinks a little as a foot lands): boulder shoulders, a small head sunk between them
 ## with glowing eyes, a glowing seam across its chest, ice crystals out of its back, a
 ## heavy fist on the right. The shield is a thick raw block of ice it carries on the left,
 ## shards jutting from its top, with a gap in them for its eyes to look over.
@@ -15,8 +16,17 @@ const CANVAS := NelvarShieldBearer.CANVAS
 const PIVOT := NelvarShieldBearer.PIVOT
 const SQUASH := NelvarShieldBearerArt.SQUASH
 
-## How far the upper body leans onto the standing leg (left, down) per texel of step.
+## How far the upper body leans onto the standing leg (to the side, down) per texel of
+## lift: + lifts the right foot, so it leans left (-y).
 const SWAY := Vector3(0.0, -0.45, -0.25)
+## A foot down ahead (stride 1) is this far forward, the other as far back.
+const STRIDE_REACH := 1.6
+## How far the free fist swings back as the right foot is ahead (stride 1).
+const FIST_SWING := 1.8
+## How far the body sinks as a foot lands (texels).
+const LAND_DROP := 0.6
+## How far the shoulders, head and back rise on a breath in (texels).
+const BREATH_RISE := 1.0
 ## The block's foot, from the body's ground point.
 const BLOCK_AT := Vector3(10.0, -2.0, 0.4)
 ## The block's half size (thickness, width, height), its top at twice BLOCK_HALF.z.
@@ -40,7 +50,12 @@ enum Draw { BODY, SHIELD }
 var draw := Draw.BODY
 var f := Vector2.RIGHT
 var s := Vector2.DOWN
-var step := 0.0
+## The lifted foot: + the right one, - the left (texels).
+var lift := 0.0
+## Which foot is down ahead: + the right one, - the left (0..1).
+var stride := 0.0
+## A breath in, 0..1.
+var breath := 0.0
 var bare := false
 var stage := 0
 var hand := Vector3()
@@ -48,10 +63,14 @@ var hand := Vector3()
 var part := LEG
 
 
-## The body (no shield) looking `angle`, a step lifted `step`, `bare` with its arm up.
-func body_map(angle: float, lift: float, is_bare: bool) -> Image:
+## The body (no shield) looking `angle`: a foot lifted `foot_lift` (+ right, - left), a
+## foot ahead by `foot_stride` (+ right, - left), breathing in `breath_in` (0..1), `is_bare`
+## with its arm up.
+func body_map(angle: float, foot_lift: float, foot_stride: float, breath_in: float, is_bare: bool) -> Image:
 	draw = Draw.BODY
-	step = lift
+	lift = foot_lift
+	stride = foot_stride
+	breath = breath_in
 	bare = is_bare
 	hand = BLOCK_AT + Vector3(-3.0, -2.0, 7.0)
 	if bare:
@@ -72,13 +91,20 @@ func dist(q: Vector3) -> float:
 		return _block(q - BLOCK_AT)
 	var best := INF
 	var d := INF
+	var landing := absf(stride) * LAND_DROP
 	for k in [-1.0, 1.0]:
-		var lift := step if k > 0.0 else 0.0
-		d = S.capsule(q, Vector3(lift * 0.8, k * 4.6, 2.8 + lift), Vector3(-0.5, k * 4.6, 7.0), 3.0)
+		var up := maxf(lift * k, 0.0)
+		var foot := Vector3(stride * k * STRIDE_REACH + up * 0.8, k * 4.6, 2.8 + up)
+		d = S.capsule(q, foot, Vector3(-0.5, k * 4.6, 7.0 - landing), 3.0)
 		if d < best:
 			best = d
 			part = LEG
-	q -= SWAY * step
+	q -= Vector3(SWAY.x * absf(lift), SWAY.y * lift, SWAY.z * absf(lift) - landing)
+	# The free fist swings against the right leg; it hangs, so a breath does not lift it.
+	var fist := Vector3(-stride * FIST_SWING, 0.0, 0.0)
+	var arm_end := Vector3(3.0, 12.0, 6.5) + fist
+	var fist_q := q - fist
+	q.z -= breath * BREATH_RISE
 	# The body leans forward: a big ellipsoid over its legs, a hump at its back.
 	d = S.smin(S.ellipsoid(q, Vector3(-0.5, 0.0, 12.5), Vector3(6.8, 9.0, 7.5)),
 		S.ellipsoid(q, Vector3(-3.5, 0.0, 17.0), Vector3(5.0, 7.0, 4.5)), 2.0)
@@ -99,12 +125,12 @@ func dist(q: Vector3) -> float:
 		if d < best:
 			best = d
 			part = EYES
-	d = S.cone(q, Vector3(1.5, 11.5, 15.0), Vector3(3.0, 12.0, 6.5), 3.2, 2.6)
+	d = S.cone(q, Vector3(1.5, 11.5, 15.0), arm_end - Vector3(0.0, 0.0, breath * BREATH_RISE), 3.2, 2.6)
 	d = minf(d, S.cone(q, Vector3(1.5, -11.5, 15.0), hand, 3.2, 2.6))
 	if d < best:
 		best = d
 		part = ARM
-	d = S.round_box(q, Vector3(3.2, 12.2, 4.4), Vector3(2.4, 2.4, 2.2), 1.6)
+	d = S.round_box(fist_q, Vector3(3.2, 12.2, 4.4), Vector3(2.4, 2.4, 2.2), 1.6)
 	if d < best:
 		best = d
 		part = FIST

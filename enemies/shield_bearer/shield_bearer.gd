@@ -39,8 +39,14 @@ const STEER_ANGLES: Array[float] = [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.3, -
 const STEP_PROBE := 50.0
 
 enum State { PATROL, APPROACH, RAISE, STUCK, BASH_WINDUP, BASH, OPEN }
-## Body frames: two steps of the walk, and the arm bare without its shield.
-enum Pose { WALK_0, WALK_1, BARE }
+## Body frames: standing and its breath in, the walk's four (right foot up, right foot
+## down ahead, left foot up, left foot down ahead), then the same with the shield arm bare.
+enum Pose { STAND, BREATH, WALK_0, WALK_1, WALK_2, WALK_3,
+	BARE, BARE_BREATH, BARE_WALK_0, BARE_WALK_1, BARE_WALK_2, BARE_WALK_3 }
+## World units walked per frame of the walk: the feet keep pace with the ground.
+const STRIDE_FRAME := 13.0
+## Seconds per breath frame when it stands.
+const BREATH_TIME := 0.85
 
 @export_category("Shield")
 ## The front arc the shield covers, degrees either side of `facing`.
@@ -196,6 +202,8 @@ var _patrol_dry := true
 var _step_left := 0.0
 var _anim_time := 0.0
 var _phase := 0.0
+## Frames of the walk taken so far (fractional), advanced by the distance walked.
+var _stride := 0.0
 ## The shield's own jolt when it takes a hit, 0..1.
 var _shield_jolt := 0.0
 var _pose := -1
@@ -244,6 +252,7 @@ func _ready() -> void:
 	super()
 	_side = 1.0 if randf() < 0.5 else -1.0
 	_phase = randf() * TAU
+	_stride = _phase
 	_facing = randf() * TAU
 	_patrol_angle = _facing
 	_shield_left = shield_health
@@ -862,9 +871,15 @@ func _update_look(delta: float) -> void:
 		lift = -3.0
 		shake = 1.0 if int(_anim_time * 25.0) % 2 == 0 else -1.0
 	var body_index := posmod(roundi(look.angle() / (TAU / SHIELD_DIRECTIONS)), SHIELD_DIRECTIONS)
-	var pose := Pose.BARE if _bare_left > 0.0 else Pose.WALK_0
-	if walking and pose != Pose.BARE and int(_anim_time * 3.5 + _phase) % 2 == 1:
-		pose = Pose.WALK_1
+	var base := Pose.BARE if _bare_left > 0.0 else Pose.STAND
+	var pose := base + int((_anim_time + _phase) / BREATH_TIME) % 2
+	var bob := 0.0
+	if walking:
+		_stride += _move_velocity.length() * delta / STRIDE_FRAME
+		var frame := int(_stride) % 4
+		pose = base + 2 + frame
+		# Up as a foot swings through, down as it lands.
+		bob = 1.0 if frame % 2 == 0 else 0.0
 	if pose != _pose or body_index != _body_index:
 		_pose = pose
 		_body_index = body_index
@@ -891,7 +906,6 @@ func _update_look(delta: float) -> void:
 	shield.modulate = Color(1.0, 1.0, 1.0, lerpf(0.4, 1.0, grow))
 	var jolt := -shield_way * _shield_jolt * 2.0
 	shield.position = (Vector2(jolt.x, -lift + jolt.y * 0.5) * pixel_size).round()
-	var bob := 1.0 if walking and int(_anim_time * 7.0 + _phase) % 2 == 0 else 0.0
 	visual.position = Vector2(shake * pixel_size, -bob * pixel_size)
 	visual.rotation = tilt
 	visual.scale = (Vector2.ONE + _pulse) * _appear

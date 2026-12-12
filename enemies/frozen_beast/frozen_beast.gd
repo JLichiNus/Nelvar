@@ -66,11 +66,21 @@ const MAX_HOLES := 16
 const Surface = NelvarIceData.Surface
 const Fall = NelvarIceData.Fall
 const End = NelvarSlideMark.End
+## Frames of one gallop stride (RUN_*, RAM_*).
+const GAIT_FRAMES := 6
+## Ground one stride covers (texels): the gait follows the way it goes, so the planted feet do
+## not slide; faster than GAIT_MAX_RATE strides a second (the ram) it only runs at that rate.
+const GAIT_STRIDE := 42.0
+const GAIT_MAX_RATE := 3.4
+## Breaths a second, standing (STAND_*).
+const BREATH_RATE := 0.6
 
 enum State { FROZEN, STIR, WAKE, BURST, FIGHT, BRACE, RAM, SKID, HALT, STUN, CLIMB, SWIM, CLIMB_OUT,
 	SPIN, TOSSED, REAR, SWIPE, LOWER, SHED, DIG, TUNNEL, SURFACE, HALF }
-enum Pose { STAND, FROZEN, STIR, BURST, RUN_0, RUN_1, RUN_2, SLIP_0, SLIP_1, BRACE_0, BRACE_1, RAM_0,
-	RAM_1, SKID, STUN_0, STUN_1, CLIMB_0, CLIMB_1, SWIM_0, SWIM_1, REAR, SWIPE_L, SWIPE_R, LOWER, SPIN,
+## STAND_* breathe, RUN_* and RAM_* are one stride of the gallop (GAIT_FRAMES), STUN_* a sway.
+enum Pose { STAND, STAND_1, STAND_2, STAND_3, FROZEN, STIR, BURST, RUN_0, RUN_1, RUN_2, RUN_3, RUN_4,
+	RUN_5, SLIP_0, SLIP_1, BRACE_0, BRACE_1, RAM_0, RAM_1, RAM_2, RAM_3, RAM_4, RAM_5, SKID, STUN_0,
+	STUN_1, STUN_2, STUN_3, CLIMB_0, CLIMB_1, SWIM_0, SWIM_1, REAR, SWIPE_L, SWIPE_R, LOWER, SPIN,
 	TOSSED, ROAR, DIG_0, DIG_1, HALF, DEATH_0, DEATH_1, DEATH_2 }
 
 @export_category("Body")
@@ -331,6 +341,8 @@ var _step_left := 0.0
 var _scrape_left := 0.0
 var _anim_time := 0.0
 var _phase_offset := 0.0
+## Where in its stride it is (0..1).
+var _gait := 0.0
 var _pose := -1
 var _painted := -1
 var _flipped := false
@@ -466,6 +478,7 @@ func _ready() -> void:
 	super()
 	_side = 1.0 if randf() < 0.5 else -1.0
 	_phase_offset = randf() * TAU
+	_gait = randf()
 	if lair_face != Vector2.ZERO:
 		_facing = lair_face.angle()
 	_look = NelvarFrozenBeastArt.look_of(self)
@@ -1884,8 +1897,8 @@ func _place_hurtbox() -> void:
 
 func _pose_now() -> int:
 	var moving := _vel.length() > 20.0
-	var beat := int(_anim_time * 7.0 + _phase_offset)
-	var pace := int(_anim_time * 2.0 + _phase_offset) % 2
+	var stride := int(_gait * GAIT_FRAMES) % GAIT_FRAMES
+	var breath := Pose.STAND + int((_anim_time + _phase_offset) * BREATH_RATE * 4.0) % 4
 	match _state:
 		State.FROZEN, State.WAKE:
 			return Pose.FROZEN
@@ -1896,11 +1909,11 @@ func _pose_now() -> int:
 		State.BRACE:
 			return Pose.BRACE_0 + int(_anim_time * 8.0) % 2
 		State.RAM:
-			return Pose.RAM_0 + beat % 2
+			return Pose.RAM_0 + stride
 		State.SKID:
 			return Pose.SKID
 		State.STUN:
-			return Pose.STUN_0 + pace
+			return Pose.STUN_0 + int(_anim_time * 4.0 + _phase_offset) % 4
 		State.CLIMB:
 			return Pose.CLIMB_0 + int(_anim_time * 3.0) % 2
 		State.SWIM:
@@ -1924,16 +1937,18 @@ func _pose_now() -> int:
 		State.SURFACE, State.HALF:
 			return Pose.HALF
 	if _hold_left > 0.0:
-		return Pose.STAND
+		return breath
 	if moving and _hold_at(global_position) < 0.5 and rad_to_deg(absf(facing().angle_to(_vel))) > 50.0:
 		return Pose.SLIP_0 + int(_anim_time * 6.0) % 2
 	if moving:
-		return Pose.RUN_0 + beat % 3
-	return Pose.STAND
+		return Pose.RUN_0 + stride
+	return breath
 
 
 func _update_look(delta: float) -> void:
 	_spring(delta, 110.0, 12.0)
+	var stride_rate := minf(_vel.length() / (GAIT_STRIDE * pixel_size), GAIT_MAX_RATE)
+	_gait = fmod(_gait + stride_rate * delta, 1.0)
 	var pose := _pose_now()
 	var way: Array = NelvarFrozenBeastArt.direction_of(_facing, DIRECTIONS)
 	var painted: int = way[0]
@@ -1978,9 +1993,8 @@ func _update_look(delta: float) -> void:
 		shake = 1.0 if int(_anim_time * 22.0) % 2 == 0 else -1.0
 	if _state == State.STIR:
 		shake *= 1.5
-	var running := _vel.length() > 40.0 and (_state == State.FIGHT or _state == State.RAM)
-	var bob := 1.0 if running and int(_anim_time * 8.0 + _phase_offset) % 2 == 0 else 0.0
-	visual.position = (Vector2(shake * 0.5, -bob - _height / pixel_size) * pixel_size).round()
+	# The gallop's rise and fall is in its poses.
+	visual.position = (Vector2(shake * 0.5, -_height / pixel_size) * pixel_size).round()
 	visual.scale = (Vector2.ONE + _pulse) * _appear
 	if _state == State.SPIN:
 		_facing += delta * 9.0

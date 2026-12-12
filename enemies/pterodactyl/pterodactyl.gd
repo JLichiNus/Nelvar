@@ -44,8 +44,8 @@ enum State {
 	PASS_DESCEND, PASS, PULL_UP, PERCH, LAND, REST, TAKEOFF, TUMBLE, ROCK,
 }
 enum Pose {
-	GLIDE, FLAP_0, FLAP_1, FLAP_2, STOOP, CARRY_0, CARRY_1, PASS, TUMBLE,
-	RUN_0, RUN_1, STAND, PECK, LAND, TAKEOFF, DEATH,
+	GLIDE, GLIDE_L, GLIDE_R, FLAP_0, FLAP_1, FLAP_2, FLAP_3, FLAP_4, FLAP_5, STOOP,
+	CARRY_0, CARRY_1, CARRY_2, CARRY_3, PASS, TUMBLE, RUN_0, RUN_1, STAND, PECK, LAND, TAKEOFF, DEATH,
 }
 
 const DUST_SCRIPT := preload("res://enemies/runner/runner_dust.gd")
@@ -57,6 +57,15 @@ const PIVOT := Vector2(29.0, 26.0)
 const TURN_RATE := 7.0
 ## On the ground the feet are this far under the body's middle (texels of the art).
 const FEET_TEXELS := 8.0
+## The wingbeat in order and the body rising on the stroke down and sinking on the way up
+## (texels); the heavier beat with the player held (the body kept still, as the player hangs
+## from it).
+const FLAPS: Array[Pose] = [Pose.FLAP_0, Pose.FLAP_1, Pose.FLAP_2, Pose.FLAP_3, Pose.FLAP_4, Pose.FLAP_5]
+const FLAP_HEAVE: Array[float] = [0.5, 0.0, -0.5, -1.0, -0.5, 0.0]
+const CARRIES: Array[Pose] = [Pose.CARRY_0, Pose.CARRY_1, Pose.CARRY_2, Pose.CARRY_3]
+## Soaring it banks, level between: poses in order and how many a second.
+const GLIDES: Array[Pose] = [Pose.GLIDE, Pose.GLIDE_L, Pose.GLIDE, Pose.GLIDE_R]
+const GLIDE_RATE := 2.2
 const LAYER_WORLD := 1
 const LAYER_ENEMIES := 8
 ## The way it would carry the player is probed this often along it.
@@ -204,6 +213,10 @@ const ATTACK_STATES: Array[State] = [State.STOOP, State.SWOOP, State.CARRY, Stat
 ## The ember deep in the eye socket.
 @export var eye_color := Color("ff8a3a")
 @export var claw_color := Color("5a4c48")
+## The wings' torn membrane of dried skin: lit, in shade, and its underside in shade.
+@export var membrane_light := Color("927470")
+@export var membrane_color := Color("6c5456")
+@export var membrane_dark := Color("4a383e")
 @export var shadow_color := Color(0.05, 0.02, 0.04, 0.52)
 ## A thin light rim round the shadow, so it shows on dark rock.
 @export var shadow_rim := Color(1.0, 0.86, 0.66, 0.2)
@@ -1220,31 +1233,39 @@ func _place_collider() -> void:
 
 func _update_look(delta: float) -> void:
 	_spring(delta, 160.0, 11.0)
-	var beat := int((_anim_time + _phase) * flap_rate) % 4
-	var flaps: Array[Pose] = [Pose.FLAP_0, Pose.FLAP_1, Pose.FLAP_2, Pose.FLAP_1]
+	# flap_rate is beats of the old four-frame cycle a second: the wingbeat keeps its pace.
+	var beat := int((_anim_time + _phase) * flap_rate * FLAPS.size() / 4.0) % FLAPS.size()
 	var pose := Pose.GLIDE
 	var bob := 0.0
 	var span := 1.0
 	match _state:
 		State.IDLE, State.CHASE, State.CIRCLE, State.PERCH:
-			# Mostly gliding, a few beats now and then.
-			var glide := fmod(_anim_time + _phase, 2.4) > 0.9
-			pose = Pose.GLIDE if glide else flaps[beat]
-			bob = sin((_anim_time + _phase) * 2.0)
+			# Mostly gliding, banking now one way now the other, a few beats now and then.
+			var glide := fmod(_anim_time + _phase, 2.4) > 1.1
+			if glide:
+				pose = GLIDES[int((_anim_time + _phase) * GLIDE_RATE) % GLIDES.size()]
+			else:
+				pose = FLAPS[beat]
+				bob = FLAP_HEAVE[beat]
+			bob += sin((_anim_time + _phase) * 2.0)
 			if absf(_move_velocity.x) > 20.0:
 				_facing = signf(_move_velocity.x)
 		State.CLIMB, State.PULL_UP, State.MISS:
-			pose = flaps[beat]
+			pose = FLAPS[beat]
+			bob = FLAP_HEAVE[beat]
 		State.ROCK:
 			# Hanging: quick beats on the spot.
-			pose = flaps[int((_anim_time + _phase) * flap_rate * 1.5) % 4]
+			var quick := int((_anim_time + _phase) * flap_rate * 1.5 * FLAPS.size() / 4.0) % FLAPS.size()
+			pose = FLAPS[quick]
+			bob = FLAP_HEAVE[quick]
 			if absf(_move_velocity.x) > 20.0:
 				_facing = signf(_move_velocity.x)
 		State.STOOP, State.SWOOP:
 			pose = Pose.STOOP
 			span = 0.75
 		State.CARRY:
-			pose = [Pose.CARRY_0, Pose.CARRY_1][int(_anim_time * flap_rate * 1.4) % 2]
+			var heavy := int(_anim_time * flap_rate * 1.4 * CARRIES.size() / 2.0) % CARRIES.size()
+			pose = CARRIES[heavy]
 		State.PASS_DESCEND, State.PASS:
 			pose = Pose.PASS
 		State.TUMBLE:
@@ -1321,7 +1342,7 @@ func _set_pose(pose: Pose) -> void:
 
 func _update_sounds(delta: float) -> void:
 	var flapping := _state in [State.CLIMB, State.CARRY, State.MISS, State.PULL_UP, State.TAKEOFF] \
-		or (_pose in [Pose.FLAP_0, Pose.FLAP_2] and not _grounded)
+		or (_pose in FLAPS and not _grounded)
 	_flap_sound_left -= delta
 	if flapping and _flap_sound_left <= 0.0 and not (_state == State.TAKEOFF and _grounded):
 		_flap_sound_left = 0.45 if _state == State.CARRY else 0.6

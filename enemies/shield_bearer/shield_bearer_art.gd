@@ -1,7 +1,7 @@
 class_name NelvarShieldBearerArt
 extends RefCounted
 ## The Shield Bearer's pixel art (NelvarShieldBearer), an ice golem: its body in
-## SHIELD_DIRECTIONS directions and three poses, its block of ice in as many directions
+## SHIELD_DIRECTIONS directions and every NelvarShieldBearer.Pose, its block of ice in as many directions
 ## with cracks as it wears, its shadow, and the spikes of its trail (NelvarSpikeTrail).
 ## The body and the block are ray cast from a 3D model ahead of time
 ## (tools/shield_bearer_bake): art/body.png and art/shield.png hold an ink per texel
@@ -27,7 +27,7 @@ static var _maps := {}
 
 ## The body looking the way of direction `index` (0 right, then clockwise on the screen).
 static func body(b: NelvarShieldBearer, index: int, pose: int) -> ImageTexture:
-	return _texture(b, "body", index * 10 + pose, paint_body.bind(b, index, pose))
+	return _texture(b, "body", index * 100 + pose, paint_body.bind(b, index, pose))
 
 
 static func shield(b: NelvarShieldBearer, index: int, stage: int) -> ImageTexture:
@@ -51,8 +51,9 @@ static func _texture(b: NelvarShieldBearer, kind: String, variant: int, painter:
 
 # --- body and block ---------------------------------------------------------------
 
-## The body from direction `index` in `pose`: WALK_0 and WALK_1 are the two steps, BARE
-## has the shield arm raised with a knob of new ice in its fist.
+## The body from direction `index` in `pose` (NelvarShieldBearer.Pose): standing,
+## breathing in, the four frames of the walk; the BARE ones have the shield arm raised with
+## a knob of new ice in its fist.
 static func paint_body(b: NelvarShieldBearer, index: int, pose: int) -> Image:
 	return _colored(b, BODY_MAP, index, pose)
 

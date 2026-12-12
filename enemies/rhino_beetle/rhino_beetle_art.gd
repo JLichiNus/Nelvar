@@ -32,34 +32,52 @@ const EDGE_DEPTH := 2.6
 enum Part { NONE, ELYTRA, SEAM, SPOT, ARMOR, HORN, TIP, LEG, BELLY, BELLY_LINE, WING, VEIN, EYE }
 
 ## Per pose: elytra open (0 shut .. 1 spread), wings (0 none, 1 up, 2 down, 3 folded under),
-## pitch (+ nose up), head (+ horn up), gait (-1 stand, 0, 1; 2 spread to dig), roll (+ the
-## right side down), lift (texels up), legs (0 on the ground, 1 and 2 flailing, 3 hanging,
-## 4 tucked, 5 kicking back), and the elytra's outer edge (0 ordinary).
+## pitch (+ nose up), head (+ horn up), gait (-1 stand, -2 spread to dig, 0..1 the walk's
+## phase: the two tripods take turns, each half the cycle planted and pushed back, half
+## lifted and swung forward), roll (+ the right side down), lift (texels up), legs (0 on the
+## ground, 1 and 2 flailing, 3 hanging, 4 tucked, 5 kicking back) and plant (1: the feet
+## stay on the ground while the body lifts and rolls).
+## The walk rises and rolls toward the swinging tripod and nods the horn; standing, it
+## breathes (the body and the elytra rise, the horn lifts).
 const LOOKS := {
-	Pose.WALK_0: [0.0, 0, 0.0, 0.0, 0, 0.0, 0.0, 0],
-	Pose.WALK_1: [0.0, 0, 0.0, 0.0, 1, 0.0, 0.0, 0],
-	Pose.OPEN_0: [0.14, 3, 0.0, 0.05, 0, 0.0, 0.0, 0],
-	Pose.OPEN_1: [0.14, 3, 0.0, 0.05, 1, 0.0, 0.0, 0],
-	Pose.DIG_0: [0.0, 0, -0.2, -0.55, 2, 0.0, 0.0, 0],
-	Pose.DIG_1: [0.0, 0, -0.24, -0.7, 2, 0.03, -0.5, 0],
-	Pose.TOSS: [0.0, 0, 0.12, 0.65, -1, 0.0, 0.0, 0],
-	Pose.BACK: [0.0, 0, -0.12, -0.35, 2, 0.0, -1.5, 0],
-	Pose.RAM: [0.0, 0, -0.1, -0.25, 0, 0.0, 0.0, 0],
-	Pose.STUCK_0: [0.0, 0, -0.2, -0.5, 2, 0.06, 0.0, 0],
-	Pose.STUCK_1: [0.0, 0, -0.2, -0.42, 2, -0.06, 0.0, 0],
-	Pose.KICK_0: [0.0, 0, -0.2, -0.1, -1, 0.0, 0.0, 5],
-	Pose.KICK_1: [0.0, 0, -0.3, -0.15, -1, 0.0, 1.0, 5],
-	Pose.TILT_A: [0.0, 0, 0.0, 0.0, -1, 0.34, 1.0, 0],
-	Pose.TILT_B: [0.0, 0, 0.0, 0.0, -1, -0.34, 1.0, 0],
-	Pose.FLIPPED_0: [0.0, 0, 0.0, 0.0, -1, PI, 0.0, 1],
-	Pose.FLIPPED_1: [0.0, 0, 0.0, 0.0, -1, PI, 0.0, 2],
-	Pose.ROLL: [0.0, 0, 0.0, 0.0, -1, PI * 0.55, 0.0, 1],
-	Pose.ROAR: [0.75, 1, 0.42, 0.35, -1, 0.0, 0.0, 0],
-	Pose.TAKEOFF: [1.0, 2, 0.12, 0.15, -1, 0.0, 2.0, 3],
-	Pose.FLY_0: [1.0, 1, 0.22, 0.1, -1, 0.0, 0.0, 3],
-	Pose.FLY_1: [1.0, 2, 0.22, 0.1, -1, 0.0, 0.0, 3],
-	Pose.LANDED: [0.55, 3, -0.05, 0.0, 2, 0.0, 0.0, 0],
-	Pose.DEATH: [0.0, 0, 0.0, -0.2, -1, PI, 0.0, 4],
+	Pose.WALK_0: [0.0, 0, 0.0, 0.0, 0.0, 0.0, 0.0, 0, 1],
+	Pose.WALK_1: [0.0, 0, 0.0, 0.04, 1.0 / 6.0, 0.05, 1.1, 0, 1],
+	Pose.WALK_2: [0.0, 0, 0.0, -0.04, 2.0 / 6.0, 0.05, 1.1, 0, 1],
+	Pose.WALK_3: [0.0, 0, 0.0, 0.0, 0.5, 0.0, 0.0, 0, 1],
+	Pose.WALK_4: [0.0, 0, 0.0, 0.04, 4.0 / 6.0, -0.05, 1.1, 0, 1],
+	Pose.WALK_5: [0.0, 0, 0.0, -0.04, 5.0 / 6.0, -0.05, 1.1, 0, 1],
+	Pose.OPEN_0: [0.14, 3, 0.0, 0.05, 0.0, 0.0, 0.0, 0, 1],
+	Pose.OPEN_1: [0.14, 3, 0.0, 0.09, 1.0 / 6.0, 0.05, 1.1, 0, 1],
+	Pose.OPEN_2: [0.14, 3, 0.0, 0.01, 2.0 / 6.0, 0.05, 1.1, 0, 1],
+	Pose.OPEN_3: [0.14, 3, 0.0, 0.05, 0.5, 0.0, 0.0, 0, 1],
+	Pose.OPEN_4: [0.14, 3, 0.0, 0.09, 4.0 / 6.0, -0.05, 1.1, 0, 1],
+	Pose.OPEN_5: [0.14, 3, 0.0, 0.01, 5.0 / 6.0, -0.05, 1.1, 0, 1],
+	Pose.IDLE_0: [0.0, 0, 0.0, 0.0, -1, 0.0, 0.0, 0, 1],
+	Pose.IDLE_1: [0.05, 0, 0.015, 0.06, -1, 0.0, 0.8, 0, 1],
+	Pose.IDLE_2: [0.1, 0, 0.03, 0.12, -1, 0.0, 1.6, 0, 1],
+	Pose.OPEN_IDLE_0: [0.14, 3, 0.0, 0.05, -1, 0.0, 0.0, 0, 1],
+	Pose.OPEN_IDLE_1: [0.18, 3, 0.015, 0.11, -1, 0.0, 0.8, 0, 1],
+	Pose.OPEN_IDLE_2: [0.22, 3, 0.03, 0.17, -1, 0.0, 1.6, 0, 1],
+	Pose.DIG_0: [0.0, 0, -0.2, -0.55, -2, 0.0, 0.0, 0, 0],
+	Pose.DIG_1: [0.0, 0, -0.24, -0.7, -2, 0.03, -0.5, 0, 0],
+	Pose.TOSS: [0.0, 0, 0.12, 0.65, -1, 0.0, 0.0, 0, 0],
+	Pose.BACK: [0.0, 0, -0.12, -0.35, -2, 0.0, -1.5, 0, 0],
+	Pose.RAM: [0.0, 0, -0.1, -0.25, 0.0, 0.0, 0.0, 0, 0],
+	Pose.STUCK_0: [0.0, 0, -0.2, -0.5, -2, 0.06, 0.0, 0, 0],
+	Pose.STUCK_1: [0.0, 0, -0.2, -0.42, -2, -0.06, 0.0, 0, 0],
+	Pose.KICK_0: [0.0, 0, -0.2, -0.1, -1, 0.0, 0.0, 5, 0],
+	Pose.KICK_1: [0.0, 0, -0.3, -0.15, -1, 0.0, 1.0, 5, 0],
+	Pose.TILT_A: [0.0, 0, 0.0, 0.0, -1, 0.34, 1.0, 0, 0],
+	Pose.TILT_B: [0.0, 0, 0.0, 0.0, -1, -0.34, 1.0, 0, 0],
+	Pose.FLIPPED_0: [0.0, 0, 0.0, 0.0, -1, PI, 0.0, 1, 0],
+	Pose.FLIPPED_1: [0.0, 0, 0.0, 0.0, -1, PI, 0.0, 2, 0],
+	Pose.ROLL: [0.0, 0, 0.0, 0.0, -1, PI * 0.55, 0.0, 1, 0],
+	Pose.ROAR: [0.75, 1, 0.42, 0.35, -1, 0.0, 0.0, 0, 0],
+	Pose.TAKEOFF: [1.0, 2, 0.12, 0.15, -1, 0.0, 2.0, 3, 0],
+	Pose.FLY_0: [1.0, 1, 0.22, 0.1, -1, 0.0, 0.0, 3, 0],
+	Pose.FLY_1: [1.0, 2, 0.22, 0.1, -1, 0.0, 0.0, 3, 0],
+	Pose.LANDED: [0.55, 3, -0.05, 0.0, -2, 0.0, 0.0, 0, 0],
+	Pose.DEATH: [0.0, 0, 0.0, -0.2, -1, PI, 0.0, 4, 0],
 }
 
 ## Painted images (warm() fills it on a thread), and the textures made of them.
@@ -229,10 +247,11 @@ static func _build(rig: Rig, p: Array) -> void:
 	var wings: int = p[1]
 	var pitch: float = p[2]
 	var head: float = p[3]
-	var gait: int = p[4]
+	var gait: float = p[4]
 	var roll: float = p[5]
 	var lift: float = p[6]
 	var legs: int = p[7]
+	var plant: bool = p[8] == 1
 	# The body turns round its middle, 12 up: rolled onto its back it lies on its elytra.
 	var middle := Vector3(0.0, 0.0, 12.0)
 	var frame := Transform3D(Basis.IDENTITY, middle + Vector3(0.0, 0.0, lift)) \
@@ -270,12 +289,14 @@ static func _build(rig: Rig, p: Array) -> void:
 	for side in [-1.0, 1.0]:
 		rig.ellipsoid(Vector3(5.5, side * 6.2, 0.5), Vector3(1.4, 1.4, 1.4), Part.EYE)
 	rig.xf = frame
-	_legs(rig, gait, legs)
+	_legs(rig, gait, legs, plant)
 
 
 ## Six legs, each from its hip under the body: the thigh out and up to the knee, the shin
-## down to the foot, the foot a short claw. Standing, they step in two tripods.
-static func _legs(rig: Rig, gait: int, legs: int) -> void:
+## down to the foot, the foot a short claw. Walking, they step in two tripods (gait).
+## `plant`: the feet are placed on the ground itself, under the lifted, rolled body.
+static func _legs(rig: Rig, gait: float, legs: int, plant: bool) -> void:
+	var to_body := rig.xf.affine_inverse()
 	var hips := [Vector3(14.0, 11.0, 7.0), Vector3(2.0, 13.0, 6.0), Vector3(-10.0, 12.0, 6.0)]
 	# Where each pair's foot goes, out from the hip and forward: the front reach ahead.
 	var reach := [Vector3(10.0, 10.0, 0.0), Vector3(1.0, 15.0, 0.0), Vector3(-10.0, 12.0, 0.0)]
@@ -288,10 +309,24 @@ static func _legs(rig: Rig, gait: int, legs: int) -> void:
 			foot.z = 0.0
 			match legs:
 				0:
-					if gait == 0 or gait == 1:
-						foot.x += 3.0 if tripod == gait else -3.0
-					elif gait == 2:
+					var swing := 0.0
+					if gait >= 0.0:
+						# Planted half the cycle (the foot pushed back), lifted the other half
+						# (swung forward on an arc).
+						var at := fposmod(gait + 0.5 * tripod, 1.0)
+						if at < 0.5:
+							foot.x += 4.5 - 18.0 * at
+						else:
+							foot.x += -4.5 + 18.0 * (at - 0.5)
+							swing = 4.5 * sin(PI * (at - 0.5) * 2.0)
+					elif gait <= -2.0:
 						foot += Vector3(-2.0 if pair == 2 else 2.0, side * 2.0, 0.0)
+					if plant:
+						var ground := rig.xf * foot
+						ground.z = swing
+						foot = to_body * ground
+					else:
+						foot.z += swing
 				1, 2:
 					# On its back: the feet wave over the belly (which is below once rolled).
 					var wave := 1.0 if (tripod == 0) == (legs == 1) else -1.0

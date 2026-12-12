@@ -42,28 +42,56 @@ const TORSO := -2
 
 enum Part { NONE, FUR, STRAND, BELLY, HORN, TIP, CLAW, NOSE, EYE, SLAB }
 ## Leg modes (LOOKS[pose][2]).
-enum Legs { GROUND, BRACE, REARED, SWIPE_L, SWIPE_R, SPLAY, SWIM, CLIMB, DIG, TUCKED, STIFF, DANGLE, SKID }
+enum Legs { GROUND, BRACE, REARED, SWIPE_L, SWIPE_R, SPLAY, SWIM, CLIMB, DIG, TUCKED, STIFF, DANGLE, SKID,
+	GALLOP }
+## The gallop (Legs.GALLOP, gait 0..GAIT_FRAMES-1): the share of a stride a foot is down, where
+## each foot is in the stride (the hind left leads, the front pair half a stride after, the
+## right foot of a pair a little after the left), how far a foot reaches fore and back of
+## where it stands and how high it lifts (texels; front, hind).
+const STANCE := 0.45
+const GAIT_LEAD := 0.15
+const GAIT_REACH: Array[float] = [10.0, 9.0]
+const GAIT_LIFT: Array[float] = [6.5, 5.0]
 
 ## Per pose: pitch (+ nose up, round the hind hips), head (+ up), legs (Legs), gait (-1 stand,
-## 0..2), roll (+ the right side down), lift (texels up), sink (texels into the water or the
-## floor; what is under the ground line is cut off).
+## 0.., the frame of a cycle), roll (+ the right side down), lift (texels up), sink (texels into
+## the water or the floor; what is under the ground line is cut off); then, if given, stretch
+## (the trunk longer and lower, + out, - gathered), breath (0..1, the back and flanks swell) and
+## tail (-1..1, to its left or right).
+##
+## The gallop's frames follow one stride (the feet as Legs.GALLOP puts them): the hind feet
+## push the body up, nose first (0..1), it is highest and longest as they leave (2), comes
+## down on the front feet nose down (3..4) and gathers its hind legs under it (5); the head
+## lags behind the body.
 const LOOKS := {
 	Pose.STAND: [0.0, 0.0, Legs.GROUND, -1, 0.0, 0.0, 0.0],
+	Pose.STAND_1: [0.008, 0.03, Legs.GROUND, -1, 0.0, 0.0, 0.0, 0.0, 0.5, 0.6],
+	Pose.STAND_2: [0.012, 0.05, Legs.GROUND, -1, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0],
+	Pose.STAND_3: [0.006, 0.025, Legs.GROUND, -1, 0.0, 0.0, 0.0, 0.0, 0.5, 0.2],
 	Pose.FROZEN: [-0.05, -0.3, Legs.TUCKED, -1, 0.0, -6.0, 0.0],
 	Pose.STIR: [0.06, 0.05, Legs.TUCKED, -1, 0.07, -5.0, 0.0],
 	Pose.BURST: [0.28, 0.3, Legs.DANGLE, -1, 0.0, 6.0, 0.0],
-	Pose.RUN_0: [-0.04, -0.05, Legs.GROUND, 0, 0.0, 0.0, 0.0],
-	Pose.RUN_1: [-0.06, -0.08, Legs.GROUND, 1, 0.0, 2.0, 0.0],
-	Pose.RUN_2: [-0.02, -0.04, Legs.GROUND, 2, 0.0, 1.0, 0.0],
+	Pose.RUN_0: [-0.02, -0.06, Legs.GALLOP, 0, 0.0, 1.0, 0.0, -0.03, 0.0, -0.3],
+	Pose.RUN_1: [0.03, -0.12, Legs.GALLOP, 1, 0.0, 2.5, 0.0, 0.03, 0.0, -0.3],
+	Pose.RUN_2: [0.02, -0.1, Legs.GALLOP, 2, 0.0, 3.0, 0.0, 0.06, 0.0, 0.0],
+	Pose.RUN_3: [-0.06, -0.02, Legs.GALLOP, 3, 0.0, 1.5, 0.0, 0.04, 0.0, 0.3],
+	Pose.RUN_4: [-0.11, 0.02, Legs.GALLOP, 4, 0.0, 0.0, 0.0, -0.02, 0.0, 0.3],
+	Pose.RUN_5: [-0.08, -0.03, Legs.GALLOP, 5, 0.0, 0.5, 0.0, -0.06, 0.0, 0.0],
 	Pose.SLIP_0: [0.04, 0.12, Legs.SPLAY, 0, 0.09, -1.0, 0.0],
 	Pose.SLIP_1: [0.04, 0.08, Legs.SPLAY, 1, -0.09, -1.0, 0.0],
 	Pose.BRACE_0: [-0.16, -0.5, Legs.BRACE, 0, 0.0, -1.0, 0.0],
 	Pose.BRACE_1: [-0.16, -0.46, Legs.BRACE, 1, 0.0, -1.0, 0.0],
-	Pose.RAM_0: [-0.12, -0.42, Legs.GROUND, 0, 0.0, 0.0, 0.0],
-	Pose.RAM_1: [-0.14, -0.45, Legs.GROUND, 2, 0.0, 2.0, 0.0],
+	Pose.RAM_0: [-0.11, -0.45, Legs.GALLOP, 0, 0.0, 1.0, 0.0, -0.04, 0.0, -0.5],
+	Pose.RAM_1: [-0.07, -0.49, Legs.GALLOP, 1, 0.0, 2.5, 0.0, 0.04, 0.0, -0.5],
+	Pose.RAM_2: [-0.075, -0.47, Legs.GALLOP, 2, 0.0, 3.0, 0.0, 0.08, 0.0, 0.0],
+	Pose.RAM_3: [-0.14, -0.42, Legs.GALLOP, 3, 0.0, 1.5, 0.0, 0.05, 0.0, 0.5],
+	Pose.RAM_4: [-0.18, -0.4, Legs.GALLOP, 4, 0.0, 0.0, 0.0, -0.03, 0.0, 0.5],
+	Pose.RAM_5: [-0.16, -0.43, Legs.GALLOP, 5, 0.0, 0.5, 0.0, -0.08, 0.0, 0.0],
 	Pose.SKID: [0.14, -0.05, Legs.SKID, -1, 0.0, 0.0, 0.0],
 	Pose.STUN_0: [-0.1, -0.6, Legs.SPLAY, -1, 0.1, -3.0, 0.0],
-	Pose.STUN_1: [-0.1, -0.52, Legs.SPLAY, -1, -0.1, -3.0, 0.0],
+	Pose.STUN_1: [-0.1, -0.57, Legs.SPLAY, -1, 0.0, -3.5, 0.0, 0.0, 0.0, -0.5],
+	Pose.STUN_2: [-0.1, -0.52, Legs.SPLAY, -1, -0.1, -3.0, 0.0],
+	Pose.STUN_3: [-0.1, -0.57, Legs.SPLAY, -1, 0.0, -3.5, 0.0, 0.0, 0.0, 0.5],
 	Pose.CLIMB_0: [0.45, 0.2, Legs.CLIMB, 0, 0.0, 0.0, 12.0],
 	Pose.CLIMB_1: [0.4, 0.3, Legs.CLIMB, 1, 0.04, 0.0, 10.0],
 	Pose.SWIM_0: [0.1, 0.3, Legs.SWIM, 0, 0.0, 0.0, 14.0],
@@ -204,7 +232,8 @@ static func stop_warming() -> void:
 
 
 static func _warm_all(look: Look) -> void:
-	var order: Array[int] = [Pose.FROZEN, Pose.STIR, Pose.BURST, Pose.STAND, Pose.RUN_0, Pose.RUN_1, Pose.RUN_2]
+	var order: Array[int] = [Pose.FROZEN, Pose.STIR, Pose.BURST, Pose.STAND, Pose.STAND_1, Pose.STAND_2,
+		Pose.STAND_3, Pose.RUN_0, Pose.RUN_1, Pose.RUN_2, Pose.RUN_3, Pose.RUN_4, Pose.RUN_5]
 	for pose: int in LOOKS:
 		if not order.has(pose):
 			order.append(pose)
@@ -309,18 +338,29 @@ static func _build(rig: Rig, p: Array) -> void:
 	var gait: int = p[3]
 	var sink: float = p[6]
 	var frame := _frame(p)
+	var stretch: float = p[7] if p.size() > 7 else 0.0
+	var breath: float = p[8] if p.size() > 8 else 0.0
+	var tail: float = p[9] if p.size() > 9 else 0.0
 	rig.clip = 0.0 if sink > 0.0 else -INF
 	rig.xf = frame
 	# The body: a long low trunk, the bison's hump over the shoulders, the rump, the belly.
-	rig.ellipsoid(Vector3(-4.0, 0.0, 17.0), Vector3(22.0, 14.5, 12.0), Part.FUR, Basis.IDENTITY, TORSO)
-	rig.ellipsoid(Vector3(7.0, 0.0, 21.0), Vector3(17.0, 12.5, 8.0), Part.FUR, Basis.IDENTITY, TORSO)
-	rig.ellipsoid(Vector3(-15.0, 0.0, 17.0), Vector3(13.0, 11.0, 8.0), Part.FUR, Basis.IDENTITY, TORSO)
-	rig.ellipsoid(Vector3(-2.0, 0.0, 10.5), Vector3(18.0, 10.0, 5.0), Part.BELLY)
-	rig.cone(Vector3(-28.0, 0.0, 20.0), Vector3(-32.0, 0.0, 15.0), 2.0, 1.0, Part.FUR)
-	# The slabs of ice: the hump and both shoulders.
+	# Stretched, the trunk is longer (out from its middle) and lower; breathing, it swells.
+	var long := Vector3(1.0 + stretch, 1.0, 1.0 - stretch * 0.6)
+	var swell := Vector3(0.0, 0.6, 0.8) * breath
+	rig.ellipsoid(_along(Vector3(-4.0, 0.0, 17.0), stretch), Vector3(22.0, 14.5, 12.0) * long + swell, Part.FUR,
+		Basis.IDENTITY, TORSO)
+	rig.ellipsoid(_along(Vector3(7.0, 0.0, 21.0), stretch) + Vector3(0.0, 0.0, 0.5 * breath),
+		Vector3(17.0, 12.5, 8.0) * long + swell, Part.FUR, Basis.IDENTITY, TORSO)
+	rig.ellipsoid(_along(Vector3(-15.0, 0.0, 17.0), stretch), Vector3(13.0, 11.0, 8.0) * long + swell * 0.5,
+		Part.FUR, Basis.IDENTITY, TORSO)
+	rig.ellipsoid(_along(Vector3(-2.0, 0.0, 10.5), stretch), Vector3(18.0, 10.0, 5.0) * long, Part.BELLY)
+	var tail_root := _along(Vector3(-28.0, 0.0, 20.0), stretch)
+	rig.cone(tail_root, tail_root + Vector3(-4.0, tail * 3.5, -5.0 + absf(tail) * 1.5), 2.0, 1.0, Part.FUR)
+	# The slabs of ice: the hump and both shoulders, riding the body as it swells and stretches.
 	for slot in SLABS:
 		var turn := Basis.IDENTITY if slot == 0 else Basis(Vector3(1.0, 0.0, 0.0), (1.0 if slot == 1 else -1.0) * 0.35)
-		rig.ellipsoid(SLAB_CENTERS[slot], SLAB_RADII[slot], Part.SLAB, turn, slot)
+		var rise := Vector3(0.0, 0.0, (1.3 if slot == 0 else 0.6) * breath)
+		rig.ellipsoid(_along(SLAB_CENTERS[slot], stretch) + rise, SLAB_RADII[slot], Part.SLAB, turn, slot)
 	# The head, low on its neck: muzzle, nose, beard, eyes, the horns out and up.
 	rig.xf = frame * _head_frame(p[1])
 	rig.ellipsoid(Vector3(6.0, 0.0, -2.0), Vector3(10.0, 9.0, 8.5), Part.FUR)
@@ -334,6 +374,11 @@ static func _build(rig: Rig, p: Array) -> void:
 		rig.cone(Vector3(6.0, side * 15.0, 6.5), Vector3(9.0, side * 18.0, 13.0), 2.6, 1.6, Part.HORN)
 		rig.cone(Vector3(9.0, side * 18.0, 13.0), Vector3(12.0, side * 16.5, 18.0), 1.6, 0.6, Part.TIP)
 	_legs(rig, frame, legs, gait)
+
+
+## `point` on the trunk moved out from (or in to) the trunk's middle by `stretch`.
+static func _along(point: Vector3, stretch: float) -> Vector3:
+	return Vector3(-4.0 + (point.x + 4.0) * (1.0 + stretch), point.y, point.z)
 
 
 ## Four legs: the front ones thick, on shovel paws with three long claws each; the hind ones
@@ -398,6 +443,17 @@ static func _legs(rig: Rig, frame: Transform3D, legs: int, gait: int) -> void:
 				Legs.DANGLE:
 					foot = hip + Vector3(1.0, side * 2.0, -11.0)
 					world = false
+				Legs.GALLOP:
+					# Down: from its reach in front back under the body; up: swung forward in an arc.
+					var lead := (0.5 if front else 0.0) + (0.0 if side < 0.0 else GAIT_LEAD)
+					var at := fposmod(g / float(NelvarFrozenBeast.GAIT_FRAMES) + lead, 1.0)
+					var reach: float = GAIT_REACH[0 if front else 1]
+					if at < STANCE:
+						foot = stand + Vector3(reach * (1.0 - 2.0 * at / STANCE), 0.0, 0.0)
+					else:
+						var u := (at - STANCE) / (1.0 - STANCE)
+						var eased := u * u * (3.0 - 2.0 * u)
+						foot = stand + Vector3(reach * (2.0 * eased - 1.0), 0.0, GAIT_LIFT[0 if front else 1] * sin(PI * u))
 			var at_hip := frame * hip
 			var at_foot := foot if world else frame * foot
 			var mid := at_hip.lerp(at_foot, 0.5) + (frame.basis * Vector3(-1.5 if front else 1.5, side * 1.5, 0.0))

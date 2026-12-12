@@ -65,9 +65,9 @@ const MAX_TRAIL_BLOTS := 6
 enum State { HEAP, SCOOP, WAKE, FIGHT, FISTS_UP, FISTS_STUCK, WAVE_SETUP, WAVE_WINDUP, WAVE,
 	THROW_WINDUP, THROW, PULL, COOLING, COOLED, STEAM, STAGGER, ERUPT,
 	LEAP_CROUCH, LEAP, LEAP_LAND, VOLLEY_WINDUP, VOLLEY }
-enum Pose { HEAP_0, HEAP_1, RISE_HALF, SCOOP, WAKE_0, WAKE_1, WAKE_2, STAND, WALK_0, WALK_1,
-	FISTS_UP, FISTS_DOWN_0, FISTS_DOWN_1, WAVE_BACK, WAVE_SWEEP, THROW_UP, THROW, PULL,
-	STAGGER, ERUPT, CROUCH, AIR, LAND, DEATH_0, DEATH_1, DEATH_2 }
+enum Pose { HEAP_0, HEAP_1, RISE_HALF, SCOOP, WAKE_0, WAKE_1, WAKE_2, STAND, STAND_1, STAND_2,
+	WALK_0, WALK_1, WALK_2, WALK_3, WALK_4, WALK_5, WALK_6, WALK_7, FISTS_UP, FISTS_DOWN_0,
+	FISTS_DOWN_1, WAVE_BACK, WAVE_SWEEP, THROW_UP, THROW, PULL, STAGGER, ERUPT, CROUCH, AIR, LAND, DEATH_0, DEATH_1, DEATH_2 }
 
 @export_category("Body")
 @export var body_radius: float = 56.0
@@ -1717,7 +1717,7 @@ func _place_hurtbox() -> void:
 
 func _pose_now() -> int:
 	var walking := _move_velocity.length() > 10.0
-	var beat := int(_anim_time * 2.6 + _phase_offset) % 2
+	var beat := int(_anim_time * 2.2 + _phase_offset) % 4
 	var t := _progress()
 	match _state:
 		State.HEAP:
@@ -1754,8 +1754,12 @@ func _pose_now() -> int:
 		State.LEAP_LAND:
 			return Pose.LAND
 	if walking:
-		return Pose.WALK_0 + beat
-	return Pose.STAND
+		# Four frames a step, in time with its footfalls (_update_steps): the contact on the
+		# stomp, then the weight down onto that foot, the other leg passing, reaching out.
+		var into := clampf(1.0 - _step_left / maxf(step_gap, 0.01), 0.0, 0.999)
+		return Pose.WALK_0 + (0 if _steps % 2 == 1 else 4) + int(into * 4.0)
+	# Breathing: in, held, out, rest.
+	return [Pose.STAND, Pose.STAND_1, Pose.STAND_2, Pose.STAND_1][beat]
 
 
 ## How its seams glow now: (glow 0..1, fill: lit up to this height 0..1, white flash 0..1).
@@ -1795,8 +1799,8 @@ func _update_look(delta: float) -> void:
 			or (_state == State.WAKE and _progress() < 0.6):
 		shake = 1.0 if int(_anim_time * 20.0) % 2 == 0 else -1.0
 	var walking := _move_velocity.length() > 10.0
-	var bob := 1.0 if walking and int(_anim_time * 5.2 + _phase_offset) % 2 == 0 else 0.0
-	visual.position = (Vector2(shake * 0.5, -bob - _height / pixel_size) * pixel_size).round()
+	# Its walk's rise and fall is in the walking poses.
+	visual.position = (Vector2(shake * 0.5, -_height / pixel_size) * pixel_size).round()
 	visual.scale = (Vector2.ONE + _pulse) * _appear
 	shadow.scale = Vector2.ONE * _appear * lerpf(1.0, 0.6, clampf(_height / maxf(leap_height, 1.0), 0.0, 1.0))
 	# Wading: the lava hides it to its knees.

@@ -7,8 +7,25 @@ extends SceneTree
 
 const GOLEM := preload("res://tools/shield_bearer_bake/golem.gd")
 const OUT := "res://enemies/shield_bearer/art/"
-## The step of WALK_1 (texels the foot lifts).
+## How far a foot lifts on a step (texels).
 const STEP := 1.5
+## Per NelvarShieldBearer.Pose: [lift (+ right foot, - left), stride (+ right foot ahead,
+## - left), breath in, bare]. The walk runs WALK_0..WALK_3: right foot through, down
+## ahead, left foot through, down ahead.
+const POSES := {
+	NelvarShieldBearer.Pose.STAND: [0.0, 0.0, 0.0, false],
+	NelvarShieldBearer.Pose.BREATH: [0.0, 0.0, 1.0, false],
+	NelvarShieldBearer.Pose.WALK_0: [STEP, 0.0, 0.0, false],
+	NelvarShieldBearer.Pose.WALK_1: [0.0, 1.0, 0.0, false],
+	NelvarShieldBearer.Pose.WALK_2: [-STEP, 0.0, 0.0, false],
+	NelvarShieldBearer.Pose.WALK_3: [0.0, -1.0, 0.0, false],
+	NelvarShieldBearer.Pose.BARE: [0.0, 0.0, 0.0, true],
+	NelvarShieldBearer.Pose.BARE_BREATH: [0.0, 0.0, 1.0, true],
+	NelvarShieldBearer.Pose.BARE_WALK_0: [STEP, 0.0, 0.0, true],
+	NelvarShieldBearer.Pose.BARE_WALK_1: [0.0, 1.0, 0.0, true],
+	NelvarShieldBearer.Pose.BARE_WALK_2: [-STEP, 0.0, 0.0, true],
+	NelvarShieldBearer.Pose.BARE_WALK_3: [0.0, -1.0, 0.0, true],
+}
 
 
 func _initialize() -> void:
@@ -21,8 +38,8 @@ func _initialize() -> void:
 	for pose: int in poses:
 		for index in directions:
 			var angle := index * TAU / directions
-			var lift := STEP if pose == NelvarShieldBearer.Pose.WALK_1 else 0.0
-			var map: Image = golem.body_map(angle, lift, pose == NelvarShieldBearer.Pose.BARE)
+			var p: Array = POSES[pose]
+			var map: Image = golem.body_map(angle, p[0], p[1], p[2], p[3])
 			body.blit_rect(map, Rect2i(Vector2i.ZERO, cell), Vector2i(index * cell.x, pose * cell.y))
 		printerr("body pose %d done" % pose)
 	var shield := Image.create(cell.x * directions, cell.y * NelvarShieldBearerArt.STAGES, false, Image.FORMAT_RGBA8)

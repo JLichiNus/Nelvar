@@ -42,11 +42,21 @@ const DIRECTIONS := 16
 const STEER_ANGLES: Array[float] = [0.0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3, 1.9, -1.9]
 ## The hurtbox's middle over the ground point (the body is drawn up off its feet).
 const HURTBOX_LIFT := 18.0
+## The walk: WALK_FRAMES poses (OPEN_* in the second phase), WALK_FPS a second.
+const WALK_FRAMES := 6
+const WALK_FPS := 12.0
+## Standing it breathes: IDLE_0..2 and back (OPEN_IDLE_* in the second phase).
+const BREATH: Array[int] = [0, 1, 2, 1]
+const BREATH_FPS := 2.6
+## How fast the drawn way follows the way it looks (radians a second): through every one of
+## the DIRECTIONS on the way, never snapping across several.
+const SHOWN_TURN_RATE := 13.0
 
 enum State { LAIR, FIGHT, DIG, TOSS, BACKSTEP, RAM, RECOVER, STUCK, KICK_WINDUP, KICK, ROAR,
 	TAKEOFF, FLIGHT, LANDED, FLIPPED, ROLL }
-enum Pose { WALK_0, WALK_1, OPEN_0, OPEN_1, DIG_0, DIG_1, TOSS, BACK, RAM, STUCK_0, STUCK_1,
-	KICK_0, KICK_1, TILT_A, TILT_B, FLIPPED_0, FLIPPED_1, ROLL, ROAR, TAKEOFF, FLY_0, FLY_1,
+enum Pose { WALK_0, WALK_1, WALK_2, WALK_3, WALK_4, WALK_5, OPEN_0, OPEN_1, OPEN_2, OPEN_3,
+	OPEN_4, OPEN_5, IDLE_0, IDLE_1, IDLE_2, OPEN_IDLE_0, OPEN_IDLE_1, OPEN_IDLE_2, DIG_0, DIG_1,
+	TOSS, BACK, RAM, STUCK_0, STUCK_1, KICK_0, KICK_1, TILT_A, TILT_B, FLIPPED_0, FLIPPED_1, ROLL, ROAR, TAKEOFF, FLY_0, FLY_1,
 	LANDED, DEATH }
 
 @export_category("Body")
@@ -233,6 +243,8 @@ var _state := State.LAIR
 var _state_time := 0.0
 ## The way it looks, radians (screen: 0 right, PI/2 down).
 var _facing := PI * 0.5
+## The way it is drawn looking: follows _facing at SHOWN_TURN_RATE.
+var _shown_facing := PI * 0.5
 var _move_velocity := Vector2.ZERO
 var _side := 1.0
 var _toss_cooldown_left := 0.0
@@ -324,6 +336,7 @@ func _ready() -> void:
 	_phase_offset = randf() * TAU
 	if not lair_faces.is_empty():
 		_facing = lair_faces[0].angle()
+	_shown_facing = _facing
 	_look = NelvarRhinoBeetleArt.look_of(self)
 	body.scale = Vector2.ONE * pixel_size
 	body.offset = Vector2(CANVAS) * 0.5 - PIVOT
@@ -1356,12 +1369,12 @@ func _place_hurtbox() -> void:
 
 func _pose_now() -> int:
 	var walking := _move_velocity.length() > 12.0
-	var beat := int(_anim_time * 4.0 + _phase_offset) % 2
+	var step := int(_anim_time * WALK_FPS + _phase_offset) % WALK_FRAMES
 	var opened := phase >= 1
 	match _state:
 		State.LAIR:
 			if _lair_walking:
-				return Pose.WALK_0 + beat
+				return Pose.WALK_0 + step
 			return Pose.DIG_0 + int(_anim_time * 5.0) % 2
 		State.DIG:
 			return Pose.DIG_0 + int(_anim_time * 7.0) % 2
@@ -1394,15 +1407,17 @@ func _pose_now() -> int:
 		return Pose.OPEN_0 if opened else Pose.WALK_0
 	if tilt >= 30.0:
 		return Pose.TILT_A if _tilt_side > 0.0 else Pose.TILT_B
-	if opened:
-		return Pose.OPEN_0 + (beat if walking else 0)
-	return Pose.WALK_0 + (beat if walking else 0)
+	if walking:
+		return (Pose.OPEN_0 if opened else Pose.WALK_0) + step
+	var breath := BREATH[int(_anim_time * BREATH_FPS + _phase_offset) % BREATH.size()]
+	return (Pose.OPEN_IDLE_0 if opened else Pose.IDLE_0) + breath
 
 
 func _update_look(delta: float) -> void:
 	_spring(delta, 120.0, 12.0)
 	var pose := _pose_now()
-	var way: Array = NelvarRhinoBeetleArt.direction_of(_facing, DIRECTIONS)
+	_shown_facing = rotate_toward(_shown_facing, _facing, SHOWN_TURN_RATE * delta)
+	var way: Array = NelvarRhinoBeetleArt.direction_of(_shown_facing, DIRECTIONS)
 	var painted: int = way[0]
 	var flipped: bool = way[1]
 	# A mirrored direction mirrors its handedness: the tilt leans the other way in it.
@@ -1417,12 +1432,10 @@ func _update_look(delta: float) -> void:
 	if _state == State.STUCK or (_state == State.LAIR and not _lair_walking) or _state == State.DIG \
 			or tilt >= 70.0 or _hold_left > 0.0:
 		shake = 1.0 if int(_anim_time * 24.0) % 2 == 0 else -1.0
-	var walking := _move_velocity.length() > 12.0 and _state == State.FIGHT
-	var bob := 1.0 if walking and int(_anim_time * 8.0 + _phase_offset) % 2 == 0 else 0.0
 	var lean := 0.0
 	if tilt >= 30.0 and _state == State.FIGHT:
 		lean = (1.0 if tilt >= 70.0 else 0.5) * sin(_anim_time * 14.0)
-	visual.position = (Vector2(shake * 0.5 + lean, -bob - _height / pixel_size) * pixel_size).round()
+	visual.position = (Vector2(shake * 0.5 + lean, -_height / pixel_size) * pixel_size).round()
 	visual.scale = (Vector2.ONE + _pulse) * _appear
 	shadow.scale = Vector2.ONE * _appear * lerpf(1.0, 0.6, clampf(_height / maxf(flight_height, 1.0), 0.0, 1.0))
 	_stars.shown = _state == State.FLIPPED
@@ -1485,7 +1498,7 @@ func _on_death() -> void:
 	_stars.shown = false
 	_stars.visible = false
 	_pose = Pose.DEATH
-	var way: Array = NelvarRhinoBeetleArt.direction_of(_facing, DIRECTIONS)
+	var way: Array = NelvarRhinoBeetleArt.direction_of(_shown_facing, DIRECTIONS)
 	body.texture = NelvarRhinoBeetleArt.texture(_look, Pose.DEATH, way[0])
 	body.flip_h = way[1]
 	visual.position = Vector2.ZERO
