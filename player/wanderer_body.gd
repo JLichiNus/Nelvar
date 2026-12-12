@@ -7,6 +7,16 @@ extends Node2D
 ## what happens and calls it; it has no _process of its own.
 
 const DEAD_COLOR := Color(0.45, 0.47, 0.5, 1.0)
+## A body drawn from a 3D model (tools/gen_devourer_sprites.py, gen_vortex_sprites.py) has
+## every animation in VIEWS views (idle_0 … idle_23): view 0 faces right on the screen,
+## the next ones turn clockwise by 360 / VIEWS degrees. It is never mirrored.
+const VIEWS := 24
+## Depth along the ground is squashed this much in the sprites (GROUND_SQUASH of the
+## generators): looking 45° down the screen is a view turned further than 45° to the camera.
+const GROUND_SQUASH := 0.5
+
+## The view a body drawn in VIEWS views faces; at first — the camera.
+var view := VIEWS / 4
 
 # Положение тела на земле; полёт поднимает его выше.
 var rest_position := Vector2.ZERO
@@ -14,6 +24,17 @@ var rest_position := Vector2.ZERO
 var _rest_scale := Vector2.ONE
 var _facing_left := false
 var _tween: Tween
+
+
+## The view whose facing, drawn on the screen, is closest to `aim` (a screen direction).
+static func view_for(aim: Vector2) -> int:
+	return posmod(roundi(ground_angle(aim) / TAU * VIEWS), VIEWS)
+
+
+## The angle of a screen direction on the ground, as the model sees it (0 — right on the
+## screen, clockwise): the inverse of the sprites' squash.
+static func ground_angle(direction: Vector2) -> float:
+	return atan2(direction.y / GROUND_SQUASH, direction.x)
 
 
 func _ready() -> void:

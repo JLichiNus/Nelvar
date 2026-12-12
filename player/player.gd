@@ -70,6 +70,9 @@ const AIR_STATS: Array[StringName] = [
 ## Share of the usual steering left while thrown through the air (launch()).
 @export var launch_control: float = 0.35
 
+## Slippery ground does not make it slide (the Frostbound, GDD §2.5.1): it ignores traction.
+@export var sure_footed: bool = false
+
 @export_category("Damage")
 ## Base damage at level 1; every level adds base_damage_per_level. Attacks deal
 ## a percentage of it (RoR2-style; the percentages are on the Attacks node).
@@ -91,6 +94,9 @@ const AIR_STATS: Array[StringName] = [
 ## Percent of every hit it shrugs off (the Soul Devourer has 20); mutations change it, but
 ## it never goes past MAX_ARMOR — no Wanderer becomes untouchable.
 @export var armor: float = 0.0
+## A fall (the abyss, water, lava: NelvarFallGuard) costs health. Air's passive Невесомость
+## (GDD §2.2.3) turns it off in player.tscn.
+@export var falls_hurt: bool = true
 
 @export_category("Camera")
 ## Zoom out at most 2x from the starting camera zoom (1.15).
@@ -321,7 +327,8 @@ func _physics_process(delta: float) -> void:
 		* ability_speed_scale
 	# Mutations change acceleration and braking together.
 	var handling := stats.value(&"acceleration") / acceleration
-	var rate := (acceleration if direction != Vector2.ZERO else deceleration) * traction
+	var rate := (acceleration if direction != Vector2.ZERO else deceleration) \
+		* (1.0 if sure_footed else traction)
 	rate *= handling
 	velocity = velocity.move_toward(target_velocity, rate * delta)
 	move_and_slide()
@@ -537,8 +544,14 @@ func _damage_taken_multiplier() -> float:
 		situational -= stats.value(&"still_armor")
 	else:
 		situational += stats.value(&"moving_vulnerability")
-	var shield := 1.0 - clampf(stats.value(&"armor"), 0.0, MAX_ARMOR) / 100.0
+	var shield := 1.0 - clampf(current_armor(), 0.0, MAX_ARMOR) / 100.0
 	return stats.value(&"damage_taken") * maxf(1.0 + situational / 100.0, 0.1) * shield
+
+
+## The armour that counts now (percent of a hit shrugged off, before MAX_ARMOR): the stat;
+## a Wanderer may add to it by the situation.
+func current_armor() -> float:
+	return stats.value(&"armor")
 
 
 func _regenerate(delta: float) -> void:

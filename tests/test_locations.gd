@@ -53,10 +53,12 @@ func _check_location(location: NelvarLocationDef) -> void:
 		game.queue_free()
 		await process_frame
 		return
-	for widget in [^"HUD/DamageVignette", ^"HUD/HealthBar", ^"HUD/AbilityBar", ^"HUD/SoulBar", ^"HUD/LevelLine", ^"MutationHud"]:
+	for widget in [^"HUD/DamageVignette", ^"HUD/HealthBar", ^"HUD/AbilityBar", ^"HUD/SoulBar",
+			^"HUD/LevelLine", ^"MutationHud"]:
 		_check(ui.get_node(widget).get(&"player") == player, "%s: %s is not bound to the player" % [name, widget])
 	_check((ui.get_node(^"HUD/AbilityBar") as Control).visible and player.abilities().size() == 4, "%s: Air ability bar" % name)
 	_check(not (ui.get_node(^"HUD/SoulBar") as Control).visible, "%s: Air soul bar visible" % name)
+	_check_air_body(name, player)
 	# The Rejection and its meter on the elemental maps, neither in the Void.
 	var bar: Node = ui.get_node_or_null(^"HUD/IntoleranceBar")
 	if location.rejection:
@@ -200,16 +202,18 @@ func _check_wanderer_choice() -> void:
 		"The choice did not open on the Wanderer chosen last")
 	_check(get_root().gui_get_focus_owner() == panel.start_button, "«Начать» is not in focus")
 	_check(await _until(func() -> bool: return menu._shown.id == &"fire"), "The menu did not turn into fire for the Soul Devourer")
-	_check(panel.stats_of(NelvarWanderers.SOUL_DEVOURER) == Vector3(120.0, 20.0, 280.0)
+	_check(panel.stats_of(NelvarWanderers.SOUL_DEVOURER) == Vector3(120.0, 10.0, 280.0)
 		and panel.stats_of(NelvarWanderers.AIR) == Vector3(100.0, 0.0, 300.0),
 		"The stats are not the Wanderers' scenes'")
 	var numbers: Array[String] = []
 	for value in panel._stat_values:
 		numbers.append(value.text)
-	_check(numbers == ["120", "20%", "280"], "The Soul Devourer's stats are not shown in numbers: %s" % [numbers])
+	_check(numbers == ["120", "10%", "280"], "The Soul Devourer's stats are not shown in numbers: %s" % [numbers])
 	var passive: NelvarAbilitySlot = panel._ability_slots[0]
 	_check(passive.visible and passive.ability.id == &"souls" and passive.ability.icon != null,
 		"The Soul Devourer's souls are not shown as its passive")
+
+	await _check_hints_fit(menu, panel)
 
 	var slot: Button = panel._slots[NelvarWanderers.AIR]
 	slot.grab_focus()
@@ -219,12 +223,40 @@ func _check_wanderer_choice() -> void:
 	for ability_slot in panel._ability_slots:
 		if ability_slot.visible:
 			ids.append(ability_slot.ability.id)
-	_check(ids == [&"primary", &"wave", &"flight", &"compression"], "The card does not show Air's abilities alone, with no passive")
+	_check(ids == [&"weightless", &"primary", &"wave", &"flight", &"compression"],
+		"The card does not show Air's Невесомость and its four abilities: %s" % [ids])
+	await _check_hints_fit(menu, panel)
+	var earth: Button = panel._slots[NelvarWanderers.SCULPTOR]
+	earth.grab_focus()
+	_check(panel.chosen == NelvarWanderers.SCULPTOR, "Focusing the earth slot did not choose the Sculptor")
+	_check(await _until(func() -> bool: return menu._shown.id == &"earth"), "The menu did not turn into earth for the Sculptor")
+	_check(panel.stats_of(NelvarWanderers.SCULPTOR) == Vector3(160.0, 30.0, 240.0), "The Sculptor's stats are not its scene's")
+	ids.clear()
+	for ability_slot in panel._ability_slots:
+		if ability_slot.visible:
+			ids.append(ability_slot.ability.id)
+	_check(ids == [&"fault", &"hammer", &"spikes", &"roots", &"palisade"],
+		"The card does not show the Sculptor's Разлом and its four abilities: %s" % [ids])
+	await _check_hints_fit(menu, panel)
+	var ice: Button = panel._slots[NelvarWanderers.FROSTBOUND]
+	ice.grab_focus()
+	_check(panel.chosen == NelvarWanderers.FROSTBOUND, "Focusing the ice slot did not choose the Frostbound")
+	_check(await _until(func() -> bool: return menu._shown.id == &"ice"), "The menu did not turn into ice for the Frostbound")
+	_check(panel.stats_of(NelvarWanderers.FROSTBOUND) == Vector3(100.0, 10.0, 270.0), "The Frostbound's stats are not its scene's")
+	ids.clear()
+	for ability_slot in panel._ability_slots:
+		if ability_slot.visible:
+			ids.append(ability_slot.ability.id)
+	_check(ids == [&"chill", &"slash", &"spin", &"slide", &"tomb"],
+		"The card does not show the Frostbound's Стужа and its four abilities: %s" % [ids])
+	await _check_hints_fit(menu, panel)
+	slot.grab_focus()
+	await _until(func() -> bool: return menu._shown.id == &"air")
 	var empty := 0
 	for child in panel.slots.get_children():
 		if child is Button and (child as Button).disabled:
 			empty += 1
-	_check(panel.slots.get_child_count() == 4 and empty == 2, "Not one slot per reality, the two without a Wanderer empty")
+	_check(panel.slots.get_child_count() == 4 and empty == 0, "Not one slot per reality, each with its Wanderer")
 	var hints: Array[String] = []
 	panel.hint_changed.connect(func(text: String) -> void: hints.append(text))
 	panel._ability_slots[2].grab_focus()
@@ -277,7 +309,8 @@ func _check_wanderer_swap(location: NelvarLocationDef) -> void:
 		game.queue_free()
 		await process_frame
 		return
-	for widget in [^"HUD/DamageVignette", ^"HUD/HealthBar", ^"HUD/AbilityBar", ^"HUD/SoulBar", ^"HUD/LevelLine", ^"MutationHud"]:
+	for widget in [^"HUD/DamageVignette", ^"HUD/HealthBar", ^"HUD/AbilityBar", ^"HUD/SoulBar",
+			^"HUD/LevelLine", ^"MutationHud"]:
 		_check(game.ui.get_node(widget).get(&"player") == player, "%s: %s is not bound to the Devourer" % [name, widget])
 	_check((game.ui.get_node(^"HUD/AbilityBar") as CanvasItem).visible and player.abilities() == [&"swipe", &"brand", &"dash", &"exodus"], "%s: Devourer ability bar" % name)
 	_check((game.ui.get_node(^"HUD/SoulBar") as CanvasItem).visible, "%s: Devourer soul bar hidden" % name)
@@ -321,3 +354,79 @@ func _extends(script: Script, path: String) -> bool:
 			return true
 		script = script.get_base_script()
 	return false
+
+
+## Every passive's and ability's hint on the card stays in its frame at the full font,
+## and the frame on screen above the panel (it grew down over it before).
+func _check_hints_fit(menu: Node, panel: NelvarWandererPanel) -> void:
+	var box: NelvarHintBox = menu._play_morph.hint_box
+	var screen: Rect2 = menu.get_viewport().get_visible_rect()
+	for slot: NelvarAbilitySlot in panel._ability_slots:
+		if not slot.visible:
+			continue
+		panel._set_hovered_ability(slot)
+		await process_frame
+		await process_frame
+		var frame := box.get_global_rect()
+		_check(is_equal_approx(frame.size.y, box.frame_height()),
+			"The hint of %s grew its frame to %s" % [slot.ability.id, frame.size.y])
+		_check(screen.encloses(frame) and frame.end.y <= menu._panel_rect().position.y,
+			"The hint of %s is not on screen above the panel: %s" % [slot.ability.id, frame])
+		_check(box._label.get_theme_font_size(&"font_size") == NelvarHintBox.FONT_SIZE,
+			"The hint of %s is too long for its frame" % slot.ability.id)
+	panel._set_hovered_ability(null)
+
+
+## Air's body turns to the cursor through its views on both layers; its vortex trails
+## against the way it moves relative to the facing; an attack plays on the torso alone
+## and in the view it faces.
+func _check_air_body(name: String, player: NelvarPlayer) -> void:
+	var body := player.body_visual as NelvarPlayerBody
+	_check(body != null, "%s: Air has no vortex body" % name)
+	if body == null:
+		return
+	var layers := {
+		body.vortex_sprite: ["idle", "move_f", "move_b", "move_l", "move_r", "fly_f", "fly_b", "fly_l", "fly_r"],
+		body.torso_sprite: ["idle", "move", "fly", "attack_primary_r", "attack_primary_l", "attack_wave",
+			"attack_compression"],
+	}
+	for sprite: AnimatedSprite2D in layers:
+		var bases: Array = layers[sprite]
+		var missing := bases.filter(func(base: String) -> bool:
+			return range(NelvarWandererBody.VIEWS).any(func(v: int) -> bool:
+				return not sprite.sprite_frames.has_animation(StringName("%s_%d" % [base, v]))))
+		_check(missing.is_empty() and sprite.sprite_frames.get_animation_names().size() == bases.size() * NelvarWandererBody.VIEWS,
+			"%s: Air's %s lacks views of %s" % [name, sprite.name, missing])
+	for aim: Vector2 in [Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2.UP]:
+		body.animate(Vector2.ZERO, aim, false, false)
+		var view := NelvarWandererBody.view_for(aim)
+		_check(body.vortex_sprite.animation == StringName("idle_%d" % view)
+			and body.torso_sprite.animation == StringName("idle_%d" % view) and body.scale.x > 0.0,
+			"%s: looking %s Air plays %s / %s" % [name, aim, body.vortex_sprite.animation, body.torso_sprite.animation])
+	# Looking right: walking right is forward, left is back, down the screen is to its right.
+	var ways := {Vector2.RIGHT: "move_f", Vector2.LEFT: "move_b", Vector2.DOWN: "move_r", Vector2.UP: "move_l"}
+	for direction: Vector2 in ways:
+		body.animate(direction, Vector2.RIGHT, false, false)
+		_check(body.vortex_sprite.animation == StringName("%s_0" % ways[direction]),
+			"%s: moving %s while looking right Air's vortex plays %s" % [name, direction, body.vortex_sprite.animation])
+	_check(body.torso_sprite.animation == &"idle_0", "%s: stepping aside Air's torso leans forward" % name)
+	body.animate(Vector2.RIGHT, Vector2.RIGHT, true, false)
+	_check(body.vortex_sprite.animation == &"fly_f_0" and body.torso_sprite.animation == &"fly_0",
+		"%s: flying Air plays %s / %s" % [name, body.vortex_sprite.animation, body.torso_sprite.animation])
+	body.animate(Vector2.LEFT, Vector2.DOWN, false, false)
+	body.play_attack(&"attack_wave")
+	body.animate(Vector2.LEFT, Vector2.DOWN, false, false)
+	_check(body.torso_sprite.animation == &"attack_wave_6" and body.vortex_sprite.animation == &"move_r_6",
+		"%s: Air's wave while stepping plays %s / %s" % [name, body.torso_sprite.animation, body.vortex_sprite.animation])
+	# The wave is stronger than a jab: the jab waits. Then held LMB jabs right, left, right.
+	body.play_attack(&"attack_primary")
+	_check(body.torso_sprite.animation == &"attack_wave_6", "%s: a jab cut Air's wave short" % name)
+	var jabs: Array[StringName] = []
+	for i in 3:
+		body._on_torso_animation_finished()
+		body.torso_sprite.play(&"idle_6")
+		body.play_attack(&"attack_primary")
+		jabs.append(body.torso_sprite.animation)
+	_check(jabs == [&"attack_primary_r_6", &"attack_primary_l_6", &"attack_primary_r_6"],
+		"%s: Air's jabs go %s" % [name, jabs])
+

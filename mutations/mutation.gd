@@ -33,6 +33,8 @@ const VERSION_WEIGHTS := [
 		&"max_health": 0.4, &"damage_taken": 0.4, &"still_armor": 0.1,
 		&"moving_vulnerability": 0.2, &"dash_distance": 1.2, &"dash_cooldown": 1.0,
 		&"swipe_cooldown": 0.8, &"burnout_delay": 0.4,
+		&"hammer_cooldown": 0.8,
+		&"slide_distance": 1.2, &"slide_cooldown": 1.0, &"slash_cooldown": 0.8,
 	},
 	{  # Earth
 		&"max_health": 1.5, &"damage_taken": 1.5, &"still_armor": 1.4, &"regen": 1.2,
@@ -40,6 +42,7 @@ const VERSION_WEIGHTS := [
 		&"acceleration": 0.1, &"flight_duration": 0.1, &"flight_cooldown": 0.1,
 		&"flight_speed": 0.1, &"moving_vulnerability": 0.2, &"flight_unprotected": 0.1,
 		&"soul_heal": 1.3, &"souls_lost": 1.0, &"burnout_delay": 1.0, &"dash_distance": 0.1,
+		&"roots_length": 1.0, &"slide_distance": 0.1,
 	},
 	{  # Fire
 		&"damage": 1.6, &"primary_damage": 1.3, &"wave_damage": 1.3,
@@ -49,6 +52,8 @@ const VERSION_WEIGHTS := [
 		&"invulnerability": 0.2, &"swipe_damage": 1.3, &"brand_damage": 1.3,
 		&"dash_damage": 1.0, &"trail_damage": 1.2, &"ray_damage": 1.3, &"exodus_rays": 1.2,
 		&"soul_power": 1.5, &"souls_lost": 0.2, &"burnout_delay": 0.2,
+		&"hammer_damage": 1.3, &"spikes_damage": 1.3, &"roots_damage": 1.2,
+		&"slash_damage": 1.3, &"spin_damage": 1.3, &"shatter_damage": 1.4,
 	},
 	{  # Ice
 		&"wave_cooldown": 1.4, &"compression_cooldown": 1.4, &"flight_cooldown": 0.8,
@@ -57,6 +62,13 @@ const VERSION_WEIGHTS := [
 		&"damage": 0.4, &"low_health_damage": 0.2, &"low_health_speed": 0.2,
 		&"brand_cooldown": 1.4, &"exodus_cooldown": 1.4, &"dash_cooldown": 0.8,
 		&"swipe_cooldown": 1.0, &"brand_range": 1.2, &"brand_damage": 0.4, &"ray_damage": 0.4,
+		&"spikes_cooldown": 1.4, &"roots_cooldown": 1.4, &"palisade_cooldown": 1.4, &"hammer_cooldown": 1.0,
+		&"spikes_length": 1.2, &"roots_length": 1.2, &"palisade_radius": 1.2, &"hammer_reach": 1.1,
+		&"hammer_damage": 0.4, &"spikes_damage": 0.4, &"roots_damage": 0.4,
+		&"slash_cooldown": 1.0, &"spin_cooldown": 1.4, &"slide_cooldown": 1.2, &"tomb_cooldown": 1.4,
+		&"slash_reach": 1.1, &"spin_radius": 1.2, &"tomb_range": 1.2, &"slide_distance": 0.8,
+		&"chill_power": 1.4, &"freeze_time": 1.4, &"slash_damage": 0.4, &"spin_damage": 0.4,
+		&"shatter_damage": 0.4,
 	},
 ]
 const DEFAULT_WEIGHT := 0.35

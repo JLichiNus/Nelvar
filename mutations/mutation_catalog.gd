@@ -5,7 +5,8 @@ extends RefCounted
 ## NelvarMutation.VERSION_WEIGHTS), so the same card is a gift for one
 ## version and a curse for another. A Wanderer is offered only the cards whose
 ## stats it reads (NelvarPlayer.can_mutate): Air's attacks and flight never come to
-## the Soul Devourer, its souls and abilities never come to Air.
+## the Soul Devourer or the Sculptor, the souls never come to Air, the Sculptor's and
+## the Frostbound's abilities only to each of them.
 ##
 ## Values are for stage I; stage II doubles them.
 
@@ -71,6 +72,48 @@ static func all() -> Array[NelvarMutation]:
 			_flat(&"exodus_rays", 10), _pct(&"exodus_cooldown", 30)]).described("Исход выпускает больше душ, но реже."),
 		M.create(&"swift_exodus", "Скорый исход", ABILITY, [
 			_pct(&"exodus_cooldown", -35), _pct(&"ray_damage", -25)]).described("Исход чаще, но лучи слабее."),
+
+		# --- Abilities of the Sculptor -------------------------------------
+		M.create(&"wide_swing", "Широкий замах", ABILITY, [
+			_pct(&"hammer_reach", 30), _pct(&"hammer_damage", -20)]).described("Молот достаёт дальше, но бьёт слабее."),
+		M.create(&"light_hammer", "Лёгкий молот", ABILITY, [
+			_pct(&"hammer_cooldown", -25), _pct(&"hammer_damage", -20)]).described("Бьёшь молотом чаще, но слабее."),
+		M.create(&"long_ridge", "Длинная гряда", ABILITY, [
+			_pct(&"spikes_length", 50), _pct(&"spikes_damage", -25)]).described("Гряда длиннее, но слабее."),
+		M.create(&"sharp_ridge", "Острая гряда", ABILITY, [
+			_pct(&"spikes_damage", 50), _pct(&"spikes_cooldown", 40)]).described("Гряда сильнее, но перезаряжается дольше."),
+		M.create(&"long_roots", "Длинные корни", ABILITY, [
+			_pct(&"roots_length", 50), _pct(&"roots_cooldown", 40)]).described("Ряд корней длиннее, но растёт реже."),
+		M.create(&"burning_roots", "Жгучие корни", ABILITY, [
+			_pct(&"roots_damage", 80), _pct(&"roots_length", -30)]).described("Корни ранят сильнее, но ряд короче."),
+		M.create(&"wide_palisade", "Широкий частокол", ABILITY, [
+			_pct(&"palisade_radius", 30), _pct(&"palisade_cooldown", 30)]).described("Частокол шире, но реже."),
+		M.create(&"swift_palisade", "Скорый частокол", ABILITY, [
+			_pct(&"palisade_cooldown", -35), _pct(&"palisade_radius", -25)]).described("Частокол чаще, но уже."),
+
+		# --- Abilities of the Frostbound -----------------------------------
+		M.create(&"heavy_blades", "Тяжёлые клинки", ABILITY, [
+			_pct(&"slash_damage", 40), _pct(&"slash_cooldown", 30)]).described("Клинки рубят сильнее, но реже."),
+		M.create(&"long_blades", "Длинные клинки", ABILITY, [
+			_pct(&"slash_reach", 30), _pct(&"slash_damage", -20)]).described("Клинки достают дальше, но слабее."),
+		M.create(&"wide_spin", "Широкий разрез", ABILITY, [
+			_pct(&"spin_radius", 35), _pct(&"spin_cooldown", 30)]).described("Круговой разрез шире, но реже."),
+		M.create(&"swift_spin", "Скорый разрез", ABILITY, [
+			_pct(&"spin_cooldown", -35), _pct(&"spin_damage", -25)]).described("Круговой разрез чаще, но слабее."),
+		M.create(&"far_slide", "Дальнее скольжение", ABILITY, [
+			_pct(&"slide_distance", 40), _pct(&"slide_cooldown", 30)]).described("Скользишь дальше, но реже."),
+		M.create(&"quick_slide", "Частое скольжение", ABILITY, [
+			_pct(&"slide_cooldown", -30), _pct(&"slide_distance", -25)]).described("Скользишь чаще, но ближе."),
+		M.create(&"long_tomb", "Дальняя гробница", ABILITY, [
+			_pct(&"tomb_range", 35), _pct(&"tomb_cooldown", 30)]).described("Гробница достаёт дальше, но реже."),
+		M.create(&"swift_tomb", "Скорая гробница", ABILITY, [
+			_pct(&"tomb_cooldown", -35), _pct(&"tomb_range", -25)]).described("Гробница чаще, но ближе."),
+		M.create(&"deep_cold", "Глубокий холод", ABILITY, [
+			_pct(&"freeze_time", 50), _pct(&"shatter_damage", -40)]).described("Враги дольше стоят замёрзшими, но раскол слабее."),
+		M.create(&"brittle_ice", "Хрупкий лёд", ABILITY, [
+			_pct(&"shatter_damage", 60), _pct(&"freeze_time", -35)]).described("Раскол сильнее, но враги быстрее оттаивают."),
+		M.create(&"bitter_cold", "Лютый холод", ABILITY, [
+			_pct(&"chill_power", 40), _pct(&"slash_damage", -25)]).described("Удары морозят сильнее, но клинки слабее."),
 
 		# --- Rules: change what the player is used to ----------------------
 		M.create(&"hollow_vortex", "Полый вихрь", RULE, [

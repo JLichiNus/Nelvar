@@ -2,7 +2,7 @@
 class_name NelvarEnemy
 extends CharacterBody2D
 ## What every enemy has: health, a hit (a flash and a cry), knockback, the hold of R
-## compression, death and the fall into a drop. A concrete enemy (NelvarHopper,
+## compression, the Sculptor's roots, the Frostbound's cold, death and the fall into a drop. A concrete enemy (NelvarHopper,
 ## NelvarRunner, NelvarWhistler) adds only how it moves, attacks and looks, through the
 ## hooks at the end; it calls super() first in its _ready.
 ##
@@ -44,7 +44,12 @@ var ground: NelvarGround
 var health: float
 var _dead := false
 var _hold_left := 0.0
+## Physics time (seconds) till which the Sculptor's roots hold it (apply_root()).
+var _rooted_until := -INF
 var _knockback_velocity := Vector2.ZERO
+## The Frostbound's cold (NelvarChill, GDD §2.5.2): the share of its own speed it keeps. A
+## concrete enemy multiplies its walk, dash or jump by it (not the pushes).
+var cold_scale := 1.0
 ## 0..1 while it appears (play_spawn_animation): the look scales with it.
 var _appear := 1.0
 var _last_hurt_sound := -INF
@@ -125,7 +130,7 @@ func fall() -> void:
 
 
 func apply_knockback(force: Vector2) -> void:
-	if _dead or _hold_left > 0.0:
+	if _dead or _hold_left > 0.0 or is_rooted():
 		return
 	_knockback_velocity += force * knockback_scale
 	_on_knockback()
@@ -138,6 +143,29 @@ func apply_hold(duration: float) -> void:
 	_on_hold()
 	_knockback_velocity = Vector2.ZERO
 	_hold_left = maxf(_hold_left, duration)
+
+
+## The Sculptor's roots (NelvarRootRow): for `duration` seconds it cannot move — no
+## walking, no attack that carries it (a Runner's dash, a Hopper's jump) and no push — but
+## it still attacks from where it stands. A longer hold wins; the row renews it every frame.
+func apply_root(duration: float) -> void:
+	if _dead or duration <= 0.0:
+		return
+	var caught := not is_rooted()
+	_rooted_until = maxf(_rooted_until, _physics_now() + duration)
+	_knockback_velocity = Vector2.ZERO
+	if caught:
+		_on_root()
+
+
+func is_rooted() -> bool:
+	return not _dead and _physics_now() < _rooted_until
+
+
+## The hold ends now (the Frostbound shatters the ice it was frozen in).
+func release_hold() -> void:
+	if _hold_left > 0.0:
+		_hold_left = minf(_hold_left, 0.001)
 
 
 func play_spawn_animation(duration: float) -> void:
@@ -175,6 +203,11 @@ func _count_hold(delta: float) -> bool:
 		return false
 	_hold_left = 0.0
 	return true
+
+
+## Seconds of physics time: the roots' clock stands still on pause.
+static func _physics_now() -> float:
+	return float(Engine.get_physics_frames()) / Engine.physics_ticks_per_second
 
 
 ## Finds the player when it has none (or it is gone).
@@ -220,6 +253,11 @@ func _fade_out(sound: AudioStreamPlayer2D, time: float) -> void:
 	var tween := create_tween()
 	tween.tween_property(sound, "volume_db", -40.0, time)
 	tween.tween_callback(sound.stop)
+
+
+## Caught by the Sculptor's roots: break off what would carry it away (a dash, a jump).
+func _on_root() -> void:
+	pass
 
 
 ## Dying: hands `effect` (a child: dust, air let out) to the parent, so it plays on after

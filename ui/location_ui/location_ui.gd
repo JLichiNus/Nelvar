@@ -40,8 +40,8 @@ var _message_tween: Tween
 
 
 func _enter_tree() -> void:
-	for path: NodePath in [^"HUD/DamageVignette", ^"HUD/HealthBar", ^"HUD/AbilityBar", ^"HUD/SoulBar", ^"HUD/LevelLine",
-			^"MutationHud"]:
+	for path: NodePath in [^"HUD/DamageVignette", ^"HUD/HealthBar", ^"HUD/AbilityBar", ^"HUD/SoulBar",
+			^"HUD/LevelLine", ^"MutationHud"]:
 		get_node(path).set(&"player", player)
 	(get_node(^"PauseMenu") as NelvarPauseMenu).reality = reality
 	if reality != null:

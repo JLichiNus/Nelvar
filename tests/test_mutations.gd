@@ -6,6 +6,8 @@ extends "res://tests/support/nelvar_test.gd"
 
 const PLAYER_SCENE := preload("res://player/player.tscn")
 const DEVOURER_SCENE := preload("res://player/soul_devourer/soul_devourer.tscn")
+const SCULPTOR_SCENE := preload("res://player/sculptor/sculptor.tscn")
+const FROSTBOUND_SCENE := preload("res://player/frostbound/frostbound.tscn")
 const HUD_SCENE := preload("res://ui/mutations/mutation_hud.tscn")
 
 
@@ -54,21 +56,32 @@ func _check_catalog() -> void:
 
 
 # Every card does something to the Wanderer it comes to: Air never gets the Soul
-# Devourer's souls, the Devourer never gets Air's flight (GDD §3.5).
+# Devourer's souls, the Devourer never gets Air's flight, only the Sculptor and the
+# Frostbound get their own abilities (GDD §3.5).
 func _check_wanderers() -> void:
 	var air := await _spawn_player()
 	var devourer: NelvarPlayer = DEVOURER_SCENE.instantiate()
 	root.add_child(devourer)
+	var sculptor: NelvarPlayer = SCULPTOR_SCENE.instantiate()
+	root.add_child(sculptor)
+	var frostbound: NelvarPlayer = FROSTBOUND_SCENE.instantiate()
+	root.add_child(frostbound)
 	await process_frame
 	var kits := {}
-	for stat: StringName in NelvarPlayer.COMMON_STATS + air.kit_stats() + devourer.kit_stats():
+	for stat: StringName in NelvarPlayer.COMMON_STATS + air.kit_stats() + devourer.kit_stats() + sculptor.kit_stats() \
+			+ frostbound.kit_stats():
 		_check(NelvarStats.INFO.has(stat), "A Wanderer reads unknown stat %s" % stat)
 		kits[stat] = true
 	for stat: StringName in NelvarStats.INFO:
 		_check(kits.has(stat), "No Wanderer reads stat %s" % stat)
 	_check(not air.kit_stats().any(func(stat: StringName) -> bool: return stat in devourer.kit_stats()),
 		"Air and the Devourer share a kit stat")
-	for player: NelvarPlayer in [air, devourer]:
+	_check(not sculptor.kit_stats().any(func(stat: StringName) -> bool:
+		return stat in devourer.kit_stats() or stat in air.kit_stats()), "The Sculptor shares a kit stat")
+	_check(not frostbound.kit_stats().any(func(stat: StringName) -> bool:
+		return stat in devourer.kit_stats() or stat in air.kit_stats() or stat in sculptor.kit_stats()),
+		"The Frostbound shares a kit stat")
+	for player: NelvarPlayer in [air, devourer, sculptor, frostbound]:
 		var director: NelvarMutationDirector = player.get_node("Mutations")
 		var cards := director.catalog()
 		var layers := {}
@@ -90,11 +103,16 @@ func _check_wanderers() -> void:
 		for entry in director.owned():
 			_check(player.can_mutate(entry["mutation"]), "%s received %s" % [player.name, entry["mutation"].id])
 	for mutation in NelvarMutationCatalog.all():
-		_check(air.can_mutate(mutation) or devourer.can_mutate(mutation), "%s fits no Wanderer" % mutation.id)
-	_check(not air.can_mutate(_mutation(&"greed")) and not devourer.can_mutate(_mutation(&"hollow_vortex")),
+		_check(air.can_mutate(mutation) or devourer.can_mutate(mutation) or sculptor.can_mutate(mutation)
+			or frostbound.can_mutate(mutation), "%s fits no Wanderer" % mutation.id)
+	_check(not air.can_mutate(_mutation(&"greed")) and not devourer.can_mutate(_mutation(&"hollow_vortex"))
+		and not sculptor.can_mutate(_mutation(&"greed")) and not devourer.can_mutate(_mutation(&"wide_swing"))
+		and not frostbound.can_mutate(_mutation(&"wide_swing")) and not sculptor.can_mutate(_mutation(&"brittle_ice")),
 		"Kit cards cross between Wanderers")
 	air.queue_free()
 	devourer.queue_free()
+	sculptor.queue_free()
+	frostbound.queue_free()
 	await process_frame
 
 

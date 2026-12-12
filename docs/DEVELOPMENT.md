@@ -73,8 +73,9 @@ The mutation director and the player have small console-only methods
 
 ## Player
 
-`player/player.tscn` is drawn from two animated layers: legs play the
-locomotion, the torso follows it or plays an attack on top. The node origin is
+`player/player.tscn` is drawn from two animated layers of a 3D model in 24 views
+(`tools/gen_vortex_sprites.py`): the vortex plays the locomotion, the torso follows it or
+plays an attack on top. The node origin is
 at the feet, under a circular collider of `NelvarPlayer.BODY_RADIUS`; aiming
 and attacks start from the body center (`AimPivot`).
 `player.gd` keeps movement, flight, health and level; three child nodes hold
@@ -85,6 +86,20 @@ player calls them from its own `_process`/`_physics_process`. The attacks
 (`NelvarWindProjectile`, `NelvarWindWave`, `NelvarWindCompression`) take the
 player's numbers through a typed `setup()` and go into the scene the player
 was placed in (its `owner`), so they stay in the world as the player moves.
+Their air is not in the sprites: curling puffs (`fx/wind_projectile_trail.gd`) trail the
+shot, peel off the wave's back edge, run ahead of it as it slows, burst where it hits and
+where it breaks up, and trail the compression's arcs, burst on its impact and ticks and
+scatter when it lets go; `CompressionVortex` adds its speed lines, the swirl around the
+target and the shock ring of the impact. The attacks' sheets (`tools/gen_attack_sprites.py`)
+keep only the arcs' leading edges solid; behind them run streaks of wind.
+`tests/vortex_shots.gd` (not a test) saves frame strips of the three attacks; it needs a
+display, and a headless compositor keeps the window off the screen (the command is in the
+script). Run it with `--fixed-fps 60`, or the slow screenshots stretch the time between frames.
+
+Air's passive, **Невесомость** (GDD §2.2.3), is one export: `NelvarPlayer.falls_hurt`, true by
+default and false in `player.tscn`. `NelvarFallGuard.fall()` (`locations/shared/fall_guard.gd`),
+which every map's fall goes through, skips the damage when it is off.
+
 
 The player reads its characteristics from `NelvarStats`
 (`mutations/stats.gd`) instead of its own exports, so that mutations can change
@@ -146,12 +161,12 @@ the sparks off its shoulders and mane and the trail of its column in flight, ash
 chest while souls burn out, and how it takes a hit, a soul and its death.
 `tests/devourer_shots.gd` (not a test) saves screenshots of all of it on the volcano.
 
-**Souls** live in the run (`NelvarPlayerProgress.souls`, halves count) and carry between maps;
-`NelvarSoulDevourer` keeps their rules (kill, half a soul for a feeding hit, the damage bonus,
-a soul into the chest healing `SOUL_HEAL`, a hit knocking one out at most once per
-`KNOCK_GAP`, burnout) and emits `souls_changed` for the HUD (`NelvarSoulBar`).
+**Souls** (`NelvarSoulDevourer.souls`, halves count) are not part of the run: `take_run()`
+empties them, so every map starts with none. `NelvarSoulDevourer` keeps their rules (kill, half a soul for a feeding hit, the damage bonus,
+a killed enemy's soul into the chest healing `SOUL_HEAL`, a hit knocking one out at most
+once per `KNOCK_GAP` — it flies off and goes out, burnout) and emits `souls_changed` for the HUD (`NelvarSoulBar`).
 Its attacks call `on_hit()` through `NelvarDevourerHits.strike()`; a soul in the world —
-flying from a kill into the chest or dropped to be taken back — is a `NelvarSoul`.
+flying from a kill into the chest or knocked out and going out — is a `NelvarSoul`.
 
 **Abilities** (`devourer_abilities.gd`, node `Abilities` — not `Attacks`, which NelvarPlayer
 reads as Air's kit): cooldowns, damage percentages, the dash's motion (the Devourer moves its
@@ -169,6 +184,121 @@ squares drawn by one node, freed when the last goes out; one-shot sheets (the sw
 the dash's ignition, Exodus' flash and soul bursts) are `NelvarFlipbook` (`fx/flipbook.gd`).
 The souls' HUD is `NelvarSoulBar` beside the HP bar: twenty cells of soul-fire drawn by
 `soul_bar.gdshader` in art pixels, like the intolerance capsule.
+
+The Sculptor (`player/sculptor/`, GDD §2.4) is the Earth version's Wanderer, built the same way.
+Its art is a 3D model too (`tools/gen_sculptor_sprites.py`: an earth elemental with no legs —
+sandstone boulders held together by roots, hovering over its own shadow (baked into the sheets
+at a low alpha, which the flash shader and the occlusion outline leave alone), big
+fists, a small head sunk between the shoulders, a green-gold glow in the cracks and the root
+bands; the Hammer is the two fists clasped), every animation in 24 views. The arms are placed by
+two-bone inverse kinematics (`ik()`): a pose sets the fists, the elbows find themselves, and a
+fist beyond the arm's reach leaves it on a stretched root. Every boulder is a group of its own
+(`Figure`): a «loose» pose (the walk, a hit) moves each group away from the body
+and bobs it on its own, a standing pose keeps them pressed together, and the death drops every
+group onto the heap; dark seams are drawn where one boulder lies in front of another. The sheets are one per animation, a row per view; no `.tres` is
+written: `NelvarSculptorBody.frames()` cuts the `SpriteFrames` from them the first time and keeps
+them for the whole game. The body plays `idle` standing and `move` walking either way; attacks
+over them with Air's priority rule: `hammer`, `spikes`, `roots`, `palisade` (the stance, holding
+its last frame) and `palisade_release`; `hurt` (priority 0) and `death`. Its flash is
+`player/sheet_flash.gdshader`. `tests/sculptor_shots.gd` (not a test) saves screenshots of all of it
+in the thicket.
+
+**Разлом** (GDD §2.4.2) has no HUD: the cracks are on the ground. `NelvarSculptorAbilities` keeps
+them (`faults()`, oldest first, at most `fault_limit`; `lay_fault()` cuts a path where a wall hides
+it from the blow). A crack is `NelvarFault` (`attacks/sculptor/fault/fault.gd`): points no farther
+than `STEP` apart, wandering sideways, drawn in `_draw()` on the texel grid — a glowing core, a
+dark rim and twigs — redrawn only while it opens and when it bursts. Every ability first calls
+`detonate(touch, kind)`: the cracks its shape touches (`touched_at()`) and, breadth first, every
+crack crossing them (`meets()`) burst; from where each was touched the blast runs both ways
+(`runs_from()`, round both halves of a ring), each step of the network `fault_step_delay` later,
+and one `hit` dictionary is shared by the whole blast. Spikes (the ridge and the Palisade) are a
+`NelvarSpikeRidge` run along the path (`erupt()`; the ridge itself is a two-point path now), the
+hammer's is a `NelvarFaultWave` (`fault_wave.gd`: a pulse of debris and a hit band every `STEP`,
+stunning by the hammer's rule), the roots `NelvarRootRow.spread()` the row along the crack (its
+`distance_to()` counts those paths too). Only then the ability lays its own crack: an arc for the
+hammer, the ridge's line, the Palisade's ring.
+
+**Abilities** (`sculptor_abilities.gd`, node `Abilities`): cooldowns, damage percentages, the
+windups of the hammer and the ridge (counted in its own `_physics_process`, so a blow lands
+even when no key is read), the slowdown they and the stance give (`speed_scale()`, applied as
+`ability_speed_scale`) and the camera shake. The attacks are in
+`attacks/sculptor/`, built in code: `NelvarHammerBlow` (a screen-space sector from the ground
+under the Sculptor, stuns once per `STUN_GAP` like the swipe, turns bubbles back with
+`deflect(direction, &"earth")`), `NelvarSpikeRidge` (spikes one after another along a line,
+each hitting what stands near it once per ridge), `NelvarRootRow` (one row at a time: every
+physics frame it roots the ground enemies inside it with `NelvarEnemy.apply_root()`, hurts them
+every `TICK` and coils `root_grip.png` round their feet; a new row withers the old one) and
+`NelvarPalisade` (the stance with its ring, then a spike under every enemy in the ground ellipse
+`radius × radius / 2`, killing it whatever its health; five spikes of `boss_damage` for the Only
+One). Things that grow out of the ground (spikes, tendrils) stand among the map's `Actors`
+(`NelvarSculptorHits.stand()`), so they sort with the enemies by their feet; flat marks are laid
+on the ground like the Devourer's. **Roots** are a rule of every enemy (`enemies/enemy.gd`):
+`apply_root(duration)` keeps it from moving and from being pushed, and `_on_root()` lets it
+break off what would carry it away — the Runner loses its dash and stops walking, the Hopper
+cannot jump (it crouches and stands again); attacks from the spot (the Whistler's bubbles)
+go on.
+
+A body drawn as one sprite from sheets — the Sculptor's and the Frostbound's — is a
+`NelvarSheetBody` (`player/sheet_body.gd`, abstract): it cuts the `SpriteFrames` from the sheets
+once per game, turns to the cursor by views, plays idle and move, attacks over them by priority
+(`held_attacks()` wait on their last frame), the hurt rock and the death; the flash is
+`sheet_flash.gdshader`. A concrete body only tells its sheets, frame size, frames, rates and
+priorities.
+
+The Frostbound (`player/frostbound/`, GDD §2.5) is the Ice version's Wanderer, built the same way.
+Its art is a 3D model too (`tools/gen_frostbound_sprites.py`, made with the Sculptor's projection
+and light, but a model unit is half a sprite pixel: it stands as tall as the Devourer): a tall
+faceted core for chest and head with eyes on a dark facet and a green stone in the chest,
+shoulder crystals pointing up, no arms — a long ice blade hangs from each shoulder (a flattened
+four-sided crystal, `blade()`) — and under the core a tail of aurora (`tail_points()`: crystal
+segments from ice to green to violet, swaying with the pose) with sparks around it; nothing is
+under it in the sheets (the game draws the shadow). Every animation in 24 views, frames 40 × 40
+with the ground at row 36. The body (`NelvarFrostboundBody`) plays `idle` and a `move` for
+each way it goes against where it looks (`move` ahead, `move_b` backing away, `move_l` /
+`move_r` aside: a back lean or a roll in the model), leaning into them through `tilt`,
+`tilt_b`, `tilt_l`, `tilt_r` (four held frames of the lean's steps: `NelvarSheetBody` keeps the
+lean as a vector in the body's own frame, runs it toward the way it moves over `TILT_TIME`,
+picks the side by its angle and the frame by its length, so quick taps never snap the body over
+and a turn passes through the steps — any sheet body with a `tilt` sheet gets this, and the
+sides if it has `move_b`), the attacks
+`slash_r` / `slash_l` (the blades take turns), `spin` (the torso turns a full circle with the
+blades out), `slide`, `tomb`, `hurt` and `death` (it falls into a heap). Everything is in the
+body's sheets: no separate sprites. `tests/frostbound_shots.gd` (not a test) saves screenshots of
+all of it in the ice cave.
+
+**Стужа** (GDD §2.5.2) is a rule on the enemies, not on the Frostbound: `NelvarChill`
+(`attacks/frostbound/chill.gd`) is a child node `Chill` of whoever was chilled (an enemy, or the
+Only One through its hurtbox; never a bubble), made by `NelvarChill.of()`. It keeps the cold
+(0..1), lets it wear off after `DECAY_DELAY`, sets the host's `cold_scale` (each enemy multiplies
+its own walk, dash or jump by it; the Only One its walk) and tints the host's `modulate`; full
+cold freezes — `apply_hold()` for the freeze and an ice block drawn on the texel grid — and a
+thaw guards it from cold for `GUARD`. The Only One is never frozen: a freeze keeps it at full
+cold. Every blow of the Frostbound goes through `NelvarFrostboundHits.strike()`: a frozen target
+takes `shatter_multiplier()` and thaws (`NelvarChill.shatter()`, `NelvarEnemy.release_hold()`),
+one killed frozen bursts into a `NelvarShatter` (a ground ellipse hit after `DELAY`, which can
+kill the next frozen one: the chain), the Only One at full cold takes
+`boss_shatter_multiplier()`, any other is chilled by the blow's share times `chill_power()`.
+The enemies' side: `cold_scale` and `release_hold()`.
+
+**Abilities** (`frostbound_abilities.gd`, node `Abilities`): cooldowns, damage percentages, the
+blade that strikes next (the slashes take turns), the Slide (the Frostbound carries its body by
+`slide_velocity()`, like the Devourer's dash: `is_airborne()` keeps it unhurt and over hazards;
+it drops back to its walking speed after it, and the crystals burst out from where it started to
+where it stopped) and the camera shake. The attacks are in `attacks/frostbound/`:
+`NelvarBladeArc` (the slash and the spin: a sector — or a circle for the spin — hit at once with
+the Стужа rule, bubbles deflected, the living pushed along the swing or away, a cut flipbook on
+each one hit; the ice crescent is a sheet played at the chest — `blade_slash_sheet.png`, a row
+per angle and swing, like the Devourer's swipe, or `blade_spin_sheet.png` — scaled to the
+reach), `NelvarSlideCrystals`
+(a strip along the slide's segment, its depth counted double like every mark on the ground —
+`in_strip()`; after `DELAY` it hurts and freezes everyone in it with `force`, pops bubbles; the
+crystals are drawn on the texel grid, grow out of the ground, stand and sink back, blocking
+nothing) and `NelvarIceTomb` (`targets()` — who is in the ground cone toward the cursor, seen from
+the Frostbound; with no enemy among them the ability does nothing; `cast()` hurts and freezes
+them with `force`; the frost on the ground is one sprite whose texture holds each texel's
+distance in its alpha, and a small shader opens it from the Frostbound outward, then fades it).
+The player's `sure_footed` (set in its scene) makes slippery ground keep its
+grip; on ice it is `ICE_SPEED` faster.
 
 ## The run
 
@@ -457,6 +587,31 @@ The Soul Devourer (node `Voice`, `NelvarDevourerSounds` — not `Sounds`, which
   the souls' falling wail (`devourer_exodus_release_*`).
 - **Souls**: one knocked out by a hit gives a falling whimper (`soul_lost_*`); one
   entering the chest is silent.
+
+The Sculptor (node `Voice`, `NelvarSculptorSounds`): stone and wood.
+
+- **Hammer (LMB)**: a heavy low whoosh on the windup (`sculptor_hammer_swing_*`) and a thud
+  with a stone crack and gravel when the blow lands on anything (`sculptor_hammer_hit_*`).
+- **Ridge of spikes (RMB)**: a rumble under a run of stone cracks, heard on the ridge
+  (`sculptor_spikes_*`, `NelvarSpikeRidge`).
+- **Roots (Shift)**: a wooden groan with soil crumbling, heard on the row (`sculptor_roots_*`).
+- **Palisade (R)**: a rising rumble of the ground through the stance
+  (`sculptor_palisade_stance.wav`), cut off by the spikes — a boom of cracking stone and falling
+  debris (`sculptor_palisade_*`, at the Sculptor).
+
+The Frostbound (node `Voice`, `NelvarFrostboundSounds`): glassy, crystalline ice.
+
+- **Blade slash (LMB)**: a quick bright swish (`frostbound_slash_*`), a crisp crack of ice when it
+  bites — one a slash, however many it hits (`frostbound_slash_hit_*`, `NelvarBladeArc`).
+- **Spin (RMB)**: a whoosh turning all the way round with a ringing edge (`frostbound_spin_*`).
+- **Slide (Shift)**: a hissing glide (`frostbound_slide_*`); the crystals bursting out along it are
+  a rippling crunch of ice, heard there (`frostbound_crystals_*`, `NelvarSlideCrystals`).
+- **Ice tomb (R)**: a rushing gust of cold that sets with a crack, heard there
+  (`frostbound_tomb_*`, `NelvarIceTomb`).
+- **Стужа**: an enemy freezing gives a crunch of ice forming (`frostbound_freeze_*`,
+  `NelvarChill`); one killed frozen bursts with a glassy shatter and falling fragments
+  (`frostbound_shatter_*`, `NelvarShatter`).
+
 
 Enemies:
 
@@ -914,9 +1069,13 @@ folder: it has a `.gdignore`). Install their dependencies with
 | `gen_ui.py` | the pixel font `assets/fonts/nelvar_pixel.*`, its coloured variants for the menu buttons `nelvar_<element>.*`, frames, toggles, cursors and ability icons in `assets/textures/ui/` |
 | `gen_menu_backgrounds.py` | the menu backgrounds `assets/textures/menu/bg_<element>.png` and their effect masks `bg_<element>_fx.png` (R glints, G glow, B sway) |
 | `gen_menu_logo.py` | the logo `assets/textures/menu/logo.png` and its glowing layer `logo_accent.png` |
-| `gen_player_sprites.py` | the player's strips `player/sprites/*.png` and the two `SpriteFrames` (`player_torso_frames.tres`, `player_vortex_frames.tres`); the uids of the resources and textures are kept |
+| `gen_vortex_sprites.py` | the Air Wanderer's sheets from its 3D model, two layers: `player/sprites/vortex_<animation>.png` (the vortex: idle, move and fly each way relative to the facing) and `torso_<animation>.png` (idle, move, fly and the attacks), a row per view, a column per frame, and their `SpriteFrames` `player_vortex_frames.tres`, `player_torso_frames.tres` (uids kept); `--preview FILE` also writes both layers together in six views enlarged, `--preview-only FILE` only that |
 | `gen_devourer_attacks.py` | the Soul Devourer's attack art in `attacks/soul_devourer/`: the swipe (24 angles x 2 swings), the brand's sigil, blast and scorch, the dash's flames, Exodus' flash, rays (24 angles) and bursts, the soul; `--preview DIR` also writes them enlarged |
 | `gen_devourer_sprites.py` | the Soul Devourer's sheets `player/soul_devourer/sprites/devourer_<animation>.png` (idle and the attacks; a row per view, a column per frame) and their `SpriteFrames` `devourer_frames.tres`; `--preview FILE` also writes every animation's frames in six views enlarged, `--preview-only FILE` only that |
+| `gen_sculptor_attacks.py` | the Sculptor's attack art in `attacks/sculptor/`: the hammer's crack, the ridge's spike, the roots' clumps, tendrils and grip, the Palisade's spike, ring and burst; `--preview DIR` also writes them enlarged |
+| `gen_sculptor_sprites.py` | the Sculptor's sheets `player/sculptor/sprites/sculptor_<animation>.png` (a row per view, a column per frame; the game cuts its `SpriteFrames` itself); `--preview FILE` also writes six views enlarged, `--preview-only FILE --anims=…` only that |
+| `gen_frostbound_attacks.py` | the Frostbound's attack art in `attacks/frostbound/`: the blade slash's ice crescent (24 angles x 2 swings), the spin's full ring and the cut on an enemy, with the Devourer's canvas and noise; `--preview DIR` also writes them enlarged |
+| `gen_frostbound_sprites.py` | the Frostbound's sheets `player/frostbound/sprites/frostbound_<animation>.png` (a row per view, a column per frame; the game cuts its `SpriteFrames` itself), made with the Sculptor's renderer; `--preview FILE` also writes six views enlarged, `--preview-only FILE --anims=…` only that |
 | `gen_attack_sprites.py` | the sheets of the three attacks `attacks/*/…_sheet.png`; `--preview FILE` also writes an enlarged preview |
 | `gen_sfx.py` | sound effects, see [Effects](#effects) |
 | `gen_boss_sfx.py` | the boss's sounds, see [Boss sounds](#boss-sounds) |
@@ -965,6 +1124,8 @@ godot --headless --path . --script tests/test_whistler.gd
 godot --headless --path . --script tests/test_runner.gd
 godot --headless --path . --script tests/test_hopper.gd
 godot --headless --path . --script tests/test_devourer.gd
+godot --headless --path . --script tests/test_sculptor.gd
+godot --headless --path . --script tests/test_frostbound.gd
 godot --headless --path . --script tests/test_settings.gd
 godot --headless --path . --script tests/test_ui.gd
 ```
@@ -1066,6 +1227,30 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   nothing without souls; souls cap, add damage, burn out only near enemies, are knocked out by
   a hit (once per gap) and taken back, healing; armor cuts a hit; the swipe stuns once per gap
   and turns a bubble back, while the brand bursts one.
+- **Sculptor** — its attacks and Разлом with Hoppers: the hammer winds up slowed, hits the
+  sector ahead only and not past its reach, stuns, and pauses between blows; it regenerates; the
+  hammer, the ridge and the Palisade lay their cracks (an arc, a line, a ring), the roots none,
+  and the cracks fade in time, no more than the limit at once; a ridge crossing a crack bursts
+  it and every crack crossing that one, with spikes hitting along them once each far from the
+  ridge's own line; a hammer blow on a crack runs a wave along it; roots crossing a crack hold
+  the enemies along it; the ridge waits for the Sculptor to reach the
+  ground, hits along its length once each and not beside it; the roots hold the ground enemies
+  in their row (no moving, no push), hurt them every tick, and a new row withers the old one,
+  letting go; the Palisade does nothing with no enemy around, roots the Sculptor in a
+  vulnerable stance, then kills those inside its ground ellipse at once; every animation in
+  every view, the HUD's icons, the hit and the death.
+- **Frostbound** — its attacks and Стужа with Hoppers: the blade slash hits everyone in its arc
+  in front and nobody behind or past its reach, chills by its share, waits its cooldown, and
+  three slashes freeze; cold slows an enemy, full cold freezes and holds it for the freeze time,
+  then a thaw guards it from cold, and cold wears off after its delay; a blow on a frozen enemy
+  does the shatter bonus and thaws it, one killed frozen bursts and the burst runs down a chain
+  of frozen neighbours, hurting and chilling the others and not reaching far ones; the spin hits
+  all around (not past its radius), chills by its share and throws them off; the Slide carries
+  the body its distance unhurt, then crystals freeze (even one just thawed) and hurt everyone in
+  its strip and nobody off it, and crumble; the tomb does nothing (no cooldown) with no enemy in
+  its cone, then freezes those in its cone for its time and nobody beside, behind or past it,
+  and its frost melts; armour, kit mutations (the Only One's share of the shatter, a longer
+  reach), every animation in every view, the HUD, the hit and the death.
 - **Settings** — every setting survives saving and loading (on a file of the test's
   own, `GameSettings.path`; the player's cfg is checked unchanged), a missing file
   gives the defaults, old keys carry over, bad values are clamped or ignored, a file

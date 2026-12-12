@@ -1,6 +1,6 @@
 """Генератор пиксельных спрайтов атак игрока (ЛКМ, ПКМ, R).
 
-Стиль — как у самого игрока (tools/gen_player_sprites.py): та же
+Стиль — как у самого игрока (tools/gen_vortex_sprites.py): та же
 5-тоновая палитра неба, тёмный контур по 4 соседям, простые
 крупные формы без мелких деталей.
 
@@ -43,7 +43,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent.parent
 PREVIEW = Path(sys.argv[sys.argv.index("--preview") + 1]) if "--preview" in sys.argv[:-1] else None
 
-# --- синхронно с player.tscn / gen_player_sprites.py
+# --- синхронно с player.tscn / gen_vortex_sprites.py
 TEXEL = 3.0            # масштаб Body игрока: 1 пиксель спрайта = 3 единицы
 DESIGN_TEXEL = 1.5     # world-единиц на дизайн-единицу (размеры форм ниже)
 K = round(TEXEL / DESIGN_TEXEL)
@@ -160,6 +160,34 @@ def tip_curl(R, A, rc, turns, forward=False):
     return np.stack([c[0] + rho * dx, c[1] + rho * dy], axis=1), phi
 
 
+# Доля толщины серпа, которая остаётся плотной кромкой с контуром (ПКМ и R).
+FRONT_BAND = 0.42
+
+
+def streaks(wisp, wtone, r, ang, arc_s, back, W, A, u, shift, presence, reach=1.0, cycle=None):
+    """Струи ветра за плотной кромкой серпа: пунктирные дуги на радиусах от back вглубь,
+    каждая со своим шагом и сдвигом (shift бежит по кадрам — поток к кончикам). presence
+    (0..1) — сколько их осталось (серп рвётся), reach — какую долю дуги они покрывают.
+    cycle (0..1) вместо shift — зацикленный поток к оси: за цикл каждая струя сдвигается
+    на целое число своих периодов."""
+    lines = 3
+    for k in range(lines):
+        if presence < (k + 0.5) / lines:
+            continue
+        # Через два пикселя листа: ближе соседние струи сливаются в рябь.
+        radius = back - 2.5 - 4.5 * k
+        period = 7.0 + 2.5 * k
+        gap = 0.62 - 0.08 * k
+        if cycle is None:
+            dash = np.modf((arc_s - shift * (1.0 + 0.25 * k) + 3.1 * k) / period + 10.0)[0] < gap
+        else:
+            dash = np.modf((arc_s + 3.1 * k) / period + cycle * (2 + k) + 10.0)[0] < gap
+        span = A * reach * (0.95 - 0.16 * k)
+        line = (np.abs(r - radius) < 0.6) & (ang < span) & dash
+        wisp |= line
+        wtone[line] = 4 if k == 0 else 3 if k == 1 else 2
+
+
 def wave_frame(theta: float, frame: int) -> Image.Image:
     """Порыв ветра: толстый серп с волокнами, завитки на кончиках,
     пунктирные «эхо»-дуги позади; под конец рвётся на клочья.
@@ -184,7 +212,8 @@ def wave_frame(theta: float, frame: int) -> Image.Image:
     # --- тело: передний край выпуклый, толщина сужается к кончикам
     w = W * (1.0 - u ** 2.2) ** 0.55
     d = (R - r) / np.maximum(w, 1e-3)             # 0 — передний край, 1 — задний
-    body = (ang < A) & (w > 0.9) & (d >= 0.0) & (d <= 1.0)
+    # Плотная только передняя кромка: дальше серп — не тело, а струи ветра (ниже).
+    body = (ang < A) & (w > 0.9) & (d >= 0.0) & (d <= FRONT_BAND)
     # распад: тело тает от кончиков к середине и рвётся в двух местах,
     # а отслоившийся передний край уходит штрихами (ниже, «клочья»)
     erode = 1.0 - 0.45 * decay
@@ -193,12 +222,8 @@ def wave_frame(theta: float, frame: int) -> Image.Image:
         for at, size in ((0.3, 0.05), (0.62, 0.07)):
             body &= np.abs(u - at) > size * smooth(0.0, 0.5, decay) + 0.06 * decay * decay
 
-    tone = np.where(d < 0.28, 4, np.where(d < 0.55, 3, np.where(d < 0.8, 2, 1)))
-    tone = np.where((u > 0.75) & (tone > 1), tone - 1, tone)
-    # волокна: пунктир тёмнее тела бежит от середины к кончикам
-    flow = np.modf((arc_s - frame * 2.6) / 11.0 + 10.0)[0]
-    fiber = (np.abs(d - 0.5) < 0.12) & (flow < 0.55) & (u < 0.85)
-    tone = np.where(fiber & (W > 6.0), np.minimum(tone, 2), tone)
+    tone = np.where(d < 0.2, 4, 3)
+    tone = np.where((u > 0.75) & (tone > 2), tone - 1, tone)
     glint = (d < 0.18) & (np.modf((arc_s - frame * 2.6) / 15.0 + 10.0)[0] < 0.3) & (u < 0.6)
     tone = np.where(glint, 4, tone)
 
@@ -206,16 +231,10 @@ def wave_frame(theta: float, frame: int) -> Image.Image:
     wisp = np.zeros(lx.shape, bool)
     wtone = np.full(lx.shape, 3)
 
-    # «эхо»-дуги позади тела: пунктир, бегущий к кончикам
-    echo_fade = 1.0 - decay
-    for k, (gap, span, tn) in enumerate(((3.5, 0.75, 3), (8.0, 0.5, 2))):
-        if echo_fade < 0.3 + 0.3 * k:
-            continue
-        er = R - W - gap - 1.5 * k
-        dash = np.modf((arc_s - frame * (3.5 + k)) / (8.0 + 3.0 * k) + 10.0)[0] < 0.6
-        line = (np.abs(r - er) < 0.55) & (ang < A * span * (0.6 + 0.4 * birth)) & dash
-        wisp |= line
-        wtone = np.where(line, tn, wtone)
+    # Струи за кромкой: где раньше было толстое тело — несколько рваных потоков, которые
+    # бегут к кончикам и сносятся назад; чем дальше от кромки, тем короче и холоднее.
+    streaks(wisp, wtone, r, ang, arc_s, R - W * FRONT_BAND, W, A, u, frame * 2.6,
+            1.0 - 0.6 * decay, birth)
 
     # завитки на кончиках: сворачиваются по ходу волны, при распаде
     # рвутся и уносятся назад
@@ -262,25 +281,19 @@ def compression_frame(theta: float, frame: int) -> Image.Image:
 
     w = W * (1.0 - u ** 2.4) ** 0.5
     d = (R - r) / np.maximum(w, 1e-3)
-    body = (ang < A) & (w > 0.9) & (d >= 0.0) & (d <= 1.0)
-    tone = np.where(d < 0.28, 4, np.where(d < 0.55, 3, np.where(d < 0.8, 2, 1)))
-    tone = np.where((u > 0.75) & (tone > 1), tone - 1, tone)
+    # Плотная — только кромка, которой серп давит; за ней — струи, бегущие к оси.
+    band = FRONT_BAND + 0.08
+    body = (ang < A) & (w > 0.9) & (d >= 0.0) & (d <= band)
+    tone = np.where(d < 0.22, 4, 3)
+    tone = np.where((u > 0.75) & (tone > 2), tone - 1, tone)
     # поток к оси: длина дуги + сдвиг по фазе (цикл ровно на период)
     flow = lambda period: np.modf(arc_s / period + phase * 2.0 + 10.0)[0]
-    fiber = (np.abs(d - 0.5) < 0.12) & (flow(11.0) < 0.5) & (u < 0.85)
-    tone = np.where(fiber, np.minimum(tone, 2), tone)
     glint = (d < 0.2) & (flow(16.0) < 0.3) & (u < 0.75)
     tone = np.where(glint, 4, tone)
 
     wisp = np.zeros(lx.shape, bool)
     wtone = np.full(lx.shape, 3)
-    # «эхо»-дуги позади: воздух, который серп гонит перед собой
-    for k, (gap, span, tn) in enumerate(((3.5, 0.75, 3), (8.0, 0.5, 2))):
-        er = R - W - gap - 1.5 * k
-        dash = np.modf(arc_s / (8.0 + 3.0 * k) + phase * (2.0 + k) + 10.0)[0] < 0.6
-        line = (np.abs(r - er) < 0.55) & (ang < A * span) & dash
-        wisp |= line
-        wtone = np.where(line, tn, wtone)
+    streaks(wisp, wtone, r, ang, arc_s, R - W * band, W, A, u, 0.0, 1.0, reach=0.9, cycle=phase)
 
     # завитки-«пальцы» обхватывают цель; чуть дышат по циклу
     rc = 8.0 + 0.8 * math.sin(phase * 2.0 * math.pi)

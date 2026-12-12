@@ -13,12 +13,6 @@ extends NelvarWandererBody
 ##
 ## Вспышка (flash()) — шейдер спрайта, а не modulate: modulate мигает при мутациях.
 
-## Ракурсов у каждой анимации (VIEWS генератора): ракурс 0 смотрит вправо по экрану,
-## следующие — по часовой стрелке через 360 / VIEWS градусов.
-const VIEWS := 24
-## Глубина по земле в спрайте сжата во столько раз (GROUND_SQUASH генератора): взгляд
-## вниз по экрану на 45° — это ракурс, повёрнутый к камере сильнее, чем на 45°.
-const GROUND_SQUASH := 0.5
 ## Анимация атаки с большим приоритетом не прерывается меньшей.
 const ATTACK_PRIORITY := {
 	&"hurt": 0, &"swipe_r": 1, &"swipe_l": 1, &"brand": 2, &"dash": 3, &"exodus": 4, &"exodus_release": 4,
@@ -33,8 +27,6 @@ const FLASH_SHADER := preload("res://player/soul_devourer/devourer_flash.gdshade
 ## Эти атаки ускоряются вместе со скоростью атак; замах Исхода и рывок длятся сколько длятся.
 const RATE_SCALED: Array[StringName] = [&"swipe_r", &"swipe_l", &"brand"]
 
-## Текущий ракурс; сначала — лицом к камере.
-var view := VIEWS / 4
 ## Текущая анимация атаки; пусто — ожидание.
 var attack := &""
 var _attack_rate := 1.0
@@ -43,12 +35,6 @@ var _flash_tween: Tween
 var _material: ShaderMaterial
 
 @onready var sprite: AnimatedSprite2D = $Sprite
-
-
-## The view whose facing, drawn on the screen, is closest to `aim` (a screen direction).
-static func view_for(aim: Vector2) -> int:
-	var angle := atan2(aim.y / GROUND_SQUASH, aim.x)
-	return posmod(roundi(angle / TAU * VIEWS), VIEWS)
 
 
 func sprites() -> Array[AnimatedSprite2D]:

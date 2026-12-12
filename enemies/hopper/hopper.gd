@@ -74,7 +74,7 @@ func _physics_process(delta: float) -> void:
 			State.JUMPING:
 				_update_jump(delta)
 
-	velocity = _jump_velocity + _knockback_velocity
+	velocity = _jump_velocity * cold_scale + _knockback_velocity
 	move_and_slide()
 	_bounce_off_walls()
 	_settle_knockback(delta, _grip())
@@ -150,6 +150,11 @@ func _update_idle(delta: float) -> void:
 
 
 func _start_jump() -> void:
+	# В корнях не прыгнуть: присел — и снова стоит, рвётся из них.
+	if is_rooted():
+		_restart_visual_tween().tween_property(visual, "scale", Vector2.ONE, landing_recovery)
+		_enter_idle()
+		return
 	var direction := Vector2.from_angle(randf() * TAU)
 	var distance := randf_range(jump_distance_min, jump_distance_max)
 	if ground != null:

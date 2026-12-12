@@ -20,6 +20,3 @@ vframes = 17
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
 shape = SubResource("RectangleShape2D_projectile")
-
-[node name="Lifetime" type="Timer" parent="."]
-one_shot = true
