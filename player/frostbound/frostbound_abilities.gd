@@ -15,11 +15,11 @@ extends Node
 ## Дуга перед ним: радиус и полуугол.
 @export var slash_reach := 150.0
 @export var slash_half_angle := deg_to_rad(65.0)
-@export var slash_chill := 0.34
+@export var slash_chill := 0.5
 @export var slash_knockback := 140.0
 
 @export_category("Круговой разрез")
-@export var spin_cooldown := 5.0
+@export var spin_cooldown := 4.0
 @export var spin_damage_percent := 450.0
 @export var spin_radius := 170.0
 @export var spin_chill := 0.67
@@ -35,11 +35,11 @@ extends Node
 @export var slide_freeze := 2.0
 
 @export_category("Ледяная гробница")
-@export var tomb_cooldown := 16.0
+@export var tomb_cooldown := 13.0
 ## Длина веера по земле и его полуугол.
 @export var tomb_range := 420.0
 @export var tomb_half_angle := deg_to_rad(55.0)
-@export var tomb_damage_percent := 150.0
+@export var tomb_damage_percent := 300.0
 @export var tomb_freeze := 3.0
 
 @export_category("Стужа")
@@ -53,6 +53,10 @@ extends Node
 @export var shatter_percent := 200.0
 @export var shatter_radius := 110.0
 @export var shatter_chill := 0.34
+## Враг, убитый не замёрзшим, но на холоде не ниже этого, тоже разлетается — осколками
+## в эту долю силы (урон и холод).
+@export var chilled_shatter_threshold := 0.5
+@export var chilled_shatter_share := 0.5
 
 var _cooldowns := {&"slash": 0.0, &"spin": 0.0, &"slide": 0.0, &"tomb": 0.0}
 ## Удары клинком чередуют руку: 1 — правый, −1 — левый.

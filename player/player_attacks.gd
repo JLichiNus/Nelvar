@@ -22,8 +22,8 @@ const FAN_STEP_DEGREES := 9.0
 
 @export_category("Damage")
 ## Percentages of the player's base damage (NelvarPlayer.base_damage(), RoR2-style).
-@export var primary_damage_percent: float = 200.0
-@export var wave_damage_percent: float = 600.0
+@export var primary_damage_percent: float = 170.0
+@export var wave_damage_percent: float = 700.0
 @export var compression_impact_percent: float = 500.0
 ## Every compression tick_interval while the target is squeezed.
 @export var compression_tick_percent: float = 100.0

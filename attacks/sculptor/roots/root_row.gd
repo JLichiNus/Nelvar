@@ -3,8 +3,8 @@ extends Node2D
 ## Корни (Shift, GDD §2.4.3): ряд корней от Ваятеля к курсору, length в длину и width в
 ## ширину; обрывается у стены. Пока ряд стоит, враги на земле в нём обездвижены
 ## (NelvarEnemy.apply_root: не ходят и не делают атак с перемещением, но атакуют с места)
-## и раз в TICK получают урон. Враг, зашедший в ряд позже, тоже схвачен. Ряд один: новый
-## заменяет старый (wither()); с картой уходит и он. Единственного корни не держат и не
+## и раз в TICK получают урон. Враг, зашедший в ряд позже, тоже схвачен. Ряд стоит
+## lifetime секунд и увядает; ряд один: новый заменяет старый (wither()); с картой уходит и он. Единственного корни не держат и не
 ## ранят.
 ##
 ## Корни, задевшие трещину Разлома (GDD §2.4.2), прорастают и вдоль неё (spread()): эти
@@ -39,6 +39,8 @@ const WITHER_TIME := 0.4
 
 ## Урон за тик, % от базового (NelvarSculptor.attack_damage): считается в момент тика.
 var damage_percent := 100.0
+## Ряд стоит столько секунд, потом увядает сам.
+var lifetime := 3.0
 var _sculptor: NelvarSculptor
 var _from := Vector2.ZERO
 var _to := Vector2.ZERO
@@ -226,6 +228,8 @@ func _hurt_held() -> void:
 
 func _process(delta: float) -> void:
 	_age += delta
+	if _withering < 0.0 and _age >= lifetime:
+		wither()
 	var loop := 4 + int(_age * LOOP_FPS) % 2
 	for entry: Array in _parts:
 		var sprite: Sprite2D = entry[0]

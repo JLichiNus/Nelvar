@@ -6,6 +6,8 @@ extends RefCounted
 ## Раскол (GDD §2.5.2): удар по замёрзшему врагу сильнее в Застывший.shatter_multiplier()
 ## раз и разбивает лёд; враг, убитый замёрзшим, разлетается осколками (NelvarShatter),
 ## которые ранят и охлаждают соседей — замёрзший сосед, убитый ими, разлетается тоже.
+## Убитый не замёрзшим, но на холоде от chilled_shatter_threshold, разлетается слабее
+## (chilled_shatter_share): иначе с ростом урона враги умирали бы, не успев замёрзнуть.
 ## Единственный не замерзает: на полном холоде удар по нему сильнее на половину надбавки
 ## Раскола (Застывший.boss_shatter_multiplier()), лёд не бьётся.
 
@@ -28,6 +30,7 @@ static func strike(frostbound: NelvarFrostbound, target: Node, damage: float, ch
 	elif cold != null and cold.is_boss() and cold.amount >= 1.0 and is_instance_valid(frostbound):
 		damage *= frostbound.boss_shatter_multiplier()
 	var at := (target as Node2D).global_position if target is Node2D else Vector2.INF
+	var cold_before := cold.amount if cold != null else 0.0
 	target.call("take_damage", damage)
 	var killed := target.has_method("is_dead") and bool(target.call("is_dead"))
 	if frozen:
@@ -35,6 +38,9 @@ static func strike(frostbound: NelvarFrostbound, target: Node, damage: float, ch
 			NelvarShatter.burst(frostbound, target.get_parent(), at)
 		elif is_instance_valid(cold):
 			cold.shatter()
+	elif killed and at.is_finite() and is_instance_valid(frostbound) \
+			and cold_before >= frostbound.kit.chilled_shatter_threshold:
+		NelvarShatter.burst(frostbound, target.get_parent(), at, frostbound.kit.chilled_shatter_share)
 	elif not killed and chill > 0.0 and is_instance_valid(frostbound):
 		var made := NelvarChill.of(target)
 		if made != null:

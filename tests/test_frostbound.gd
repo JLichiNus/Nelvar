@@ -1,7 +1,7 @@
 extends "res://tests/support/enemy_test.gd"
 ## The Frostbound's attacks and Стужа (GDD §2.5) in a bare world with Hoppers. The blade slash
 ## hits everyone in its arc in front and none behind or past its reach, chills by a third
-## and takes turns between the blades; three slashes freeze. Full cold freezes an enemy
+## and takes turns between the blades; two slashes freeze. Full cold freezes an enemy
 ## (held, in ice), cold slows it and wears off; a blow on a frozen enemy does the shatter
 ## bonus and thaws it, which guards it from cold for a while; one killed frozen bursts into
 ## shards that hurt and chill those around, and a frozen neighbour killed by them bursts on.
@@ -33,7 +33,7 @@ func _run() -> void:
 	await _check_look()
 	if is_instance_valid(_world):
 		_world.free()
-	_finish("%d frostbound checks; slash: arc, reach, chill, sides, freeze; chill: slow, freeze, decay, guard; shatter: bonus, thaw, chain, boss; spin: around, radius, push; slide: carry, unhurt, crystals, strip; tomb: cone, freeze, empty; mutations; look, tilt." % _checks)
+	_finish("%d frostbound checks; slash: arc, reach, chill, sides, freeze; chill: slow, freeze, decay, guard; shatter: bonus, thaw, chain, chilled, boss; spin: around, radius, push; slide: carry, unhurt, crystals, strip; tomb: cone, freeze, empty; mutations; look, tilt." % _checks)
 
 
 func _frostbound() -> NelvarFrostbound:
@@ -110,13 +110,11 @@ func _check_slash() -> void:
 	kit.try_slash(Vector2(400.0, 0.0))
 	await physics_frame
 	_check(is_equal_approx(1000.0 - front.health, one), "The slash struck again within its cooldown")
-	# Три удара замораживают.
-	kit.reset_cooldowns()
-	kit.try_slash(Vector2(400.0, 0.0))
+	# Два удара замораживают.
 	kit.reset_cooldowns()
 	kit.try_slash(Vector2(400.0, 0.0))
 	await physics_frame
-	_check(_frozen(front), "Three slashes did not freeze (cold %s)" % _cold(front))
+	_check(_frozen(front), "Two slashes did not freeze (cold %s)" % _cold(front))
 
 
 func _check_chill() -> void:
@@ -183,6 +181,24 @@ func _check_shatter() -> void:
 	_check(not _dead(lonely), "The shatter reached a frozen enemy far away")
 	_check(is_instance_valid(bystander) and bystander.health < 1000.0 and _cold(bystander) > 0.0,
 		"The shards did not hurt and chill the one beside")
+	# Убитый на сильном холоде (не замёрзший) разлетается вполсилы; на слабом — нет.
+	frostbound = _frostbound()
+	kit = frostbound.kit
+	var chilled := _hopper(Vector2(150.0, 0.0), true, 1.0)
+	var near_chilled := _hopper(Vector2(200.0, 0.0), true, 1000.0)
+	var cool := _hopper(Vector2(150.0, 400.0), true, 1.0)
+	var near_cool := _hopper(Vector2(200.0, 400.0), true, 1000.0)
+	await _wait(0.05)
+	NelvarChill.of(chilled).add(kit.chilled_shatter_threshold, frostbound.freeze_time())
+	NelvarChill.of(cool).add(kit.chilled_shatter_threshold * 0.5, frostbound.freeze_time())
+	NelvarFrostboundHits.strike(frostbound, chilled, 5.0, 0.0)
+	NelvarFrostboundHits.strike(frostbound, cool, 5.0, 0.0)
+	await _wait(0.3)
+	var half := frostbound.attack_damage(kit.shatter_percent) * kit.chilled_shatter_share
+	_check(_dead(chilled) and is_instance_valid(near_chilled) and is_equal_approx(1000.0 - near_chilled.health, half),
+		"A chilled kill's shards did %s, not %s" % [1000.0 - near_chilled.health if is_instance_valid(near_chilled) else -1.0, half])
+	_check(_dead(cool) and is_instance_valid(near_cool) and is_equal_approx(near_cool.health, 1000.0),
+		"An enemy killed on light cold burst into shards")
 
 
 func _check_spin() -> void:

@@ -242,7 +242,7 @@ func _check_wanderer_choice() -> void:
 	ice.grab_focus()
 	_check(panel.chosen == NelvarWanderers.FROSTBOUND, "Focusing the ice slot did not choose the Frostbound")
 	_check(await _until(func() -> bool: return menu._shown.id == &"ice"), "The menu did not turn into ice for the Frostbound")
-	_check(panel.stats_of(NelvarWanderers.FROSTBOUND) == Vector3(100.0, 10.0, 270.0), "The Frostbound's stats are not its scene's")
+	_check(panel.stats_of(NelvarWanderers.FROSTBOUND) == Vector3(120.0, 10.0, 270.0), "The Frostbound's stats are not its scene's")
 	ids.clear()
 	for ability_slot in panel._ability_slots:
 		if ability_slot.visible:

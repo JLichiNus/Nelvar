@@ -1,6 +1,7 @@
 class_name NelvarShatter
 extends Node2D
-## Раскол (GDD §2.5.2): враг, убитый замёрзшим, разлетается ледяными осколками. Через DELAY
+## Раскол (GDD §2.5.2): враг, убитый замёрзшим, разлетается ледяными осколками (убитый на
+## сильном холоде — тоже, но осколки слабее: power). Через DELAY
 ## они ранят всех в эллипсе вокруг (на земле — вдвое ниже, чем шире) и охлаждают их —
 ## каждого раз; замёрзший сосед, убитый ими, разлетается сам: цепь идёт по толпе. За
 ## стеной не задевает.
@@ -21,15 +22,16 @@ var _age := 0.0
 var _done := false
 
 
-## Shards fly from `at` in `world` (where the dead enemy stood).
-static func burst(frostbound: NelvarFrostbound, world: Node, at: Vector2) -> void:
+## Shards fly from `at` in `world` (where the dead enemy stood); `power` scales their damage
+## and cold.
+static func burst(frostbound: NelvarFrostbound, world: Node, at: Vector2, power := 1.0) -> void:
 	if world == null or not is_instance_valid(frostbound):
 		return
 	var shatter := NelvarShatter.new()
 	var kit := frostbound.kit
 	shatter._frostbound = frostbound
-	shatter._damage = frostbound.attack_damage(kit.shatter_percent)
-	shatter._chill = kit.shatter_chill
+	shatter._damage = frostbound.attack_damage(kit.shatter_percent) * power
+	shatter._chill = kit.shatter_chill * power
 	var radius := kit.shatter_radius
 	shatter._radii = Vector2(radius, radius * 0.5)
 	shatter._mask = frostbound.sight_mask
