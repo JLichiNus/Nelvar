@@ -49,7 +49,7 @@ const DEFEAT_TITLE := "ПОВЕРЖЕН"
 @export var hud_style: NelvarBossHudStyle
 ## Its health on the run's first map; every next map adds health_growth of it.
 @export var base_health: float = 2000.0
-@export var health_growth: float = 0.35
+@export var health_growth: float = 0.15
 ## The share of health each phase starts at, the first 1.0.
 @export var phase_shares := PackedFloat32Array([1.0])
 ## The fight begins with the player this near and in sight.

@@ -72,7 +72,7 @@ enum Pose { WALK_0, WALK_1, WALK_2, WALK_3, WALK_4, WALK_5, OPEN_0, OPEN_1, OPEN
 @export_category("Armor")
 ## Degrees either side of `facing` the armour covers, and what passes through it.
 @export var armor_arc: float = 60.0
-@export var armor_scale: float = 0.2
+@export var armor_scale: float = 0.35
 @export var flipped_scale: float = 1.5
 
 @export_category("Movement")

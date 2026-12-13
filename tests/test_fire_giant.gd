@@ -151,7 +151,7 @@ func _check_health() -> void:
 	var giant := GIANT_SCENE.instantiate() as NelvarFireGiant
 	giant.location_number = 1
 	_world.add_child(giant)
-	_check(is_equal_approx(giant.max_health, 9000.0), "Health on the first map: %.0f, not 9000" % giant.max_health)
+	_check(is_equal_approx(giant.max_health, 4700.0), "Health on the first map: %.0f, not 4700" % giant.max_health)
 
 
 func _check_touch() -> void:

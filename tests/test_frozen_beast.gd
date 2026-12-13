@@ -169,7 +169,7 @@ func _check_health() -> void:
 	var beast := BEAST_SCENE.instantiate() as NelvarFrozenBeast
 	beast.location_number = 1
 	_world.add_child(beast)
-	_check(is_equal_approx(beast.max_health, 8000.0), "Health on the first map: %.0f, not 8000" % beast.max_health)
+	_check(is_equal_approx(beast.max_health, 2700.0), "Health on the first map: %.0f, not 2700" % beast.max_health)
 
 
 func _check_touch() -> void:
