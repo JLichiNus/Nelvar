@@ -22,6 +22,11 @@ var _held_ground: NelvarGround
 @export var min_distance_from_player: float = 450.0
 @export var spawn_area := Rect2(80, 80, 3296, 1784)
 @export var spawn_attempts: int = 10
+## The threat step (NelvarThreat, GDD §6.2) the map sets from its visit before start():
+## it scales the counts, the interval and the kinds' caps above, raises the enemies'
+## health, holds back the kinds of later steps and tempers some. 0 — the numbers as set
+## (the test arena).
+@export_range(0, 4, 1) var threat := 0
 
 @export_category("Generated world")
 @export var max_distance_from_player: float = 1100.0
@@ -63,9 +68,9 @@ func start(ground: NelvarGround = null) -> void:
 		push_warning("Не назначена сцена врага для спавнера.")
 		return
 	_ground = ground
-	for _i in initial_count:
+	for _i in _initial_count():
 		_try_spawn()
-	_spawn_time_left = spawn_interval
+	_spawn_time_left = _spawn_interval()
 	set_process(true)
 
 
@@ -82,14 +87,18 @@ func _process(delta: float) -> void:
 	_spawn_time_left -= delta
 	if _spawn_time_left > 0.0:
 		return
-	_spawn_time_left = spawn_interval
+	_spawn_time_left = _spawn_interval()
 	_try_spawn()
 
 
 func _try_spawn() -> void:
-	if _alive_count() >= max_alive:
+	if _alive_count() >= _max_alive():
 		return
-	var scene := _pick_scene()
+	var kind := _pick_kind()
+	# Every kind closed (at its cap or of a later step): none comes.
+	if kind == null and not enemy_kinds.is_empty():
+		return
+	var scene := kind.scene if kind != null else enemy_scene
 	if scene == null:
 		return
 	var point: Variant = _pick_spawn_point()
@@ -103,13 +112,46 @@ func _try_spawn() -> void:
 		return
 	enemy.position = to_local(point)
 	enemy.ground = _ground
+	dress(enemy, kind)
 	add_child(enemy)
 	enemy.play_spawn_animation(appear_duration)
 
 
-func _pick_scene() -> PackedScene:
+## Makes `enemy` (not yet in the tree) as the threat step has it: more health and, for
+## a `kind` with a tempered move, tempered by the step's share. The console dresses the
+## enemies it calls up with no kind: health only.
+func dress(enemy: NelvarEnemy, kind: NelvarEnemyKind = null) -> void:
+	if threat <= 0:
+		return
+	enemy.max_health *= NelvarThreat.health(threat)
+	if kind == null or not kind.tempered_move:
+		return
+	var share := NelvarThreat.tempered_share(threat)
+	# The roll only where it can come out: the rest of the visit spawns as before.
+	if share > 0.0 and rng.randf() < share:
+		enemy.tempered = true
+
+
+func _initial_count() -> int:
+	return NelvarThreat.count(threat, initial_count) if threat > 0 else initial_count
+
+
+func _max_alive() -> int:
+	return NelvarThreat.count(threat, max_alive) if threat > 0 else max_alive
+
+
+func _spawn_interval() -> float:
+	return NelvarThreat.interval(threat, spawn_interval) if threat > 0 else spawn_interval
+
+
+func _cap(kind: NelvarEnemyKind) -> int:
+	return NelvarThreat.cap(threat, kind.max_alive) if threat > 0 else kind.max_alive
+
+
+## null with no kinds: enemy_scene comes.
+func _pick_kind() -> NelvarEnemyKind:
 	if enemy_kinds.is_empty():
-		return enemy_scene
+		return null
 	var alive := {}
 	for enemy in get_tree().get_nodes_in_group("enemies"):
 		var path: String = enemy.scene_file_path
@@ -119,7 +161,10 @@ func _pick_scene() -> PackedScene:
 	for kind in enemy_kinds:
 		if kind == null or kind.scene == null or kind.weight <= 0.0:
 			continue
-		if kind.max_alive > 0 and int(alive.get(kind.scene.resource_path, 0)) >= kind.max_alive:
+		if threat > 0 and threat < kind.min_threat:
+			continue
+		var cap := _cap(kind)
+		if cap > 0 and int(alive.get(kind.scene.resource_path, 0)) >= cap:
 			continue
 		open.append(kind)
 		total += kind.weight
@@ -127,8 +172,8 @@ func _pick_scene() -> PackedScene:
 	for kind in open:
 		roll -= kind.weight
 		if roll <= 0.0:
-			return kind.scene
-	return open.back().scene if not open.is_empty() else null
+			return kind
+	return open.back() if not open.is_empty() else null
 
 
 func _alive_count() -> int:

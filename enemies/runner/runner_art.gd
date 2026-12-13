@@ -5,10 +5,21 @@ extends RefCounted
 ## the Runner's exports; one texture per look is kept for every Runner (NelvarEnemyArt).
 ## Images are NelvarRunner.CANVAS texels, the node origin at NelvarRunner.ORIGIN.
 
+## A broad red crest reads at a distance and keeps the silhouette of each pose.
+const TEMPERED_CREST_COLOR := Color("ab3048")
+const TEMPERED_CREST_DARK := Color("641f39")
+const TEMPERED_CREST_TIPS := [
+	[Vector2(-6, -4), Vector2(-4, -5), Vector2(-2, -5), Vector2(1, -4)],
+	[Vector2(-4, -5), Vector2(-2, -7), Vector2(0, -7), Vector2(3, -5)],
+	[Vector2(-8, -1), Vector2(-8, -3), Vector2(-7, -4), Vector2(-5, -4)],
+	[Vector2(-1, -4), Vector2(1, -3), Vector2(3, -2), Vector2(4, 0)],
+]
+
 
 static func body(r: NelvarRunner, pose: NelvarRunner.Pose, eye: NelvarRunner.Eye) -> ImageTexture:
 	var variant := _body_variant(pose)
-	return _texture(r, "body", variant * 8 + eye, paint_body.bind(r, variant, eye))
+	var kind := "tempered_body" if r.tempered else "body"
+	return _texture(r, kind, variant * 8 + eye, paint_body.bind(r, variant, eye))
 
 
 static func legs(r: NelvarRunner, pose: NelvarRunner.Pose) -> ImageTexture:
@@ -53,10 +64,16 @@ static func paint_body(r: NelvarRunner, variant: int, eye: NelvarRunner.Eye) -> 
 		[Vector2(-6, -1), Vector2(-6, -2), Vector2(-5, -3)],
 		[Vector2(2, -2), Vector2(3, -1), Vector2(4, 0)],
 	][variant] as Array
+	var crest_color := r.crest_color
+	var crest_dark := r.crest_dark
+	if r.tempered:
+		crest_tips = TEMPERED_CREST_TIPS[variant]
+		crest_color = TEMPERED_CREST_COLOR
+		crest_dark = TEMPERED_CREST_DARK
 	var top := center + Vector2(0.5, -radii.y + 0.6)
-	for i in 3:
+	for i in crest_tips.size():
 		var base := top + Vector2(i - 1, 0)
-		_line(image, base, base + crest_tips[i], r.crest_color, r.crest_dark)
+		_line(image, base, base + crest_tips[i], crest_color, crest_dark)
 	# Tail: two feathers at the back.
 	var back := center + Vector2(-radii.x + 0.8, -0.5)
 	var tail := [Vector2(-3, -2), Vector2(-3, 0)] if variant != 2 else [Vector2(-4, -1), Vector2(-4, 0)]

@@ -73,8 +73,10 @@ a scene change began).
 - `/hp add|remove|set <amount>`, `/hp full`, `/hp max <amount>` (base
   maximum); `remove` and `set` pass armor and invulnerability;
 - `/god [on|off]`, `/cooldowns reset|off|on`, `/level set|add <n>`;
-- `/spawn <enemy> [count]` (at the cursor), `/kill [enemy|boss]` (without an
-  argument every enemy but the boss), `/spawner on|off`;
+- `/spawn <enemy> [count] [tempered]` (at the cursor; `tempered` — with the tempered
+  move, for a kind that has one), `/kill [enemy|boss]` (without an
+  argument every enemy but the boss), `/spawner on|off`, `/threat [1–4]` (the map's
+  threat step: shown, or set for the enemies that come from now on);
 - `/tp` (to the cursor) or `/tp <x> <y>`, `/timescale <scale>` (kept until
   `/restart` or a new `/timescale`), `/stats [all]`, `/restart`, `/clear`;
 - `/rejection` — the Rejection now, with its tear (no rifts first); `/rejection
@@ -516,6 +518,17 @@ an `NelvarEnemyKind` (scene, weight, own cap) among those below their cap, on
 walkable ground around the player, away from trunks and rocks. Weights, caps
 and behaviour are in `GDD.md` §4.
 
+**Threat steps** (`core/threat.gd`, `NelvarThreat`, `GDD.md` §6.2). The map sets its
+spawner's `threat` from its visit (`NelvarThreat.of_visit()`: the visit's number + 1, at
+most 4) before the spawner starts, and again when a preview is awakened. The scene's
+numbers are step 2; the other steps scale the start count, `max_alive`, the interval and
+each kind's own cap. `dress()` raises a new enemy's `max_health` before it enters the tree
+(so «Отвергнутое»'s cards multiply on top of it) and, for a kind with `tempered_move`,
+sets `NelvarEnemy.tempered` by the step's share — the roll is made only where it can come
+out, so steps 1–2 spawn as before. A kind's `min_threat` holds heavies and pushers back
+from the first map; with every kind held back nothing comes (not `enemy_scene`).
+`threat = 0` keeps the scene's numbers (the test arena).
+
 - **Прыгун** (`enemies/hopper/`) — a ball that hops about at random.
 - **Свистун** (`enemies/whistler/`) — a hollow sack of dry reed rooted in the
   ground, with a tube for a mouth that turns after the player. While drawing
@@ -526,7 +539,10 @@ and behaviour are in `GDD.md` §4.
   up, it crouches, scratches the ground and chirps while a dashed orange arrow
   grows along the ground and turns light when it locks. A dash leaves a wind
   trail; a stunned Runner has stars over its head; it dies in a puff of
-  feathers.
+  feathers. A tempered one has a broad dark-red crest with an extra feather and,
+  after a clean first dash with the player still in range and in the clear, plants
+  its feet for a second, shorter windup (`second_windup_duration`, at least 0.35 s)
+  and dashes again.
 
 Every enemy extends `NelvarEnemy` (`enemies/enemy.gd`): health, a hit (flash and
 cry), knockback, the hold of R compression, death and the fall into a drop. A kind
@@ -1164,6 +1180,7 @@ godot --headless --path . --script tests/test_flow.gd
 godot --headless --path . --script tests/test_whistler.gd
 godot --headless --path . --script tests/test_runner.gd
 godot --headless --path . --script tests/test_hopper.gd
+godot --headless --path . --script tests/test_threat.gd
 godot --headless --path . --script tests/test_devourer.gd
 godot --headless --path . --script tests/test_sculptor.gd
 godot --headless --path . --script tests/test_frostbound.gd
@@ -1261,7 +1278,10 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   players, the shot, the wave and compression; the spawner's per-kind caps.
 - **Runner** — chase, windup and dash, dash damage, skid and recovery, stuns
   from trunks and waves, compression cancelling the dash, getting round walls,
-  death.
+  death; the tempered one's look and double dash (none after a bonk).
+- **Threat** — the steps' tables, the step of each visit, the scaled start count,
+  `max_alive`, interval and kind caps, step 0 keeping the scene's numbers, kinds held
+  back from the first map, health on step 3, the tempered share per step.
 - **Hopper** — the jump cycle (windup, arc over a shrinking shadow, airtime,
   distance, airborne the whole way), safe landings and middles, the slide on ice,
   walls and brinks, harmless sitting and hurting in a jump, the wave, compression, spawn, death.

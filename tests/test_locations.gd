@@ -45,6 +45,8 @@ func _check_location(location: NelvarLocationDef) -> void:
 	_check(_extends(game.get_script(), "res://core/location.gd"), "%s is not a NelvarLocation" % name)
 	_check(game.world_seed == SEED, "%s did not take the seed" % name)
 	_check(game.definition == location, "%s does not point back to its catalog entry" % name)
+	if game.enemy_spawner != null:
+		_check(game.enemy_spawner.threat == 1, "%s: the first visit is threat step %d, not 1" % [name, game.enemy_spawner.threat])
 	var player: NelvarPlayer = game.player
 	var ui = game.ui
 	_check(player != null and ui != null, "%s has no player or no interface" % name)

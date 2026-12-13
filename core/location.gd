@@ -96,6 +96,7 @@ func _enter_tree() -> void:
 	if spawner != null:
 		spawner.rng = visit.rng("spawner")
 		spawner.held = visit.preview
+		spawner.threat = NelvarThreat.of_visit(visit)
 	var own_player := _cast_player(get_node(^"Actors/Player") as NelvarPlayer, spawner)
 	if visit.preview:
 		_quiet(own_player)
@@ -200,6 +201,7 @@ func awaken(real: NelvarVisit) -> void:
 		add_child(rejection)
 	ui.show_rejection(rejection, real.run.rejection)
 	if enemy_spawner != null:
+		enemy_spawner.threat = NelvarThreat.of_visit(real)
 		enemy_spawner.release()
 
 

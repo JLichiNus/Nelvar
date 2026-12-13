@@ -47,6 +47,10 @@ var health: float
 ## multiplies its walk, dash, jump or shots by pace. Health goes into max_health.
 var damage_scale := 1.0
 var pace := 1.0
+## A tempered one (GDD §6.2): on the later threat steps the spawner sets it before the
+## enemy enters the tree, for a kind with a tempered move (NelvarEnemyKind.tempered_move).
+## The concrete enemy then has one more move and looks different from half a screen away.
+var tempered := false
 ## max_health as the scene sets it, before the cards.
 var _base_max_health := 0.0
 var _dead := false

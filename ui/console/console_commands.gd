@@ -54,6 +54,7 @@ func register() -> void:
 	_tree.add(_spawn())
 	_tree.add(_kill())
 	_tree.add(_spawner())
+	_tree.add(_threat())
 	_tree.add(_tp())
 	_tree.add(_timescale())
 	_tree.add(_rejection_command())
@@ -421,10 +422,12 @@ func _level() -> NelvarConsoleNode:
 func _spawn() -> NelvarConsoleNode:
 	return N.literal("spawn", "призвать врагов к курсору").then(
 		N.choice("enemy", _enemy_options).runs(_spawn_enemies).then(
-			N.integer("count", 1, MAX_SPAWN).runs(_spawn_enemies)))
+			N.integer("count", 1, MAX_SPAWN).runs(_spawn_enemies).then(
+				N.literal("tempered", "закалённые (у кого есть закалённый приём)").runs(
+					func(a: Dictionary) -> void: _spawn_enemies(a, true)))))
 
 
-func _spawn_enemies(a: Dictionary) -> void:
+func _spawn_enemies(a: Dictionary, tempered := false) -> void:
 	var player := _player()
 	if player == null:
 		return
@@ -440,6 +443,11 @@ func _spawn_enemies(a: Dictionary) -> void:
 		if i > 0:
 			offset = Vector2.from_angle(randf() * TAU) * randf_range(SPAWN_SCATTER * 0.3, SPAWN_SCATTER)
 		enemy.position = parent.to_local(center + offset)
+		var foe := enemy as NelvarEnemy
+		if foe != null:
+			if spawner != null:
+				spawner.dress(foe)
+			foe.tempered = tempered
 		parent.add_child(enemy)
 		if enemy.has_method("play_spawn_animation"):
 			enemy.call("play_spawn_animation", APPEAR_DURATION)
@@ -487,6 +495,20 @@ func _spawner() -> NelvarConsoleNode:
 	return N.literal("spawner", "враги появляются сами или нет").then(
 		N.literal("on").runs(func(_a: Dictionary) -> void: set_spawning.call(true)), [
 		N.literal("off").runs(func(_a: Dictionary) -> void: set_spawning.call(false))])
+
+
+## The map's threat step (GDD §6.2): shown, or set for the enemies that come from now on.
+func _threat() -> NelvarConsoleNode:
+	var set_step := func(a: Dictionary) -> void:
+		var spawner := _spawner_node()
+		if spawner == null:
+			_tree.error("Здесь враги не появляются сами.")
+			return
+		if a.has("step"):
+			spawner.threat = a["step"]
+		_tree.good("Ступень угрозы: %d." % spawner.threat)
+	return N.literal("threat", "ступень угрозы карты (1–4): число, темп, здоровье врагов").runs(set_step).then(
+		N.integer("step", 1, NelvarThreat.STEPS).runs(set_step))
 
 
 func _enemy_options() -> Array:

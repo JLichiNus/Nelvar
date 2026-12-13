@@ -16,6 +16,9 @@ func _run() -> void:
 	_check_art()
 	await _check_chase()
 	await _check_dash()
+	await _check_dash_chain(false, false)
+	await _check_dash_chain(true, false)
+	await _check_dash_chain(true, true)
 	await _check_no_dash_through_wall()
 	await _check_bonk()
 	await _check_edge()
@@ -24,12 +27,13 @@ func _run() -> void:
 	await _check_death()
 	if is_instance_valid(_world):
 		_world.free()
-	_finish("%d runner checks; art, chase, dash, skid, wall, bonk, edge, wave, hold, death." % _checks)
+	_finish("%d runner checks; art, chase, dash, double dash, skid, wall, bonk, edge, wave, hold, death." % _checks)
 
 
-func _add_runner(at: Vector2, first_delay: float = 0.05) -> NelvarRunner:
+func _add_runner(at: Vector2, first_delay: float = 0.05, tempered: bool = false) -> NelvarRunner:
 	var runner := RUNNER_SCENE.instantiate() as NelvarRunner
 	runner.first_delay = Vector2(first_delay, first_delay)
+	runner.tempered = tempered
 	runner.position = at
 	_world.add_child(runner)
 	return runner
@@ -59,6 +63,12 @@ func _check_art() -> void:
 			_check(not image.is_invisible(), "Body %d/%d is empty" % [variant, eye])
 			seen[image.get_data()] = true
 	_check(seen.size() == 16, "Body variants repeat: %d unique" % seen.size())
+	var tempered_runner := _add_runner(Vector2.ZERO, 0.05, true)
+	_check(tempered_runner.body.texture.get_image().get_data() != runner.body.texture.get_image().get_data(),
+		"The tempered Runner looks like a normal Runner")
+	var other_tempered := _add_runner(Vector2.ZERO, 0.05, true)
+	_check(other_tempered.body.texture == tempered_runner.body.texture,
+		"Tempered Runners do not share their body texture")
 
 
 func _check_chase() -> void:
@@ -96,6 +106,57 @@ func _check_dash() -> void:
 
 func runner_feet() -> float:
 	return (NelvarRunner.GROUND_ROW + 0.5 - NelvarRunner.ORIGIN.y) * 3.0
+
+
+## Step off the locked first dash's path while leaving a target for the follow-up.
+func _check_dash_chain(tempered: bool, bonk: bool) -> void:
+	_fresh_world()
+	var player := _add_player(Vector2(300, 0))
+	var runner := _add_runner(Vector2(0, -runner_feet()), 0.05, tempered)
+	var previous := NelvarRunner.State.CHASE
+	var dashes := 0
+	var second_windup_frames := 0
+	var first_dir := Vector2.ZERO
+	var second_from := Vector2.ZERO
+	var skidded := false
+	var stunned := false
+	var finished := false
+	for frame in Engine.physics_ticks_per_second * 4:
+		await physics_frame
+		var state := runner._state
+		if state == NelvarRunner.State.WINDUP and dashes == 1:
+			if previous == NelvarRunner.State.DASH:
+				second_from = runner._ground()
+			second_windup_frames += 1
+		if state == NelvarRunner.State.DASH and previous != state:
+			dashes += 1
+			if dashes == 1:
+				first_dir = runner._dash_dir
+				if bonk:
+					_add_wall(runner.global_position + first_dir * 120.0, Vector2(20, 100))
+				player.global_position = runner._ground() + Vector2(70 if bonk else 240, 240)
+			elif dashes == 2:
+				var to_player := (player.global_position - runner._ground()).normalized()
+				_check(runner._dash_dir.dot(to_player) > 0.95 and runner._dash_dir.dot(first_dir) < 0.5,
+					"The second dash did not re-aim at the player")
+				_check(runner._ground().distance_to(second_from) <= runner.dash_speed / Engine.physics_ticks_per_second + 0.01,
+					"The Runner moved during the second windup")
+		skidded = skidded or state == NelvarRunner.State.SKID
+		stunned = stunned or state == NelvarRunner.State.STUNNED
+		if dashes > 0 and state == NelvarRunner.State.CHASE:
+			finished = true
+			break
+		previous = state
+	var follow_up := tempered and not bonk
+	_check(finished, "The dash sequence did not return to the chase")
+	_check(dashes == (2 if follow_up else 1),
+		"Unexpected dash count %d (tempered %s, bonk %s)" % [dashes, tempered, bonk])
+	_check(skidded == not bonk and stunned == bonk, "The dash sequence ended with the wrong recovery")
+	if follow_up:
+		_check(float(second_windup_frames) / Engine.physics_ticks_per_second >= 0.35,
+			"The second windup lasted fewer than 0.35 seconds")
+	else:
+		_check(second_windup_frames == 0, "A single dash started a second windup")
 
 
 func _check_no_dash_through_wall() -> void:
