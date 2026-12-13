@@ -137,6 +137,16 @@ static func all() -> Array[NelvarMutation]:
 		M.create(&"fragile_vessel", "Хрупкий сосуд", RULE, [
 			_pct(&"soul_heal", 100), _flat(&"souls_lost", 1)],
 			[], ["Удар по тебе вышибает 2 души, а не 1"], 1).described("Души лечат вдвое сильнее, но удар вышибает две."),
+
+		# --- Colorless rules: no element wants them, no version picks them ----
+		M.create(&"blood_price", "Кровавая цена", RULE, [_fixed(&"blood_price", 1.5)],
+			["Способности без перезарядки"],
+			["Каждое применение: {1.5} ОЗ за 1 с перезарядки"], 1) \
+			.described("Способности без перезарядки, но каждая стоит здоровья.").without_color(),
+		M.create(&"forsaken", "Отвергнутое", RULE, [_flag(&"forsake")],
+			["Все мутации выбираешь ты"],
+			["Две другие карты достаются врагам"], 1) \
+			.described("Все мутации твои, но отвергнутые карты берут враги.").without_color(),
 	]
 	return list
 
@@ -151,3 +161,8 @@ static func _flat(stat: StringName, amount: float) -> Dictionary:
 
 static func _flag(stat: StringName) -> Dictionary:
 	return {"stat": stat, "flat": 1.0, "fixed": true}
+
+
+## A flat amount that stages do not multiply.
+static func _fixed(stat: StringName, amount: float) -> Dictionary:
+	return {"stat": stat, "flat": amount, "fixed": true}

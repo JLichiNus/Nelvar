@@ -21,23 +21,24 @@ godot --path . -- --seed=20261120
 
 Here `godot` means the path to your Godot 4.7.2 executable.
 
-With no developer start option on, «Играть» opens one of the maps marked
-`random_start` in the catalog (the air islands, the volcano, the ice cave and the giant
-forest), picked by the run's seed. Settings → «Разработчик» lists one start option per map of the
-catalog, in its order: «в Пустоте», «в Воздухе», «в Огне», «на Льду», «на Земле».
+Unless a start is chosen, «Играть» opens one of the maps marked `random_start` in the
+catalog (the air islands, the volcano, the ice cave and the giant forest), picked by the
+run's seed. A modified run (see «Console») chooses where it starts: `/start <map>` on the
+Wanderer choice (`void`, `air_islands`, `fire_crater`, `ice_cave`, `earth_thicket`), for
+that run only.
 `tests/test_arena.tscn` is a flat arena for tuning combat without the generator (F6;
 `tests/arena.gd` hands its player's death to `GameFlow` like a map's).
 The first versions of the earth, fire and ice maps (a valley, a forge, an ice valley)
 were removed; they are kept in git under the tag `alpha-maps` (commit `63583bc`).
 
 Debug keys: **F3** shows occupied chunks, collision boundaries, trunk circles,
-rock footprints and island IDs; **F4** (debug builds only) fills the
+rock footprints and island IDs; **F4** (a modified run only) fills the
 adaptation meter at once.
 
 ### Console
 
-In debug builds **/** opens the developer console during a run (the slash
-key itself, whatever the layout). It works like a game chat with commands:
+**/** opens the console during a run and on the Wanderer choice (the slash
+key itself, whatever the layout), in every build. It works like a game chat with commands:
 the game stands still while it is open, the list above the line shows what
 may be typed next (a mutation is also found by its Russian title), the rest
 of the chosen word is greyed out in the line. **Tab** takes it, **↑↓** walk
@@ -45,7 +46,27 @@ the list or, on a bare "/", the history; **Enter** runs the command and
 closes the console, **Esc** just closes it. Answers stay over the game for a
 few seconds; the mouse wheel scrolls them back while the console is open.
 
-`/help` lists the commands, `/help <command>` shows every form of one:
+**The mode.** `GameMode` (`core/game_mode.gd`, an autoload) says whether the run
+is standard or modified; nothing is saved. A standard run finds the console locked:
+only `/help`, `/modified` and `/clear` answer, any other command says it needs the
+modified mode. `/modified` (`GameMode.set_modified()`) opens every command, the
+start's own commands and **F4**, and the HUD shows a red dot in the lower left corner, under the health bar
+(`ui/location_ui/hud/modified_mark.gd`). It stays modified until the main menu:
+closing the Wanderer choice (`main_menu.gd`) and every way back to the menu
+(`GameFlow`) call `GameMode.reset()`; «Ещё раз» and `/restart` keep it. Nothing that
+records progress (achievements, unlocks, records — none yet) may record it without
+asking `GameMode.counts()` first.
+
+**Before a run.** On the Wanderer choice the console has the start's commands, not
+the run's: `/start <map>|random` and `/seed <n>|random` (`GameFlow.chosen_start` and
+`GameFlow.chosen_seed`: the next run that starts takes them, once; closing the
+Wanderer choice drops them).
+The menu does not stop while the console is open there. A screen lets the console open
+by putting a node in `DevConsole.MENU_GROUP` (the main menu: the Wanderer panel while
+it is open); the console closes by itself once that place is gone (the panel closed,
+a scene change began).
+
+`/help` lists the commands open here, `/help <command>` shows every form of one:
 
 - `/mutation give <id> [stage] [owner]`, `upgrade <id|all>`,
   `remove <id|all>`, `list`, `catalog`, `ripen [owner]`, `adapt <amount>`;
@@ -66,6 +87,11 @@ and the keys), `command_tree.gd` (parsing and hints), `console_node.gd` (a
 word or an argument of a command), `console_commands.gd` (the commands).
 A command is a tree of `NelvarConsoleNode`; a node with a handler may end
 the command, so a handler on a node with children makes the rest optional.
+A command's first word says where it may be typed (`used_at()`, flags of
+`NelvarCommandTree.Place`: RUN by default, MENU) and whether a standard run
+may run it (`for_everyone()`); the tree's `place` and `unlocked` say where the
+console is open and in which mode, and hints, `/help` and parsing know only
+the commands that fit.
 The mutation director and the player have small console-only methods
 (`grant`, `remove`, `ripen_now`; `set_health`, `set_level`,
 `reset_cooldowns`, `teleport`, `god_mode`, `no_cooldowns`). Tests:
@@ -328,7 +354,7 @@ one so far). The first visit of a run takes the run's seed; the next ones mix th
 seed, the map's id and the visit's number (`NelvarRunState.seed_for_visit`), and the run
 remembers every visit, so one number reproduces the run. `--seed=N` is the run's seed;
 the first map «Играть» opens is picked with `NelvarRunState.start_rng()` unless a
-developer start is set.
+start is chosen (`/start`).
 
 The map hands its player the run (`NelvarPlayer.attach()`, in the map's `_enter_tree`,
 before the player is ready), so the player and its mutation director
@@ -432,12 +458,12 @@ Every map has an entry in the catalog: a `NelvarLocationDef` in its folder
 (`core/location_def.gd`) with its id, reality (one of `core/realities/*.tres`:
 accent and font for the pause menu, cursor, HUD colours; its id picks the music
 playlist), title (the info panel's, before the seed), scene, whether «Играть» may
-start there at random, and its developer start option. `locations/catalog.tres`
+start there at random. `locations/catalog.tres`
 (`NelvarLocationCatalog`, reached through `NelvarLocations.catalog()`) lists them all; the main menu asks it where «Играть» opens
-(`start_location()`), the developer menu builds its start options from it, and
-`GameSettings.dev_start` keeps the chosen map's id (settings saved with the old
-one-flag-per-map keys carry over). A new map: its folder with its scene and its
-`.tres`, a line in the catalog.
+(`start_location()`), and the console's `/start` offers its maps by id. The
+developer menu that once chose the start in the settings is gone; settings files
+that still hold its `[dev]` section lose it on the next save. A new map: its folder
+with its scene and its `.tres`, a line in the catalog.
 
 The scene's root points to its entry (`definition`) and sets `controls` (the info
 panel's keys line) and `message_hold`; the `Interface` instance may set
@@ -446,7 +472,7 @@ panel's keys line) and `message_hold`; the `Interface` instance may set
 (`enter_player()`, from the map's `_entry_point(entry)`; the map takes its safe point
 and the like from the point it returns), shows a generation failure (`fail()`), says
 messages (`say()`; `say_lines()` shows a map's story line by line after a delay), zooms on the wheel and calls `_set_debug(shown)` on F3. `tests/test_locations.gd`
-checks the catalog, the developer start and all of this on every map.
+checks the catalog, the chosen start and all of this on every map.
 
 ### Where a map lives
 
@@ -745,7 +771,7 @@ and outline it when it stands behind them. Counts and sizes are in
 
 ## The giant forest (earth)
 
-Settings → «Разработчик» → «Запускать игру на Земле»
+`/start earth_thicket` (a modified run, on the Wanderer choice)
 makes «Играть» open `locations/earth/thicket/thicket.tscn`: the floor of a forest of giants with the player
 the size of a beetle. Trunks wider than the screen rise out of the top of the view into
 the dark of the crowns; grass blades are taller than the player, an acorn is a boulder, a
@@ -820,7 +846,7 @@ in a trunk's hollow. The warnings are heard as well as seen (`tools/gen_sfx.py`:
 
 ## The volcano (fire)
 
-Settings → «Разработчик» → «Запускать игру в Огне» makes «Играть» open
+`/start fire_crater` (a modified run, on the Wanderer choice) makes «Играть» open
 `locations/fire/crater/crater.tscn`: the top of one huge volcano. A broad rim of basalt and ash runs
 right round the crater; the crater is a lake of lava filled almost to the brim, most of
 it taken by broad floes of magma crust; past the rim's outer edge the mountain's side
@@ -924,7 +950,7 @@ now (the ones that sink in cyan), the geysers and the splashes.
 
 ## The ice cave (ice)
 
-Settings → «Разработчик» → «Запускать игру на Льду» makes
+`/start ice_cave` (a modified run, on the Wanderer choice) makes
 «Играть» open `locations/ice/cave/cave.tscn`: a maze of halls and winding passages cut into a mass of
 blue ice with dead creatures frozen into it. Mostly dusk; under holes in the roof the sun
 shines in slanting shafts, snow falls and lies, pines grow; the biggest halls are cold,
@@ -1210,7 +1236,9 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   health, level and mutations, a waiting choice included.
 - **Giant forest** — the layout, the floor, the art, the hazards and the real scene
   (see «The giant forest»).
-- **Console** — hints, errors and every command (see «Console»).
+- **Console** — hints, errors and every command; a standard run's lock and
+  `/modified`; the commands before a run (`/start`, `/seed`) and none of the run's
+  there (see «Console»).
 - **Flow** — a run's seed reproduces its visits and its first map; `GameFlow` brings the
   curtain down before the scene changes, lets one change through at a time, refuses a
   map that cannot be made and leaves the old scene, hands the map its visit and the
@@ -1225,8 +1253,8 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   the run on to a reality not yet seen, with the left meter in the sum, full health,
   the level and the mutations carried, and leaves no tear, pause or slow motion.
 - **Locations** — the catalog knows every scene and «Играть» opens the right
-  map; the developer start is one setting, old flags carry over, one option per
-  map in the developer menu; every map builds on `NelvarLocation` and gets the shared
+  map; a chosen start wins over the random one; the console opens on the Wanderer
+  choice, and closing it makes the mode standard again; every map builds on `NelvarLocation` and gets the shared
   interface bound to its own player: the HUD, the mutations, the pause menu and
   cursor of its reality, the panel's title with the seed, messages, F3 and zoom.
 - **Whistler** — breath, fans and trills; bubbles against walking and flying

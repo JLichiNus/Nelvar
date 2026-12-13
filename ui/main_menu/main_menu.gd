@@ -513,6 +513,12 @@ func _open_morph(morph: NelvarPanelMorph) -> void:
 func _close_morph() -> void:
 	if _morph == null or not _morph.is_open():
 		return
+	if _morph == _play_morph:
+		wanderer_panel.remove_from_group(DevConsole.MENU_GROUP)
+		# Out of the Wanderer choice, back to the menu: the mode chosen there is over.
+		GameMode.reset()
+		GameFlow.chosen_seed = -1
+		GameFlow.chosen_start = StringName()
 	_morph.close()
 	_morph.button.focus_mode = Control.FOCUS_ALL
 	# Back on the button: the menu returns to the button's reality. Closed while still
@@ -525,6 +531,9 @@ func _close_morph() -> void:
 
 func _on_morph_opened(morph: NelvarPanelMorph) -> void:
 	morph.panel.first_focus().grab_focus()
+	# The console opens on the Wanderer choice: /modified, and where the run starts.
+	if morph == _play_morph:
+		wanderer_panel.add_to_group(DevConsole.MENU_GROUP)
 	# Hidden under the panel: arrows must not find it.
 	morph.button.focus_mode = Control.FOCUS_NONE
 

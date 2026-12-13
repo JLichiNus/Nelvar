@@ -42,6 +42,13 @@ const LETHAL_DAMAGE := 10000.0
 ## arena): open ground everywhere.
 var ground: NelvarGround
 var health: float
+## Отвергнутое (NelvarEnemyMutations, GDD §3.5): what the cards the player passed over made
+## of it. Its attacks hurt damage_scale times as much (hit_damage()); a concrete enemy
+## multiplies its walk, dash, jump or shots by pace. Health goes into max_health.
+var damage_scale := 1.0
+var pace := 1.0
+## max_health as the scene sets it, before the cards.
+var _base_max_health := 0.0
 var _dead := false
 var _hold_left := 0.0
 ## Physics time (seconds) till which the Sculptor's roots hold it (apply_root()).
@@ -75,7 +82,9 @@ static var _ground_group_count := -1
 
 
 func _ready() -> void:
+	_base_max_health = max_health
 	health = max_health
+	_take_mutations()
 	if hurt_sound != null:
 		hurt_sound.stream = hurt_stream
 
@@ -112,6 +121,24 @@ static func _ground_still() -> bool:
 
 
 # --- public: what attacks, hazards and the spawner call -----------------------
+
+## What its attack does to the player now: contact_damage, made stronger or weaker by
+## the cards it got (the player's hurtbox reads it).
+func hit_damage() -> float:
+	return contact_damage * damage_scale
+
+
+## Отвергнутое: takes `factors` ({health, damage, speed}, NelvarMutationDirector.
+## enemy_factors()); a wounded one keeps the share of health it had.
+func apply_mutations(factors: Dictionary) -> void:
+	if _dead:
+		return
+	var share := health / max_health if max_health > 0.0 else 1.0
+	max_health = _base_max_health * float(factors.get(&"health", 1.0))
+	health = max_health * share
+	damage_scale = float(factors.get(&"damage", 1.0))
+	pace = float(factors.get(&"speed", 1.0))
+
 
 func take_damage(amount: float) -> void:
 	if _dead:
@@ -208,6 +235,17 @@ func _count_hold(delta: float) -> bool:
 ## Seconds of physics time: the roots' clock stands still on pause.
 static func _physics_now() -> float:
 	return float(Engine.get_physics_frames()) / Engine.physics_ticks_per_second
+
+
+## Takes the cards the enemies got so far (Отвергнутое) from the player's mutations; the
+## director hands the later ones to every living enemy itself.
+func _take_mutations() -> void:
+	_seek_player()
+	if _player == null:
+		return
+	var director := _player.get_node_or_null(^"Mutations") as NelvarMutationDirector
+	if director != null:
+		apply_mutations(director.enemy_factors())
 
 
 ## Finds the player when it has none (or it is gone).

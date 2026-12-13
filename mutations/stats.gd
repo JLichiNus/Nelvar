@@ -106,6 +106,10 @@ const INFO := {
 	&"low_health_speed": {"label": "", "good": 1, "weigh": 0.4},
 	&"burnout_delay": {"label": "", "good": 1},
 	&"souls_lost": {"label": "", "good": -1, "base": 1.0, "weigh": 40.0},
+	# Colorless rules (GDD §3.5): health paid per second of a cooldown, the rejected cards to
+	# the enemies. No version weighs them: none ever picks them.
+	&"blood_price": {"label": "", "good": -1},
+	&"forsake": {"label": "", "good": -1},
 }
 ## No stat falls below this share of its base, however many penalties stack.
 const MIN_FACTOR := 0.15

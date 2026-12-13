@@ -72,6 +72,8 @@ const VERSION_WEIGHTS := [
 	},
 ]
 const DEFAULT_WEIGHT := 0.35
+## Chance to be offered of a colorless mutation (a rule has 0.45).
+const COLORLESS_WEIGHT := 0.3
 
 @export var id: StringName
 @export var title: String
@@ -89,6 +91,10 @@ const DEFAULT_WEIGHT := 0.35
 ## One short sentence: the gain and the cost in plain words, for the hover
 ## hint over the received mutations ("Ты быстрее, но хрупче.").
 @export_multiline var summary: String = ""
+## No element favours it (GDD §3.5, «Бесцветные»): the other versions never pick it — it
+## comes only as one of the player's cards or spontaneously — and its card names no
+## version it suits.
+@export var colorless: bool = false
 
 
 static func create(mutation_id: StringName, mutation_title: String, mutation_layer: Layer,
@@ -109,6 +115,13 @@ static func create(mutation_id: StringName, mutation_title: String, mutation_lay
 ## Sets the summary; returns self so the catalog can chain it.
 func described(text: String) -> NelvarMutation:
 	summary = text
+	return self
+
+
+## Makes it colorless (rarer than a rule); returns self so the catalog can chain it.
+func without_color() -> NelvarMutation:
+	colorless = true
+	weight = COLORLESS_WEIGHT
 	return self
 
 

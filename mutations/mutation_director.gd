@@ -17,6 +17,10 @@ extends Node
 ##
 ## The player's share of ripenings goes from start_share to final_share as
 ## the mutations pile up (LORE, discussed part §1: 70% falling to 25%).
+##
+## Colorless mutations (NelvarMutation.colorless) suit no element: the other versions
+## never pick them. Отвергнутое (stat "forsake") gives every ripening to the player, and
+## the cards they pass over go to the enemies (enemy_factors()).
 ## Lives under the player (player.tscn) so every scene with a player has it. The
 ## numbers themselves are the run's (NelvarMutationState, attach()): the director
 ## holds only the rules, so a new location's director goes on where the last one
@@ -127,7 +131,9 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not OS.is_debug_build():
+	# Only a modified run has the debug keys (GameMode).
+	var mode := get_node_or_null(^"/root/GameMode")
+	if mode == null or not mode.modified:
 		return
 	var key := event as InputEventKey
 	if key != null and key.pressed and not key.echo and key.keycode == debug_fill_key:
@@ -160,8 +166,10 @@ func upcoming_owners() -> Array[int]:
 	return state.queue.duplicate()
 
 
-## The player's share of ripenings right now (0..1).
+## The player's share of ripenings right now (0..1); all of them under Отвергнутое.
 func player_share() -> float:
+	if forsaking():
+		return 1.0
 	var progress := clampf(float(mutation_count) / maxi(mutations_to_final_share, 1), 0.0, 1.0)
 	return lerpf(start_share, final_share, progress)
 
@@ -184,8 +192,45 @@ func choose(index: int) -> void:
 	if not state.pending or index < 0 or index >= state.offers.size():
 		return
 	var mutation := _find(state.offers[index])
+	var passed := _offers()
+	passed.remove_at(index)
 	_resolve_pending()
 	_apply(mutation, player_version, false)
+	# Taking Отвергнутое itself already sends the other two cards away.
+	if forsaking():
+		for card in passed:
+			give_enemies(card)
+
+
+## Отвергнутое is received: every ripening is the player's, the cards passed over go to
+## the enemies.
+func forsaking() -> bool:
+	return _player != null and _player.stats.flag(&"forsake")
+
+
+## Отвергнутое: the enemies get `mutation` once more (NelvarEnemyMutations); the living
+## ones take it at once, the next ones on appearing (NelvarEnemy._take_mutations()).
+func give_enemies(mutation: NelvarMutation) -> void:
+	if mutation == null:
+		return
+	state.enemy_cards[mutation.id] = int(state.enemy_cards.get(mutation.id, 0)) + 1
+	var factors := enemy_factors()
+	if is_inside_tree():
+		for node in get_tree().get_nodes_in_group(&"enemies"):
+			var enemy := node as NelvarEnemy
+			if enemy != null:
+				enemy.apply_mutations(factors)
+
+
+## Multipliers of the enemies' health, damage and speed from the cards they got:
+## {health, damage, speed}, all 1.0 without Отвергнутое.
+func enemy_factors() -> Dictionary:
+	var cards := {}
+	for id: StringName in state.enemy_cards:
+		var mutation := _find(id)
+		if mutation != null:
+			cards[mutation] = state.enemy_cards[id]
+	return NelvarEnemyMutations.factors(cards)
 
 
 ## Stage reached for `id`, 0 if not received.
@@ -234,6 +279,7 @@ func grant(id: StringName, stage: int, owner: int = player_version) -> bool:
 	owners.resize(stage)
 	state.stages[id] = stage
 	_player.stats.set_source(_source(id), mutation.modifiers_at(stage))
+	_claim_queue()
 	mutation_applied.emit(mutation, stage, owners[stage - 1], false)
 	return true
 
@@ -283,13 +329,18 @@ func _ripen() -> void:
 		if not drawn.is_empty():
 			_apply(drawn[0], owner, false)
 	else:
-		var choice := _pick_for(owner, _draw_offers(offer_count))
+		var choice := _pick_for(owner, _draw_offers(offer_count, false))
 		if choice != null:
 			_apply(choice, owner, false)
 
 
 # Waited too long: one of the other versions seizes the player's cards.
 func _intercept() -> void:
+	# Отвергнутое silences the other versions: nobody seizes the cards, a random one is
+	# taken for the player and the rest go to the enemies.
+	if forsaking():
+		choose(state.rng.randi_range(0, state.offers.size() - 1))
+		return
 	var others: Array[int] = []
 	for version in NelvarMutation.Version.size():
 		if version != player_version:
@@ -312,6 +363,8 @@ func _pick_for(version: int, offers: Array[NelvarMutation]) -> NelvarMutation:
 	var best: NelvarMutation = null
 	var best_score := -INF
 	for mutation in offers:
+		if mutation.colorless:
+			continue
 		# A little noise so a version is predictable, not mechanical.
 		var score := mutation.score_for(version, next_stage(mutation)) + state.rng.randf_range(0.0, 8.0)
 		if score > best_score:
@@ -330,15 +383,17 @@ func _apply(mutation: NelvarMutation, owner: int, intercepted: bool) -> void:
 	mutation_count += 1
 	_player.stats.set_source(_source(mutation.id), mutation.modifiers_at(stage))
 	# The share changed: owners already queued keep their place, new ones
-	# follow the new share.
+	# follow the new share. Отвергнутое takes the queued ones too.
+	_claim_queue()
 	mutation_applied.emit(mutation, stage, owner, intercepted)
 
 
-# Distinct mutations that can still grow, weighted by their chance.
-func _draw_offers(count: int) -> Array[NelvarMutation]:
+# Distinct mutations that can still grow, weighted by their chance. Another version's
+# draw (colorless false) never holds a colorless one.
+func _draw_offers(count: int, colorless := true) -> Array[NelvarMutation]:
 	var candidates: Array[NelvarMutation] = []
 	for mutation in _pool:
-		if stage_of(mutation.id) < mutation.max_stage:
+		if stage_of(mutation.id) < mutation.max_stage and (colorless or not mutation.colorless):
 			candidates.append(mutation)
 	var result: Array[NelvarMutation] = []
 	while result.size() < count and not candidates.is_empty():
@@ -362,7 +417,18 @@ func _refill_queue() -> void:
 		state.queue.append(_roll_owner())
 
 
+# Отвергнутое: the owners already queued become the player.
+func _claim_queue() -> void:
+	if not forsaking() or state.queue.all(func(owner: int) -> bool: return owner == player_version):
+		return
+	for i in state.queue.size():
+		state.queue[i] = player_version
+	queue_changed.emit()
+
+
 func _roll_owner() -> int:
+	if forsaking():
+		return player_version
 	if state.rng.randf() < spontaneous_chance:
 		return NelvarMutation.SPONTANEOUS
 	if state.rng.randf() < player_share():

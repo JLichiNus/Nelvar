@@ -3,7 +3,9 @@ extends RefCounted
 ## The game's console commands: mutations, health, enemies, abilities, the
 ## player's place and the run itself. Every command looks the player up when
 ## it runs, so the same commands serve the air location, the Void and the
-## test arena, and survive a restart.
+## test arena, and survive a restart. Before a run (the Wanderer choice) there are the
+## modified run's own: where and with what seed it starts. `/modified` makes the run
+## modified until the main menu (GameMode); a standard one has only it and `/help`.
 
 const N := preload("res://ui/console/console_node.gd")
 const ENEMIES := {
@@ -19,6 +21,10 @@ const OWNERS := {
 	"ice": NelvarMutation.Version.ICE,
 	"spontaneous": NelvarMutation.SPONTANEOUS,
 }
+## Every place the console opens at (NelvarCommandTree.Place).
+const EVERYWHERE := NelvarCommandTree.Place.RUN | NelvarCommandTree.Place.MENU
+## Seeds are 32-bit (NelvarRunState.pick_seed()).
+const MAX_SEED := 4294967295
 const MAX_SPAWN := 50
 ## Several spawned enemies scatter this far around the cursor.
 const SPAWN_SCATTER := 70.0
@@ -37,6 +43,9 @@ func _init(tree: NelvarCommandTree, scene_tree: SceneTree) -> void:
 
 func register() -> void:
 	_tree.add(_help())
+	_tree.add(_modified())
+	_tree.add(_start())
+	_tree.add(_seed())
 	_tree.add(_mutation())
 	_tree.add(_hp())
 	_tree.add(_god())
@@ -55,7 +64,7 @@ func register() -> void:
 # --- help --------------------------------------------------------------------
 
 func _help() -> NelvarConsoleNode:
-	return N.literal("help", "список команд").runs(func(_a: Dictionary) -> void:
+	var help := N.literal("help", "список команд").runs(func(_a: Dictionary) -> void:
 		for root in _tree.roots():
 			_tree.info("/%s — %s" % [root.name, root.hint])
 		_tree.info("Tab — дополнить, ↑↓ — подсказки и история.")
@@ -63,6 +72,59 @@ func _help() -> NelvarConsoleNode:
 		var root := _tree.find_root(a["command"])
 		for usage in _tree.usages(root):
 			_tree.info("%s — %s" % [usage["usage"], usage["hint"]])))
+	return help.used_at(EVERYWHERE).for_everyone()
+
+
+# --- the mode and the run's start ---------------------------------------------
+
+func _modified() -> NelvarConsoleNode:
+	var modified := N.literal("modified", "модифицированный режим: все команды, до главного меню").runs(
+		func(_a: Dictionary) -> void:
+			if _mode().modified:
+				_tree.info("Режим уже модифицированный: все команды открыты.")
+				return
+			_mode().set_modified()
+			_tree.good("Модифицированный режим: все команды открыты, список — /help.")
+			_tree.info("Забег не засчитывается. Режим сбросится в главном меню."))
+	return modified.used_at(EVERYWHERE).for_everyone()
+
+
+func _start() -> NelvarConsoleNode:
+	var start := N.literal("start", "карта, с которой начнётся забег").runs(func(_a: Dictionary) -> void:
+		var chosen := NelvarLocations.catalog().find(_flow().chosen_start)
+		_tree.info("Забег начнётся: %s." % (_map_title(chosen) if chosen != null else "случайная карта"))
+	).then(N.literal("random", "случайная карта, как обычно").runs(func(_a: Dictionary) -> void:
+		_flow().chosen_start = StringName()
+		_tree.good("Забег начнётся: случайная карта.")
+	), [N.choice("map", _map_options).runs(func(a: Dictionary) -> void:
+		var chosen := NelvarLocations.catalog().find(StringName(a["map"]))
+		_flow().chosen_start = chosen.id
+		_tree.good("Забег начнётся: %s." % _map_title(chosen)))])
+	return start.used_at(NelvarCommandTree.Place.MENU)
+
+
+func _map_options() -> Array:
+	var result := []
+	for location in NelvarLocations.catalog().locations:
+		result.append({"text": String(location.id), "hint": _map_title(location)})
+	return result
+
+
+static func _map_title(location: NelvarLocationDef) -> String:
+	return location.title if not location.title.is_empty() else String(location.id)
+
+
+func _seed() -> NelvarConsoleNode:
+	var chosen_seed := N.literal("seed", "сид следующего забега").runs(func(_a: Dictionary) -> void:
+		var chosen: int = _flow().chosen_seed
+		_tree.info("Сид следующего забега: %s." % (str(chosen) if chosen >= 0 else "случайный"))
+	).then(N.literal("random", "случайный, как обычно").runs(func(_a: Dictionary) -> void:
+		_flow().chosen_seed = -1
+		_tree.good("Сид следующего забега: случайный.")
+	), [N.integer("number", 0, MAX_SEED).runs(func(a: Dictionary) -> void:
+		_flow().chosen_seed = a["number"]
+		_tree.good("Следующий забег — с сидом %d." % a["number"]))])
+	return chosen_seed.used_at(NelvarCommandTree.Place.MENU)
 
 
 func _command_options() -> Array:
@@ -550,6 +612,15 @@ func _restart() -> NelvarConsoleNode:
 
 
 # --- helpers -------------------------------------------------------------------
+
+# The autoloads by path: a test cannot compile against their names.
+func _mode() -> Node:
+	return _scene_tree.root.get_node(^"GameMode")
+
+
+func _flow() -> Node:
+	return _scene_tree.root.get_node(^"GameFlow")
+
 
 func _player() -> NelvarPlayer:
 	var player := _scene_tree.get_first_node_in_group(&"player") as NelvarPlayer

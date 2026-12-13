@@ -291,8 +291,8 @@ func _shoot(angle: float, speed: float) -> void:
 		return
 	var direction := Vector2.from_angle(angle)
 	var bubble := BUBBLE_SCENE.instantiate() as NelvarWhistlerBubble
-	bubble.speed = speed
-	bubble.damage = bubble_damage
+	bubble.speed = speed * pace
+	bubble.damage = bubble_damage * damage_scale
 	bubble.float_height = MOUTH_HEIGHT
 	parent.add_child(bubble)
 	bubble.launch(_feet() + direction * NOZZLE_LENGTH * pixel_size, direction)

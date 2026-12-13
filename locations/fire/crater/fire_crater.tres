@@ -10,5 +10,3 @@ reality = ExtResource("2")
 title = "ОГОНЬ · ВУЛКАН"
 scene = "res://locations/fire/crater/crater.tscn"
 random_start = true
-dev_label = "Запускать игру в Огне"
-dev_hint = "«Играть» откроет вулкан вместо случайной карты"

@@ -125,7 +125,12 @@ func _check_flow() -> void:
 	# «Играть», as the Wanderer chosen on the menu: the Soul Devourer plays the whole run.
 	var settings: Node = root.get_node("GameSettings")
 	settings.wanderer = NelvarWanderers.SOUL_DEVOURER
+	# A modified run's /seed: the run takes it, once; the mode lasts until the menu.
+	var mode: Node = root.get_node("GameMode")
+	mode.set_modified()
+	_flow.chosen_seed = 4242
 	_check(_flow.start_run(map), "start_run() refused")
+	_check(_flow.chosen_seed == -1, "The chosen seed was kept for one more run")
 	_check(_flow.busy and not _flow.start_run(map) and not _flow.to_menu() and not _flow.restart(),
 		"A second change was let through during the first")
 	_check(curtain.visible and paused, "The curtain is not down or the game runs under it")
@@ -137,6 +142,7 @@ func _check_flow() -> void:
 		return
 	var run: NelvarRunState = _flow.run
 	_check(run != null and game.visit.run == run and game.player.run == run, "The map or its player is not on the run")
+	_check(run != null and run.seed == 4242, "The run did not take the seed chosen with /seed")
 	settings.wanderer = NelvarWanderers.AIR
 	_check(run.wanderer == NelvarWanderers.SOUL_DEVOURER and game.player is NelvarSoulDevourer,
 		"«Играть» did not start as the chosen Wanderer")
@@ -172,6 +178,7 @@ func _check_flow() -> void:
 	if restarted == null:
 		return
 	_check(restarted.player is NelvarSoulDevourer, "restart() did not keep the run's Wanderer")
+	_check(mode.modified, "/restart dropped the modified mode before the menu")
 
 	# A death: the run's summary after the delay, the run over; then «Ещё раз», a won run's
 	# summary and «В меню».
@@ -246,6 +253,8 @@ func _check_summary_buttons(summary: NelvarRunSummary, curtain: CanvasItem) -> v
 		"«Ещё раз» did not start a new run of the same Wanderer")
 	if again == null:
 		return
+	var mode: Node = root.get_node("GameMode")
+	_check(mode.modified, "«Ещё раз» dropped the modified mode before the menu")
 	_check(_flow.finish_run(true), "finish_run() refused")
 	var started := Time.get_ticks_msec()
 	while (_flow.busy or current_scene == again) and Time.get_ticks_msec() - started < 10000:
@@ -263,6 +272,7 @@ func _check_summary_buttons(summary: NelvarRunSummary, curtain: CanvasItem) -> v
 	_check(current_scene != null and current_scene.scene_file_path == _flow.MENU_SCENE,
 		"«В меню» did not go back to the main menu")
 	_check(_flow.run == null and not _flow.busy, "A run is going in the main menu")
+	_check(not mode.modified, "The modified mode outlived the way back to the main menu")
 	_check(not curtain.visible and not paused, "The menu came up under the curtain or paused")
 
 

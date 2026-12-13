@@ -53,6 +53,15 @@ func cooldown_left(ability: StringName) -> float:
 	return 0.0
 
 
+## The wave's or the compression's cooldown is over at once (Кровавая цена).
+func reset_cooldown(ability: StringName) -> void:
+	match ability:
+		&"wave":
+			_wave_cooldown_left = 0.0
+		&"compression":
+			_compression_cooldown_left = 0.0
+
+
 func reset_cooldowns() -> void:
 	_primary_cooldown_left = 0.0
 	_wave_cooldown_left = 0.0

@@ -30,6 +30,8 @@ func _run() -> void:
 
 	_check_hints()
 	_check_errors()
+	_check_mode_lock()
+	_check_before_run()
 	var player := get_first_node_in_group(&"player") as NelvarPlayer
 	_check(player != null, "No player on the arena")
 	if player != null:
@@ -70,6 +72,59 @@ func _check_errors() -> void:
 	_errors.clear()
 	_tree.execute("/rejection")
 	_check(not _errors.is_empty(), "/rejection ran where there is no Rejection (the arena)")
+
+
+## A standard run has only /help and /modified; /modified opens everything until the main
+## menu.
+func _check_mode_lock() -> void:
+	var mode: Node = root.get_node("GameMode")
+	_check(not mode.modified, "The tests' run is not standard")
+	_tree.unlocked = false
+	_check(_texts(_tree.suggest("/")) == ["help", "modified"], "A standard run is offered %s"
+		% [_texts(_tree.suggest("/"))])
+	_errors.clear()
+	_check(not _tree.execute("/hp full").is_empty(), "A standard run ran a locked command")
+	_check(not _errors.is_empty() and _errors[0].contains("/modified"),
+		"A locked command does not say how to open it: %s" % [_errors])
+	_run_ok("help")
+	_check(not _tree.execute("/modified now").is_empty(), "/modified took a stray word")
+	_check(not mode.modified, "A refused /modified changed the mode")
+	_run_ok("modified")
+	_check(mode.modified and not mode.counts(), "/modified did not make the run modified")
+	_run_ok("modified")
+	_check(mode.modified, "/modified again took the mode off")
+	mode.reset()
+	_check(not mode.modified and mode.counts(), "The main menu did not make the run standard again")
+	_tree.unlocked = true
+
+
+## On the Wanderer choice: the start's commands, none of the run's.
+func _check_before_run() -> void:
+	var flow: Node = root.get_node("GameFlow")
+	_tree.place = NelvarCommandTree.Place.MENU
+	var offered := _texts(_tree.suggest("/"))
+	for word in ["help", "modified", "start", "seed"]:
+		_check(offered.has(word), "Before a run /%s is not offered" % word)
+	_check(not offered.has("hp") and not offered.has("spawn"), "Before a run the run's commands are offered")
+	_errors.clear()
+	_check(not _tree.execute("/hp full").is_empty() and _errors[0].contains("в забеге"),
+		"A run's command before a run is not refused as such: %s" % [_errors])
+	_check(_texts(_tree.suggest("/start fire")) == ["fire_crater"], "/start does not offer the maps")
+	_run_ok("start fire_crater")
+	_check(flow.chosen_start == &"fire_crater", "/start did not choose the map")
+	_run_ok("start")
+	_run_ok("start random")
+	_check(flow.chosen_start.is_empty(), "/start random did not go back to a random map")
+	_run_ok("seed 123456")
+	_check(flow.chosen_seed == 123456, "/seed did not choose the seed")
+	_run_ok("seed")
+	_run_ok("seed random")
+	_check(flow.chosen_seed == -1, "/seed random did not go back to a random seed")
+	_check(not _tree.execute("/seed -5").is_empty(), "A negative seed was taken")
+	_tree.place = NelvarCommandTree.Place.RUN
+	_errors.clear()
+	_check(not _tree.execute("/start void").is_empty() and _errors[0].contains("выборе Странника"),
+		"/start ran during a run")
 
 
 func _check_mutations(player: NelvarPlayer) -> void:

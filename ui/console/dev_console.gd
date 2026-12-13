@@ -1,9 +1,13 @@
 extends CanvasLayer
-## Autoload (DevConsole): the developer console, opened with "/" during a run
-## in debug builds (editor runs and debug exports), like a game chat with
-## commands.
+## Autoload (DevConsole): the console, opened with "/" during a run or on the Wanderer
+## choice, like a game chat with commands.
 ##
-## While it is open the game stands still. Above the input line it lists what
+## A standard run finds it locked: only `/modified` (and `/help`, `/clear`) answer there,
+## and `/modified` makes the run modified until the main menu (GameMode), opening every
+## command. During a run the console has the run's commands, on the Wanderer choice the
+## start's own (NelvarCommandTree.Place).
+##
+## While it is open in a run the game stands still. Above the input line it lists what
 ## may be typed next and greys out the rest of the chosen word right in the
 ## line; Tab takes it, ↑↓ walk the list (or the history when there is no
 ## list), Enter runs the command and closes the console, Esc just closes it.
@@ -44,6 +48,9 @@ const GHOST_COLOR := Color(0.5, 0.5, 0.54)
 ## The greyed rest of the word starts this far after the text (past the caret).
 const GHOST_GAP := 3.0
 const ERROR_COLOR := Color(1.0, 0.46, 0.4)
+## A screen that lets the console open before a run puts its node in this group (the
+## main menu: the Wanderer choice while it is open).
+const MENU_GROUP := &"console_menu"
 
 var commands := NelvarCommandTree.new()
 
@@ -53,6 +60,12 @@ var _open := false
 var _log_dirty := true
 var _log_fading := false
 var _was_paused := false
+## The console paused the game on opening (in a run): closing gives back the pause it found.
+## Before a run it pauses nothing and so gives nothing back (a scene change it closes for
+## has paused the game itself).
+var _paused_it := false
+## What had the focus when the console opened: it gets it back on closing.
+var _focus_before: Control
 var _root: Control
 var _line: LineEdit
 var _ghost: Label
@@ -76,15 +89,15 @@ var _seen_caret := -1
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = LAYER
-	if not OS.is_debug_build():
-		set_process(false)
-		set_process_input(false)
-		return
 	_build()
 	commands.printed.connect(_print)
 	NelvarConsoleCommands.new(commands, get_tree()).register()
 	commands.add(NelvarConsoleNode.literal("clear", "очистить консоль").runs(
-		func(_a: Dictionary) -> void: _clear()))
+		func(_a: Dictionary) -> void: _clear()).used_at(
+		NelvarCommandTree.Place.RUN | NelvarCommandTree.Place.MENU).for_everyone())
+	commands.unlocked = GameMode.modified
+	GameMode.modified_changed.connect(func(modified: bool) -> void:
+		commands.unlocked = modified)
 
 
 func _exit_tree() -> void:
@@ -95,19 +108,41 @@ func is_open() -> bool:
 	return _open
 
 
-## The console can open during a run that is going on (not under the pause
-## menu or a mutation choice).
+## The console can open during a run that is going on (not under the pause menu or a
+## mutation choice) and on a screen before a run that lets it (MENU_GROUP).
 func can_open() -> bool:
-	return OS.is_debug_build() and not _open and not get_tree().paused and not GameFlow.busy \
-		and get_tree().get_first_node_in_group(&"player") != null
+	return not _open and _place() != 0
 
 
+## Where the console would open now: a NelvarCommandTree.Place, 0 for nowhere.
+## `open_now`: asked while it is open, so the pause it set itself does not count.
+func _place(open_now: bool = false) -> int:
+	if GameFlow.busy:
+		return 0
+	var tree := get_tree()
+	if (open_now or not tree.paused) and tree.get_first_node_in_group(&"player") != null:
+		return NelvarCommandTree.Place.RUN
+	var menu := tree.get_first_node_in_group(MENU_GROUP) as CanvasItem
+	if menu != null and menu.is_visible_in_tree():
+		return NelvarCommandTree.Place.MENU
+	return 0
+
+
+## Opens the console where it may open (can_open() also asks that the game is not paused:
+## called directly, it opens over a pause too).
 func open(text: String = "/") -> void:
-	if _open:
+	var place := _place(true)
+	if _open or place == 0:
 		return
 	_open = true
-	_was_paused = get_tree().paused
-	get_tree().paused = true
+	commands.place = place
+	commands.unlocked = GameMode.modified
+	_focus_before = get_viewport().gui_get_focus_owner()
+	# The run stands still; the menu goes on behind the console.
+	_paused_it = place == NelvarCommandTree.Place.RUN
+	if _paused_it:
+		_was_paused = get_tree().paused
+		get_tree().paused = true
 	_scroll = 0
 	_history_index = -1
 	_line.text = text
@@ -122,12 +157,18 @@ func close() -> void:
 		return
 	_open = false
 	_log_dirty = true
-	get_tree().paused = _was_paused
+	if _paused_it:
+		get_tree().paused = _was_paused
+	_paused_it = false
 	_line.release_focus()
 	_line.hide()
 	_suggestions.hide()
 	_status.hide()
 	_scroll = 0
+	# Not into a screen that is going away under a scene change.
+	if is_instance_valid(_focus_before) and _focus_before.is_visible_in_tree() and not GameFlow.busy:
+		_focus_before.grab_focus()
+	_focus_before = null
 
 
 func _input(event: InputEvent) -> void:
@@ -153,6 +194,9 @@ func _input(event: InputEvent) -> void:
 
 
 func _process(_delta: float) -> void:
+	# The place it opened at is gone (the Wanderer choice closed, a scene change began).
+	if _open and _place(true) != commands.place:
+		close()
 	if _open and (_line.text != _seen_text or _line.caret_column != _seen_caret):
 		_refresh()
 	_layout_log()

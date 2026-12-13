@@ -119,6 +119,12 @@ func is_active(ability: StringName) -> bool:
 	return ability == &"palisade" and is_standing()
 
 
+## One ability's cooldown is over at once (Кровавая цена).
+func reset_cooldown(ability: StringName) -> void:
+	if _cooldowns.has(ability):
+		_cooldowns[ability] = 0.0
+
+
 func reset_cooldowns() -> void:
 	for ability: StringName in _cooldowns:
 		_cooldowns[ability] = 0.0

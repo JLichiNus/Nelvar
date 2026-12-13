@@ -137,10 +137,13 @@ func _add_card(mutation: NelvarMutation, index: int) -> void:
 
 	# Every description stays in the layout, only the shown one is opaque:
 	# the panel keeps the tallest one's height and does not jump.
-	var favored := mutation.favored_version(stage)
-	var notes: Array[Label] = [MutationText.line(
-		"по душе: %s" % NelvarMutation.version_name(favored),
-		NelvarMutation.version_color(favored))]
+	# A colorless card suits no element: it names no version.
+	var notes: Array[Label] = []
+	if not mutation.colorless:
+		var favored := mutation.favored_version(stage)
+		notes.append(MutationText.line(
+			"по душе: %s" % NelvarMutation.version_name(favored),
+			NelvarMutation.version_color(favored)))
 	var description := MutationText.describe(mutation, stage, Color.WHITE, notes)
 	description.modulate.a = 0.0
 	_details.add_child(description)

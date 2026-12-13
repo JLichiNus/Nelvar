@@ -44,6 +44,7 @@ const COMMON_STATS: Array[StringName] = [
 	&"move_speed", &"acceleration", &"max_health", &"damage", &"damage_taken",
 	&"invulnerability", &"armor", &"regen", &"kill_heal", &"adaptation_gain",
 	&"still_armor", &"moving_vulnerability", &"low_health_damage", &"low_health_speed",
+	&"blood_price", &"forsake",
 ]
 ## Air's kit reads these (its attacks and flight).
 const AIR_STATS: Array[StringName] = [
@@ -167,6 +168,8 @@ var _launch_height := 0.0
 var _max_health_now := 0.0
 # Health shown by the bar, so regeneration does not spam health_changed.
 var _shown_health := 0
+# Кровавая цена: each ability's cooldown on the last frame, to see one start.
+var _cooldowns_seen := {}
 
 @onready var aim_pivot: Node2D = $AimPivot
 @onready var projectile_spawn: Marker2D = get_node_or_null(^"AimPivot/ProjectileSpawn")
@@ -233,15 +236,18 @@ func _ready_abilities() -> void:
 func _process(delta: float) -> void:
 	_update_sounds(delta)
 	if _is_dead or _is_falling:
+		_watch_cooldowns()
 		return
 	body_visual.hover(delta)
 	if held:
+		_watch_cooldowns()
 		return
 	_update_aim()
 	# Стоя на месте Ctrl ничего не делает.
 	if Input.is_action_just_pressed("toggle_run") and _is_move_input_held():
 		_is_running = not _is_running
 	_use_abilities(delta)
+	_pay_blood_price()
 
 
 ## Air's sounds follow the shots and the flight.
@@ -531,6 +537,49 @@ func set_health(value: float) -> void:
 		_die()
 
 
+## Кровавая цена (GDD §3.5): an ability whose cooldown has just started is ready again,
+## and the Wanderer pays blood_price health for every second that cooldown would have
+## lasted. Not enough health (it would leave none) — the cooldown runs as usual. Held
+## attacks (the shot, the swipe) report no cooldown and cost nothing. Flight's cooldown
+## starts on landing: the price is paid then.
+##
+## Seconds are real ones: a cooldown that runs faster (attack_rate) costs less. Flight's
+## timer does not follow attack_rate.
+func _pay_blood_price() -> void:
+	var price := stats.value(&"blood_price")
+	for ability in abilities():
+		var left := ability_cooldown_left(ability)
+		var before: float = _cooldowns_seen.get(ability, 0.0)
+		_cooldowns_seen[ability] = left
+		if price <= 0.0 or left <= before + 0.001:
+			continue
+		var seconds := left if ability == &"flight" else left / maxf(attack_rate, 0.01)
+		var cost := seconds * price
+		if health <= cost:
+			continue
+		health -= cost
+		_emit_health()
+		reset_cooldown(ability)
+		_cooldowns_seen[ability] = 0.0
+
+
+## Кровавая цена: while the Wanderer cannot act (dead, falling, held) the cooldowns are
+## only watched — one that starts then (a flight landing in a fall) runs as usual.
+func _watch_cooldowns() -> void:
+	for ability in abilities():
+		_cooldowns_seen[ability] = ability_cooldown_left(ability)
+
+
+## One ability is ready at once (Кровавая цена). Air: the wave, the compression, the flight.
+func reset_cooldown(ability: StringName) -> void:
+	if ability == &"flight":
+		if _speed_boost_state == SpeedBoostState.COOLDOWN:
+			boost_cooldown_timer.stop()
+			_on_boost_cooldown_timeout()
+		return
+	attacks.reset_cooldown(ability)
+
+
 ## Console: every ability is ready at once (flight lands first if airborne).
 func reset_cooldowns() -> void:
 	attacks.reset_cooldowns()
@@ -629,9 +678,13 @@ func _check_enemy_contact() -> void:
 		return
 	for body in hurtbox.get_overlapping_bodies():
 		# A harmless enemy (a dazed Runner has 0) must not hide a harmful one.
-		if body.is_in_group("enemies") and "contact_damage" in body \
-				and float(body.get("contact_damage")) > 0.0:
-			take_damage(body.get("contact_damage"), body.global_position)
+		if not body.is_in_group("enemies") or not "contact_damage" in body:
+			continue
+		# An enemy's hit is made stronger or weaker by the cards it got (Отвергнутое).
+		var enemy := body as NelvarEnemy
+		var hit := enemy.hit_damage() if enemy != null else float(body.get("contact_damage"))
+		if hit > 0.0:
+			take_damage(hit, body.global_position)
 			return
 
 

@@ -56,6 +56,10 @@ var busy: bool:
 		return _busy
 
 var _busy := false
+## The seed and the map the next start_run() takes, once (the console's /seed and /start
+## on the Wanderer choice, in a modified run); -1 and empty: none, the run picks its own.
+var chosen_seed := -1
+var chosen_start := StringName()
 ## The player whose death is watched and _on_player_died bound to its scene.
 var _watched: NelvarPlayer
 var _death_watch := Callable()
@@ -103,18 +107,25 @@ func _process(delta: float) -> void:
 		run.add_time(delta)
 
 
-## «Играть»: a new run (seeded from `--seed` or at random) on `start` or, if null, on the
-## developer start or the map the run's seed picks among the random starts. The run plays
-## `wanderer` (the summary's «Ещё раз»: the one of the run just over) or, if empty, the one
-## chosen on the main menu (GameSettings.wanderer).
+## «Играть»: a new run (seeded with `chosen_seed`, from `--seed` or at random) on `start`
+## or, if null, on `chosen_start` or the map the run's seed picks among the random
+## starts. The run plays `wanderer` (the summary's «Ещё раз»: the one of the run just over)
+## or, if empty, the one chosen on the main menu (GameSettings.wanderer).
 func start_run(start: NelvarLocationDef = null, wanderer: StringName = &"") -> bool:
-	var next_run := NelvarRunState.create(NelvarRunState.pick_seed())
+	# Only a modified run starts where and with what seed it chose (GameMode).
+	var run_seed := chosen_seed if chosen_seed >= 0 and GameMode.modified \
+		else NelvarRunState.pick_seed()
+	var next_run := NelvarRunState.create(run_seed)
 	next_run.wanderer = wanderer if NelvarWanderers.has(wanderer) else GameSettings.wanderer
 	if start == null:
-		# Public builds ignore the saved developer start.
-		var dev_start := GameSettings.dev_start if OS.is_debug_build() else StringName()
-		start = NelvarLocations.catalog().start_location(dev_start, next_run.start_rng())
-	return _go_to(next_run, start, NelvarVisit.START)
+		var chosen := chosen_start if GameMode.modified else StringName()
+		start = NelvarLocations.catalog().start_location(chosen, next_run.start_rng())
+	if not _go_to(next_run, start, NelvarVisit.START):
+		return false
+	# Taken: the choice is for one run; a start refused keeps it.
+	chosen_seed = -1
+	chosen_start = StringName()
+	return true
 
 
 ## The run goes on to map `id`, coming in at `entry`.
@@ -399,6 +410,8 @@ func _change_to_menu() -> void:
 	await _cover()
 	await _change_to_file(MENU_SCENE, func() -> void:
 		run = null
+		# Back in the main menu: the run's mode is over (GameMode).
+		GameMode.reset()
 		GameMusic.stop())
 
 
@@ -412,6 +425,7 @@ func _change_to_summary(finished: NelvarRunState, won: bool) -> void:
 		# The run is over all the same: the main menu instead.
 		await _change_to_file(MENU_SCENE, func() -> void:
 			run = null
+			GameMode.reset()
 			GameMusic.stop())
 		return
 	summary.setup(finished, won, frame)

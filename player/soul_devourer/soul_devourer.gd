@@ -126,6 +126,10 @@ func is_ability_active(ability: StringName) -> bool:
 	return kit.is_active(ability)
 
 
+func reset_cooldown(ability: StringName) -> void:
+	kit.reset_cooldown(ability)
+
+
 func reset_cooldowns() -> void:
 	kit.reset_cooldowns()
 
