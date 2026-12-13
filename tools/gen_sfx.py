@@ -2718,15 +2718,20 @@ def beast_emerge(variant: int) -> np.ndarray:
 
 
 def beast_hurt(variant: int) -> np.ndarray:
-    """A hit gets through: a short angry grunt and a chip of ice."""
+    """A hit gets through: a short bellow of pain (0.45 s), the same voice as its roar but
+    torn upward in a yelp and dropping off, with breath and a chip of ice off its hide."""
     rng = np.random.default_rng(85200 + variant)
-    t = seconds(0.35)
-    phase = 2 * np.pi * np.cumsum(glide(t, [(0, 120 + 12 * variant), (0.35, 80)])) / RATE
-    grunt = svf(np.sign(np.sin(phase)), 700, 0.9, "low")
-    grunt = grunt / np.max(np.abs(grunt)) * whoosh_envelope(t, 0.04)
-    chip = ice_snaps(t, rng, 30.0, 3200.0, 0.08)
-    sound = grunt + 0.3 * chip + 0.4 * boom(t, rng, 0.0, 0.05, 120.0)
-    return soft_edges(finish(sound, -4.0, 1.3), 0.001, 0.06)
+    t = seconds(0.45)
+    phase = 2 * np.pi * np.cumsum(glide(t, [(0, 85), (0.06, 135 + 10 * variant), (0.45, 60)])) / RATE
+    voice = np.sign(np.sin(phase)) * 0.5 + np.sin(2 * phase) * 0.4 + np.sin(3 * phase) * 0.25
+    voice = svf(voice, 900, 0.9, "low")
+    voice = voice / np.max(np.abs(voice)) * (0.55 + 0.45 * np.abs(wander(t, rng, 20.0)))
+    breath = svf(pink_noise(t.size, rng), 1500, 0.7, "low")
+    breath /= np.max(np.abs(breath))
+    chip = ice_snaps(t, rng, 30.0, 3000.0, 0.1)
+    sound = voice * whoosh_envelope(t, 0.06) + 0.4 * breath * whoosh_envelope(t, 0.05) \
+        + 0.25 * chip + 0.35 * boom(t, rng, 0.0, 0.06, 90.0)
+    return soft_edges(finish(sound, -1.5, 1.5), 0.003, 0.1)
 
 
 def beast_death(variant: int) -> np.ndarray:

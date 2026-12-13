@@ -76,7 +76,7 @@ death_duration = 3.0
 kill_share = 10.0
 hurt_stream = ExtResource("s_hurt")
 death_stream = ExtResource("s_death")
-hurt_gap = 0.14
+hurt_gap = 0.3
 
 [node name="Shadow" type="Node2D" parent="."]
 
