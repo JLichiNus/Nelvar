@@ -10,6 +10,15 @@ extends RefCounted
 signal printed(text: String, kind: int)
 
 enum Output { INFO, GOOD, ERROR, ECHO }
+## Where the console is open, as flags: a command's first word lists where it may be
+## typed (NelvarConsoleNode.places).
+enum Place { RUN = 1, MENU = 2 }
+
+## Where the console is open now: only the commands typed here are known.
+var place := Place.RUN
+## The run is modified (GameMode): every command is open. In a standard one only those
+## open to everyone are (NelvarConsoleNode.for_everyone()).
+var unlocked := true
 
 var _roots: Array[NelvarConsoleNode] = []
 
@@ -24,11 +33,23 @@ func clear() -> void:
 	_roots.clear()
 
 
+## The commands that may be typed now (here, and open to this run's mode).
 func roots() -> Array[NelvarConsoleNode]:
-	return _roots.duplicate()
+	return _roots.filter(available)
 
 
+## A command that may be typed now; null for one unknown, typed elsewhere or locked.
 func find_root(word: String) -> NelvarConsoleNode:
+	var root := _any_root(word)
+	return root if root != null and available(root) else null
+
+
+## Whether command `root` may be typed now: here, and open to this run's mode.
+func available(root: NelvarConsoleNode) -> bool:
+	return (root.places & place) != 0 and (unlocked or root.open_to_all)
+
+
+func _any_root(word: String) -> NelvarConsoleNode:
 	for root in _roots:
 		if root.name.to_lower() == word.to_lower():
 			return root
@@ -87,7 +108,7 @@ func suggest(text: String) -> Dictionary:
 		"expected": PackedStringArray(),
 		"error": "",
 	}
-	var next: Array[NelvarConsoleNode] = _roots
+	var next: Array[NelvarConsoleNode] = roots()
 	if not done.is_empty():
 		var parsed := _walk(done)
 		if not parsed["error"].is_empty():
@@ -135,7 +156,7 @@ func _collect_usages(node: NelvarConsoleNode, path: String, hint: String,
 func _walk(words: Array[String]) -> Dictionary:
 	var root := find_root(words[0])
 	if root == null:
-		return {"node": null, "args": {}, "error": "Неизвестная команда: %s" % words[0]}
+		return {"node": null, "args": {}, "error": _unavailable(words[0])}
 	var node := root
 	var args := {}
 	for i in range(1, words.size()):
@@ -157,6 +178,17 @@ func _walk(words: Array[String]) -> Dictionary:
 			args[found.name] = found.parse(word)
 		node = found
 	return {"node": node, "args": args, "error": ""}
+
+
+## Why command `word` may not be typed now.
+func _unavailable(word: String) -> String:
+	var root := _any_root(word)
+	if root == null:
+		return "Неизвестная команда: %s" % word
+	if (root.places & place) == 0:
+		return "/%s работает только %s." % [root.name,
+			"в забеге" if root.places & Place.RUN else "при выборе Странника"]
+	return "/%s — только в модифицированном режиме: /modified" % root.name
 
 
 func _mismatch(node: NelvarConsoleNode, word: String) -> String:

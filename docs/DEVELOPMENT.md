@@ -21,23 +21,24 @@ godot --path . -- --seed=20261120
 
 Here `godot` means the path to your Godot 4.8 executable.
 
-With no developer start option on, «Играть» opens one of the maps marked
-`random_start` in the catalog (the air islands, the volcano, the ice cave and the giant
-forest), picked by the run's seed. Settings → «Разработчик» lists one start option per map of the
-catalog, in its order: «в Пустоте», «в Воздухе», «в Огне», «на Льду», «на Земле».
+Unless a start is chosen, «Играть» opens one of the maps marked `random_start` in the
+catalog (the air islands, the volcano, the ice cave and the giant forest), picked by the
+run's seed. A modified run (see «Console») chooses where it starts: `/start <map>` on the
+Wanderer choice (`void`, `air_islands`, `fire_crater`, `ice_cave`, `earth_thicket`), for
+that run only.
 `tests/test_arena.tscn` is a flat arena for tuning combat without the generator (F6;
 `tests/arena.gd` hands its player's death to `GameFlow` like a map's).
 The first versions of the earth, fire and ice maps (a valley, a forge, an ice valley)
 were removed; they are kept in git under the tag `alpha-maps` (commit `63583bc`).
 
 Debug keys: **F3** shows occupied chunks, collision boundaries, trunk circles,
-rock footprints and island IDs; **F4** (debug builds only) fills the
+rock footprints and island IDs; **F4** (a modified run only) fills the
 adaptation meter at once.
 
 ### Console
 
-In debug builds **/** opens the developer console during a run (the slash
-key itself, whatever the layout). It works like a game chat with commands:
+**/** opens the console during a run and on the Wanderer choice (the slash
+key itself, whatever the layout), in every build. It works like a game chat with commands:
 the game stands still while it is open, the list above the line shows what
 may be typed next (a mutation is also found by its Russian title), the rest
 of the chosen word is greyed out in the line. **Tab** takes it, **↑↓** walk
@@ -45,17 +46,39 @@ the list or, on a bare "/", the history; **Enter** runs the command and
 closes the console, **Esc** just closes it. Answers stay over the game for a
 few seconds; the mouse wheel scrolls them back while the console is open.
 
-`/help` lists the commands, `/help <command>` shows every form of one:
+**The mode.** `GameMode` (`core/game_mode.gd`, an autoload) says whether the run
+is standard or modified; nothing is saved. A standard run finds the console locked:
+only `/help`, `/modified` and `/clear` answer, any other command says it needs the
+modified mode. `/modified` (`GameMode.set_modified()`) opens every command, the
+start's own commands and **F4**, and the HUD shows a red dot in the lower left corner, under the health bar
+(`ui/location_ui/hud/modified_mark.gd`). It stays modified until the main menu:
+closing the Wanderer choice (`main_menu.gd`) and every way back to the menu
+(`GameFlow`) call `GameMode.reset()`; «Ещё раз» and `/restart` keep it. Nothing that
+records progress (achievements, unlocks, records — none yet) may record it without
+asking `GameMode.counts()` first.
+
+**Before a run.** On the Wanderer choice the console has the start's commands, not
+the run's: `/start <map>|random` and `/seed <n>|random` (`GameFlow.chosen_start` and
+`GameFlow.chosen_seed`: the next run that starts takes them, once; closing the
+Wanderer choice drops them).
+The menu does not stop while the console is open there. A screen lets the console open
+by putting a node in `DevConsole.MENU_GROUP` (the main menu: the Wanderer panel while
+it is open); the console closes by itself once that place is gone (the panel closed,
+a scene change began).
+
+`/help` lists the commands open here, `/help <command>` shows every form of one:
 
 - `/mutation give <id> [stage] [owner]`, `upgrade <id|all>`,
   `remove <id|all>`, `list`, `catalog`, `ripen [owner]`, `adapt <amount>`;
 - `/hp add|remove|set <amount>`, `/hp full`, `/hp max <amount>` (base
   maximum); `remove` and `set` pass armor and invulnerability;
 - `/god [on|off]`, `/cooldowns reset|off|on`, `/level set|add <n>`;
-- `/spawn <enemy> [count]` (at the cursor, on the map's ground), `/kill [enemy|boss]`
-  (without an argument every enemy but the bosses: the One and a mini-boss), `/spawner on|off`,
-  `/map [n]` (the map's number the spawner and every living enemy but a mini-boss play by:
-  the crowd of that map and, from 3, the late moves; `/spawn` puts enemies with it).
+- `/spawn <enemy> [count] [tempered]` (at the cursor, on the map's ground; `tempered` — with
+  the tempered move, for a kind that has one), `/kill [enemy|boss]` (without an argument every
+  enemy but the bosses: the One and a mini-boss), `/spawner on|off`, `/threat [1–4]` (the
+  map's threat step: shown, or set for the enemies that come from now on and as the map's
+  number for every living enemy but a mini-boss — from 3 the late moves; `/spawn` puts
+  enemies with it).
   `rhino` is the Rhino Beetle, `jelly` the Sky Jelly and `giant` the Fire Giant, in its fight at once with its bar
   and no lair (it neither caps the Rejection nor joins the objectives); `/miniboss kill` kills the map's mini-boss
   (or one called up) as if in the fight, reward and all, to try the way on without it. `hopper` is the
@@ -73,6 +96,11 @@ and the keys), `command_tree.gd` (parsing and hints), `console_node.gd` (a
 word or an argument of a command), `console_commands.gd` (the commands).
 A command is a tree of `NelvarConsoleNode`; a node with a handler may end
 the command, so a handler on a node with children makes the rest optional.
+A command's first word says where it may be typed (`used_at()`, flags of
+`NelvarCommandTree.Place`: RUN by default, MENU) and whether a standard run
+may run it (`for_everyone()`); the tree's `place` and `unlocked` say where the
+console is open and in which mode, and hints, `/help` and parsing know only
+the commands that fit.
 The mutation director and the player have small console-only methods
 (`grant`, `remove`, `ripen_now`; `set_health`, `set_level`,
 `reset_cooldowns`, `teleport`, `god_mode`, `no_cooldowns`). Tests:
@@ -141,6 +169,11 @@ keep only the arcs' leading edges solid; behind them run streaks of wind.
 display, and a headless compositor keeps the window off the screen (the command is in the
 script). Run it with `--fixed-fps 60`, or the slow screenshots stretch the time between frames.
 
+Air's passive, **Невесомость** (GDD §2.2.3), is one export: `NelvarPlayer.falls_hurt`, true by
+default and false in `player.tscn`. `NelvarFallGuard.fall()` (`locations/shared/fall_guard.gd`),
+which every map's fall goes through, skips the damage when it is off.
+
+
 The player reads its characteristics from `NelvarStats`
 (`mutations/stats.gd`) instead of its own exports, so that mutations can change
 them. The exports are only the base values.
@@ -201,12 +234,12 @@ the sparks off its shoulders and mane and the trail of its column in flight, ash
 chest while souls burn out, and how it takes a hit, a soul and its death.
 `tests/devourer_shots.gd` (not a test) saves screenshots of all of it on the volcano.
 
-**Souls** live in the run (`NelvarPlayerProgress.souls`, halves count) and carry between maps;
-`NelvarSoulDevourer` keeps their rules (kill, half a soul for a feeding hit, the damage bonus,
-a soul into the chest healing `SOUL_HEAL`, a hit knocking one out at most once per
-`KNOCK_GAP`, burnout) and emits `souls_changed` for the HUD (`NelvarSoulBar`).
+**Souls** (`NelvarSoulDevourer.souls`, halves count) are not part of the run: `take_run()`
+empties them, so every map starts with none. `NelvarSoulDevourer` keeps their rules (kill, half a soul for a feeding hit, the damage bonus,
+a killed enemy's soul into the chest healing `SOUL_HEAL`, a hit knocking one out at most
+once per `KNOCK_GAP` — it flies off and goes out, burnout) and emits `souls_changed` for the HUD (`NelvarSoulBar`).
 Its attacks call `on_hit()` through `NelvarDevourerHits.strike()`; a soul in the world —
-flying from a kill into the chest or dropped to be taken back — is a `NelvarSoul`.
+flying from a kill into the chest or knocked out and going out — is a `NelvarSoul`.
 
 **Abilities** (`devourer_abilities.gd`, node `Abilities` — not `Attacks`, which NelvarPlayer
 reads as Air's kit): cooldowns, damage percentages, the dash's motion (the Devourer moves its
@@ -240,7 +273,7 @@ written: `NelvarSculptorBody.frames()` cuts the `SpriteFrames` from them the fir
 them for the whole game. The body plays `idle` standing and `move` walking either way; attacks
 over them with Air's priority rule: `hammer`, `spikes`, `roots`, `palisade` (the stance, holding
 its last frame) and `palisade_release`; `hurt` (priority 0) and `death`. Its flash is
-`sculptor_flash.gdshader`. `tests/sculptor_shots.gd` (not a test) saves screenshots of all of it
+`player/sheet_flash.gdshader`. `tests/sculptor_shots.gd` (not a test) saves screenshots of all of it
 in the thicket.
 
 **Разлом** (GDD §2.4.2) has no HUD: the cracks are on the ground. `NelvarSculptorAbilities` keeps
@@ -278,6 +311,68 @@ break off what would carry it away — the Runner loses its dash and stops walki
 cannot jump (it crouches and stands again); attacks from the spot (the Whistler's bubbles)
 go on.
 
+A body drawn as one sprite from sheets — the Sculptor's and the Frostbound's — is a
+`NelvarSheetBody` (`player/sheet_body.gd`, abstract): it cuts the `SpriteFrames` from the sheets
+once per game, turns to the cursor by views, plays idle and move, attacks over them by priority
+(`held_attacks()` wait on their last frame), the hurt rock and the death; the flash is
+`sheet_flash.gdshader`. A concrete body only tells its sheets, frame size, frames, rates and
+priorities.
+
+The Frostbound (`player/frostbound/`, GDD §2.5) is the Ice version's Wanderer, built the same way.
+Its art is a 3D model too (`tools/gen_frostbound_sprites.py`, made with the Sculptor's projection
+and light, but a model unit is half a sprite pixel: it stands as tall as the Devourer): a tall
+faceted core for chest and head with eyes on a dark facet and a green stone in the chest,
+shoulder crystals pointing up, no arms — a long ice blade hangs from each shoulder (a flattened
+four-sided crystal, `blade()`) — and under the core a tail of aurora (`tail_points()`: crystal
+segments from ice to green to violet, swaying with the pose) with sparks around it; nothing is
+under it in the sheets (the game draws the shadow). Every animation in 24 views, frames 40 × 40
+with the ground at row 36. The body (`NelvarFrostboundBody`) plays `idle` and a `move` for
+each way it goes against where it looks (`move` ahead, `move_b` backing away, `move_l` /
+`move_r` aside: a back lean or a roll in the model), leaning into them through `tilt`,
+`tilt_b`, `tilt_l`, `tilt_r` (four held frames of the lean's steps: `NelvarSheetBody` keeps the
+lean as a vector in the body's own frame, runs it toward the way it moves over `TILT_TIME`,
+picks the side by its angle and the frame by its length, so quick taps never snap the body over
+and a turn passes through the steps — any sheet body with a `tilt` sheet gets this, and the
+sides if it has `move_b`), the attacks
+`slash_r` / `slash_l` (the blades take turns), `spin` (the torso turns a full circle with the
+blades out), `slide`, `tomb`, `hurt` and `death` (it falls into a heap). Everything is in the
+body's sheets: no separate sprites. `tests/frostbound_shots.gd` (not a test) saves screenshots of
+all of it in the ice cave.
+
+**Стужа** (GDD §2.5.2) is a rule on the enemies, not on the Frostbound: `NelvarChill`
+(`attacks/frostbound/chill.gd`) is a child node `Chill` of whoever was chilled (an enemy, or the
+Only One through its hurtbox; never a bubble), made by `NelvarChill.of()`. It keeps the cold
+(0..1), lets it wear off after `DECAY_DELAY`, sets the host's `cold_scale` (each enemy multiplies
+its own walk, dash or jump by it; the Only One its walk) and tints the host's `modulate`; full
+cold freezes — `apply_hold()` for the freeze and an ice block drawn on the texel grid — and a
+thaw guards it from cold for `GUARD`. The Only One is never frozen: a freeze keeps it at full
+cold. Every blow of the Frostbound goes through `NelvarFrostboundHits.strike()`: a frozen target
+takes `shatter_multiplier()` and thaws (`NelvarChill.shatter()`, `NelvarEnemy.release_hold()`),
+one killed frozen bursts into a `NelvarShatter` (a ground ellipse hit after `DELAY`, which can
+kill the next frozen one: the chain), the Only One at full cold takes
+`boss_shatter_multiplier()`, any other is chilled by the blow's share times `chill_power()`.
+The enemies' side: `cold_scale` and `release_hold()`.
+
+**Abilities** (`frostbound_abilities.gd`, node `Abilities`): cooldowns, damage percentages, the
+blade that strikes next (the slashes take turns), the Slide (the Frostbound carries its body by
+`slide_velocity()`, like the Devourer's dash: `is_airborne()` keeps it unhurt and over hazards;
+it drops back to its walking speed after it, and the crystals burst out from where it started to
+where it stopped) and the camera shake. The attacks are in `attacks/frostbound/`:
+`NelvarBladeArc` (the slash and the spin: a sector — or a circle for the spin — hit at once with
+the Стужа rule, bubbles deflected, the living pushed along the swing or away, a cut flipbook on
+each one hit; the ice crescent is a sheet played at the chest — `blade_slash_sheet.png`, a row
+per angle and swing, like the Devourer's swipe, or `blade_spin_sheet.png` — scaled to the
+reach), `NelvarSlideCrystals`
+(a strip along the slide's segment, its depth counted double like every mark on the ground —
+`in_strip()`; after `DELAY` it hurts and freezes everyone in it with `force`, pops bubbles; the
+crystals are drawn on the texel grid, grow out of the ground, stand and sink back, blocking
+nothing) and `NelvarIceTomb` (`targets()` — who is in the ground cone toward the cursor, seen from
+the Frostbound; with no enemy among them the ability does nothing; `cast()` hurts and freezes
+them with `force`; the frost on the ground is one sprite whose texture holds each texel's
+distance in its alpha, and a small shader opens it from the Frostbound outward, then fades it).
+The player's `sure_footed` (set in its scene) makes slippery ground keep its
+grip; on ice it is `ICE_SPEED` faster.
+
 ## The run
 
 Everything about the Wanderer that must outlive a location — health, level and
@@ -287,8 +382,9 @@ seed and the visits made so far — is the run's state (`NelvarRunState`,
 
 **`GameFlow`** (`core/game_flow.gd`, an autoload) is the only place scenes change:
 `start_run()` («Играть»), `enter(id, entry)` (one map to the next), `restart()`
-(`/restart`: a new run on the same map; the combat arena is made again) and
-`to_menu()` (the pause menu, a death). A change draws a curtain (a `CanvasLayer` over
+(`/restart`: a new run on the same map; the combat arena is made again), `finish_run(won)`
+(a death, the end of the ending: the run's summary) and `to_menu()` (the pause menu, the
+summary). A change draws a curtain (a `CanvasLayer` over
 everything but the console, working during the pause), pauses the game under it, loads
 and makes the next scene under the curtain, swaps scenes with `change_scene_to_node`,
 then — the map being ready — activates it (its reality's music through `GameMusic`,
@@ -305,15 +401,29 @@ one so far). The first visit of a run takes the run's seed; the next ones mix th
 seed, the map's id and the visit's number (`NelvarRunState.seed_for_visit`), and the run
 remembers every visit, so one number reproduces the run. `--seed=N` is the run's seed;
 the first map «Играть» opens is picked with `NelvarRunState.start_rng()` unless a
-developer start is set.
+start is chosen (`/start`).
 
 The map hands its player the run (`NelvarPlayer.attach()`, in the map's `_enter_tree`,
 before the player is ready), so the player and its mutation director
 (`NelvarPlayerProgress`, `NelvarMutationState`) restore and change the run's state in
 place and the next map's player goes on where the last one stopped. The player knows
-nothing of `GameFlow`: it only emits `died`. **Any death goes back to the main menu**
-after `GameFlow.DEATH_DELAY` (1.5 s, paused with the game); the run is over. A death
-screen will take that place.
+nothing of `GameFlow`: it only emits `died`. **Any death ends the run**: after
+`GameFlow.DEATH_DELAY` (1.5 s, paused with the game) `finish_run(false)` shows the run's
+summary; the Void's ending calls `finish_run(true)` when it is over.
+
+**The run's summary** (`NelvarRunSummary`, `ui/run_summary/`, GDD §1.5). `finish_run()`
+hides the map's interface (every `CanvasLayer` of layer 4 and up), keeps the next frame as
+a picture (none headless), brings the curtain down and swaps in the summary with
+`setup(run, won, frame)`; the run is then no longer going (`GameFlow.run` is null). What
+it shows comes from the run: `NelvarRunState.time` and each visit's `time` (counted by
+`GameFlow._process` while a map is played and its player alive), `player.kills`, and each
+visit's `stages` — the mutations' stages as the visit ended (`close_visit()`, called by
+`NelvarVisit.next()` and by `finish_run()`), so a map's tiles are the mutations whose
+stage rose there. The route's gems and their dashed path are drawn in art pixels
+(`NelvarRouteShard`, `NelvarRouteShard.Path`); the backdrop is
+`summary_backdrop.gdshader`. «Ещё раз» is `start_run(null, run.wanderer)`; Esc and
+«В меню» are `to_menu()`. `/restart` does nothing on the summary.
+`tests/summary_shots.gd` saves pictures of it (needs a display; see its header).
 
 ### The Rejection
 
@@ -412,12 +522,12 @@ Every map has an entry in the catalog: a `NelvarLocationDef` in its folder
 (`core/location_def.gd`) with its id, reality (one of `core/realities/*.tres`:
 accent and font for the pause menu, cursor, HUD colours; its id picks the music
 playlist), title (the info panel's, before the seed), scene, whether «Играть» may
-start there at random, and its developer start option. `locations/catalog.tres`
+start there at random. `locations/catalog.tres`
 (`NelvarLocationCatalog`, reached through `NelvarLocations.catalog()`) lists them all; the main menu asks it where «Играть» opens
-(`start_location()`), the developer menu builds its start options from it, and
-`GameSettings.dev_start` keeps the chosen map's id (settings saved with the old
-one-flag-per-map keys carry over). A new map: its folder with its scene and its
-`.tres`, a line in the catalog.
+(`start_location()`), and the console's `/start` offers its maps by id. The
+developer menu that once chose the start in the settings is gone; settings files
+that still hold its `[dev]` section lose it on the next save. A new map: its folder
+with its scene and its `.tres`, a line in the catalog.
 
 The scene's root points to its entry (`definition`) and sets `controls` (the info
 panel's keys line) and `message_hold`; the `Interface` instance may set
@@ -426,7 +536,7 @@ panel's keys line) and `message_hold`; the `Interface` instance may set
 (`enter_player()`, from the map's `_entry_point(entry)`; the map takes its safe point
 and the like from the point it returns), shows a generation failure (`fail()`), says
 messages (`say()`; `say_lines()` shows a map's story line by line after a delay), zooms on the wheel and calls `_set_debug(shown)` on F3. `tests/test_locations.gd`
-checks the catalog, the developer start and all of this on every map.
+checks the catalog, the chosen start and all of this on every map.
 
 ### Where a map lives
 
@@ -471,21 +581,27 @@ walkable ground around the player, away from trunks and rocks. Weights, caps
 and behaviour are in `GDD.md` §4.
 The spawner counts heads, not nodes (`NelvarEnemy.head_count()`, 1 by default): a
 Snowball clump is three, so breaking it takes nobody over `max_alive` or its kind's cap.
-The crowd grows with the map's number in the run (`GDD.md` §6.2), not the reality:
-`max_alive_by_map`, `spawn_interval_by_map` and `initial_count_by_map` (15/17/20/23,
-2.5/2.2/1.9/1.6 s, 25/27/30/33 for maps 1–4, the last row past them) scale the spawner's
-own numbers as shares of their first row, and every kind's own cap grows as `max_alive`
-does (`cap_of`, rounded). The map gives its spawner its number from the visit
-(`location_number`, `visit.number + 1`: a map made ahead knows it already); without one the
-player's run counts it (`NelvarRunState.map_number_of`). The spawner passes it to every
-enemy it puts (`NelvarEnemy.location_number`); one put otherwise asks the run.
-`NelvarEnemy.is_late()` (map number from `late_from`, 3 by default) opens the enemies'
-late moves; a mini-boss's health grows with the same `map_number()`.
+The crowd grows with the threat step (below). The spawner passes the step to every enemy it
+puts as the map's number (`NelvarEnemy.location_number`, `NelvarEnemySpawner.map_number()`:
+`threat`, or with none the player's run, `NelvarRunState.map_number_of`); one put otherwise
+asks the run. `NelvarEnemy.is_late()` (map number from `late_from`, 3 by default) opens the
+enemies' late moves; a mini-boss's health grows with the same `map_number()`.
 A pointed shot (the LMB wind shot) calls `take_shot(amount, from, direction)` when the
 target has it (`NelvarEnemy` and `NelvarEnemyHurtbox` do: by default it is `take_damage`), so
 an enemy can tell a shot from a blow. `is_overhead()` (false by default) says an enemy is out
 of reach of blows at arm's length: the Devourer's flame swipe and ash trail pass it by
 (`NelvarDevourerHits.is_overhead`).
+
+**Threat steps** (`core/threat.gd`, `NelvarThreat`, `GDD.md` §6.2). The map sets its
+spawner's `threat` from its visit (`NelvarThreat.of_visit()`: the visit's number + 1, at
+most 4) before the spawner starts, and again when a preview is awakened. The scene's
+numbers are step 2; the other steps scale the start count, `max_alive`, the interval and
+each kind's own cap (`current_max_alive()`, `current_interval()`, `cap_of()`). `dress()` raises a new enemy's `max_health` before it enters the tree
+(so «Отвергнутое»'s cards multiply on top of it) and, for a kind with `tempered_move`,
+sets `NelvarEnemy.tempered` by the step's share — the roll is made only where it can come
+out, so steps 1–2 spawn as before. A kind's `min_threat` holds heavies and pushers back
+from the first map; with every kind held back nothing comes.
+`threat = 0` keeps the scene's numbers (the test arena).
 
 - **Прыгун** (`enemies/hopper/`) — a ball that hops about at random. Every map has
   its own element's hopper, a scene inherited from `hopper.tscn` with its colours and
@@ -528,7 +644,10 @@ of reach of blows at arm's length: the Devourer's flame swipe and ash trail pass
   up, it crouches, scratches the ground and chirps while a dashed orange arrow
   grows along the ground and turns light when it locks. A dash leaves a wind
   trail; a stunned Runner has stars over its head; it dies in a puff of
-  feathers.
+  feathers. A tempered one has a broad dark-red crest with an extra feather and,
+  after a clean first dash with the player still in range and in the clear, plants
+  its feet for a second, shorter windup (`second_windup_duration`, at least 0.35 s)
+  and dashes again.
 - **Бабочка** (`enemies/butterfly/`, the islands only) — the pusher: a violet butterfly
   that flies low, its collider and origin by its shadow (a capsule up to the body, so
   shots aimed at the body hit). It comes round to the land side of the player, away from
@@ -1049,6 +1168,19 @@ The Sculptor (node `Voice`, `NelvarSculptorSounds`): stone and wood.
   (`sculptor_palisade_stance.wav`), cut off by the spikes — a boom of cracking stone and falling
   debris (`sculptor_palisade_*`, at the Sculptor).
 
+The Frostbound (node `Voice`, `NelvarFrostboundSounds`): glassy, crystalline ice.
+
+- **Blade slash (LMB)**: a quick bright swish (`frostbound_slash_*`), a crisp crack of ice when it
+  bites — one a slash, however many it hits (`frostbound_slash_hit_*`, `NelvarBladeArc`).
+- **Spin (RMB)**: a whoosh turning all the way round with a ringing edge (`frostbound_spin_*`).
+- **Slide (Shift)**: a hissing glide (`frostbound_slide_*`); the crystals bursting out along it are
+  a rippling crunch of ice, heard there (`frostbound_crystals_*`, `NelvarSlideCrystals`).
+- **Ice tomb (R)**: a rushing gust of cold that sets with a crack, heard there
+  (`frostbound_tomb_*`, `NelvarIceTomb`).
+- **Стужа**: an enemy freezing gives a crunch of ice forming (`frostbound_freeze_*`,
+  `NelvarChill`); one killed frozen bursts with a glassy shatter and falling fragments
+  (`frostbound_shatter_*`, `NelvarShatter`).
+
 
 Enemies:
 
@@ -1279,7 +1411,7 @@ pixel and drops two or three leaves.
 
 ## The giant forest (earth)
 
-Settings → «Разработчик» → «Запускать игру на Земле»
+`/start earth_thicket` (a modified run, on the Wanderer choice)
 makes «Играть» open `locations/earth/thicket/thicket.tscn`: the floor of a forest of giants with the player
 the size of a beetle. Trunks wider than the screen rise out of the top of the view into
 the dark of the crowns; grass blades are taller than the player, an acorn is a boulder, a
@@ -1386,7 +1518,7 @@ in a trunk's hollow. The warnings are heard as well as seen (`tools/gen_sfx.py`:
 
 ## The volcano (fire)
 
-Settings → «Разработчик» → «Запускать игру в Огне» makes «Играть» open
+`/start fire_crater` (a modified run, on the Wanderer choice) makes «Играть» open
 `locations/fire/crater/crater.tscn`: the top of one huge volcano. A broad rim of basalt and ash runs
 right round the crater; the crater is a lake of lava filled almost to the brim, most of
 it taken by broad floes of magma crust; past the rim's outer edge the mountain's side
@@ -1513,7 +1645,7 @@ now (the ones that sink in cyan), the geysers and the splashes.
 
 ## The ice cave (ice)
 
-Settings → «Разработчик» → «Запускать игру на Льду» makes
+`/start ice_cave` (a modified run, on the Wanderer choice) makes
 «Играть» open `locations/ice/cave/cave.tscn`: a maze of halls and winding passages cut into a mass of
 blue ice with dead creatures frozen into it. Mostly dusk; under holes in the roof the sun
 shines in slanting shafts, snow falls and lies, pines grow; the biggest halls are cold,
@@ -1714,6 +1846,8 @@ folder: it has a `.gdignore`). Install their dependencies with
 | `gen_devourer_sprites.py` | the Soul Devourer's sheets `player/soul_devourer/sprites/devourer_<animation>.png` (idle and the attacks; a row per view, a column per frame) and their `SpriteFrames` `devourer_frames.tres`; `--preview FILE` also writes every animation's frames in six views enlarged, `--preview-only FILE` only that |
 | `gen_sculptor_attacks.py` | the Sculptor's attack art in `attacks/sculptor/`: the hammer's crack, the ridge's spike, the roots' clumps, tendrils and grip, the Palisade's spike, ring and burst; `--preview DIR` also writes them enlarged |
 | `gen_sculptor_sprites.py` | the Sculptor's sheets `player/sculptor/sprites/sculptor_<animation>.png` (a row per view, a column per frame; the game cuts its `SpriteFrames` itself); `--preview FILE` also writes six views enlarged, `--preview-only FILE --anims=…` only that |
+| `gen_frostbound_attacks.py` | the Frostbound's attack art in `attacks/frostbound/`: the blade slash's ice crescent (24 angles x 2 swings), the spin's full ring and the cut on an enemy, with the Devourer's canvas and noise; `--preview DIR` also writes them enlarged |
+| `gen_frostbound_sprites.py` | the Frostbound's sheets `player/frostbound/sprites/frostbound_<animation>.png` (a row per view, a column per frame; the game cuts its `SpriteFrames` itself), made with the Sculptor's renderer; `--preview FILE` also writes six views enlarged, `--preview-only FILE --anims=…` only that |
 | `gen_attack_sprites.py` | the sheets of the three attacks `attacks/*/…_sheet.png`; `--preview FILE` also writes an enlarged preview |
 | `gen_sfx.py` | sound effects, see [Effects](#effects) |
 | `gen_boss_sfx.py` | the boss's sounds, see [Boss sounds](#boss-sounds) |
@@ -1775,9 +1909,10 @@ godot --headless --path . --script tests/test_shield_bearer.gd
 godot --headless --path . --script tests/test_snowballs.gd
 godot --headless --path . --script tests/test_hopper.gd
 godot --headless --path . --script tests/test_ants.gd
+godot --headless --path . --script tests/test_threat.gd
 godot --headless --path . --script tests/test_devourer.gd
 godot --headless --path . --script tests/test_sculptor.gd
-godot --headless --path . --script tests/test_momentum.gd
+godot --headless --path . --script tests/test_frostbound.gd
 godot --headless --path . --script tests/test_settings.gd
 godot --headless --path . --script tests/test_ui.gd
 ```
@@ -1857,27 +1992,32 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   health, level and mutations, a waiting choice included.
 - **Giant forest** — the layout, the floor, the art, the hazards and the real scene
   (see «The giant forest»).
-- **Console** — hints, errors and every command (see «Console»).
+- **Console** — hints, errors and every command; a standard run's lock and
+  `/modified`; the commands before a run (`/start`, `/seed`) and none of the run's
+  there (see «Console»).
 - **Flow** — a run's seed reproduces its visits and its first map; `GameFlow` brings the
   curtain down before the scene changes, lets one change through at a time, refuses a
   map that cannot be made and leaves the old scene, hands the map its visit and the
   player the run, carries the run to the next map, leaves the pause and slow motion
-  behind, sends a death to the main menu after its delay, and `/restart` starts a new
-  run on the same map. The Rejection: a run's seed picks its realities' order, four
+  behind, and `/restart` starts a new run on the same map; a death after its delay shows
+  the run's summary (the run's clock and the visit's ran and stopped at the death, the
+  kills and the last visit's mutations kept, the route with the cracked gem, the tile under
+  its map, no keys before it is up, skipping shows it all), «Ещё раз» starts a new run of
+  the same Wanderer, a won run shows as won and «В меню» goes back to the main menu. The Rejection: a run's seed picks its realities' order, four
   different realities and then the Void; the meter grows with time, kills and
   mutations and stops at full, which tears the reality and opens rifts; the tear carries
   the run on to a reality not yet seen, with the left meter in the sum, full health,
   the level and the mutations carried, and leaves no tear, pause or slow motion.
 - **Locations** — the catalog knows every scene and «Играть» opens the right
-  map; the developer start is one setting, old flags carry over, one option per
-  map in the developer menu; every map builds on `NelvarLocation` and gets the shared
+  map; a chosen start wins over the random one; the console opens on the Wanderer
+  choice, and closing it makes the mode standard again; every map builds on `NelvarLocation` and gets the shared
   interface bound to its own player: the HUD, the mutations, the pause menu and
   cursor of its reality, the panel's title with the seed, messages, F3 and zoom.
 - **Whistler** — breath, fans and trills; bubbles against walking and flying
   players, the shot, the wave and compression; the spawner's per-kind caps.
 - **Runner** — chase, windup and dash, dash damage, skid and recovery, stuns
   from trunks and waves, compression cancelling the dash, getting round walls,
-  death.
+  death; the tempered one's look and double dash (none after a bonk).
 - **Butterfly** — the player's shove (how far it carries, the guard of a second, none
   in flight); the fan from the start of the windup, locked before the flap, the flap not
   before 0.7 s; the flap hurting and shoving a player in the fan and not one behind it,
@@ -1949,6 +2089,9 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   clump into three with the health split that the same wave does not hit again; a charge
   into a wall leaves three tumbling; a Snowball is a third of a kill, a clump a whole one;
   the spawner counts a clump and a Snowball as four.
+- **Threat** — the steps' tables, the step of each visit, the scaled start count,
+  `max_alive`, interval and kind caps, step 0 keeping the scene's numbers, kinds held
+  back from the first map, health on step 3, the tempered share per step.
 - **Hopper** — the jump cycle (windup, arc over a shrinking shadow, airtime,
   distance, airborne the whole way), safe landings and middles, the slide on ice,
   walls and brinks, harmless sitting and hurting in a jump, the wave, compression, spawn, death; the
@@ -1993,6 +2136,18 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   letting go; the Palisade does nothing with no enemy around, roots the Sculptor in a
   vulnerable stance, then kills those inside its ground ellipse at once; every animation in
   every view, the HUD's icons, the hit and the death.
+- **Frostbound** — its attacks and Стужа with Hoppers: the blade slash hits everyone in its arc
+  in front and nobody behind or past its reach, chills by its share, waits its cooldown, and
+  three slashes freeze; cold slows an enemy, full cold freezes and holds it for the freeze time,
+  then a thaw guards it from cold, and cold wears off after its delay; a blow on a frozen enemy
+  does the shatter bonus and thaws it, one killed frozen bursts and the burst runs down a chain
+  of frozen neighbours, hurting and chilling the others and not reaching far ones; the spin hits
+  all around (not past its radius), chills by its share and throws them off; the Slide carries
+  the body its distance unhurt, then crystals freeze (even one just thawed) and hurt everyone in
+  its strip and nobody off it, and crumble; the tomb does nothing (no cooldown) with no enemy in
+  its cone, then freezes those in its cone for its time and nobody beside, behind or past it,
+  and its frost melts; armour, kit mutations (the Only One's share of the shatter, a longer
+  reach), every animation in every view, the HUD, the hit and the death.
 - **Settings** — every setting survives saving and loading (on a file of the test's
   own, `GameSettings.path`; the player's cfg is checked unchanged), a missing file
   gives the defaults, old keys carry over, bad values are clamped or ignored, a file

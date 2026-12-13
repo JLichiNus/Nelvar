@@ -10,5 +10,3 @@ reality = ExtResource("2")
 title = "ЗЕМЛЯ · ИСПОЛИНСКИЙ ЛЕС"
 scene = "res://locations/earth/thicket/thicket.tscn"
 random_start = true
-dev_label = "Запускать игру на Земле"
-dev_hint = "«Играть» откроет исполинский лес вместо случайной карты"

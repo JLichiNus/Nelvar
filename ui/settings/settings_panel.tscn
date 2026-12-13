@@ -84,23 +84,6 @@ button_group = SubResource("ButtonGroup_tabs")
 text = "Игра"
 alignment = 0
 
-[node name="DevRule" type="ColorRect" parent="Rows/Body/Categories"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 3)
-layout_mode = 2
-mouse_filter = 2
-color = Color(0.62, 0.58, 0.54, 0.35)
-
-[node name="DevTab" type="Button" parent="Rows/Body/Categories"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(0.76, 0.68, 0.95, 1)
-theme_override_font_sizes/font_size = 22
-toggle_mode = true
-button_group = SubResource("ButtonGroup_tabs")
-text = "Разработчик"
-alignment = 0
-
 [node name="Divider" type="ColorRect" parent="Rows/Body"]
 custom_minimum_size = Vector2(3, 0)
 layout_mode = 2
@@ -255,12 +238,6 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 22
 text = "Пауза, когда окно не активно"
 metadata/hint = "Забег встаёт на паузу, если переключиться на другое окно или свернуть игру"
-
-[node name="DevPage" type="VBoxContainer" parent="Rows/Body/PageColumn/Scroll/Pages"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-theme_override_constants/separation = 9
 
 [node name="Footer" type="HBoxContainer" parent="Rows"]
 unique_name_in_owner = true

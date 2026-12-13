@@ -39,7 +39,8 @@ static func next(of_run: NelvarRunState, map_def: NelvarLocationDef, at_entry: S
 	visit.number = of_run.visits.size()
 	var id := map_def.id if map_def != null else &""
 	visit.seed = of_run.seed_for_visit(id, visit.number)
-	of_run.visits.append({id = id, seed = visit.seed, entry = at_entry})
+	of_run.close_visit()
+	of_run.visits.append({id = id, seed = visit.seed, entry = at_entry, time = 0.0, stages = {}})
 	return visit
 
 

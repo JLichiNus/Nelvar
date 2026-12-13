@@ -29,3 +29,9 @@ extends Resource
 @export var sky := false
 ## How far from the land (world units) a sky kind may come: at least x, less than y.
 @export var sky_room := Vector2(180.0, 600.0)
+## The first threat step it comes at (NelvarThreat, GDD §6.2): heavies and pushers come
+## from NelvarThreat.LATE_ROLES on, not on the run's first map.
+@export_range(1, 4, 1) var min_threat: int = 1
+## It has a tempered move (NelvarEnemy.tempered): on the later steps a share of it comes
+## tempered. A kind without one never does.
+@export var tempered_move := false

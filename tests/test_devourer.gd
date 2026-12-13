@@ -4,8 +4,9 @@ extends "res://tests/support/enemy_test.gd"
 ## and a kill by it gives a soul more; the dash carries the body, spares it, hits on the
 ## way and leaves a trail that burns; Exodus winds up slowed, spends whole souls up to 30 and
 ## hits each enemy once per ray — all of them from inside one; no souls, no Exodus. Souls
-## burn out near enemies without hits, a hit knocks one out and it can be taken back.
-## Melee: armor, a soul taken heals, a soul knocked out once per gap, a sitting Hopper
+## burn out near enemies without hits, a hit knocks one out and it goes out; a new location
+## starts with none.
+## Melee: armor, a soul in the chest heals, a soul knocked out once per gap, a sitting Hopper
 ## harmless, the swipe stuns (once per gap) and turns bubbles back.
 ## Run: godot --headless --path . --script tests/test_devourer.gd
 
@@ -199,12 +200,14 @@ func _check_souls() -> void:
 	devourer.souls = NelvarSoulDevourer.MAX_SOULS + 5.0
 	_check(is_equal_approx(devourer.souls, NelvarSoulDevourer.MAX_SOULS), "Souls went past the maximum")
 	devourer.souls = 5.0
-	_check(is_equal_approx(devourer.attack_damage(100.0), devourer.base_damage() * 1.05),
-		"5 souls do not add 5% damage")
-	_check(is_equal_approx(devourer.run.player.souls, 5.0), "The souls are not kept in the run")
+	_check(is_equal_approx(devourer.attack_damage(100.0), devourer.base_damage() * 1.025),
+		"5 souls do not add 2.5% damage")
+	devourer.take_run(devourer.run)
+	_check(is_equal_approx(devourer.souls, 0.0), "The souls carried into the next location")
+	devourer.souls = 5.0
 	devourer.set("_since_hit", NelvarSoulDevourer.BURNOUT_DELAY + 0.1)
 	_check(devourer.is_burning_out(), "No burnout with an enemy near and no hits")
-	await _wait(1.15)
+	await _wait(2.15)
 	_check(is_equal_approx(devourer.souls, 3.0), "Burnout left %s souls, not 3" % devourer.souls)
 	hopper.queue_free()
 	await _wait(1.2)
@@ -212,29 +215,29 @@ func _check_souls() -> void:
 	devourer.take_damage(10.0, Vector2(100.0, 0.0))
 	await _wait(0.05)
 	_check(is_equal_approx(devourer.souls, 2.0), "A hit did not knock a soul out (%s left)" % devourer.souls)
-	_check(_count(NelvarSoul) == 1, "The knocked-out soul is not on the ground")
-	# It walks over to the soul (it may have landed out of the pull's reach).
-	await _wait(0.4)
+	_check(_count(NelvarSoul) == 1, "The knocked-out soul did not fly out")
+	# It goes out at once: walking over to where it flew gives nothing back.
 	for soul in _world.get_children().filter(func(node: Node) -> bool: return node is NelvarSoul):
 		devourer.global_position = (soul as Node2D).global_position
-	await _wait(0.6)
-	_check(is_equal_approx(devourer.souls, 3.0), "The knocked-out soul was not taken back (%s)" % devourer.souls)
+	await _wait(0.5)
+	_check(_count(NelvarSoul) == 0, "The knocked-out soul did not go out")
+	_check(is_equal_approx(devourer.souls, 2.0), "The knocked-out soul was taken back (%s)" % devourer.souls)
 
 
-# Its own mutations (GDD §3.5) change its abilities and souls; it heals for kills by itself.
+# Its own mutations (GDD §3.5) change its abilities and souls; a kill does not heal it by itself.
 func _check_mutations() -> void:
 	var devourer := _devourer()
 	await _wait(0.05)
 	devourer.health = 50.0
 	devourer.register_kill()
-	_check(is_equal_approx(devourer.health, 50.0 + NelvarSoulDevourer.KILL_HEAL), "No innate heal for a kill")
+	_check(is_equal_approx(devourer.health, 50.0), "A kill healed it by itself (%s)" % devourer.health)
 	devourer.stats.set_source(&"test", [
 		{"stat": &"swipe_cooldown", "percent": -50.0}, {"stat": &"dash_distance", "percent": 100.0},
 		{"stat": &"brand_cooldown", "percent": 50.0}, {"stat": &"exodus_rays", "flat": 10.0},
 		{"stat": &"soul_power", "percent": 100.0}, {"stat": &"soul_heal", "percent": 100.0},
 		{"stat": &"souls_lost", "flat": 1.0}, {"stat": &"burnout_delay", "percent": -50.0}])
 	devourer.souls = 10.0
-	_check(is_equal_approx(devourer.attack_damage(100.0), devourer.base_damage() * 1.2),
+	_check(is_equal_approx(devourer.attack_damage(100.0), devourer.base_damage() * 1.1),
 		"Soul power did not double the souls' damage")
 	devourer.kit.try_swipe()
 	_check(is_equal_approx(devourer.kit.get("_cooldowns")[&"swipe"], devourer.kit.swipe_cooldown * 0.5),
@@ -266,18 +269,14 @@ func _check_melee() -> void:
 	devourer.souls = 5.0
 	var health := devourer.health
 	devourer.take_damage(10.0, Vector2(100.0, 0.0))
-	_check(is_equal_approx(health - devourer.health, 8.0), "Armor let %s of 10 through, not 8" % (health - devourer.health))
+	_check(is_equal_approx(health - devourer.health, 9.0), "Armor let %s of 10 through, not 9" % (health - devourer.health))
 	devourer.set("_invulnerability_left", 0.0)
 	devourer.take_damage(10.0, Vector2(100.0, 0.0))
 	_check(is_equal_approx(devourer.souls, 4.0), "Two quick hits knocked out %s souls, not 1" % (5.0 - devourer.souls))
 	health = devourer.health
-	# It walks over to the soul (it may have landed out of the pull's reach).
-	await _wait(0.4)
-	for soul in _world.get_children().filter(func(node: Node) -> bool: return node is NelvarSoul):
-		devourer.global_position = (soul as Node2D).global_position
-	await _wait(0.6)
-	_check(is_equal_approx(devourer.souls, 5.0) and is_equal_approx(devourer.health - health, NelvarSoulDevourer.SOUL_HEAL),
-		"Taking the soul back gave %s souls and %s health" % [devourer.souls, devourer.health - health])
+	devourer.absorb_soul(0.0, NelvarSoulDevourer.SOUL_HEAL)
+	_check(is_equal_approx(devourer.health - health, NelvarSoulDevourer.SOUL_HEAL),
+		"A soul in the chest healed %s, not %s" % [devourer.health - health, NelvarSoulDevourer.SOUL_HEAL])
 
 	# A Hopper sitting under it does not hurt.
 	var sitting := _hopper(Vector2(0.0, 0.0))

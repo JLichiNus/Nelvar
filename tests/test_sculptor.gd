@@ -170,6 +170,16 @@ func _check_fault() -> void:
 	_check(is_equal_approx(wave_hit.health, 1000.0 - wave),
 		"The wave along the crack did %s, not %s" % [1000.0 - wave_hit.health, wave])
 
+	# Молот не взрывает дугу прошлого удара: обе трещины лежат.
+	sculptor = _sculptor()
+	kit = sculptor.kit
+	kit.try_hammer()
+	await _wait(kit.hammer_windup + 0.1)
+	sculptor.reset_cooldowns()
+	kit.try_hammer()
+	await _wait(kit.hammer_windup + 0.1)
+	_check(kit.faults().size() == 2, "A hammer blow burst its own last arc (%d cracks lie)" % kit.faults().size())
+
 	# Трещины гаснут, и их не больше предела.
 	for i in kit.fault_limit + 3:
 		var x := 800.0 + i * 100.0
@@ -231,6 +241,11 @@ func _check_roots() -> void:
 	_check(not is_instance_valid(first), "The old row of roots did not wither")
 	_check(_count(NelvarRootRow) == 1, "%d rows of roots on the map" % _count(NelvarRootRow))
 	_check(not caught.is_rooted(), "A Hopper stayed rooted after its row withered")
+	# Ряд увядает сам через roots_duration.
+	var second := sculptor.kit.root_row()
+	await _wait(sculptor.kit.roots_duration + NelvarRootRow.WITHER_TIME)
+	_check(not is_instance_valid(second) and _count(NelvarRootRow) == 0,
+		"The row of roots stood past %s s" % sculptor.kit.roots_duration)
 
 
 func _check_palisade() -> void:
@@ -253,8 +268,10 @@ func _check_palisade() -> void:
 	sculptor.take_damage(10.0)
 	_check(sculptor.health < health, "The Sculptor is not vulnerable in the stance")
 	await _wait(0.45)
-	_check(_dead(inside), "The Palisade did not kill the enemy inside")
-	_check(not _dead(outside), "The Palisade killed past its ring (the ground is squashed)")
+	var spike := sculptor.attack_damage(sculptor.kit.palisade_damage_percent)
+	_check(is_equal_approx(100000.0 - inside.health, spike),
+		"The Palisade did %s to the enemy inside, not %s" % [100000.0 - inside.health, spike])
+	_check(is_equal_approx(outside.health, 100000.0), "The Palisade hit past its ring (the ground is squashed)")
 	_check(sculptor.ability_cooldown_left(&"palisade") > 12.0, "The Palisade has no cooldown")
 	var ring := sculptor.kit.faults()
 	_check(ring.size() == 1 and ring[0].closed, "The Palisade did not lay its ring of crack")

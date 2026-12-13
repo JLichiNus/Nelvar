@@ -54,6 +54,8 @@ enum Cell { LIP, DARK, DEEP, GLOW, CORE }
 var points := PackedVector2Array()
 ## Кольцо: последняя точка соединена с первой.
 var closed := false
+## Кто её положил (&"hammer", &"spikes", &"palisade"): Молот не взрывает трещины Молота.
+var source := &""
 var age := 0.0
 
 ## Ширина щели в каждом изломе (тексели).

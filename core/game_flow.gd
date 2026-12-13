@@ -1,8 +1,8 @@
 extends Node
 ## Autoload: the only place the game changes scenes. «Играть» starts a run (start_run),
 ## a map leads to another (enter), the reality throws the Wanderer on (reject), the
-## console starts the run over (restart), the pause menu and a death go back to the main
-## menu (to_menu).
+## console starts the run over (restart), a death and the end of the ending show the run's
+## summary (finish_run), the pause menu and the summary go back to the main menu (to_menu).
 ##
 ## A change draws a curtain over the screen (it works during the pause too), makes the
 ## next scene, hands a map its visit (NelvarVisit) before it enters the tree, swaps the
@@ -22,6 +22,9 @@ extends Node
 ##
 ## A map opened on its own (F6) adopts itself (adopt()): it gets its music and its death
 ## goes back to the menu, as in a run.
+##
+## The run's clock (NelvarRunState.add_time()) runs here, while a map is played: not under
+## the pause, a curtain or the tear, and not after the player's death.
 
 ## The map is fully built and running.
 signal location_activated(location: NelvarLocation)
@@ -30,12 +33,16 @@ signal location_activated(location: NelvarLocation)
 signal change_failed
 
 const MENU_SCENE := "res://ui/main_menu/main_menu.tscn"
-## Seconds between a death and the main menu (a death screen will take this place).
+const SUMMARY_SCENE := "res://ui/run_summary/run_summary.tscn"
+## Seconds between a death and the run's summary.
 const DEATH_DELAY := 1.5
 ## Over the curtain: the developer console (120) and the display overlay (126+).
 const CURTAIN_LAYER := 110
 ## The tear of the Rejection: over the world (its layers go up to 2), under the HUD (4).
 const TEAR_LAYER := 3
+## A map's interface (the HUD, the mutations, the boss's bar) is on this layer and above:
+## the last frame kept for the summary is taken without it.
+const INTERFACE_LAYER := 4
 const COVER_TIME := 0.25
 const REVEAL_TIME := 0.35
 
@@ -49,6 +56,10 @@ var busy: bool:
 		return _busy
 
 var _busy := false
+## The seed and the map the next start_run() takes, once (the console's /seed and /start
+## on the Wanderer choice, in a modified run); -1 and empty: none, the run picks its own.
+var chosen_seed := -1
+var chosen_start := StringName()
 ## The player whose death is watched and _on_player_died bound to its scene.
 var _watched: NelvarPlayer
 var _death_watch := Callable()
@@ -86,17 +97,35 @@ func _ready() -> void:
 	add_child(_tear)
 
 
-## «Играть»: a new run (seeded from `--seed` or at random) on `start` or, if null, on the
-## developer start or the map the run's seed picks among the random starts. The run plays
-## the Wanderer chosen on the main menu (GameSettings.wanderer).
-func start_run(start: NelvarLocationDef = null) -> bool:
-	var next_run := NelvarRunState.create(NelvarRunState.pick_seed())
-	next_run.wanderer = GameSettings.wanderer
+func _process(delta: float) -> void:
+	if _busy or run == null or not is_instance_valid(location) or get_tree().paused:
+		return
+	if location.visit == null or location.visit.run != run:
+		return
+	var player := location.player
+	if is_instance_valid(player) and not player.is_dead():
+		run.add_time(delta)
+
+
+## «Играть»: a new run (seeded with `chosen_seed`, from `--seed` or at random) on `start`
+## or, if null, on `chosen_start` or the map the run's seed picks among the random
+## starts. The run plays `wanderer` (the summary's «Ещё раз»: the one of the run just over)
+## or, if empty, the one chosen on the main menu (GameSettings.wanderer).
+func start_run(start: NelvarLocationDef = null, wanderer: StringName = &"") -> bool:
+	# Only a modified run starts where and with what seed it chose (GameMode).
+	var run_seed := chosen_seed if chosen_seed >= 0 and GameMode.modified \
+		else NelvarRunState.pick_seed()
+	var next_run := NelvarRunState.create(run_seed)
+	next_run.wanderer = wanderer if NelvarWanderers.has(wanderer) else GameSettings.wanderer
 	if start == null:
-		# Public builds ignore the saved developer start.
-		var dev_start := GameSettings.dev_start if OS.is_debug_build() else StringName()
-		start = NelvarLocations.catalog().start_location(dev_start, next_run.start_rng())
-	return _go_to(next_run, start, NelvarVisit.START)
+		var chosen := chosen_start if GameMode.modified else StringName()
+		start = NelvarLocations.catalog().start_location(chosen, next_run.start_rng())
+	if not _go_to(next_run, start, NelvarVisit.START):
+		return false
+	# Taken: the choice is for one run; a start refused keeps it.
+	chosen_seed = -1
+	chosen_start = StringName()
+	return true
 
 
 ## The run goes on to map `id`, coming in at `entry`.
@@ -212,14 +241,14 @@ func reject(map: NelvarLocation) -> bool:
 
 
 ## /restart: a new run of the same Wanderer on the map being played; a scene that is no
-## map (the combat arena, watch()) is made again.
+## map (the combat arena, watch()) is made again. Not from the main menu or a summary.
 func restart() -> bool:
 	if location != null and location.visit != null and location.visit.location != null:
 		var next_run := NelvarRunState.create(NelvarRunState.pick_seed())
 		next_run.wanderer = location.visit.run.wanderer
 		return _go_to(next_run, location.visit.location, NelvarVisit.START)
 	var scene := get_tree().current_scene
-	if _busy or scene == null or scene.scene_file_path.is_empty() or scene.scene_file_path == MENU_SCENE:
+	if _busy or scene == null or scene.scene_file_path in ["", MENU_SCENE, SUMMARY_SCENE]:
 		return false
 	_busy = true
 	_drop_preview()
@@ -234,6 +263,23 @@ func to_menu() -> bool:
 	_busy = true
 	_drop_preview()
 	_change_to_menu()
+	return true
+
+
+## The run is over: lost (a death) or won (the ending played out). The last frame of the
+## game is kept and the run's summary (NelvarRunSummary) comes up over it, under the
+## curtain; the run is no longer going. With no run (a map or the arena opened on its own)
+## it is the main menu.
+func finish_run(won: bool) -> bool:
+	if _busy:
+		return false
+	if run == null:
+		return to_menu()
+	_busy = true
+	_drop_preview()
+	var finished := run
+	finished.close_visit()
+	_change_to_summary(finished, won)
 	return true
 
 
@@ -364,7 +410,45 @@ func _change_to_menu() -> void:
 	await _cover()
 	await _change_to_file(MENU_SCENE, func() -> void:
 		run = null
+		# Back in the main menu: the run's mode is over (GameMode).
+		GameMode.reset()
 		GameMusic.stop())
+
+
+func _change_to_summary(finished: NelvarRunState, won: bool) -> void:
+	var frame := await _last_frame()
+	await _cover()
+	var packed := load(SUMMARY_SCENE) as PackedScene
+	var summary := packed.instantiate() as NelvarRunSummary if packed != null else null
+	if summary == null:
+		push_error("GameFlow: no summary can be made from %s" % SUMMARY_SCENE)
+		# The run is over all the same: the main menu instead.
+		await _change_to_file(MENU_SCENE, func() -> void:
+			run = null
+			GameMode.reset()
+			GameMusic.stop())
+		return
+	summary.setup(finished, won, frame)
+	await _change_to_node(summary, func() -> void:
+		run = null
+		GameMusic.stop())
+
+
+## The next frame of the world, kept as a picture without the map's interface; null where
+## nothing is drawn (headless).
+func _last_frame() -> Texture2D:
+	if DisplayServer.get_name() == "headless":
+		return null
+	var scene := get_tree().current_scene
+	if scene != null:
+		for layer: CanvasLayer in scene.find_children("*", "CanvasLayer", true, false):
+			if layer.layer >= INTERFACE_LAYER:
+				layer.visible = false
+	await RenderingServer.frame_post_draw
+	var image := get_viewport().get_texture().get_image()
+	if image == null or image.is_empty():
+		return null
+	return ImageTexture.create_from_image(image)
 
 
 ## A scene that is no map (the combat arena) made again.
@@ -382,6 +466,12 @@ func _change_to_file(path: String, swapped := Callable()) -> bool:
 		push_error("GameFlow: no scene can be made from %s" % path)
 		await _fail()
 		return false
+	return await _change_to_node(next, swapped)
+
+
+## Under the curtain: `next` replaces the current scene (then `swapped` runs), the curtain
+## lifts.
+func _change_to_node(next: Node, swapped := Callable()) -> bool:
 	if not _swap(next):
 		await _fail()
 		return false
@@ -456,12 +546,12 @@ func _leave_location() -> void:
 	location = null
 
 
-## A death: after DEATH_DELAY real seconds (paused with the game), back to the menu — unless that
-## scene is not the one played any more.
+## A death: after DEATH_DELAY real seconds (paused with the game), the run's summary — unless
+## that scene is not the one played any more.
 func _on_player_died(scene: Node) -> void:
 	get_tree().create_timer(DEATH_DELAY, false, false, true).timeout.connect(func() -> void:
 		if is_instance_valid(scene) and get_tree().current_scene == scene:
-			to_menu())
+			finish_run(false))
 
 
 ## The curtain comes down and the game stops under it.

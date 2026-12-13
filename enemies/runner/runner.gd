@@ -9,6 +9,7 @@ extends NelvarEnemy
 ##    player and turns light when the aim locks, just before the dash.
 ## 2. Dash: straight along the arrow, fast, hurting more than at a walk.
 ## 3. A miss ends in a skid and a moment out of breath — the time to hit it.
+##    A tempered Runner can plant its feet and wind up once more before skidding.
 ##    Running into a trunk or a rock stuns it (stars over its head), and so
 ##    does an RMB wave that catches it crouching or dashing.
 ##
@@ -18,13 +19,6 @@ extends NelvarEnemy
 ##
 ## Slower than a walking player, so it can be kited, but it catches up when
 ## the player stops to fight.
-##
-## On a late map (is_late()) a dash that ran its course (no trunk, no wave) is now and
-## then followed at once by a second (double_dash_*): a shorter windup, the arrow drawn
-## anew doubled and in another colour, locked aim_lock_time before as usual. None when the
-## player is past dash_range_max, it is over a drop, or it was stunned. A wave or
-## compression in the second windup breaks it off like the first; after a double the
-## next dash waits longer.
 
 const TRAIL_SCRIPT := preload("res://fx/wind_projectile_trail.gd")
 const DUST_SCRIPT := preload("res://enemies/runner/runner_dust.gd")
@@ -33,6 +27,8 @@ const DUST_SCRIPT := preload("res://enemies/runner/runner_dust.gd")
 const CANVAS := Vector2i(24, 22)
 const ORIGIN := Vector2(11.5, 14.5)
 const GROUND_ROW := 20
+## The second arrow needs time to read even if its export is tuned down.
+const MIN_SECOND_WINDUP := 0.35
 ## Angles tried, in turn, to get round a trunk when chasing (radians).
 const STEER_ANGLES: Array[float] = [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.3, -2.3]
 
@@ -63,6 +59,8 @@ enum Eye { OPEN, BLINK, FOCUS, DIZZY }
 @export var dash_range_min: float = 160.0
 @export var dash_range_max: float = 390.0
 @export var windup_duration: float = 0.6
+## A shorter tell keeps the follow-up quick while giving the player time to step aside.
+@export var second_windup_duration: float = 0.45
 ## The arrow stops following the player this long before the dash.
 @export var aim_lock_time: float = 0.18
 @export var aim_turn_speed: float = 6.0
@@ -74,15 +72,6 @@ enum Eye { OPEN, BLINK, FOCUS, DIZZY }
 @export var bonk_stun: float = 1.4
 @export var knock_stun: float = 0.9
 @export var bonk_bounce: float = 220.0
-
-@export_category("Double dash")
-## On a late map: the chance a dash that ran its course is followed by a second…
-@export var double_dash_chance: float = 0.5
-## …after a windup this long (the first's is windup_duration)…
-@export var double_windup: float = 0.35
-## …and the pause before the next dash after a double is this many times the usual.
-@export var double_cooldown_scale: float = 1.5
-@export var double_telegraph_color := Color(1.0, 0.25, 0.35, 0.9)
 
 @export_category("Visual")
 ## The art (NelvarRunnerArt) is painted in these.
@@ -118,6 +107,8 @@ static var _pack: Array[NelvarRunner] = []
 
 var _state := State.CHASE
 var _state_time := 0.0
+var _active_windup_duration := 0.0
+var _second_dash := false
 var _dash_cooldown_left := 0.0
 var _dash_dir := Vector2.RIGHT
 var _move_velocity := Vector2.ZERO
@@ -135,10 +126,6 @@ var _trail: NelvarWindProjectileTrail
 var _dust: NelvarRunnerDust
 ## Gone off a brink (fall()): it dies going down, not with a puff of feathers.
 var _fell := false
-## The windup or dash going on is the second of a double (late maps).
-var _second_dash := false
-## How long the windup going on lasts (the arrow grows over it).
-var _windup_length := 0.0
 
 @onready var shadow_sprite: Sprite2D = $Shadow/Sprite
 @onready var legs: Sprite2D = $Visual/Legs
@@ -209,7 +196,7 @@ func _physics_process(delta: float) -> void:
 	# В корнях ноги не идут: только атаки с места.
 	if is_rooted():
 		_move_velocity = Vector2.ZERO
-	velocity = _move_velocity + _knockback_velocity
+	velocity = _move_velocity * cold_scale * pace + _knockback_velocity
 	move_and_slide()
 	_check_collisions()
 	_settle_knockback(delta)
@@ -330,20 +317,21 @@ func _steer(direction: Vector2) -> Vector2:
 	return direction
 
 
-func _can_dash() -> bool:
-	if _dash_cooldown_left > 0.0 or not _player_alive() or is_rooted():
+func _can_dash(second: bool = false) -> bool:
+	if (not second and _dash_cooldown_left > 0.0) or not _player_alive() or is_rooted():
 		return false
 	var to_player := _player.global_position - _ground()
 	var distance := to_player.length()
 	if distance < dash_range_min or distance > dash_range_max:
 		return false
-	# Only with a clear run: no trunk or rock between it and the player.
-	return not test_move(global_transform, to_player * 0.9)
+	# The follow-up checks all the way to the player from where the first dash ended.
+	return not test_move(global_transform, to_player if second else to_player * 0.9)
 
 
-func _start_windup(length: float = windup_duration) -> void:
-	_windup_length = length
-	_enter(State.WINDUP, length)
+func _start_windup(second: bool = false) -> void:
+	_second_dash = second
+	_active_windup_duration = maxf(second_windup_duration, MIN_SECOND_WINDUP) if second else windup_duration
+	_enter(State.WINDUP, _active_windup_duration)
 	_dash_dir = (_player.global_position - _ground()).normalized()
 	_facing = signf(_dash_dir.x) if absf(_dash_dir.x) > 0.05 else _facing
 	_move_velocity = _move_velocity * 0.3
@@ -394,29 +382,20 @@ func _update_dash(_delta: float) -> void:
 	_move_velocity = _dash_dir * dash_speed
 	if is_instance_valid(_trail):
 		_trail.follow(global_position + Vector2(0.0, -6.0), _dash_dir)
-	if _state_time <= 0.0:
-		if _can_double():
-			_release_trail()
-			contact_damage = walk_contact_damage
-			_second_dash = true
-			_start_windup(double_windup)
-		else:
-			_start_skid()
-
-
-## A dash just run out may be followed by a second: a late map, the luck, the player
-## within dash_range_max, firm ground under it (not out over the sky).
-func _can_double() -> bool:
-	if _second_dash or not is_late() or is_rooted() or not _player_alive():
-		return false
-	if ground != null and ground.fall_at(_ground()) != NelvarGround.NO_DROP:
-		return false
-	if _player.global_position.distance_to(_ground()) > dash_range_max:
-		return false
-	return randf() < double_dash_chance
+	if _state_time > 0.0:
+		return
+	if tempered and not _second_dash and _can_dash(true):
+		# Plant the feet so the second arrow shows where the next dash will start.
+		_release_trail()
+		_move_velocity = Vector2.ZERO
+		contact_damage = walk_contact_damage
+		_start_windup(true)
+	else:
+		_start_skid()
 
 
 func _start_skid() -> void:
+	_second_dash = false
 	_release_trail()
 	_enter(State.SKID, skid_duration)
 	contact_damage = walk_contact_damage
@@ -434,9 +413,6 @@ func _update_skid(delta: float) -> void:
 	if _state_time <= 0.0:
 		_enter(State.RECOVER, recover_duration)
 		_dash_cooldown_left = randf_range(dash_cooldown.x, dash_cooldown.y)
-		if _second_dash:
-			_second_dash = false
-			_dash_cooldown_left *= double_cooldown_scale
 
 
 func _end_pause() -> void:
@@ -538,7 +514,7 @@ func _update_look(delta: float) -> void:
 		State.WINDUP:
 			pose = Pose.CROUCH
 			eye = Eye.FOCUS
-			if _state_time < _windup_length * 0.4:
+			if _state_time < _active_windup_duration * 0.4:
 				shake = 1.0 if int(_anim_time * 30.0) % 2 == 0 else -1.0
 		State.DASH:
 			pose = Pose.DASH
@@ -582,25 +558,19 @@ func _set_look(pose: Pose, eye: Eye) -> void:
 func _draw() -> void:
 	if is_dead() or _state != State.WINDUP:
 		return
-	var progress := 1.0 - clampf(_state_time / maxf(_windup_length, 0.01), 0.0, 1.0)
+	var progress := 1.0 - clampf(_state_time / maxf(_active_windup_duration, 0.01), 0.0, 1.0)
 	var locked := _state_time <= aim_lock_time
 	var color := telegraph_lock_color if locked else telegraph_color
-	if _second_dash and not locked:
-		color = double_telegraph_color
 	color.a *= lerpf(0.35, 1.0, progress)
 	var length := dash_speed * dash_duration * minf(1.0, progress * 1.6)
 	var texel := float(pixel_size)
 	var start := Vector2(0.0, _feet_height())
 	var march := fmod(_anim_time * 90.0, 15.0)
-	# The second of a double: two rows of dashes side by side.
-	var rows := PackedFloat32Array([-1.5, 1.5] if _second_dash else [0.0])
-	var across := _dash_dir.orthogonal() * texel
 	var d := 16.0 + march
 	while d < length - 6.0:
-		for row in rows:
-			for k in 3:
-				var at := start + _dash_dir * (d + k * texel) + across * row
-				draw_rect(Rect2((at / texel).floor() * texel, Vector2(texel, texel)), color)
+		for k in 3:
+			var at := start + _dash_dir * (d + k * texel)
+			draw_rect(Rect2((at / texel).floor() * texel, Vector2(texel, texel)), color)
 		d += 15.0
 	if length > 30.0:
 		# The head: a small chevron.

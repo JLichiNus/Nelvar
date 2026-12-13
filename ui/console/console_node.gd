@@ -22,6 +22,10 @@ var handler := Callable()
 var source := Callable()
 var min_value := -INF
 var max_value := INF
+## A command's first word only: where the command may be typed
+## (NelvarCommandTree.Place flags) and whether a standard run may run it (GameMode).
+var places := NelvarCommandTree.Place.RUN
+var open_to_all := false
 
 
 static func literal(word: String, explanation: String = "") -> NelvarConsoleNode:
@@ -71,6 +75,20 @@ func then(child: NelvarConsoleNode, more: Array = []) -> NelvarConsoleNode:
 ## The command may end at this node and runs `callable`.
 func runs(callable: Callable) -> NelvarConsoleNode:
 	handler = callable
+	return self
+
+
+## A command's first word: the command may be typed at `where` (NelvarCommandTree.Place
+## flags) instead of only in a run; returns self.
+func used_at(where: int) -> NelvarConsoleNode:
+	places = where
+	return self
+
+
+## A command's first word: a standard run may run it too (the console is otherwise
+## locked for it); returns self.
+func for_everyone() -> NelvarConsoleNode:
+	open_to_all = true
 	return self
 
 

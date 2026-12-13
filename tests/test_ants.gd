@@ -256,7 +256,7 @@ func _check_soldier() -> void:
 	spawner.enemy_kinds = [kind]
 	spawner.player = player
 	spawner.auto_start = false
-	spawner.location_number = 3
+	spawner.threat = 3
 	spawner.spawn_area = Rect2(0, 0, 400, 400)
 	spawner.min_distance_from_player = 0.0
 	_world.add_child(spawner)

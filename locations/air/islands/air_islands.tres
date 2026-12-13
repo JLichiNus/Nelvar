@@ -10,5 +10,3 @@ reality = ExtResource("2")
 title = "ВОЗДУХ · ОСТРОВА"
 scene = "res://locations/air/islands/islands.tscn"
 random_start = true
-dev_label = "Запускать игру в Воздухе"
-dev_hint = "«Играть» откроет острова над облаками вместо случайной карты"

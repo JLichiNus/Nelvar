@@ -22,10 +22,10 @@ func random_starts() -> Array[NelvarLocationDef]:
 	return result
 
 
-## Where «Играть» opens: the developer start `dev_start` if it names a map, else one of
+## Where «Играть» opens: `chosen_id` (the console's /start) if it names a map, else one of
 ## random_starts(), picked with `rng` (the run's, NelvarRunState.start_rng()) or at random.
-func start_location(dev_start: StringName = &"", rng: RandomNumberGenerator = null) -> NelvarLocationDef:
-	var chosen := find(dev_start) if not dev_start.is_empty() else null
+func start_location(chosen_id: StringName = &"", rng: RandomNumberGenerator = null) -> NelvarLocationDef:
+	var chosen := find(chosen_id) if not chosen_id.is_empty() else null
 	if chosen != null:
 		return chosen
 	var starts := random_starts()

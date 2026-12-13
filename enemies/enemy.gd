@@ -2,7 +2,7 @@
 class_name NelvarEnemy
 extends CharacterBody2D
 ## What every enemy has: health, a hit (a flash and a cry), knockback, the hold of R
-## compression, the Sculptor's roots, death and the fall into a drop. A concrete enemy (NelvarHopper,
+## compression, the Sculptor's roots, the Frostbound's cold, death and the fall into a drop. A concrete enemy (NelvarHopper,
 ## NelvarRunner, NelvarWhistler) adds only how it moves, attacks and looks, through the
 ## hooks at the end; it calls super() first in its _ready.
 ##
@@ -61,6 +61,17 @@ var location_number := 0
 ## The map number from which its late moves open (GDD §6.2).
 var late_from := LATE_FROM
 var health: float
+## Отвергнутое (NelvarEnemyMutations, GDD §3.5): what the cards the player passed over made
+## of it. Its attacks hurt damage_scale times as much (hit_damage()); a concrete enemy
+## multiplies its walk, dash, jump or shots by pace. Health goes into max_health.
+var damage_scale := 1.0
+var pace := 1.0
+## A tempered one (GDD §6.2): on the later threat steps the spawner sets it before the
+## enemy enters the tree, for a kind with a tempered move (NelvarEnemyKind.tempered_move).
+## The concrete enemy then has one more move and looks different from half a screen away.
+var tempered := false
+## max_health as the scene sets it, before the cards.
+var _base_max_health := 0.0
 var _dead := false
 ## Held still by anything (compression or a web): the longer of the two. The enemies read
 ## this one; _count_hold() counts both down.
@@ -73,6 +84,9 @@ var _unsnared_frame := -1000000
 ## Physics time (seconds) till which the Sculptor's roots hold it (apply_root()).
 var _rooted_until := -INF
 var _knockback_velocity := Vector2.ZERO
+## The Frostbound's cold (NelvarChill, GDD §2.5.2): the share of its own speed it keeps. A
+## concrete enemy multiplies its walk, dash or jump by it (not the pushes).
+var cold_scale := 1.0
 ## 0..1 while it appears (play_spawn_animation): the look scales with it.
 var _appear := 1.0
 var _last_hurt_sound := -INF
@@ -100,7 +114,9 @@ static var _ground_group_count := -1
 
 
 func _ready() -> void:
+	_base_max_health = max_health
 	health = max_health
+	_take_mutations()
 	if hurt_sound != null:
 		hurt_sound.stream = hurt_stream
 
@@ -137,6 +153,24 @@ static func _ground_still() -> bool:
 
 
 # --- public: what attacks, hazards and the spawner call -----------------------
+
+## What its attack does to the player now: contact_damage, made stronger or weaker by
+## the cards it got (the player's hurtbox reads it).
+func hit_damage() -> float:
+	return contact_damage * damage_scale
+
+
+## Отвергнутое: takes `factors` ({health, damage, speed}, NelvarMutationDirector.
+## enemy_factors()); a wounded one keeps the share of health it had.
+func apply_mutations(factors: Dictionary) -> void:
+	if _dead:
+		return
+	var share := health / max_health if max_health > 0.0 else 1.0
+	max_health = _base_max_health * float(factors.get(&"health", 1.0))
+	health = max_health * share
+	damage_scale = float(factors.get(&"damage", 1.0))
+	pace = float(factors.get(&"speed", 1.0))
+
 
 ## `from`: where the hit came from (a shot's last point, the player who cast a wave);
 ## INF — from every side (a fall, compression), which no guard turns aside. An enemy
@@ -244,6 +278,14 @@ func is_rooted() -> bool:
 	return not _dead and _physics_now() < _rooted_until
 
 
+## The hold ends now (the Frostbound shatters the ice it was frozen in): the compression's
+## hold (apply_hold); a web holds on.
+func release_hold() -> void:
+	if _squeeze_left > 0.0:
+		_squeeze_left = minf(_squeeze_left, 0.001)
+		_hold_left = maxf(_squeeze_left, _snare_left)
+
+
 func play_spawn_animation(duration: float) -> void:
 	if _dead or duration <= 0.0:
 		return
@@ -339,6 +381,17 @@ func _count_hold(delta: float) -> bool:
 ## Seconds of physics time: the roots' clock stands still on pause.
 static func _physics_now() -> float:
 	return float(Engine.get_physics_frames()) / Engine.physics_ticks_per_second
+
+
+## Takes the cards the enemies got so far (Отвергнутое) from the player's mutations; the
+## director hands the later ones to every living enemy itself.
+func _take_mutations() -> void:
+	_seek_player()
+	if _player == null:
+		return
+	var director := _player.get_node_or_null(^"Mutations") as NelvarMutationDirector
+	if director != null:
+		apply_mutations(director.enemy_factors())
 
 
 ## Finds the player when it has none (or it is gone).

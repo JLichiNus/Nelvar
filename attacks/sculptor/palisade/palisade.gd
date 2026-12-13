@@ -3,7 +3,8 @@ extends Node2D
 ## Частокол (R, GDD §2.4.3): Ваятель встаёт в стойку на STANCE секунд — неподвижен и
 ## уязвим, по земле от него трещинами расходится кольцо радиуса. Потом он бьёт кулаками в
 ## землю, и под каждым врагом внутри кольца (не за стеной) из земли вырывается огромный
-## шип и убивает его. Под Единственным — BOSS_SPIKES шипов разом, каждый с уроном
+## шип и ранит его на damage (сейчас это убивает любого обычного врага, но не того, чьё
+## здоровье выросло). Под Единственным — BOSS_SPIKES шипов разом, каждый с уроном
 ## boss_damage. Пузыри Свистуна шипы лопают.
 ##
 ## Кольцо — эллипс на земле (радиусы radii: на экране вдвое ниже, чем шире, как все следы
@@ -35,6 +36,7 @@ const SINK := 0.3
 var _sculptor: NelvarSculptor
 var _world: Node
 var _radii := Vector2(380.0, 190.0)
+var _damage := 0.0
 var _boss_damage := 0.0
 var _stance := 0.6
 var _age := 0.0
@@ -54,11 +56,13 @@ static func targets(world: World2D, at: Vector2, radii: Vector2, mask: int) -> A
 
 
 ## The stance begins at the Sculptor's feet; the spikes go up after `stance` seconds.
-func begin(sculptor: NelvarSculptor, world: Node, radius: float, stance: float, boss_damage: float) -> void:
+func begin(sculptor: NelvarSculptor, world: Node, radius: float, stance: float, damage: float,
+		boss_damage: float) -> void:
 	_sculptor = sculptor
 	_world = world
 	_radii = Vector2(radius, radius * 0.5)
 	_stance = stance
+	_damage = damage
 	_boss_damage = boss_damage
 	world.add_child(self)
 	global_position = sculptor.global_position
@@ -141,8 +145,7 @@ func _release() -> void:
 			if enemy.is_dead():
 				continue
 			_raise(enemy.global_position)
-			# Убивает сразу, сколько бы здоровья ни было.
-			enemy.take_damage(maxf(enemy.health, 0.0) + NelvarEnemy.LETHAL_DAMAGE)
+			enemy.take_damage(_damage)
 			count += 1
 		else:
 			# Пузыри и прочее, что можно ударить: лопаются.

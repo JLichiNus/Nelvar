@@ -21,13 +21,13 @@ const OPEN_WAIT_MS := 2000
 
 ## What a settings file holds, as GameSettings keeps it.
 const SAVED: Array[String] = [
-	"show_info_panel", "dev_start", "damage_vignette", "damage_vignette_directional",
+	"show_info_panel", "damage_vignette", "damage_vignette_directional",
 	"volumes", "mute_music_in_background", "pause_on_focus_loss", "max_fps", "vsync",
 	"window_mode", "background_fps", "brightness", "show_fps",
 ]
 ## The settings without a file (window_mode 1: BORDERLESS).
 const DEFAULTS := {
-	"show_info_panel": false, "dev_start": &"", "damage_vignette": 0.7,
+	"show_info_panel": false, "damage_vignette": 0.7,
 	"damage_vignette_directional": false,
 	"volumes": {&"Master": 1.0, &"Music": 1.0, &"SFX": 1.0},
 	"mute_music_in_background": false, "pause_on_focus_loss": true, "max_fps": 0,
@@ -147,7 +147,6 @@ func _check_defaults() -> void:
 func _check_round_trip() -> void:
 	var settings := _launch("[dev]\nstart_on_ice2=true\n[hud]\ndamage_vignette_level=2\n[mods]\nkeep=5\n")
 	settings.set_show_info_panel(true)
-	settings.set_dev_start(&"fire_crater")
 	settings.set_damage_vignette(0.3)
 	settings.set_damage_vignette_directional(true)
 	settings.set_volume(&"Master", 0.5)
@@ -167,8 +166,8 @@ func _check_round_trip() -> void:
 	_quit(settings)
 	var saved := _saved_file()
 	_check(saved.get_value("mods", "keep", 0) == 5, "Saving dropped a section it does not know")
-	_check(not saved.has_section_key("dev", "start_on_ice2")
-		and not saved.has_section_key("hud", "damage_vignette_level"), "Saving kept the old keys")
+	_check(not saved.has_section("dev") and not saved.has_section_key("hud", "damage_vignette_level"),
+		"Saving kept the old keys or the gone developer menu")
 	settings = _launch(FileAccess.get_file_as_string(_file))
 	var loaded := _snapshot(settings)
 	for key in SAVED:
@@ -177,21 +176,13 @@ func _check_round_trip() -> void:
 	_quit(settings)
 
 
-## Files from before the map catalog and the vignette strength.
+## Files from before the vignette strength, and with the gone developer menu's section.
 func _check_legacy() -> void:
-	var settings := _launch("[dev]\nstart_in_air=false\nstart_in_fire2=true\nstart_on_ice2=true\n"
+	var settings := _launch("[dev]\nstart_in_air=false\nstart_in_fire2=true\nstart=\"void\"\n"
 		+ "[hud]\ndamage_vignette_level=1\n")
-	_check(settings.dev_start == &"fire_crater", "The first old start flag that is on was not taken: %s"
-		% settings.dev_start)
 	_check(_same(settings.damage_vignette, 0.4), "An old vignette level did not carry over: %s"
 		% settings.damage_vignette)
-	_quit(settings)
-	settings = _launch("[dev]\nstart_on_earth=true\nstart_on_ice2=true\n")
-	_check(settings.dev_start.is_empty(), "The flag of a removed map started somewhere: %s"
-		% settings.dev_start)
-	_quit(settings)
-	settings = _launch("[dev]\nstart=\"void\"\nstart_on_ice2=true\n")
-	_check(settings.dev_start == &"void", "An old start flag won over the saved start")
+	_check(settings.get("dev_start") == null, "The developer start is still a setting")
 	_quit(settings)
 
 
@@ -215,11 +206,8 @@ func _check_bad_values() -> void:
 		"Volumes out of 0..1 were not clamped: %s" % settings.volumes)
 	_quit(settings)
 	# Values of the wrong kind: the default, not 0 and not a stopped loading.
-	settings = _launch("[dev]\nstart=5\nstart_in_void=\"yes\"\nstart_in_air=true\n"
-		+ "[hud]\ndamage_vignette=[1]\n[audio]\nmaster=\"loud\"\nmusic=\"0.25\"\n"
+	settings = _launch("[hud]\ndamage_vignette=[1]\n[audio]\nmaster=\"loud\"\nmusic=\"0.25\"\n"
 		+ "[display]\nmax_fps={}\nwindow_mode=\"x\"\nbrightness=null\n")
-	_check(settings.dev_start == &"air_islands", "A start of the wrong kind did not fall to the old flags: %s"
-		% settings.dev_start)
 	_check(_same(settings.volumes, {&"Master": 1.0, &"Music": 0.25, &"SFX": 1.0}),
 		"Volumes as words were not the default (or a number in a string not read): %s" % settings.volumes)
 	_check(_same(settings.damage_vignette, DEFAULTS["damage_vignette"]) and settings.max_fps == 0

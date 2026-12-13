@@ -5,8 +5,8 @@
 [ext_resource type="Script" path="res://ui/location_ui/hud/health_bar.gd" id="health_bar"]
 [ext_resource type="Script" path="res://ui/location_ui/hud/ability_bar.gd" id="ability_bar"]
 [ext_resource type="Script" path="res://ui/location_ui/hud/soul_bar.gd" id="soul_bar"]
-[ext_resource type="Script" path="res://ui/location_ui/hud/momentum_bar.gd" id="momentum_bar"]
 [ext_resource type="Script" path="res://ui/location_ui/hud/level_line.gd" id="level_line"]
+[ext_resource type="Script" path="res://ui/location_ui/hud/modified_mark.gd" id="modified_mark"]
 [ext_resource type="PackedScene" path="res://ui/pause_menu/pause_menu.tscn" id="pause_menu"]
 [ext_resource type="Script" path="res://ui/location_ui/location_cursor.gd" id="location_cursor"]
 [ext_resource type="PackedScene" path="res://ui/mutations/mutation_hud.tscn" id="mutation_hud"]
@@ -94,6 +94,20 @@ grow_vertical = 0
 mouse_filter = 2
 script = ExtResource("health_bar")
 
+[node name="ModifiedMark" type="Control" parent="HUD"]
+visible = false
+layout_mode = 3
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 3.0
+offset_top = -20.0
+offset_right = 21.0
+offset_bottom = -2.0
+grow_vertical = 0
+mouse_filter = 2
+script = ExtResource("modified_mark")
+
 [node name="AbilityBar" type="Control" parent="HUD"]
 layout_mode = 3
 anchors_preset = 3
@@ -122,19 +136,6 @@ offset_bottom = -24.0
 grow_vertical = 0
 mouse_filter = 2
 script = ExtResource("soul_bar")
-
-[node name="MomentumBar" type="Control" parent="HUD"]
-layout_mode = 3
-anchors_preset = 2
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_left = 372.0
-offset_top = -66.0
-offset_right = 756.0
-offset_bottom = -24.0
-grow_vertical = 0
-mouse_filter = 2
-script = ExtResource("momentum_bar")
 
 [node name="LevelLine" type="Control" parent="HUD"]
 layout_mode = 3

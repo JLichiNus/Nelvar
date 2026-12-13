@@ -15,7 +15,8 @@ const FADE_BURST := 4
 @export var speed: float = 900.0
 ## Set by the player at launch from its base damage (primary_damage_percent).
 @export var damage: float = 5.0
-@export var lifetime: float = 2.5
+## Distance the shot flies before it fades out (the same reach as R).
+@export var max_range: float = 650.0
 @export var frame_duration: float = 0.07
 
 ## Enemies the projectile flies through before it stops (mutations).
@@ -31,8 +32,7 @@ var _anim_time := 0.0
 var _visual: Sprite2D
 var _trail: NelvarWindProjectileTrail
 var _finished := false
-
-@onready var lifetime_timer: Timer = $Lifetime
+var _travelled := 0.0
 
 
 func _ready() -> void:
@@ -40,8 +40,6 @@ func _ready() -> void:
 	add_to_group(&"player_shots")
 	body_entered.connect(_on_body_entered)
 	area_entered.connect(_on_area_entered)
-	lifetime_timer.timeout.connect(_finish.bind(FADE_BURST))
-	lifetime_timer.start(lifetime)
 
 
 ## The player's numbers for this shot (NelvarPlayerAttacks), before launch().
@@ -71,11 +69,15 @@ func turn(angle: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	_last_position = global_position
-	global_position += direction * speed * delta
+	var step := minf(speed * delta, max_range - _travelled)
+	global_position += direction * step
+	_travelled += step
 	_anim_time += delta
 	_update_visual()
 	if _trail != null:
 		_trail.follow(global_position, direction)
+	if _travelled >= max_range:
+		_finish(FADE_BURST)
 
 
 func _setup_visual() -> void:

@@ -6,8 +6,6 @@ extends Node
 ## while paused.
 
 signal info_panel_changed(shown: bool)
-## The developer start changed (dev_start; empty: none).
-signal dev_start_changed(id: StringName)
 ## The Wanderer the runs start as changed (wanderer).
 signal wanderer_changed(id: StringName)
 signal damage_vignette_changed()
@@ -30,14 +28,6 @@ static var path := PATH
 ## (tests/support/nelvar_test.gd) before this autoload starts, so a test neither depends
 ## on the player's settings nor changes them.
 static var persist := true
-## Developer start flags of settings saved before the catalog, in the order they were
-## read then, and the maps they stand for; the first alpha maps (earth, fire, ice: git tag
-## alpha-maps) are gone, their flags start nowhere.
-const LEGACY_STARTS := {
-	"start_in_void": &"void", "start_in_air": &"air_islands", "start_on_earth": &"",
-	"start_on_earth2": &"earth_thicket", "start_in_fire": &"", "start_on_ice": &"",
-	"start_in_fire2": &"fire_crater", "start_on_ice2": &"ice_cave",
-}
 
 ## Frame rate cap set by the game, frames per second; 0 is no cap. Separate
 ## from VSync: VSync holds frames to the monitor's refresh, the cap limits
@@ -87,9 +77,6 @@ const LEGACY_VIGNETTE_LEVELS: Array[float] = [0.0, 0.4, 0.7, 1.0]
 var damage_vignette := 0.7
 ## Show only the side of the vignette facing whatever hurt the player.
 var damage_vignette_directional := false
-## Developer menu: «Играть» opens this map (NelvarLocationDef.id in the catalog)
-## instead of a random one; empty: a random one. Public builds ignore it.
-var dev_start := StringName()
 ## The Wanderer chosen last on the main menu's «Играть» (NelvarWanderers): the next run
 ## starts as it, and the choice opens on it.
 var wanderer := NelvarWanderers.AIR
@@ -134,7 +121,6 @@ func _ready() -> void:
 			path, error_string(loaded)])
 	if loaded == OK:
 		show_info_panel = _flag(config, "hud", "show_info_panel", show_info_panel)
-		dev_start = _load_dev_start(config)
 		wanderer = _load_wanderer(config)
 		if config.has_section_key("hud", "damage_vignette"):
 			damage_vignette = _snap_vignette(_number(config, "hud", "damage_vignette", damage_vignette))
@@ -399,16 +385,6 @@ func _apply_window_mode() -> void:
 			window.move_to_center()
 
 
-## Developer menu: «Играть» opens map `id` (empty: a random one; an id the catalog does not
-## know counts as empty there, NelvarLocationCatalog.start_location()).
-func set_dev_start(id: StringName) -> void:
-	if id == dev_start:
-		return
-	dev_start = id
-	_save()
-	dev_start_changed.emit(id)
-
-
 ## The next run starts as Wanderer `id` (NelvarWanderers); an unknown one is ignored.
 func set_wanderer(id: StringName) -> void:
 	if id == wanderer or not NelvarWanderers.has(id):
@@ -424,19 +400,6 @@ static func _load_wanderer(config: ConfigFile) -> StringName:
 	var saved: Variant = config.get_value("game", "wanderer", config.get_value("dev", "wanderer", ""))
 	var id := StringName(saved) if saved is String or saved is StringName else &""
 	return id if NelvarWanderers.has(id) else NelvarWanderers.AIR
-
-
-## The saved developer start. Settings saved before the catalog kept one flag per map;
-## the first of them that is on is taken (they excluded each other).
-static func _load_dev_start(config: ConfigFile) -> StringName:
-	var saved: Variant = config.get_value("dev", "start", "")
-	var id := StringName(saved) if saved is String or saved is StringName else &""
-	if id.is_empty():
-		for key: String in LEGACY_STARTS:
-			if _flag(config, "dev", key, false):
-				id = LEGACY_STARTS[key]
-				break
-	return id
 
 
 func set_damage_vignette(strength: float) -> void:
@@ -516,13 +479,11 @@ func _save() -> void:
 			path, error_string(loaded), aside])
 		config = ConfigFile.new()
 	config.set_value("hud", "show_info_panel", show_info_panel)
-	config.set_value("dev", "start", String(dev_start))
 	config.set_value("game", "wanderer", String(wanderer))
-	if config.has_section_key("dev", "wanderer"):
-		config.erase_section_key("dev", "wanderer")
-	for key: String in LEGACY_STARTS:
-		if config.has_section_key("dev", key):
-			config.erase_section_key("dev", key)
+	# The developer menu is gone (its start is the console's /start, for one run): its
+	# section, the old Wanderer kept there included, goes.
+	if config.has_section("dev"):
+		config.erase_section("dev")
 	config.set_value("hud", "damage_vignette", damage_vignette)
 	if config.has_section_key("hud", "damage_vignette_level"):
 		config.erase_section_key("hud", "damage_vignette_level")

@@ -24,12 +24,11 @@ func _initialize() -> void:
 func _run() -> void:
 	var catalog := NelvarLocations.catalog()
 	_check_catalog(catalog)
-	await _check_dev_start(catalog)
 	await _check_wanderer_choice()
 	for location in catalog.locations:
 		await _check_location(location)
 		await _check_wanderer_swap(location)
-	_finish("%d location checks; the catalog, the developer start, the Wanderer choice and %d maps on the shared frame and interface." % [
+	_finish("%d location checks; the catalog, the chosen start, the Wanderer choice and %d maps on the shared frame and interface." % [
 		_checks, catalog.locations.size()])
 
 
@@ -46,6 +45,8 @@ func _check_location(location: NelvarLocationDef) -> void:
 	_check(_extends(game.get_script(), "res://core/location.gd"), "%s is not a NelvarLocation" % name)
 	_check(game.world_seed == SEED, "%s did not take the seed" % name)
 	_check(game.definition == location, "%s does not point back to its catalog entry" % name)
+	if game.enemy_spawner != null:
+		_check(game.enemy_spawner.threat == 1, "%s: the first visit is threat step %d, not 1" % [name, game.enemy_spawner.threat])
 	var player: NelvarPlayer = game.player
 	var ui = game.ui
 	_check(player != null and ui != null, "%s has no player or no interface" % name)
@@ -53,12 +54,11 @@ func _check_location(location: NelvarLocationDef) -> void:
 		game.queue_free()
 		await process_frame
 		return
-	for widget in [^"HUD/DamageVignette", ^"HUD/HealthBar", ^"HUD/AbilityBar", ^"HUD/SoulBar", ^"HUD/MomentumBar",
+	for widget in [^"HUD/DamageVignette", ^"HUD/HealthBar", ^"HUD/AbilityBar", ^"HUD/SoulBar",
 			^"HUD/LevelLine", ^"MutationHud"]:
 		_check(ui.get_node(widget).get(&"player") == player, "%s: %s is not bound to the player" % [name, widget])
 	_check((ui.get_node(^"HUD/AbilityBar") as Control).visible and player.abilities().size() == 4, "%s: Air ability bar" % name)
 	_check(not (ui.get_node(^"HUD/SoulBar") as Control).visible, "%s: Air soul bar visible" % name)
-	_check((ui.get_node(^"HUD/MomentumBar") as Control).visible, "%s: Air momentum bar hidden" % name)
 	_check_air_body(name, player)
 	# The Rejection and its meter on the elemental maps, neither in the Void.
 	var bar: Node = ui.get_node_or_null(^"HUD/IntoleranceBar")
@@ -95,7 +95,7 @@ func _check_location(location: NelvarLocationDef) -> void:
 	await process_frame
 
 
-# --- The catalog and the developer start ---------------------------------------------
+# --- The catalog and the chosen start -------------------------------------------------
 
 func _check_catalog(catalog: NelvarLocationCatalog) -> void:
 	var ids := {}
@@ -103,18 +103,18 @@ func _check_catalog(catalog: NelvarLocationCatalog) -> void:
 		_check(not ids.has(location.id), "Two maps are called %s" % location.id)
 		ids[location.id] = true
 		_check(ResourceLoader.exists(location.scene), "%s: no scene at %s" % [location.id, location.scene])
-		_check(location.reality != null and not location.title.is_empty() and not location.dev_label.is_empty()
-			and not location.dev_hint.is_empty(), "%s: reality, title or developer option missing" % location.id)
+		_check(location.reality != null and not location.title.is_empty(),
+			"%s: reality or title missing" % location.id)
 	for path in _scenes_under("res://locations"):
 		_check(catalog.locations.any(func(location: NelvarLocationDef) -> bool: return location.scene == path),
 			"%s is not in the catalog" % path)
 	var random := catalog.random_starts().map(func(location: NelvarLocationDef) -> StringName: return location.id)
 	_check(random == RANDOM_STARTS, "«Играть» picks among %s" % [random])
-	_check(catalog.start_location(&"ice_cave").id == &"ice_cave", "The developer start is not where «Играть» opens")
-	for dev_start: StringName in [&"", &"no_such_map"]:
+	_check(catalog.start_location(&"ice_cave").id == &"ice_cave", "The chosen start is not where «Играть» opens")
+	for chosen: StringName in [&"", &"no_such_map"]:
 		for i in 20:
-			_check(RANDOM_STARTS.has(catalog.start_location(dev_start).id),
-				"Without a developer start «Играть» opened a map off the random list")
+			_check(RANDOM_STARTS.has(catalog.start_location(chosen).id),
+				"Without a chosen start «Играть» opened a map off the random list")
 
 
 ## Every scene under `folder`, its subfolders too: each is a map.
@@ -128,54 +128,12 @@ func _scenes_under(folder: String) -> Array[String]:
 	return found
 
 
-## One setting, any map of the catalog; the old flags carry over; the developer menu shows
-## one option per map and they exclude each other. The player's settings file stays as it was
-## (tests/support/nelvar_test.gd: GameSettings writes nothing in a test).
-func _check_dev_start(catalog: NelvarLocationCatalog) -> void:
-	var settings: Node = root.get_node("GameSettings")
-	var path: String = settings.PATH
-	var saved := FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else PackedByteArray()
-	var was: StringName = settings.dev_start
-	for location in catalog.locations:
-		settings.set_dev_start(location.id)
-		_check(settings.dev_start == location.id, "The developer start did not take %s" % location.id)
-	var legacy := ConfigFile.new()
-	legacy.set_value("dev", "start_in_air", false)
-	legacy.set_value("dev", "start_on_ice2", true)
-	_check(settings._load_dev_start(legacy) == &"ice_cave", "An old saved start flag did not carry over")
-	var gone := ConfigFile.new()
-	gone.set_value("dev", "start_on_earth", true)
-	_check(settings._load_dev_start(gone).is_empty(), "The flag of a removed map still starts somewhere")
-	var panel: Control = load("res://ui/settings/settings_panel.tscn").instantiate()
-	root.add_child(panel)
-	await process_frame
-	var page: Node = panel.get_node("%DevPage")
-	var checks := page.get_children().filter(func(child: Node) -> bool: return child is CheckButton)
-	_check(checks.size() == catalog.locations.size(), "The developer menu has %d start options" % checks.size())
-	var crater: CheckButton = page.get_node_or_null("Start_fire_crater")
-	var cave: CheckButton = page.get_node_or_null("Start_ice_cave")
-	if crater != null and cave != null:
-		cave.button_pressed = true
-		crater.button_pressed = true
-		_check(settings.dev_start == &"fire_crater" and crater.button_pressed and not cave.button_pressed,
-			"The developer start options do not exclude each other")
-		_check(crater.get_meta(&"hint") == catalog.find(&"fire_crater").dev_hint, "A start option has no hint")
-		crater.button_pressed = false
-		_check(settings.dev_start.is_empty(), "Turning the option off did not go back to a random map")
-	else:
-		_check(false, "The developer menu has no crater or cave start")
-	panel.queue_free()
-	await process_frame
-	settings.dev_start = was
-	var now := FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else PackedByteArray()
-	_check(now == saved, "A test wrote the player's settings file %s" % path)
-
-
 ## The Wanderer choice: «Играть» grows into it on the Wanderer chosen last; choosing one
 ## turns the menu into its reality and shows its stats (from its scene) and abilities, an
-## ability's description shows as the hint; Esc closes it back to the menu's reality. The
-## developer page has no Wanderer row any more; an unknown Wanderer is not taken; the
-## settings file stays as it was. «Начать» itself is GameFlow.start_run() (test_flow).
+## ability's description shows as the hint; Esc closes it back to the menu's reality. While
+## it is open the console may open there; closing it makes the mode standard again and drops
+## the start chosen there. An unknown Wanderer is not taken; the settings file stays as it
+## was. «Начать» itself is GameFlow.start_run() (test_flow).
 func _check_wanderer_choice() -> void:
 	var settings: Node = root.get_node("GameSettings")
 	var path: String = settings.PATH
@@ -184,13 +142,6 @@ func _check_wanderer_choice() -> void:
 	_check(was == NelvarWanderers.AIR, "A test does not start as the Air Wanderer")
 	settings.set_wanderer(&"no_such_wanderer")
 	_check(settings.wanderer == was, "An unknown Wanderer was taken")
-	var settings_panel: Control = load("res://ui/settings/settings_panel.tscn").instantiate()
-	root.add_child(settings_panel)
-	await process_frame
-	_check(settings_panel.get_node("%DevPage").get_node_or_null("Wanderer") == null,
-		"The developer menu still has a Wanderer row")
-	settings_panel.queue_free()
-
 	settings.wanderer = NelvarWanderers.SOUL_DEVOURER
 	var menu = (load(MENU_SCENE) as PackedScene).instantiate()
 	root.add_child(menu)
@@ -203,13 +154,13 @@ func _check_wanderer_choice() -> void:
 		"The choice did not open on the Wanderer chosen last")
 	_check(get_root().gui_get_focus_owner() == panel.start_button, "«Начать» is not in focus")
 	_check(await _until(func() -> bool: return menu._shown.id == &"fire"), "The menu did not turn into fire for the Soul Devourer")
-	_check(panel.stats_of(NelvarWanderers.SOUL_DEVOURER) == Vector3(120.0, 20.0, 280.0)
+	_check(panel.stats_of(NelvarWanderers.SOUL_DEVOURER) == Vector3(120.0, 10.0, 280.0)
 		and panel.stats_of(NelvarWanderers.AIR) == Vector3(100.0, 0.0, 300.0),
 		"The stats are not the Wanderers' scenes'")
 	var numbers: Array[String] = []
 	for value in panel._stat_values:
 		numbers.append(value.text)
-	_check(numbers == ["120", "20%", "280"], "The Soul Devourer's stats are not shown in numbers: %s" % [numbers])
+	_check(numbers == ["120", "10%", "280"], "The Soul Devourer's stats are not shown in numbers: %s" % [numbers])
 	var passive: NelvarAbilitySlot = panel._ability_slots[0]
 	_check(passive.visible and passive.ability.id == &"souls" and passive.ability.icon != null,
 		"The Soul Devourer's souls are not shown as its passive")
@@ -224,8 +175,8 @@ func _check_wanderer_choice() -> void:
 	for ability_slot in panel._ability_slots:
 		if ability_slot.visible:
 			ids.append(ability_slot.ability.id)
-	_check(ids == [&"momentum", &"primary", &"wave", &"flight", &"compression"],
-		"The card does not show Air's Напор and its four abilities: %s" % [ids])
+	_check(ids == [&"weightless", &"primary", &"wave", &"flight", &"compression"],
+		"The card does not show Air's Невесомость and its four abilities: %s" % [ids])
 	await _check_hints_fit(menu, panel)
 	var earth: Button = panel._slots[NelvarWanderers.SCULPTOR]
 	earth.grab_focus()
@@ -239,18 +190,39 @@ func _check_wanderer_choice() -> void:
 	_check(ids == [&"fault", &"hammer", &"spikes", &"roots", &"palisade"],
 		"The card does not show the Sculptor's Разлом and its four abilities: %s" % [ids])
 	await _check_hints_fit(menu, panel)
+	var ice: Button = panel._slots[NelvarWanderers.FROSTBOUND]
+	ice.grab_focus()
+	_check(panel.chosen == NelvarWanderers.FROSTBOUND, "Focusing the ice slot did not choose the Frostbound")
+	_check(await _until(func() -> bool: return menu._shown.id == &"ice"), "The menu did not turn into ice for the Frostbound")
+	_check(panel.stats_of(NelvarWanderers.FROSTBOUND) == Vector3(120.0, 10.0, 270.0), "The Frostbound's stats are not its scene's")
+	ids.clear()
+	for ability_slot in panel._ability_slots:
+		if ability_slot.visible:
+			ids.append(ability_slot.ability.id)
+	_check(ids == [&"chill", &"slash", &"spin", &"slide", &"tomb"],
+		"The card does not show the Frostbound's Стужа and its four abilities: %s" % [ids])
+	await _check_hints_fit(menu, panel)
 	slot.grab_focus()
 	await _until(func() -> bool: return menu._shown.id == &"air")
 	var empty := 0
 	for child in panel.slots.get_children():
 		if child is Button and (child as Button).disabled:
 			empty += 1
-	_check(panel.slots.get_child_count() == 4 and empty == 1, "Not one slot per reality, the one without a Wanderer empty")
+	_check(panel.slots.get_child_count() == 4 and empty == 0, "Not one slot per reality, each with its Wanderer")
 	var hints: Array[String] = []
 	panel.hint_changed.connect(func(text: String) -> void: hints.append(text))
 	panel._ability_slots[2].grab_focus()
 	_check(hints.size() > 0 and hints.back().begins_with("Волна ветра."), "A focused ability shows no hint")
 	_check(settings.wanderer == NelvarWanderers.AIR, "The Wanderer looked at is not remembered")
+
+	# The console opens here; what is chosen in it lasts until the menu.
+	var console: Node = root.get_node("DevConsole")
+	var mode: Node = root.get_node("GameMode")
+	var flow: Node = root.get_node("GameFlow")
+	_check(console.can_open(), "The console cannot open on the Wanderer choice")
+	mode.set_modified()
+	flow.chosen_seed = 77
+	flow.chosen_start = &"void"
 
 	var escape := InputEventAction.new()
 	escape.action = &"ui_cancel"
@@ -258,6 +230,9 @@ func _check_wanderer_choice() -> void:
 	Input.parse_input_event(escape)
 	_check(await _until(func() -> bool: return menu._morph == null), "Esc did not close the Wanderer choice")
 	_check(not panel.visible and get_root().gui_get_focus_owner() == menu.play_button, "Closing did not go back to «Играть»")
+	_check(not mode.modified and flow.chosen_seed == -1 and flow.chosen_start.is_empty(),
+		"Back in the menu the run's mode, seed or start stayed")
+	_check(not console.can_open(), "The console opens on the main menu itself")
 	menu.play_button.pressed.emit()
 	_check(await _until(func() -> bool: return menu._play_morph.progress == 1.0), "«Играть» did not open the Wanderer choice again")
 	_check(panel.chosen == NelvarWanderers.AIR, "Reopened, the choice forgot the Wanderer looked at before «Назад»")
@@ -298,12 +273,11 @@ func _check_wanderer_swap(location: NelvarLocationDef) -> void:
 		game.queue_free()
 		await process_frame
 		return
-	for widget in [^"HUD/DamageVignette", ^"HUD/HealthBar", ^"HUD/AbilityBar", ^"HUD/SoulBar", ^"HUD/MomentumBar",
+	for widget in [^"HUD/DamageVignette", ^"HUD/HealthBar", ^"HUD/AbilityBar", ^"HUD/SoulBar",
 			^"HUD/LevelLine", ^"MutationHud"]:
 		_check(game.ui.get_node(widget).get(&"player") == player, "%s: %s is not bound to the Devourer" % [name, widget])
 	_check((game.ui.get_node(^"HUD/AbilityBar") as CanvasItem).visible and player.abilities() == [&"swipe", &"brand", &"dash", &"exodus"], "%s: Devourer ability bar" % name)
 	_check((game.ui.get_node(^"HUD/SoulBar") as CanvasItem).visible, "%s: Devourer soul bar hidden" % name)
-	_check(not (game.ui.get_node(^"HUD/MomentumBar") as CanvasItem).visible, "%s: Devourer momentum bar visible" % name)
 	if game.enemy_spawner != null:
 		_check(game.enemy_spawner.player == player, "%s: the spawner hunts someone else" % name)
 	_check((player.get_node(^"Mutations") as NelvarMutationDirector).player_version == NelvarMutation.Version.FIRE,

@@ -5,7 +5,6 @@ extends NelvarMorphPanel
 ## the cursor or in focus (rows keep it in `metadata/hint`) is sent out with
 ## `hint_changed`; NelvarPanelMorph shows it in its own frame (NelvarHintBox).
 ## Q/E or the gamepad shoulders switch categories from anywhere in the panel.
-## «Разработчик» exists only in debug builds (editor runs and debug exports).
 ##
 ## The same panel serves the main menu and the pause menu. Both grow it out
 ## of their «Настройки» button with NelvarPanelMorph, which shows the content
@@ -57,15 +56,6 @@ func _ready() -> void:
 			_tabs.append(child)
 	for child in pages.get_children():
 		_pages.append(child)
-	if OS.is_debug_build():
-		_add_dev_starts()
-	else:
-		# Public builds: no developer category at all.
-		_tabs.pop_back()
-		_pages.pop_back()
-		for node: Node in [%DevTab, %DevRule, %DevPage]:
-			node.get_parent().remove_child(node)
-			node.queue_free()
 
 	for i in _tabs.size():
 		var tab := _tabs[i]
@@ -118,40 +108,6 @@ func _ready() -> void:
 	vignette_direction_check.toggled.connect(GameSettings.set_damage_vignette_directional)
 	GameSettings.damage_vignette_changed.connect(_show_vignette_settings)
 	_show_vignette_settings()
-
-
-## The developer start options, one per map of the catalog: «Играть» opens the one that
-## is on. They exclude each other; with none on «Играть» picks a random map.
-func _add_dev_starts() -> void:
-	var page := %DevPage
-	for location in NelvarLocations.catalog().locations:
-		var check := CheckButton.new()
-		check.name = _dev_start_name(location.id)
-		check.text = location.dev_label
-		check.add_theme_font_size_override(&"font_size", 22)
-		check.set_meta(HINT_META, location.dev_hint)
-		check.set_pressed_no_signal(GameSettings.dev_start == location.id)
-		check.toggled.connect(_on_dev_start_toggled.bind(location.id))
-		page.add_child(check)
-	GameSettings.dev_start_changed.connect(_on_dev_start_changed)
-
-
-func _on_dev_start_toggled(on: bool, id: StringName) -> void:
-	if on:
-		GameSettings.set_dev_start(id)
-	elif GameSettings.dev_start == id:
-		GameSettings.set_dev_start(StringName())
-
-
-func _on_dev_start_changed(id: StringName) -> void:
-	for location in NelvarLocations.catalog().locations:
-		var check := %DevPage.get_node_or_null(NodePath(_dev_start_name(location.id))) as CheckButton
-		if check != null:
-			check.set_pressed_no_signal(location.id == id)
-
-
-static func _dev_start_name(id: StringName) -> String:
-	return "Start_%s" % id
 
 
 func _unhandled_input(event: InputEvent) -> void:

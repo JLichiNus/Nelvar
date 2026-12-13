@@ -116,8 +116,7 @@ func _enter_tree() -> void:
 	if spawner != null:
 		spawner.rng = visit.rng("spawner")
 		spawner.held = visit.preview
-		# From the visit, not the run's visits: a map made ahead knows its number already.
-		spawner.location_number = visit.number + 1
+		spawner.threat = NelvarThreat.of_visit(visit)
 	var own_player := _cast_player(get_node(^"Actors/Player") as NelvarPlayer, spawner)
 	if visit.preview:
 		_quiet(own_player)
@@ -225,6 +224,7 @@ func awaken(real: NelvarVisit) -> void:
 	_let_loose()
 	ui.show_objectives(self)
 	if enemy_spawner != null:
+		enemy_spawner.threat = NelvarThreat.of_visit(real)
 		enemy_spawner.release()
 
 

@@ -14,7 +14,7 @@ script = ExtResource("2")
 id = &"souls"
 title = "Души"
 icon = ExtResource("8")
-description = "Каждый убитый враг даёт душу: +4 здоровья и +1% урона, до 50 душ. Удар по вам выбивает душу."
+description = "Каждый убитый враг даёт душу: +1 здоровья и +0.5% урона, до 50 душ. Удар по вам сжигает душу."
 
 [sub_resource type="Resource" id="Ability_swipe"]
 script = ExtResource("2")

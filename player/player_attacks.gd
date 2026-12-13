@@ -22,11 +22,11 @@ const FAN_STEP_DEGREES := 9.0
 
 @export_category("Damage")
 ## Percentages of the player's base damage (NelvarPlayer.base_damage(), RoR2-style).
-@export var primary_damage_percent: float = 200.0
-@export var wave_damage_percent: float = 1000.0
+@export var primary_damage_percent: float = 170.0
+@export var wave_damage_percent: float = 700.0
 @export var compression_impact_percent: float = 500.0
 ## Every compression tick_interval while the target is squeezed.
-@export var compression_tick_percent: float = 300.0
+@export var compression_tick_percent: float = 100.0
 
 var _primary_cooldown_left := 0.0
 var _wave_cooldown_left := 0.0
@@ -51,6 +51,15 @@ func cooldown_left(ability: StringName) -> float:
 		&"compression":
 			return _compression_cooldown_left
 	return 0.0
+
+
+## The wave's or the compression's cooldown is over at once (Кровавая цена).
+func reset_cooldown(ability: StringName) -> void:
+	match ability:
+		&"wave":
+			_wave_cooldown_left = 0.0
+		&"compression":
+			_compression_cooldown_left = 0.0
 
 
 func reset_cooldowns() -> void:
@@ -86,8 +95,7 @@ func try_primary() -> void:
 		projectile.setup(damage(primary_damage_percent, &"primary_damage"),
 			stats.value(&"projectile_speed") * _player.attack_rate, roundi(stats.value(&"projectile_pierce")))
 		projectile.launch(_player.projectile_spawn.global_position, _player.aim_direction.rotated(spread + fan))
-	# Напор: снаряды чаще.
-	_primary_cooldown_left = stats.value(&"primary_cooldown") / _player.momentum.fire_rate()
+	_primary_cooldown_left = stats.value(&"primary_cooldown")
 	_player.on_attack(&"attack_primary")
 	_player.sounds.feed_shot_wind()
 
@@ -102,12 +110,8 @@ func try_wave() -> void:
 	_wave_cooldown_left = stats.value(&"wave_cooldown")
 	_player.on_attack(&"attack_wave")
 	_player.sounds.wave_sound.play()
-	# Волна забирает весь Напор и бьёт сильнее.
-	var charge := _player.momentum.release()
-	var wave_damage := damage(wave_damage_percent, &"wave_damage") \
-		* (1.0 + NelvarPlayerMomentum.WAVE_DAMAGE_BONUS * charge)
-	var wave_size := stats.value(&"wave_size") * (1.0 + NelvarPlayerMomentum.WAVE_SIZE_BONUS * charge)
-	wave.setup(wave_damage, stats.value(&"wave_range"), wave_size, _player.attack_rate)
+	wave.setup(damage(wave_damage_percent, &"wave_damage"), stats.value(&"wave_range"), stats.value(&"wave_size"),
+		_player.attack_rate)
 	var aim_direction := _player.aim_direction
 	var wave_origin := _player.get_aim_origin() + aim_direction * wave_spawn_distance
 	if _player.sight_mask != 0:

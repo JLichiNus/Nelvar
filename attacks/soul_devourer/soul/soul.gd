@@ -4,17 +4,16 @@ extends Node2D
 ##
 ## fly() — душа убитого врага: вырывается из тела, делает петлю и, ускоряясь, влетает
 ## Пожирателю в грудь (его счёт душ уже пополнило само убийство, value — сверх того) и
-## лечит его. drop() — выбитая ударом: отскакивает в сторону, парит DROP_LIFETIME секунд и
-## мигает под конец; Пожиратель, подошедший ближе MAGNET_RANGE, втягивает её, получает
-## value и лечится. Лечение — NelvarSoulDevourer.SOUL_HEAL за целую душу.
+## лечит его на NelvarSoulDevourer.SOUL_HEAL. knock_out() — выбитая ударом: отлетает в
+## сторону и гаснет, вернуть её нельзя.
 ## За душой тянется след искр.
 
 const SHEET := preload("res://attacks/soul_devourer/soul/soul.png")
 const TEXEL := NelvarPixelArt.FIGURE_TEXEL
 const FRAMES := 8
 const FPS := 12.0
-const DROP_LIFETIME := 5.0
-const MAGNET_RANGE := 80.0
+## A knocked-out soul flies this long, then goes out.
+const KNOCK_TIME := 0.3
 ## Arrival: this close to the chest the soul is taken.
 const CATCH_RANGE := 14.0
 
@@ -54,14 +53,13 @@ func fly(from: Vector2, soul_value: float) -> void:
 	_trail.burst(global_position, 10, Vector2(40.0, 120.0), Vector2(0.25, 0.5))
 
 
-## A soul knocked out of the Devourer: thrown to `at`, there to be taken back.
-func drop(at: Vector2, soul_value: float) -> void:
-	value = soul_value
-	heal = NelvarSoulDevourer.SOUL_HEAL * soul_value
+## A soul knocked out of the Devourer: thrown towards `at`, it goes out on the way.
+func knock_out(at: Vector2) -> void:
 	var from := devourer.get_aim_origin() if devourer != null else at
 	global_position = from
 	var tween := create_tween()
-	tween.tween_property(self, "global_position", at, 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(self, "global_position", at, KNOCK_TIME).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_callback(_vanish)
 	_trail.burst(from, 12, Vector2(50.0, 150.0), Vector2(0.25, 0.55))
 
 
@@ -73,15 +71,8 @@ func _process(delta: float) -> void:
 		return
 	var chest := devourer.get_aim_origin()
 	if not _flying:
-		_sprite.position.y = roundf(sin(_age * 4.0) * 1.5) * TEXEL
-		# Последнюю секунду мигает.
-		_sprite.visible = _age < DROP_LIFETIME - 1.0 or int(_age * 10.0) % 2 == 0
-		if _age >= DROP_LIFETIME:
-			_vanish()
-			return
-		if _age > 0.3 and global_position.distance_to(chest) < MAGNET_RANGE:
-			_flying = true
-			_velocity = Vector2.ZERO
+		# Выбитая: гаснет на лету, тускнея.
+		_sprite.modulate.a = 1.0 - _age / KNOCK_TIME
 		_emit_trail(delta, 6.0)
 		return
 	# Наводится на грудь: тяга растёт со временем, поэтому сначала петля, потом рывок.
@@ -111,6 +102,8 @@ func _arrive() -> void:
 
 
 func _vanish() -> void:
+	if is_queued_for_deletion():
+		return
 	if _trail != null and is_instance_valid(_trail):
 		_trail.burst(global_position + Vector2(0.0, -12.0), 8, Vector2(20.0, 70.0), Vector2(0.3, 0.6))
 		_trail.release()

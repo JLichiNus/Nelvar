@@ -22,8 +22,13 @@ var rejection := NelvarRejectionState.new()
 ## The run's seed.
 @warning_ignore("shadowed_global_identifier")
 var seed := 0
-## Every visit so far, in order: {id, seed, entry} (NelvarVisit.next()).
+## Every visit so far, in order: {id, seed, entry, time, stages} (NelvarVisit.next()).
+## `time`: seconds played there (GameFlow counts them); `stages`: the mutations' stages
+## (id -> stage) as the visit ended (close_visit()) — the run's summary shows under each
+## map what was gained on it.
 var visits: Array[Dictionary] = []
+## Seconds played in the whole run: the time on the maps, not under the pause or a curtain.
+var time := 0.0
 
 
 static func create(run_seed: int) -> NelvarRunState:
@@ -60,6 +65,20 @@ func seed_for_visit(id: StringName, number: int) -> int:
 	if number == 0:
 		return seed
 	return ("%d/%s/%d" % [seed, id, number]).hash()
+
+
+## The visit being played ends: it remembers the mutations' stages as they are now. The
+## next visit (NelvarVisit.next()) and the end of the run (GameFlow) call it.
+func close_visit() -> void:
+	if not visits.is_empty():
+		visits[-1].stages = mutations.stages.duplicate()
+
+
+## `seconds` more played on the visit going now.
+func add_time(seconds: float) -> void:
+	time += seconds
+	if not visits.is_empty():
+		visits[-1].time = float(visits[-1].get("time", 0.0)) + seconds
 
 
 ## The generator «Играть» picks the first map with.

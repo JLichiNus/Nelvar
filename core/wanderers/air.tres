@@ -7,14 +7,14 @@
 [ext_resource type="Texture2D" path="res://assets/textures/ui/ability_wave.png" id="5"]
 [ext_resource type="Texture2D" path="res://assets/textures/ui/ability_flight.png" id="6"]
 [ext_resource type="Texture2D" path="res://assets/textures/ui/ability_compression.png" id="7"]
-[ext_resource type="Texture2D" path="res://assets/textures/ui/ability_momentum.png" id="8"]
+[ext_resource type="Texture2D" path="res://assets/textures/ui/ability_weightless.png" id="8"]
 
-[sub_resource type="Resource" id="Passive_momentum"]
+[sub_resource type="Resource" id="Passive_weightless"]
 script = ExtResource("2")
-id = &"momentum"
-title = "Напор"
+id = &"weightless"
+title = "Невесомость"
 icon = ExtResource("8")
-description = "Копится в движении: до +40% к темпу стрельбы и +20% к скорости. Гаснет стоя и от ударов. Волна ветра тратит весь Напор: до +100% урона."
+description = "Падения не ранят: сорвавшись в пропасть, воду или лаву, вы возвращаетесь на твёрдую землю без потери здоровья."
 
 [sub_resource type="Resource" id="Ability_primary"]
 script = ExtResource("2")
@@ -22,7 +22,7 @@ id = &"primary"
 title = "Снаряд ветра"
 key = "ЛКМ"
 icon = ExtResource("4")
-description = "Стреляет сгустком ветра в сторону курсора — 200% урона. Зажмите, чтобы стрелять без остановки."
+description = "Стреляет сгустком ветра в сторону курсора — 170% урона. Зажмите, чтобы стрелять без остановки."
 
 [sub_resource type="Resource" id="Ability_wave"]
 script = ExtResource("2")
@@ -30,7 +30,7 @@ id = &"wave"
 title = "Волна ветра"
 key = "ПКМ"
 icon = ExtResource("5")
-description = "Выпускает широкую волну ветра — 1000% урона. Отбрасывает врагов и отбивает пузыри Свистуна."
+description = "Выпускает широкую волну ветра — 700% урона. Отбрасывает врагов и отбивает пузыри Свистуна."
 
 [sub_resource type="Resource" id="Ability_flight"]
 script = ExtResource("2")
@@ -46,7 +46,7 @@ id = &"compression"
 title = "Сжатие"
 key = "R"
 icon = ExtResource("7")
-description = "Сжимает врага у курсора — 500% урона сразу и ещё по 300% 12 раз за 3 секунды."
+description = "Сжимает врага у курсора — 500% урона сразу и ещё по 100% 12 раз за 3 секунды."
 
 [resource]
 script = ExtResource("1")
@@ -54,6 +54,6 @@ id = &"air"
 title = "Вихрь"
 reality = ExtResource("3")
 scene = "res://player/player.tscn"
-passive = SubResource("Passive_momentum")
+passive = SubResource("Passive_weightless")
 style = "Сражается издалека: держит врагов на расстоянии и уходит от их атак в полёт."
 abilities = Array[ExtResource("2")]([SubResource("Ability_primary"), SubResource("Ability_wave"), SubResource("Ability_flight"), SubResource("Ability_compression")])

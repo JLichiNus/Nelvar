@@ -3,7 +3,9 @@ extends RefCounted
 ## The game's console commands: mutations, health, enemies, abilities, the
 ## player's place and the run itself. Every command looks the player up when
 ## it runs, so the same commands serve the air location, the Void and the
-## test arena, and survive a restart.
+## test arena, and survive a restart. Before a run (the Wanderer choice) there are the
+## modified run's own: where and with what seed it starts. `/modified` makes the run
+## modified until the main menu (GameMode); a standard one has only it and `/help`.
 
 const N := preload("res://ui/console/console_node.gd")
 const ENEMIES := {
@@ -53,9 +55,11 @@ const OWNERS := {
 	"ice": NelvarMutation.Version.ICE,
 	"spontaneous": NelvarMutation.SPONTANEOUS,
 }
+## Every place the console opens at (NelvarCommandTree.Place).
+const EVERYWHERE := NelvarCommandTree.Place.RUN | NelvarCommandTree.Place.MENU
+## Seeds are 32-bit (NelvarRunState.pick_seed()).
+const MAX_SEED := 4294967295
 const MAX_SPAWN := 50
-## The highest map number /map takes.
-const MAX_MAP := 9
 ## Several spawned enemies scatter this far around the cursor.
 const SPAWN_SCATTER := 70.0
 ## A Fire Shark not over lava comes up in the nearest lava this near the cursor.
@@ -77,6 +81,9 @@ func _init(tree: NelvarCommandTree, scene_tree: SceneTree) -> void:
 
 func register() -> void:
 	_tree.add(_help())
+	_tree.add(_modified())
+	_tree.add(_start())
+	_tree.add(_seed())
 	_tree.add(_mutation())
 	_tree.add(_hp())
 	_tree.add(_god())
@@ -86,7 +93,7 @@ func register() -> void:
 	_tree.add(_kill())
 	_tree.add(_mini_boss())
 	_tree.add(_spawner())
-	_tree.add(_map())
+	_tree.add(_threat())
 	_tree.add(_tp())
 	_tree.add(_timescale())
 	_tree.add(_rejection_command())
@@ -97,7 +104,7 @@ func register() -> void:
 # --- help --------------------------------------------------------------------
 
 func _help() -> NelvarConsoleNode:
-	return N.literal("help", "список команд").runs(func(_a: Dictionary) -> void:
+	var help := N.literal("help", "список команд").runs(func(_a: Dictionary) -> void:
 		for root in _tree.roots():
 			_tree.info("/%s — %s" % [root.name, root.hint])
 		_tree.info("Tab — дополнить, ↑↓ — подсказки и история.")
@@ -105,6 +112,59 @@ func _help() -> NelvarConsoleNode:
 		var root := _tree.find_root(a["command"])
 		for usage in _tree.usages(root):
 			_tree.info("%s — %s" % [usage["usage"], usage["hint"]])))
+	return help.used_at(EVERYWHERE).for_everyone()
+
+
+# --- the mode and the run's start ---------------------------------------------
+
+func _modified() -> NelvarConsoleNode:
+	var modified := N.literal("modified", "модифицированный режим: все команды, до главного меню").runs(
+		func(_a: Dictionary) -> void:
+			if _mode().modified:
+				_tree.info("Режим уже модифицированный: все команды открыты.")
+				return
+			_mode().set_modified()
+			_tree.good("Модифицированный режим: все команды открыты, список — /help.")
+			_tree.info("Забег не засчитывается. Режим сбросится в главном меню."))
+	return modified.used_at(EVERYWHERE).for_everyone()
+
+
+func _start() -> NelvarConsoleNode:
+	var start := N.literal("start", "карта, с которой начнётся забег").runs(func(_a: Dictionary) -> void:
+		var chosen := NelvarLocations.catalog().find(_flow().chosen_start)
+		_tree.info("Забег начнётся: %s." % (_map_title(chosen) if chosen != null else "случайная карта"))
+	).then(N.literal("random", "случайная карта, как обычно").runs(func(_a: Dictionary) -> void:
+		_flow().chosen_start = StringName()
+		_tree.good("Забег начнётся: случайная карта.")
+	), [N.choice("map", _map_options).runs(func(a: Dictionary) -> void:
+		var chosen := NelvarLocations.catalog().find(StringName(a["map"]))
+		_flow().chosen_start = chosen.id
+		_tree.good("Забег начнётся: %s." % _map_title(chosen)))])
+	return start.used_at(NelvarCommandTree.Place.MENU)
+
+
+func _map_options() -> Array:
+	var result := []
+	for location in NelvarLocations.catalog().locations:
+		result.append({"text": String(location.id), "hint": _map_title(location)})
+	return result
+
+
+static func _map_title(location: NelvarLocationDef) -> String:
+	return location.title if not location.title.is_empty() else String(location.id)
+
+
+func _seed() -> NelvarConsoleNode:
+	var chosen_seed := N.literal("seed", "сид следующего забега").runs(func(_a: Dictionary) -> void:
+		var chosen: int = _flow().chosen_seed
+		_tree.info("Сид следующего забега: %s." % (str(chosen) if chosen >= 0 else "случайный"))
+	).then(N.literal("random", "случайный, как обычно").runs(func(_a: Dictionary) -> void:
+		_flow().chosen_seed = -1
+		_tree.good("Сид следующего забега: случайный.")
+	), [N.integer("number", 0, MAX_SEED).runs(func(a: Dictionary) -> void:
+		_flow().chosen_seed = a["number"]
+		_tree.good("Следующий забег — с сидом %d." % a["number"]))])
+	return chosen_seed.used_at(NelvarCommandTree.Place.MENU)
 
 
 func _command_options() -> Array:
@@ -401,10 +461,12 @@ func _level() -> NelvarConsoleNode:
 func _spawn() -> NelvarConsoleNode:
 	return N.literal("spawn", "призвать врагов к курсору").then(
 		N.choice("enemy", _enemy_options).runs(_spawn_enemies).then(
-			N.integer("count", 1, MAX_SPAWN).runs(_spawn_enemies)))
+			N.integer("count", 1, MAX_SPAWN).runs(_spawn_enemies).then(
+				N.literal("tempered", "закалённые (у кого есть закалённый приём)").runs(
+					func(a: Dictionary) -> void: _spawn_enemies(a, true)))))
 
 
-func _spawn_enemies(a: Dictionary) -> void:
+func _spawn_enemies(a: Dictionary, tempered := false) -> void:
 	var player := _player()
 	if player == null:
 		return
@@ -434,12 +496,16 @@ func _spawn_enemies(a: Dictionary) -> void:
 				continue
 		placed += 1
 		enemy.position = parent.to_local(at)
-		# The map's ground, as the spawner gives it: hoppers keep off its drops, a fire
-		# hopper's lava comes from the crater.
-		if spawner != null and enemy is NelvarEnemy:
-			(enemy as NelvarEnemy).ground = spawner.get_ground()
-			# The map's number (/map): late moves, a mini-boss's health.
-			(enemy as NelvarEnemy).location_number = spawner.map_number()
+		var foe := enemy as NelvarEnemy
+		if foe != null:
+			# As the spawner makes its own: the map's ground (hoppers keep off its drops, a
+			# fire hopper's lava comes from the crater), its number (late moves, a
+			# mini-boss's health) and the threat step's health.
+			if spawner != null:
+				foe.ground = spawner.get_ground()
+				foe.location_number = spawner.map_number()
+				spawner.dress(foe)
+			foe.tempered = tempered
 		parent.add_child(enemy)
 		if enemy.has_method("play_spawn_animation"):
 			enemy.call("play_spawn_animation", APPEAR_DURATION)
@@ -556,32 +622,25 @@ func _spawner() -> NelvarConsoleNode:
 		N.literal("off").runs(func(_a: Dictionary) -> void: set_spawning.call(false))])
 
 
-## The map's number the enemies play by (GDD §6.2): the spawner's crowd and the late moves
-## (from map 3), without playing the run that far.
-func _map() -> NelvarConsoleNode:
-	return N.literal("map", "номер локации для врагов: толпа и поздние приёмы (с 3-й)").runs(func(_a: Dictionary) -> void:
+## The map's threat step (GDD §6.2): shown, or set for the enemies that come from now on
+## (their number, health, the crowd, the tempered share) and for every enemy alive but the
+## mini-bosses (their number: late moves from step NelvarEnemy.LATE_FROM).
+func _threat() -> NelvarConsoleNode:
+	var set_step := func(a: Dictionary) -> void:
 		var spawner := _spawner_node()
 		if spawner == null:
-			_tree.error("Здесь нет спавнера врагов.")
+			_tree.error("Здесь враги не появляются сами.")
 			return
-		_tree.good("Локация №%d." % spawner.map_number())
-	).then(N.integer("number", 1, MAX_MAP).runs(_set_map))
-
-
-## The spawner and every enemy alive but the mini-bosses (their health is set already).
-func _set_map(a: Dictionary) -> void:
-	var spawner := _spawner_node()
-	if spawner == null:
-		_tree.error("Здесь нет спавнера врагов.")
-		return
-	var number: int = a["number"]
-	spawner.location_number = number
-	for node in _scene_tree.get_nodes_in_group(&"enemies"):
-		if node is NelvarEnemy and not node is NelvarMiniBoss:
-			(node as NelvarEnemy).location_number = number
-	_tree.good("Локация №%d: до %d врагов, раз в %s с; поздние приёмы %s." % [
-		number, spawner.current_max_alive(), _num(spawner.current_interval()),
-		"открыты" if number >= NelvarEnemy.LATE_FROM else "закрыты"])
+		if a.has("step"):
+			spawner.threat = a["step"]
+			for node in _scene_tree.get_nodes_in_group(&"enemies"):
+				if node is NelvarEnemy and not node is NelvarMiniBoss:
+					(node as NelvarEnemy).location_number = spawner.threat
+		_tree.good("Ступень угрозы: %d; до %d врагов, раз в %s с; поздние приёмы %s." % [
+			spawner.map_number(), spawner.current_max_alive(), _num(spawner.current_interval()),
+			"открыты" if spawner.map_number() >= NelvarEnemy.LATE_FROM else "закрыты"])
+	return N.literal("threat", "ступень угрозы карты (1–4): число, темп, здоровье врагов, поздние приёмы (с 3-й)").runs(set_step).then(
+		N.integer("step", 1, NelvarThreat.STEPS).runs(set_step))
 
 
 func _enemy_options() -> Array:
@@ -707,6 +766,15 @@ func _restart() -> NelvarConsoleNode:
 
 
 # --- helpers -------------------------------------------------------------------
+
+# The autoloads by path: a test cannot compile against their names.
+func _mode() -> Node:
+	return _scene_tree.root.get_node(^"GameMode")
+
+
+func _flow() -> Node:
+	return _scene_tree.root.get_node(^"GameFlow")
+
 
 func _player() -> NelvarPlayer:
 	var player := _scene_tree.get_first_node_in_group(&"player") as NelvarPlayer

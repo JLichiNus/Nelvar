@@ -5,8 +5,8 @@ extends RefCounted
 ## NelvarMutation.VERSION_WEIGHTS), so the same card is a gift for one
 ## version and a curse for another. A Wanderer is offered only the cards whose
 ## stats it reads (NelvarPlayer.can_mutate): Air's attacks and flight never come to
-## the Soul Devourer or the Sculptor, the souls never come to Air, the Sculptor's
-## abilities only to it.
+## the Soul Devourer or the Sculptor, the souls never come to Air, the Sculptor's and
+## the Frostbound's abilities only to each of them.
 ##
 ## Values are for stage I; stage II doubles them.
 
@@ -91,6 +91,30 @@ static func all() -> Array[NelvarMutation]:
 		M.create(&"swift_palisade", "Скорый частокол", ABILITY, [
 			_pct(&"palisade_cooldown", -35), _pct(&"palisade_radius", -25)]).described("Частокол чаще, но уже."),
 
+		# --- Abilities of the Frostbound -----------------------------------
+		M.create(&"heavy_blades", "Тяжёлые клинки", ABILITY, [
+			_pct(&"slash_damage", 40), _pct(&"slash_cooldown", 30)]).described("Клинки рубят сильнее, но реже."),
+		M.create(&"long_blades", "Длинные клинки", ABILITY, [
+			_pct(&"slash_reach", 30), _pct(&"slash_damage", -20)]).described("Клинки достают дальше, но слабее."),
+		M.create(&"wide_spin", "Широкий разрез", ABILITY, [
+			_pct(&"spin_radius", 35), _pct(&"spin_cooldown", 30)]).described("Круговой разрез шире, но реже."),
+		M.create(&"swift_spin", "Скорый разрез", ABILITY, [
+			_pct(&"spin_cooldown", -35), _pct(&"spin_damage", -25)]).described("Круговой разрез чаще, но слабее."),
+		M.create(&"far_slide", "Дальнее скольжение", ABILITY, [
+			_pct(&"slide_distance", 40), _pct(&"slide_cooldown", 30)]).described("Скользишь дальше, но реже."),
+		M.create(&"quick_slide", "Частое скольжение", ABILITY, [
+			_pct(&"slide_cooldown", -30), _pct(&"slide_distance", -25)]).described("Скользишь чаще, но ближе."),
+		M.create(&"long_tomb", "Дальняя гробница", ABILITY, [
+			_pct(&"tomb_range", 35), _pct(&"tomb_cooldown", 30)]).described("Гробница достаёт дальше, но реже."),
+		M.create(&"swift_tomb", "Скорая гробница", ABILITY, [
+			_pct(&"tomb_cooldown", -35), _pct(&"tomb_range", -25)]).described("Гробница чаще, но ближе."),
+		M.create(&"deep_cold", "Глубокий холод", ABILITY, [
+			_pct(&"freeze_time", 50), _pct(&"shatter_damage", -40)]).described("Враги дольше стоят замёрзшими, но раскол слабее."),
+		M.create(&"brittle_ice", "Хрупкий лёд", ABILITY, [
+			_pct(&"shatter_damage", 60), _pct(&"freeze_time", -35)]).described("Раскол сильнее, но враги быстрее оттаивают."),
+		M.create(&"bitter_cold", "Лютый холод", ABILITY, [
+			_pct(&"chill_power", 40), _pct(&"slash_damage", -25)]).described("Удары морозят сильнее, но клинки слабее."),
+
 		# --- Rules: change what the player is used to ----------------------
 		M.create(&"hollow_vortex", "Полый вихрь", RULE, [
 			_pct(&"flight_cooldown", -50), _pct(&"flight_duration", 30),
@@ -113,6 +137,16 @@ static func all() -> Array[NelvarMutation]:
 		M.create(&"fragile_vessel", "Хрупкий сосуд", RULE, [
 			_pct(&"soul_heal", 100), _flat(&"souls_lost", 1)],
 			[], ["Удар по тебе вышибает 2 души, а не 1"], 1).described("Души лечат вдвое сильнее, но удар вышибает две."),
+
+		# --- Colorless rules: no element wants them, no version picks them ----
+		M.create(&"blood_price", "Кровавая цена", RULE, [_fixed(&"blood_price", 1.5)],
+			["Способности без перезарядки"],
+			["Каждое применение: {1.5} ОЗ за 1 с перезарядки"], 1) \
+			.described("Способности без перезарядки, но каждая стоит здоровья.").without_color(),
+		M.create(&"forsaken", "Отвергнутое", RULE, [_flag(&"forsake")],
+			["Все мутации выбираешь ты"],
+			["Две другие карты достаются врагам"], 1) \
+			.described("Все мутации твои, но отвергнутые карты берут враги.").without_color(),
 	]
 	return list
 
@@ -127,3 +161,8 @@ static func _flat(stat: StringName, amount: float) -> Dictionary:
 
 static func _flag(stat: StringName) -> Dictionary:
 	return {"stat": stat, "flat": 1.0, "fixed": true}
+
+
+## A flat amount that stages do not multiply.
+static func _fixed(stat: StringName, amount: float) -> Dictionary:
+	return {"stat": stat, "flat": amount, "fixed": true}

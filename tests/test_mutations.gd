@@ -7,7 +7,9 @@ extends "res://tests/support/nelvar_test.gd"
 const PLAYER_SCENE := preload("res://player/player.tscn")
 const DEVOURER_SCENE := preload("res://player/soul_devourer/soul_devourer.tscn")
 const SCULPTOR_SCENE := preload("res://player/sculptor/sculptor.tscn")
+const FROSTBOUND_SCENE := preload("res://player/frostbound/frostbound.tscn")
 const HUD_SCENE := preload("res://ui/mutations/mutation_hud.tscn")
+const HOPPER_SCENE := preload("res://enemies/hopper/hopper.tscn")
 
 
 func _initialize() -> void:
@@ -22,7 +24,10 @@ func _run() -> void:
 	await _check_player_stats()
 	await _check_hud()
 	await _check_run()
-	_finish("%d mutation checks; catalog, cards per Wanderer, meter, choice, interception, versions, stats, HUD, run." % _checks)
+	await _check_colorless()
+	await _check_blood_price()
+	await _check_forsaken()
+	_finish("%d mutation checks; catalog, cards per Wanderer, meter, choice, interception, versions, stats, HUD, run, colorless, blood price, forsaken." % _checks)
 
 
 # VISION §3: no mutation is a pure gain or a pure loss, at any stage.
@@ -55,17 +60,20 @@ func _check_catalog() -> void:
 
 
 # Every card does something to the Wanderer it comes to: Air never gets the Soul
-# Devourer's souls, the Devourer never gets Air's flight, only the Sculptor gets its
-# abilities (GDD §3.5).
+# Devourer's souls, the Devourer never gets Air's flight, only the Sculptor and the
+# Frostbound get their own abilities (GDD §3.5).
 func _check_wanderers() -> void:
 	var air := await _spawn_player()
 	var devourer: NelvarPlayer = DEVOURER_SCENE.instantiate()
 	root.add_child(devourer)
 	var sculptor: NelvarPlayer = SCULPTOR_SCENE.instantiate()
 	root.add_child(sculptor)
+	var frostbound: NelvarPlayer = FROSTBOUND_SCENE.instantiate()
+	root.add_child(frostbound)
 	await process_frame
 	var kits := {}
-	for stat: StringName in NelvarPlayer.COMMON_STATS + air.kit_stats() + devourer.kit_stats() + sculptor.kit_stats():
+	for stat: StringName in NelvarPlayer.COMMON_STATS + air.kit_stats() + devourer.kit_stats() + sculptor.kit_stats() \
+			+ frostbound.kit_stats():
 		_check(NelvarStats.INFO.has(stat), "A Wanderer reads unknown stat %s" % stat)
 		kits[stat] = true
 	for stat: StringName in NelvarStats.INFO:
@@ -74,7 +82,10 @@ func _check_wanderers() -> void:
 		"Air and the Devourer share a kit stat")
 	_check(not sculptor.kit_stats().any(func(stat: StringName) -> bool:
 		return stat in devourer.kit_stats() or stat in air.kit_stats()), "The Sculptor shares a kit stat")
-	for player: NelvarPlayer in [air, devourer, sculptor]:
+	_check(not frostbound.kit_stats().any(func(stat: StringName) -> bool:
+		return stat in devourer.kit_stats() or stat in air.kit_stats() or stat in sculptor.kit_stats()),
+		"The Frostbound shares a kit stat")
+	for player: NelvarPlayer in [air, devourer, sculptor, frostbound]:
 		var director: NelvarMutationDirector = player.get_node("Mutations")
 		var cards := director.catalog()
 		var layers := {}
@@ -96,14 +107,16 @@ func _check_wanderers() -> void:
 		for entry in director.owned():
 			_check(player.can_mutate(entry["mutation"]), "%s received %s" % [player.name, entry["mutation"].id])
 	for mutation in NelvarMutationCatalog.all():
-		_check(air.can_mutate(mutation) or devourer.can_mutate(mutation) or sculptor.can_mutate(mutation),
-			"%s fits no Wanderer" % mutation.id)
+		_check(air.can_mutate(mutation) or devourer.can_mutate(mutation) or sculptor.can_mutate(mutation)
+			or frostbound.can_mutate(mutation), "%s fits no Wanderer" % mutation.id)
 	_check(not air.can_mutate(_mutation(&"greed")) and not devourer.can_mutate(_mutation(&"hollow_vortex"))
-		and not sculptor.can_mutate(_mutation(&"greed")) and not devourer.can_mutate(_mutation(&"wide_swing")),
+		and not sculptor.can_mutate(_mutation(&"greed")) and not devourer.can_mutate(_mutation(&"wide_swing"))
+		and not frostbound.can_mutate(_mutation(&"wide_swing")) and not sculptor.can_mutate(_mutation(&"brittle_ice")),
 		"Kit cards cross between Wanderers")
 	air.queue_free()
 	devourer.queue_free()
 	sculptor.queue_free()
+	frostbound.queue_free()
 	await process_frame
 
 
@@ -347,6 +360,128 @@ func _check_run() -> void:
 		"Without a run the players share a state or do not start fresh")
 	alone.queue_free()
 	other.queue_free()
+	await process_frame
+
+
+# Colorless mutations (GDD §3.5): no version ever picks them, only the player's cards and
+# spontaneous ripenings bring them.
+func _check_colorless() -> void:
+	var colorless := NelvarMutationCatalog.all().filter(func(m: NelvarMutation) -> bool: return m.colorless)
+	_check(colorless.size() >= 2, "No colorless mutations in the catalog")
+	var player := await _spawn_player()
+	var director: NelvarMutationDirector = player.get_node("Mutations")
+	director.spontaneous_chance = 0.0
+	director.start_share = 0.0
+	director.final_share = 0.0
+	director.set_seed(9)
+	for i in 30:
+		director.add_adaptation(director.threshold)
+	_check(director.mutation_count >= 30, "Other versions stopped taking mutations")
+	for entry in director.owned():
+		_check(not entry["mutation"].colorless, "Another version took colorless %s" % entry["mutation"].id)
+	player.queue_free()
+	await process_frame
+
+
+# Кровавая цена: a cooldown that starts is paid with health at once; without the health
+# for it the cooldown runs as usual; held attacks cost nothing.
+func _check_blood_price() -> void:
+	var player := await _spawn_player()
+	var director: NelvarMutationDirector = player.get_node("Mutations")
+	_check(director.grant(&"blood_price", 1), "Кровавая цена cannot be granted")
+	var price := player.stats.value(&"blood_price")
+	_check(price > 0.0, "Кровавая цена sets no price")
+	var health := player.health
+	player.attacks.set("_wave_cooldown_left", 3.0)
+	await process_frame
+	await process_frame
+	_check(player.ability_cooldown_left(&"wave") == 0.0, "Кровавая цена left the wave on cooldown")
+	_check(absf(health - player.health - 3.0 * price) < 0.5, "The wave cost %.2f, not %.2f" % [health - player.health, 3.0 * price])
+	health = player.health
+	player.attacks.set("_primary_cooldown_left", 0.2)
+	await process_frame
+	_check(is_equal_approx(player.health, health), "The held shot costs health")
+	player.health = 2.0
+	player.attacks.set("_compression_cooldown_left", 8.0)
+	await process_frame
+	await process_frame
+	_check(player.ability_cooldown_left(&"compression") > 7.0, "Without health the cooldown did not run as usual")
+	_check(is_equal_approx(player.health, 2.0), "An unaffordable price was paid anyway")
+	player.queue_free()
+	# Another kit: the Sculptor's ridge.
+	var sculptor: NelvarPlayer = SCULPTOR_SCENE.instantiate()
+	root.add_child(sculptor)
+	await process_frame
+	(sculptor.get_node("Mutations") as NelvarMutationDirector).grant(&"blood_price", 1)
+	health = sculptor.health
+	var cooldowns: Dictionary = sculptor.get("kit").get("_cooldowns")
+	cooldowns[&"spikes"] = 4.0
+	await process_frame
+	await process_frame
+	_check(sculptor.ability_cooldown_left(&"spikes") == 0.0, "Кровавая цена left the Sculptor's ridge on cooldown")
+	_check(absf(health - sculptor.health - 4.0 * price) < 0.5, "The ridge cost the wrong health")
+	sculptor.queue_free()
+	await process_frame
+
+
+# Отвергнутое: every ripening is the player's, the two cards passed over go to the
+# enemies — living ones and those that appear later; nobody seizes a waiting choice.
+func _check_forsaken() -> void:
+	var player := await _spawn_player()
+	var director: NelvarMutationDirector = player.get_node("Mutations")
+	director.start_share = 0.0
+	director.final_share = 0.0
+	director.set_seed(21)
+	_check(not director.upcoming_owners().has(director.player_version), "Test setup: the player is queued")
+	var hopper: NelvarEnemy = HOPPER_SCENE.instantiate()
+	root.add_child(hopper)
+	await process_frame
+	var base_health := hopper.max_health
+	director.grant(&"forsaken", 1)
+	_check(director.forsaking() and is_equal_approx(director.player_share(), 1.0), "Отвергнутое does not take the share")
+	_check(director.upcoming_owners().all(func(o: int) -> bool: return o == director.player_version),
+		"Отвергнутое left other versions queued")
+	_check(director.enemy_factors().values().all(func(f: float) -> bool: return is_equal_approx(f, 1.0)),
+		"The enemies changed before any card was passed over")
+	director.add_adaptation(director.threshold)
+	_check(director.has_pending(), "Отвергнутое: the ripening is not the player's")
+	var offers := director.pending_offers()
+	_check(not offers.any(func(m: NelvarMutation) -> bool: return m.id == &"forsaken"), "Отвергнутое offered again")
+	director.choose(0)
+	var given: Dictionary = director.state.enemy_cards
+	_check(given.size() == 2 and given.has(offers[1].id) and given.has(offers[2].id) and not given.has(offers[0].id),
+		"The cards passed over did not go to the enemies")
+	var cards := {offers[1]: 1, offers[2]: 1}
+	var factors := director.enemy_factors()
+	_check(factors == NelvarEnemyMutations.factors(cards), "Enemy factors do not follow the cards")
+	_check(is_equal_approx(hopper.max_health, base_health * factors[&"health"])
+		and is_equal_approx(hopper.pace, factors[&"speed"]) and is_equal_approx(hopper.damage_scale, factors[&"damage"]),
+		"A living enemy did not take the cards")
+	var later: NelvarEnemy = HOPPER_SCENE.instantiate()
+	root.add_child(later)
+	await process_frame
+	_check(is_equal_approx(later.max_health, hopper.max_health) and is_equal_approx(later.health, later.max_health),
+		"A new enemy did not take the cards")
+	# Both sides land on the enemies: Ярость makes them hit harder and endure less.
+	var fury := NelvarEnemyMutations.factors({_mutation(&"fury"): 1})
+	_check(fury[&"damage"] > 1.0 and fury[&"health"] < 1.0, "Ярость does not land on both sides")
+	_check(NelvarEnemyMutations.factors({_mutation(&"fury"): 50})[&"damage"] <= NelvarEnemyMutations.MAX_FACTOR,
+		"Enemy factors are not limited")
+	# Waiting: nobody seizes it — a random card is the player's, the rest go away.
+	director.pending_duration = 0.2
+	var applied: Array = []
+	director.mutation_applied.connect(func(m, s, o, i) -> void: applied.append([m, s, o, i]))
+	director.add_adaptation(director.threshold)
+	await _wait_seconds(director, 0.5)
+	_check(not director.has_pending() and applied.size() == 1 and applied[0][2] == director.player_version
+		and not applied[0][3], "Под Отвергнутым the waiting card was seized by another version")
+	var total := 0
+	for id: StringName in given:
+		total += int(given[id])
+	_check(total == 4, "The cards left after waiting did not go to the enemies (%d)" % total)
+	hopper.queue_free()
+	later.queue_free()
+	player.queue_free()
 	await process_frame
 
 

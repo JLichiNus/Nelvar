@@ -34,7 +34,7 @@ isProject: false
 ## Что уже есть
 
 - **Отторжение** ([core/rejection.gd](../core/rejection.gd)): `PER_SECOND` 0.14, `PER_KILL` 0.3, `PER_MUTATION` 2.0, всё через `add()`. Потолок `BOSS_CAP` 90 берётся из `map.rejection_cap()`.
-- **Спавнер** ([enemies/enemy_spawner.gd](../enemies/enemy_spawner.gd)): кольцо `min_distance_from_player` 450 и `max_distance_from_player` 1100, рост по номеру карты (`*_by_map`), `map_number()`.
+- **Спавнер** ([enemies/enemy_spawner.gd](../enemies/enemy_spawner.gd)): кольцо `min_distance_from_player` 450 и `max_distance_from_player` 1100, рост по ступени угрозы (`threat`, `NelvarThreat`), `map_number()`.
 - **Номер локации**: `NelvarRunState.map_number_of(player)` ([core/run_state.gd:50](../core/run_state.gd#L50)).
 - **Очередь владельцев мутаций** ([mutations/mutation_director.gd](../mutations/mutation_director.gd)): `state.queue` (три владельца вперёд), сигнал `queue_changed`, `upcoming_owners()`, `offer_count` 3, `pending_duration` 40, перехват `_intercept()`. `ripen_now(holder)` уже умеет подменять первого владельца, значит подмена очереди — небольшая доработка.
 - **Земля карты** ([locations/shared/ground.gd](../locations/shared/ground.gd)): `is_walkable()`, `can_spawn_at()`, `path_distance()` (сейчас её считает только пещера).

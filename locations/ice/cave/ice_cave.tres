@@ -10,5 +10,3 @@ reality = ExtResource("2")
 title = "ЛЁД · ПЕЩЕРА"
 scene = "res://locations/ice/cave/cave.tscn"
 random_start = true
-dev_label = "Запускать игру на Льду"
-dev_hint = "«Играть» откроет ледяную пещеру вместо случайной карты"

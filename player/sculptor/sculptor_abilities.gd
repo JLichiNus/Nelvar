@@ -35,6 +35,8 @@ extends Node
 @export var roots_cooldown := 6.0
 ## Урон раз в NelvarRootRow.TICK.
 @export var roots_damage_percent := 100.0
+## Ряд стоит столько секунд, потом увядает.
+@export var roots_duration := 3.0
 @export var roots_length := 520.0
 @export var roots_width := 70.0
 
@@ -44,6 +46,8 @@ extends Node
 @export var palisade_stance := 0.6
 ## Урон каждого из шипов под Единственным.
 @export var palisade_boss_damage_percent := 1000.0
+## Шип под обычным врагом, % от базового.
+@export var palisade_damage_percent := 1500.0
 
 @export_category("Разлом")
 ## Трещин на земле разом; новая вытесняет самую старую.
@@ -115,6 +119,12 @@ func is_active(ability: StringName) -> bool:
 	return ability == &"palisade" and is_standing()
 
 
+## One ability's cooldown is over at once (Кровавая цена).
+func reset_cooldown(ability: StringName) -> void:
+	if _cooldowns.has(ability):
+		_cooldowns[ability] = 0.0
+
+
 func reset_cooldowns() -> void:
 	for ability: StringName in _cooldowns:
 		_cooldowns[ability] = 0.0
@@ -181,7 +191,7 @@ func _strike() -> void:
 	var half := deg_to_rad(fault_arc_angle)
 	for k in 9:
 		arc.append(origin + Vector2.from_angle(aim.angle() + lerpf(-half, half, k / 8.0)) * reach * fault_arc_share)
-	lay_fault(arc, false, origin)
+	lay_fault(arc, false, origin, &"hammer")
 
 
 # --- Гряда шипов ----------------------------------------------------------------
@@ -210,7 +220,7 @@ func _raise_ridge() -> void:
 	# Трещина — от первого шипа до последнего.
 	var start := from + _spikes_aim * minf(NelvarSpikeRidge.STEP * 0.6, from.distance_to(end))
 	if start.distance_to(end) > NelvarFault.STEP_MAX:
-		lay_fault(PackedVector2Array([start, end]), false, from)
+		lay_fault(PackedVector2Array([start, end]), false, from, &"spikes")
 
 
 # --- Корни ------------------------------------------------------------------------
@@ -226,6 +236,7 @@ func try_roots(at := Vector2.INF) -> void:
 		_roots.wither()
 	_roots = NelvarRootRow.new()
 	_roots.damage_percent = roots_damage_percent * _stat(&"roots_damage")
+	_roots.lifetime = roots_duration
 	_roots.grow(_sculptor, world, _sculptor.global_position, _toward(at), _stat(&"roots_length"), roots_width,
 		_sculptor.sight_mask)
 	var ends := _roots.ends()
@@ -260,7 +271,7 @@ func try_palisade() -> void:
 	_palisade = NelvarPalisade.new()
 	_palisade.released.connect(_on_palisade_released)
 	_palisade.begin(_sculptor, world, _stat(&"palisade_radius"), palisade_stance,
-		_sculptor.attack_damage(palisade_boss_damage_percent))
+		_sculptor.attack_damage(palisade_damage_percent), _sculptor.attack_damage(palisade_boss_damage_percent))
 	_cooldowns[&"palisade"] = _stat(&"palisade_cooldown")
 	_sculptor.on_attack(&"palisade")
 	_sculptor.voice.palisade_stance.play()
@@ -277,7 +288,7 @@ func _on_palisade_released(_spikes: int) -> void:
 	var ring := PackedVector2Array()
 	for k in RING_POINTS:
 		ring.append(center + Vector2.from_angle(TAU * k / RING_POINTS) * radii)
-	lay_fault(ring, true, center)
+	lay_fault(ring, true, center, &"palisade")
 
 
 # --- Разлом -------------------------------------------------------------------------
@@ -293,8 +304,9 @@ func faults() -> Array[NelvarFault]:
 
 
 ## Lays a crack along `path` (a ring if `closed`): only where it is seen from `origin` — a
-## wall cuts it into pieces. The oldest cracks past fault_limit fade.
-func lay_fault(path: PackedVector2Array, closed: bool, origin: Vector2) -> void:
+## wall cuts it into pieces. `source` — the ability that laid it. The oldest cracks past
+## fault_limit fade.
+func lay_fault(path: PackedVector2Array, closed: bool, origin: Vector2, source := &"") -> void:
 	var world := _sculptor.world_node()
 	if world == null or path.size() < 2:
 		return
@@ -313,7 +325,9 @@ func lay_fault(path: PackedVector2Array, closed: bool, origin: Vector2) -> void:
 		runs.append(current)
 	var whole := runs.size() == 1 and runs[0].size() == path.size()
 	for run in runs:
-		_faults.append(NelvarFault.lay(world, run, closed and whole))
+		var fault := NelvarFault.lay(world, run, closed and whole)
+		fault.source = source
+		_faults.append(fault)
 	var live := faults()
 	while live.size() > fault_limit:
 		var oldest: NelvarFault = live.pop_front()
@@ -324,12 +338,15 @@ func lay_fault(path: PackedVector2Array, closed: bool, origin: Vector2) -> void:
 ## Blows up every crack `touch` (Callable(Vector2) -> bool) holds for at one of its points,
 ## and every crack joined to those through crossings: spikes run along them (`kind`
 ## &"spikes"), a shock wave (&"hammer") or the roots of the row (&"roots"). Returns how
-## many cracks went.
+## many cracks went. The hammer does not set off a crack of its own blows by touching it
+## (otherwise every blow in place would burst the last one): only through the network.
 func detonate(touch: Callable, kind: StringName) -> int:
 	var live := faults()
 	var queue: Array = []
 	var taken := {}
 	for fault in live:
+		if kind == &"hammer" and fault.source == &"hammer":
+			continue
 		var index := fault.touched_at(touch)
 		if index >= 0:
 			queue.append([fault, index, 0])

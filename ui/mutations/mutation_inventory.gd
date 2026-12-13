@@ -26,6 +26,8 @@ var back_button: Button
 var _info: Label
 var _grid: GridContainer
 var _empty: Label
+## Отвергнутое: what the cards passed over made of the enemies.
+var _enemies: Label
 var _card: PanelContainer
 var _hovered: Button
 var _shown: Button
@@ -64,6 +66,9 @@ func _init() -> void:
 		"Мутаций пока нет. Шкала адаптации над уровнем копится от ран, убийств и времени.",
 		MutationText.MUTED_COLOR)
 	rows.add_child(_empty)
+	_enemies = MutationText.line("", MutationText.MUTED_COLOR)
+	_enemies.visible = false
+	rows.add_child(_enemies)
 
 	back_button = Button.new()
 	back_button.text = "Назад"
@@ -102,6 +107,11 @@ func refresh(director: NelvarMutationDirector) -> void:
 		_info.text = ""
 	for entry in entries:
 		_grid.add_child(_slot(entry))
+	var enemies := ""
+	if director != null:
+		enemies = NelvarEnemyMutations.describe(director.enemy_factors())
+	_enemies.text = "враги: %s" % enemies
+	_enemies.visible = not enemies.is_empty()
 
 
 ## The tile the card is about (null when hidden).
