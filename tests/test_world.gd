@@ -11,6 +11,7 @@ func _run() -> void:
 	var config := NelvarWorldConfig.new()
 	var generator := NelvarWorldGenerator.new()
 	var started := Time.get_ticks_msec()
+	var lair_problems: Array[String] = []
 	for index in count:
 		# Include zero, negative and wide integer seeds, plus a reproducible spread.
 		var world_seed := index * 7919 - 20261120
@@ -23,14 +24,49 @@ func _run() -> void:
 		if data == null:
 			continue
 		_check_world(data, config)
+		if index < 6:
+			_check_sky(data)
+		if index < 8:
+			lair_problems.append_array(_lair_problems(data))
 		if index < 5:
 			var repeat := generator.generate(config, world_seed)
 			_check(repeat != null and _fingerprint(data) == _fingerprint(repeat),
 				"Seed %d: generation is not deterministic" % world_seed)
+	_check(lair_problems.is_empty(), "Sky Jelly's lair: %s" % ", ".join(lair_problems))
 	print("Generation: %d seeds in %.2f s" % [
 		count, float(Time.get_ticks_msec() - started) / 1000.0])
 	await _check_gameplay()
 	_finish("%d checks, including movement, coasts, bridge landings and camera." % _checks)
+
+
+## The Sky Jelly's lair: there, on a large island other than the start's, its clearing firm,
+## no trunk nor rock in it, at least four bushes round it.
+func _lair_problems(data: NelvarWorldData) -> Array[String]:
+	var lair := data.jelly_lair
+	var context := "seed %d " % data.world_seed
+	if lair == null:
+		return [context + "no lair"]
+	var problems: Array[String] = []
+	var island := data.islands[lair.island_id]
+	if not island.large or lair.island_id == data.island_at(data.spawn_position):
+		problems.append(context + "not a large island away from the start")
+	if data.island_at(lair.clearing) != lair.island_id or data.nearest_border(lair.clearing, lair.radius) != Vector2.INF:
+		problems.append(context + "clearing not firm")
+	var forest_config: NelvarForestConfig = load("res://locations/air/islands/forest_config.tres")
+	var forest := NelvarForestGenerator.new().generate(data, forest_config)
+	var props := NelvarPropGenerator.new().generate(data, forest, forest_config,
+		load("res://locations/air/islands/prop_config.tres"))
+	for tree in forest.trees:
+		if tree.position.distance_to(lair.clearing) < lair.radius:
+			problems.append(context + "a tree in the clearing")
+			break
+	for prop in props.props:
+		if prop.is_solid() and prop.position.distance_to(lair.clearing) < lair.radius:
+			problems.append(context + "a rock in the clearing")
+			break
+	if NelvarPropGenerator.lair_bushes(props, lair.clearing) < 4:
+		problems.append(context + "too few bushes round it")
+	return problems
 
 
 func _check_world(data: NelvarWorldData, config: NelvarWorldConfig) -> void:
@@ -88,6 +124,31 @@ func _check_world(data: NelvarWorldData, config: NelvarWorldConfig) -> void:
 		_check(data.is_walkable(point) == expected, context + "chunk seam or missing surface")
 
 
+## The sky past the edge (NelvarIslandsGround.sky_gap, where the Cloud Ray lives): 0 on
+## the land, more off it, and 200 out from a shore it is the way to the nearest land.
+func _check_sky(data: NelvarWorldData) -> void:
+	var ground := NelvarIslandsGround.new(data, null, null)
+	var wrong := 0
+	var tried := 0
+	for i in range(0, data.borders.size(), maxi(1, data.borders.size() / 12)):
+		var border := data.borders[i]
+		if not border.shore:
+			continue
+		var middle := (border.start + border.finish) * 0.5
+		var out := border.start.direction_to(border.finish).orthogonal()
+		if data.is_walkable(middle + out * 4.0):
+			out = -out
+		var far := middle + out * 200.0
+		var nearest := INF
+		for other in data.borders:
+			nearest = minf(nearest, far.distance_to(Geometry2D.get_closest_point_to_segment(far, other.start, other.finish)))
+		var expected := 0.0 if data.is_walkable(far) else minf(nearest, 400.0)
+		tried += 1
+		if ground.sky_gap(middle - out * 6.0, 400.0) != 0.0 or absf(ground.sky_gap(far, 400.0) - expected) > 10.0:
+			wrong += 1
+	_check(tried > 0 and wrong == 0, "Seed %d: sky_gap wrong at %d of %d shores" % [data.world_seed, wrong, tried])
+
+
 func _check_gameplay() -> void:
 	var packed: PackedScene = load("res://locations/air/islands/islands.tscn")
 	var game := packed.instantiate()
@@ -115,11 +176,11 @@ func _check_gameplay() -> void:
 	for border in data.borders:
 		if not border.shore or border.start.distance_to(border.finish) < 20.0:
 			continue
-		var middle := (border.start + border.finish) * 0.5
+		var shore_middle := (border.start + border.finish) * 0.5
 		var normal := border.start.direction_to(border.finish).orthogonal()
-		if data.is_walkable(middle + normal):
+		if data.is_walkable(shore_middle + normal):
 			normal = -normal
-		var inside := middle - normal * (NelvarPlayer.BODY_RADIUS + 24.0)
+		var inside := shore_middle - normal * (NelvarPlayer.BODY_RADIUS + 24.0)
 		# Firm footing (main.gd SAFE_CLEARANCE), so the fall comes back right here.
 		if not data.is_firm(inside, NelvarPlayer.BODY_RADIUS + 11.0):
 			continue
@@ -183,6 +244,18 @@ func _check_gameplay() -> void:
 	_check(await _wait_recovered(player), "The fall from a bridge never ended")
 	_check(player.position.distance_to(middle) < bridge.width * 0.5,
 		"The fall from a bridge did not bring the player back onto it")
+	# A Butterfly's shove off the middle of a bridge (the nearest brink is its side): a fall.
+	var drop: Vector2 = game.enemy_spawner.get_ground().nearest_drop(middle, 220.0)
+	player.position = middle
+	player.velocity = Vector2.ZERO
+	await physics_frame
+	var falls_shoved: int = game.falls
+	player.shove((drop - middle).normalized() * 650.0, 0.35)
+	for frame in 30:
+		await physics_frame
+	_check(absf(middle.distance_to(drop) - bridge.width * 0.5) < 4.0 and game.falls == falls_shoved + 1,
+		"A shove off a bridge did not fall (brink %.0f from the middle, width %.0f, falls %d -> %d)" % [middle.distance_to(drop), bridge.width, falls_shoved, game.falls])
+	await _wait_recovered(player)
 	# The flight carries the player over the sky without a fall.
 	var sky := middle + side * (bridge.width * 0.5 + 60.0)
 	if not data.is_walkable(sky):

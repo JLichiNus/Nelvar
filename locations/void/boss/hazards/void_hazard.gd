@@ -78,8 +78,8 @@ func passed(time: float, delta: float) -> bool:
 
 ## A one-shot sound at `at` (local), left in the hazard layer so it outlives
 ## this hazard.
-func sound(name: StringName, at := Vector2.ZERO, volume := 0.0, pitch := 1.0) -> void:
-	NelvarBossSound.play(name, get_parent(), to_global(at), volume, pitch)
+func sound(sound_name: StringName, at := Vector2.ZERO, volume := 0.0, pitch := 1.0) -> void:
+	NelvarBossSound.play(sound_name, get_parent(), to_global(at), volume, pitch)
 
 ## Stops a continuous emitter after `delay` (its last sparks still finish).
 ## The particles' own tween: freed with them, so nothing resumes on a freed hazard.

@@ -252,12 +252,12 @@ func _make_stat_row(title: String) -> HBoxContainer:
 
 ## A thin upright line between the passive and the abilities, level with the squares.
 func _make_passive_rule() -> ColorRect:
-	var rule_line := ColorRect.new()
-	rule_line.color = Color(0.62, 0.58, 0.54, 0.35)
-	rule_line.custom_minimum_size = Vector2(3.0, NelvarAbilitySlot.SQUARE)
-	rule_line.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	rule_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return rule_line
+	var bar := ColorRect.new()
+	bar.color = Color(0.62, 0.58, 0.54, 0.35)
+	bar.custom_minimum_size = Vector2(3.0, NelvarAbilitySlot.SQUARE)
+	bar.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return bar
 
 
 func _show_card(info: NelvarWandererInfo) -> void:

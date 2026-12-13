@@ -9,9 +9,43 @@ extends RefCounted
 
 const N := preload("res://ui/console/console_node.gd")
 const ENEMIES := {
-	"hopper": {"scene": "res://enemies/hopper/hopper.tscn", "title": "Прыгун"},
+	# The red hopper without a landing appears only from here (and in tests).
+	"hopper": {"scene": "res://enemies/hopper/hopper.tscn", "title": "Прыгун (красный, без стихии)"},
+	"hopper_earth": {"scene": "res://enemies/hopper/earth/hopper_earth.tscn", "title": "Прыгун Земли: смола"},
+	"hopper_air": {"scene": "res://enemies/hopper/air/hopper_air.tscn", "title": "Прыгун Воздуха: вихрь"},
+	"hopper_fire": {"scene": "res://enemies/hopper/fire/hopper_fire.tscn", "title": "Прыгун Огня: лава (только в кратере)"},
+	"hopper_ice": {"scene": "res://enemies/hopper/ice/hopper_ice.tscn", "title": "Прыгун Льда: шипы"},
 	"whistler": {"scene": "res://enemies/whistler/whistler.tscn", "title": "Свистун"},
 	"runner": {"scene": "res://enemies/runner/runner.tscn", "title": "Бегунок"},
+	"butterfly": {"scene": "res://enemies/butterfly/butterfly.tscn", "title": "Бабочка"},
+	"mosquito": {"scene": "res://enemies/mosquito/mosquito.tscn", "title": "Комар"},
+	"shield": {"scene": "res://enemies/shield_bearer/shield_bearer.tscn", "title": "Щитоносец"},
+	"ptero": {"scene": "res://enemies/pterodactyl/pterodactyl.tscn", "title": "Птица (птеродактиль)"},
+	"salamander": {"scene": "res://enemies/salamander/salamander.tscn", "title": "Саламандра"},
+	# Only in lava: it comes up in the nearest lava to the cursor.
+	"shark": {"scene": "res://enemies/shark/shark.tscn", "title": "Огненная акула (только в лаве)"},
+	# Several come as one column on one trail.
+	"ants": {"scene": "res://enemies/ants/ant.tscn", "title": "Муравьи"},
+	# Several come as one band; three of it may stick into a clump.
+	"snowballs": {"scene": "res://enemies/snowball/snowball.tscn", "title": "Снежные шарики"},
+	# Comes with a web of its own at the cursor and sits in the crown over it.
+	"spider": {"scene": "res://enemies/spider/spider.tscn", "title": "Паук-тенётник (с сетью)"},
+	# Asleep at the cursor, passing for a puffball (on the map's pixel grid); its clouds are the
+	# giant forest's, or its own off it (NelvarSporeClouds.find_or_make).
+	"mushroom": {"scene": "res://enemies/mushroom/mushroom.tscn", "title": "Гриб (спит под видом дождевика)"},
+	# On the ceiling over the cursor: the dark hall's, or a circle round the cursor off one.
+	"icicler": {"scene": "res://enemies/icicler/icicler.tscn", "title": "Сосульник (на потолке)"},
+	# Under the clouds at the cursor; with no sky there it still comes, and comes up anywhere.
+	"cloud_ray": {"scene": "res://enemies/cloud_ray/cloud_ray.tscn", "title": "Облачный скат (за краем островов)"},
+	# The thicket's mini-boss, at once in its fight with its bar (where the map has one), with
+	# no lair: it neither caps the Rejection nor joins the objectives.
+	"rhino": {"scene": "res://enemies/rhino_beetle/rhino_beetle.tscn", "title": "Жук-носорог (мини-босс, сразу в бою)"},
+	# The volcano's mini-boss, the same way: it stands up and fights.
+	"giant": {"scene": "res://enemies/fire_giant/fire_giant.tscn", "title": "Огненный гигант (мини-босс, сразу в бою)"},
+	# The ice cave's mini-boss: in its fight at once, out of any wall; off the cave the floor grips everywhere.
+	"beast": {"scene": "res://enemies/frozen_beast/frozen_beast.tscn", "title": "Вмёрзший (мини-босс, сразу в бою)"},
+	# The islands' mini-boss: in its fight at once, with no lair; off the islands there is no sky.
+	"jelly": {"scene": "res://enemies/sky_jelly/sky_jelly.tscn", "title": "Небесная медуза (мини-босс, сразу в бою)"},
 }
 ## Who picks a mutation, as typed in commands.
 const OWNERS := {
@@ -28,6 +62,10 @@ const MAX_SEED := 4294967295
 const MAX_SPAWN := 50
 ## Several spawned enemies scatter this far around the cursor.
 const SPAWN_SCATTER := 70.0
+## A Fire Shark not over lava comes up in the nearest lava this near the cursor.
+const SHARK_LAVA_REACH := 300.0
+## Several spiders: each with its own web, this far apart.
+const SPIDER_SCATTER := 260.0
 const APPEAR_DURATION := 0.3
 ## Damage that kills any ordinary enemy at once.
 const KILL_DAMAGE := 1.0e9
@@ -53,6 +91,7 @@ func register() -> void:
 	_tree.add(_level())
 	_tree.add(_spawn())
 	_tree.add(_kill())
+	_tree.add(_mini_boss())
 	_tree.add(_spawner())
 	_tree.add(_threat())
 	_tree.add(_tp())
@@ -437,21 +476,63 @@ func _spawn_enemies(a: Dictionary, tempered := false) -> void:
 	var spawner := _spawner_node()
 	var parent: Node2D = spawner if spawner != null else player.get_parent() as Node2D
 	var center := player.get_global_mouse_position()
+	var ground := spawner.get_ground() if spawner != null else null
+	var group: Array[NelvarEnemy] = []
+	var placed := 0
+	if a["enemy"] == "spider":
+		_spawn_spiders(scene, parent, center, count, ground)
+		_tree.good("Призвано: %s × %d." % [kind["title"], count])
+		return
 	for i in count:
 		var enemy := scene.instantiate() as Node2D
 		var offset := Vector2.ZERO
 		if i > 0:
 			offset = Vector2.from_angle(randf() * TAU) * randf_range(SPAWN_SCATTER * 0.3, SPAWN_SCATTER)
-		enemy.position = parent.to_local(center + offset)
+		var at := center + offset
+		if enemy is NelvarShark:
+			at = NelvarShark.lava_near(ground, at, SHARK_LAVA_REACH)
+			if at == Vector2.INF:
+				enemy.free()
+				continue
+		placed += 1
+		enemy.position = parent.to_local(at)
 		var foe := enemy as NelvarEnemy
 		if foe != null:
+			# As the spawner makes its own: the map's ground (hoppers keep off its drops, a
+			# fire hopper's lava comes from the crater), its number (late moves, a
+			# mini-boss's health) and the threat step's health.
 			if spawner != null:
+				foe.ground = spawner.get_ground()
+				foe.location_number = spawner.map_number()
 				spawner.dress(foe)
 			foe.tempered = tempered
 		parent.add_child(enemy)
 		if enemy.has_method("play_spawn_animation"):
 			enemy.call("play_spawn_animation", APPEAR_DURATION)
-	_tree.good("Призвано: %s × %d." % [kind["title"], count])
+		if enemy is NelvarMiniBoss:
+			_ready_mini_boss(enemy as NelvarMiniBoss)
+		elif enemy is NelvarEnemy:
+			group.append(enemy)
+	if group.size() > 1:
+		group[0].gather(group)
+	if placed == 0:
+		_tree.error("Акуле нужна лава: подведи курсор к лаве кратера.")
+		return
+	_tree.good("Призвано: %s × %d." % [kind["title"], placed])
+
+
+## Spiders, each with a web of its own (NelvarSpider.place_with_web); under the crowns of a
+## map that has them (its ground knows sun_at) it notices the player only in the shade.
+func _spawn_spiders(scene: PackedScene, parent: Node2D, center: Vector2, count: int, ground: NelvarGround) -> void:
+	for i in count:
+		var at := center + Vector2(SPIDER_SCATTER * i, 0.0)
+		var spider := NelvarSpider.place_with_web(scene, parent, at, randi())
+		spider.ground = ground
+		var spawner := _spawner_node()
+		if spawner != null:
+			spider.location_number = spawner.map_number()
+		if ground != null and ground.has_method("sun_at"):
+			spider.crown_cover = ground
 
 
 func _kill() -> NelvarConsoleNode:
@@ -459,13 +540,14 @@ func _kill() -> NelvarConsoleNode:
 		var result := _enemy_options()
 		result.append({"text": "boss", "hint": "Единственный: удар на всю полосу фазы"})
 		return result
-	return N.literal("kill", "убить врагов (без аргумента — всех, кроме босса)").runs(_kill_enemies).then(
+	return N.literal("kill", "убить врагов (без аргумента — всех, кроме боссов)").runs(_kill_enemies).then(
 		N.choice("enemy", options).runs(_kill_enemies))
 
 
 func _kill_enemies(a: Dictionary) -> void:
 	var which: String = a.get("enemy", "")
 	var count := 0
+	var spared := 0
 	for node in _scene_tree.get_nodes_in_group(&"enemies"):
 		if not node.has_method("take_damage"):
 			continue
@@ -475,13 +557,56 @@ func _kill_enemies(a: Dictionary) -> void:
 				boss.take_damage(maxf(boss.health, 1.0))
 				count += 1
 			continue
+		# A mini-boss only by its name (/kill rhino, /miniboss kill).
+		if node is NelvarMiniBoss and which.is_empty():
+			spared += 1
+			continue
 		if which.is_empty() or _kind_of(node) == which:
 			node.call("take_damage", KILL_DAMAGE)
 			count += 1
-	if count == 0:
+	var note := " Мини-босса убивает /miniboss kill." if spared > 0 else ""
+	if count == 0 and spared == 0:
 		_tree.error("Некого убивать.")
 	else:
-		_tree.good("Убито: %d." % count)
+		_tree.good("Убито: %d.%s" % [count, note])
+
+
+## A mini-boss from the console: in its fight at once, with the map's falling acorns and
+## puffballs where it has them (untyped: any map).
+func _ready_mini_boss(boss: NelvarMiniBoss) -> void:
+	var scene := _scene_tree.current_scene
+	if boss is NelvarRhinoBeetle and scene != null:
+		var beetle := boss as NelvarRhinoBeetle
+		beetle.falling = scene.get(&"falling") as NelvarFalling
+		beetle.puffballs = scene.get(&"puffballs") as NelvarPuffballs
+	boss.begin_fight()
+
+
+func _mini_boss() -> NelvarConsoleNode:
+	return N.literal("miniboss", "мини-босс карты").then(
+		N.literal("kill", "убить его (с наградой): проверить переходы без боя").runs(_kill_mini_boss))
+
+
+## The map's mini-boss dies as if killed (its reward, +10% Rejection, the objective); with
+## none on the map, one called from the console.
+func _kill_mini_boss(_a: Dictionary) -> void:
+	var scene := _scene_tree.current_scene
+	var found: Variant = scene.get(&"mini_boss") if scene != null else null
+	var boss: NelvarMiniBoss = found if is_instance_valid(found) and found is NelvarMiniBoss else null
+	if boss == null or boss.is_dead():
+		boss = null
+		for node in _scene_tree.get_nodes_in_group(&"enemies"):
+			if node is NelvarMiniBoss and not (node as NelvarMiniBoss).is_dead():
+				boss = node
+				break
+	if boss == null:
+		_tree.error("На карте нет живого мини-босса.")
+		return
+	if not boss.is_inside_tree():
+		_tree.error("Мини-босс ещё не выпущен на карту.")
+		return
+	boss.take_damage(KILL_DAMAGE)
+	_tree.good("Мини-босс убит: %s." % boss.display_name)
 
 
 func _spawner() -> NelvarConsoleNode:
@@ -497,7 +622,9 @@ func _spawner() -> NelvarConsoleNode:
 		N.literal("off").runs(func(_a: Dictionary) -> void: set_spawning.call(false))])
 
 
-## The map's threat step (GDD §6.2): shown, or set for the enemies that come from now on.
+## The map's threat step (GDD §6.2): shown, or set for the enemies that come from now on
+## (their number, health, the crowd, the tempered share) and for every enemy alive but the
+## mini-bosses (their number: late moves from step NelvarEnemy.LATE_FROM).
 func _threat() -> NelvarConsoleNode:
 	var set_step := func(a: Dictionary) -> void:
 		var spawner := _spawner_node()
@@ -506,8 +633,13 @@ func _threat() -> NelvarConsoleNode:
 			return
 		if a.has("step"):
 			spawner.threat = a["step"]
-		_tree.good("Ступень угрозы: %d." % spawner.threat)
-	return N.literal("threat", "ступень угрозы карты (1–4): число, темп, здоровье врагов").runs(set_step).then(
+			for node in _scene_tree.get_nodes_in_group(&"enemies"):
+				if node is NelvarEnemy and not node is NelvarMiniBoss:
+					(node as NelvarEnemy).location_number = spawner.threat
+		_tree.good("Ступень угрозы: %d; до %d врагов, раз в %s с; поздние приёмы %s." % [
+			spawner.map_number(), spawner.current_max_alive(), _num(spawner.current_interval()),
+			"открыты" if spawner.map_number() >= NelvarEnemy.LATE_FROM else "закрыты"])
+	return N.literal("threat", "ступень угрозы карты (1–4): число, темп, здоровье врагов, поздние приёмы (с 3-й)").runs(set_step).then(
 		N.integer("step", 1, NelvarThreat.STEPS).runs(set_step))
 
 

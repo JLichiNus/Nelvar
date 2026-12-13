@@ -230,6 +230,25 @@ class Geyser:
 		return c / (period - BURST_TIME - WARN_TIME)
 
 
+## The Fire Giant's lair (the map's mini-boss): at the tip of a cape far from the start, or on
+## the rim's shore; it lies there as a heap by the lava.
+class Lair:
+	## Where it lies, and the way it faces (into the lava).
+	var rest := Vector2.ZERO
+	var face := Vector2.RIGHT
+	## The cape it lies on, -1 on the rim's shore.
+	var cape := -1
+	## The ground before it, kept clear of solid things for the fight.
+	var arena := Vector2.ZERO
+	var arena_radius := 220.0
+	## Patches of black crust round it: centre and radius (z).
+	var spots: Array[Vector3] = []
+	var appearance_seed := 0
+
+	func covers(point: Vector2, margin: float = 0.0) -> bool:
+		return point.distance_to(arena) < arena_radius + margin or point.distance_to(rest) < 90.0 + margin
+
+
 ## The summit's outer edge (the same object as `basin`) and the crater lake (`lakes[0]`).
 var summit: Profile
 var lake: NelvarRadial
@@ -239,6 +258,8 @@ var capes: Array[Cape] = []
 var geysers: Array[Geyser] = []
 ## Patches of boiling lava: centre and radius (z).
 var boils: Array[Vector3] = []
+## The Fire Giant's lair; null when none fitted.
+var giant_lair: Lair
 ## Floes of magma crust.
 var floes: Array[Isle] = []
 ## Floes by cell (index_floes).
@@ -283,6 +304,17 @@ func lava_depth_at(point: Vector2, time: float) -> float:
 	return depth
 
 
+## The lake's lava as it is now, round the floes (NelvarGround: the Fire Shark swims in it).
+func swim_depth(point: Vector2) -> float:
+	return lava_depth_at(point, now)
+
+
+## A Fire Shark may come up here: deep enough, and not by the vent (its fountains and
+## haze would hide the fin).
+func can_swim_at(point: Vector2, radius: float) -> bool:
+	return point.distance_to(vent) > vent_radius + 80.0 and swim_depth(point) >= radius
+
+
 ## The drop under an enemy (NelvarGround): past the summit's edge, then the lava between
 ## the floes as they are now, DROP_MARGIN in.
 func fall_at(point: Vector2) -> int:
@@ -291,6 +323,27 @@ func fall_at(point: Vector2) -> int:
 	if lava_depth_at(point, now) > DROP_MARGIN:
 		return Fall.LAVA
 	return Fall.NONE
+
+
+## The nearest point of the lava (as it is now, round the floes) within `reach` of the point,
+## or Vector2.INF (NelvarGround: a pusher stands so that the lava is behind the player). The
+## summit's edge holds the player, so it is no drop here.
+func nearest_drop(point: Vector2, reach: float) -> Vector2:
+	if lava_depth_at(point, now) > DROP_MARGIN:
+		return point
+	var radius := 16.0
+	while radius <= reach:
+		var steps := maxi(12, ceili(TAU * radius / 24.0))
+		var best := Vector2.INF
+		for i in steps:
+			var at := point + Vector2.from_angle(TAU * i / steps) * radius
+			if lava_depth_at(at, now) > DROP_MARGIN:
+				best = at
+				break
+		if best.is_finite():
+			return best
+		radius += 16.0
+	return Vector2.INF
 
 
 ## The floe under the point at `time` (it carries whoever stands on it), or null. Ground
@@ -345,6 +398,12 @@ func is_safe_landing(point: Vector2) -> bool:
 	if not is_open_ground(point, 22.0) and steady_floe_at(point, 22.0) == null:
 		return false
 	return not _in_fresh_lava(point, 16.0)
+
+
+## Where the Pterodactyl may drop the player: a safe landing (rock or a floe that never
+## sinks, well in from the lava and the edge, out of fresh lava) clear of solid things.
+func is_firm_drop(point: Vector2, radius: float) -> bool:
+	return is_safe_landing(point) and not hits_solid(point, radius)
 
 
 ## Where an enemy may appear: clear rock on the rim or a floe that never sinks (as it is

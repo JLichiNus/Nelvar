@@ -142,8 +142,6 @@ func _draw_glow() -> void:
 		_glow.draw_circle(Vector2.ZERO, 6.0 + 10.0 * k, start)
 		return
 	var side := direction.orthogonal()
-	var top := PackedVector2Array()
-	var bottom := PackedVector2Array()
 	var rng := _draw_rng
 	rng.seed = _seed + int(age * 20.0)
 	for i in range(1, _edge.size()):

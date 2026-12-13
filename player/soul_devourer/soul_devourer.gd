@@ -165,12 +165,18 @@ func on_hit(target: Node2D, killed: bool, feeds: bool) -> void:
 		souls += HIT_SOULS
 
 
-## Called by an enemy when it dies (through the "player" group).
-func register_kill() -> void:
+## Called by an enemy when it dies (through the "player" group); one of a crowd (an
+## ant) gives its share of a soul.
+func register_kill(share: float = 1.0, toward_rejection := true) -> void:
 	if is_dead():
 		return
-	super()
-	souls += KILL_SOULS
+	super(share, toward_rejection)
+	souls += KILL_SOULS * share
+
+
+## The camera shakes through the kit, which already shakes it for the Devourer's blows.
+func shake_camera(strength: float, time: float) -> void:
+	kit.shake(strength, time)
 
 
 ## How high above its ground point the chest is (attacks are drawn there).

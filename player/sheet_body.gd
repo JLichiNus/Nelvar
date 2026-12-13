@@ -86,23 +86,23 @@ func frames() -> SpriteFrames:
 static func cut_sheets(path: String, counts: Dictionary, rates: Dictionary, size: Vector2i) -> SpriteFrames:
 	if _cache.has(path):
 		return _cache[path]
-	var frames := SpriteFrames.new()
-	frames.remove_animation(&"default")
+	var built := SpriteFrames.new()
+	built.remove_animation(&"default")
 	for base: StringName in counts:
 		var sheet := load(path % base) as Texture2D
 		var count: int = counts[base]
 		for row in VIEWS:
 			var animation := StringName("%s_%d" % [base, row])
-			frames.add_animation(animation)
-			frames.set_animation_speed(animation, rates[base])
-			frames.set_animation_loop(animation, base in LOOPS)
+			built.add_animation(animation)
+			built.set_animation_speed(animation, rates[base])
+			built.set_animation_loop(animation, base in LOOPS)
 			for i in count:
 				var atlas := AtlasTexture.new()
 				atlas.atlas = sheet
 				atlas.region = Rect2(Vector2(i * size.x, row * size.y), size)
-				frames.add_frame(animation, atlas)
-	_cache[path] = frames
-	return frames
+				built.add_frame(animation, atlas)
+	_cache[path] = built
+	return built
 
 
 func sprites() -> Array[AnimatedSprite2D]:

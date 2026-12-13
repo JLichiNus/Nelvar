@@ -7,7 +7,11 @@ extends "res://tests/support/nelvar_test.gd"
 ## paints), the start setting, and the real scene: the water drops the player, a lily pad holds, a raft
 ## carries exactly its shift and a small one sinks, a shot bursts a puffball into a cloud
 ## that hurts and the wave drives it, an acorn strikes only in its circle and only after its
-## shadow, hoppers die in the water, a trunk thins out while the player is behind.
+## shadow, hoppers die in the water, a trunk thins out while the player is behind. The
+## spiders: 2–3 giants with webs at their feet, the webs off the trails and the water, far
+## from the start, in the shade and clear of things; on the map a spider and a web node
+## for each. The Rhino Beetle's lair: far from the start, dry, reached on foot, clear of the
+## webs and of solid things; on the map the beetle at it, the meter capped, its objective.
 ## Run: godot --headless --path . --script tests/test_thicket.gd -- --seeds=6
 
 const Kind = NelvarEarthData.Kind
@@ -32,6 +36,9 @@ func _run() -> void:
 		if data == null:
 			continue
 		_check_layout(data, config)
+		_check_webs(data, config)
+		_check_mushrooms(data, config)
+		_check_lair(data, config)
 		if index < 2:
 			_check(_fingerprint(generator.generate(config, world_seed)) == _fingerprint(data),
 				"Seed %d: the layout is not reproducible" % world_seed)
@@ -123,6 +130,85 @@ func _check_layout(data: NelvarThicketData, config: NelvarThicketConfig) -> void
 	_check(misplaced == 0, context + "%d things out of place" % misplaced)
 
 
+## 2–3 giants with webs, each with 1–2; every web off the trails, out of the water, far
+## from the start, in the shade; no thing lies in a web.
+func _check_webs(data: NelvarThicketData, config: NelvarThicketConfig) -> void:
+	var context := "Seed %d: " % data.world_seed
+	var giants := data.spider_giants()
+	var per_giant := {}
+	for web in data.webs:
+		per_giant[web.giant] = int(per_giant.get(web.giant, 0)) + 1
+	var crowded := 0
+	for id: int in per_giant:
+		if per_giant[id] > config.webs_per_spider.y or data.giants[id].ring:
+			crowded += 1
+	_check(giants.size() >= config.spiders.x and giants.size() <= config.spiders.y and crowded == 0,
+		context + "%d giants with spiders, %d with too many webs" % [giants.size(), crowded])
+	var astray := 0
+	for web in data.webs:
+		var points := web.polygon.duplicate()
+		for i in web.polygon.size():
+			points.append(web.polygon[i].lerp(web.polygon[(i + 1) % web.polygon.size()], 0.5))
+		for point in points:
+			if data.trail_clearance(point) < config.web_trail_gap - 1.0 or data.pond_depth(point) > 0.0 \
+					or point.distance_to(data.spawn_position) < config.web_start_clearance or data.sun_at(point) >= 0.3:
+				astray += 1
+				break
+	var covered := 0
+	for thing in data.things:
+		if data.web_at(thing.position) != null:
+			covered += 1
+	_check(astray == 0 and covered == 0, context + "%d webs out of place, %d things in a web" % [astray, covered])
+
+
+## 3–4 Mushrooms, each 50–110 from a puffball's edge, far from the start and from each other,
+## off the webs, on the pixel grid; no thing stands on one.
+func _check_mushrooms(data: NelvarThicketData, config: NelvarThicketConfig) -> void:
+	var context := "Seed %d: " % data.world_seed
+	var astray := 0
+	for mushroom in data.mushrooms:
+		var near := false
+		for puffball in data.puffballs:
+			var gap := mushroom.center.distance_to(puffball.center) - puffball.radius
+			if gap >= config.mushroom_puffball_gap.x - 3.0 and gap <= config.mushroom_puffball_gap.y + 3.0:
+				near = true
+		var apart := true
+		for other in data.mushrooms:
+			if other != mushroom and other.center.distance_to(mushroom.center) < config.mushroom_gap:
+				apart = false
+		if not near or not apart or mushroom.center.distance_to(data.spawn_position) < config.mushroom_start_clearance \
+				or data.web_at(mushroom.center, mushroom.radius) != null or mushroom.center != (mushroom.center / PIXEL).round() * PIXEL:
+			astray += 1
+	var covered := 0
+	for thing in data.things:
+		if data.mushroom_at(thing.position, (thing.radius if thing.solid else 0.0)) != null:
+			covered += 1
+	_check(data.mushrooms.size() >= config.mushrooms.x and data.mushrooms.size() <= config.mushrooms.y
+		and astray == 0 and covered == 0,
+		context + "%d Mushrooms, %d out of place, %d things on one" % [data.mushrooms.size(), astray, covered])
+
+
+## The Rhino Beetle's lair: its spots far from the start, dry, free, clear of the webs; no
+## solid thing in the ground before it.
+func _check_lair(data: NelvarThicketData, config: NelvarThicketConfig) -> void:
+	var context := "Seed %d: " % data.world_seed
+	var lair := data.beetle_lair
+	_check(lair != null, context + "no lair for the Rhino Beetle")
+	if lair == null:
+		return
+	var astray := 0
+	for spot in lair.spots:
+		if spot.distance_to(data.spawn_position) < config.lair_start_distance * 0.5 \
+				or data.pond_depth(spot) > -config.lair_water_gap + 1.0 or data.is_blocked(spot, 30.0) \
+				or data.web_at(spot, config.lair_web_gap - 1.0) != null:
+			astray += 1
+	var crowded := 0
+	for thing in data.things:
+		if thing.solid and lair.covers(thing.position, thing.radius - 1.0):
+			crowded += 1
+	_check(astray == 0 and crowded == 0, context + "%d lair spots out of place, %d solid things before it" % [astray, crowded])
+
+
 func _in_middle(data: NelvarThicketData, point: Vector2, radius: float) -> bool:
 	for clearing in data.clearings:
 		if point.distance_to(clearing.center) < clearing.radius * 0.5 + radius * 0.5:
@@ -192,6 +278,9 @@ func _check_walkable(data: NelvarThicketData) -> void:
 				seen[next] = true
 				queue.append(next)
 	var cut := total - queue.size() + 1
+	if data.beetle_lair != null:
+		var lair := Vector2i(((data.beetle_lair.spots[0] - rect.position) / cell).floor())
+		_check(seen.has(lair), "Seed %d: the Rhino Beetle's lair cannot be reached on foot" % data.world_seed)
 	_check(cut <= total / 200, "Seed %d: %d of %d floor cells cannot be reached on foot from the start" % [
 		data.world_seed, cut, total])
 
@@ -204,6 +293,8 @@ func _fingerprint(data: NelvarThicketData) -> String:
 		parts.append("%d@%.1f,%.1f" % [thing.kind, thing.position.x, thing.position.y])
 	for puffball in data.puffballs:
 		parts.append(str(puffball.center))
+	for web in data.webs:
+		parts.append(str(web.roots))
 	return ",".join(parts).md5_text()
 
 
@@ -287,9 +378,34 @@ func _check_scene() -> void:
 	_check(data != null, "The forest scene did not generate")
 	if data == null:
 		return
+	_check(game.spiders.size() == data.spider_giants().size() and game.web_nodes.size() == data.webs.size()
+		and not game.spiders.is_empty(),
+		"Spiders on the map: %d of %d, webs: %d of %d" % [game.spiders.size(), data.spider_giants().size(),
+		game.web_nodes.size(), data.webs.size()])
+	# The Rhino Beetle at its lair, the map's mini-boss: the meter capped, its objective listed.
+	var beetle: NelvarRhinoBeetle = game.beetle
+	var ids: Array = game.objectives().map(func(line: Dictionary) -> StringName: return line.id)
+	_check(beetle != null and beetle.is_inside_tree() and data.beetle_lair != null
+		and beetle.global_position.distance_to(data.beetle_lair.spots[0]) < 40.0
+		and game.rejection_cap() == NelvarRejection.BOSS_CAP and ids == [&"rejection", &"mini_boss"],
+		"The Rhino Beetle: %s at its lair, cap %.0f, objectives %s" % [beetle != null, game.rejection_cap(), ids])
+	# The Mushrooms asleep where the map put them, passing for puffballs.
+	var asleep := 0
+	for mushroom: NelvarMushroom in game.mushrooms:
+		if mushroom.is_inside_tree() and not mushroom.can_be_held() and data.mushroom_at(mushroom.global_position) != null:
+			asleep += 1
+	_check(asleep == data.mushrooms.size() and not data.mushrooms.is_empty(),
+		"Mushrooms asleep on the map: %d of %d" % [asleep, data.mushrooms.size()])
+	# It sits the other checks out (it would fight the player over the map).
+	if beetle != null:
+		beetle.process_mode = Node.PROCESS_MODE_DISABLED
 	var misplaced := 0
 	for enemy in get_nodes_in_group("enemies"):
-		if not data.has_clearance(enemy.global_position, 18.0):
+		if enemy == beetle:
+			continue
+		# The map puts the spiders by their giants and the Mushrooms among the puffballs; the
+		# spawner's enemies stand clear.
+		if not enemy is NelvarSpider and not enemy is NelvarMushroom and not data.has_clearance(enemy.global_position, 18.0):
 			misplaced += 1
 		enemy.queue_free()
 	_check(misplaced == 0, "%d enemies appeared in a trunk, the water or a hazard" % misplaced)
@@ -304,6 +420,7 @@ func _check_scene() -> void:
 	await _check_hoppers(game, data, player)
 	await _check_ants(game, player)
 	await _check_fade(game, data, player)
+	await _check_swipe_on_beetle(game, beetle)
 	var key := InputEventKey.new()
 	key.keycode = KEY_F3
 	key.pressed = true
@@ -311,6 +428,26 @@ func _check_scene() -> void:
 	_check(game.outlines.visible, "F3 does not show the outlines")
 	game.queue_free()
 	await process_frame
+
+
+## The Devourer's swipe only hurts the beetle: in the air it is not dropped (a push would
+## knock it down, stunned, and break off what it began on the ground).
+func _check_swipe_on_beetle(game: Node, beetle: NelvarRhinoBeetle) -> void:
+	if beetle == null:
+		return
+	beetle.process_mode = Node.PROCESS_MODE_INHERIT
+	await physics_frame
+	beetle.begin_fight()
+	beetle._enter(NelvarRhinoBeetle.State.FLIGHT, 5.0)
+	var side := beetle.facing().orthogonal()
+	var swipe := NelvarFlameSwipe.new()
+	game.add_child(swipe)
+	swipe.strike(null, beetle.global_position - side * 60.0, 14.0, side, 1, 1.0)
+	swipe.queue_free()
+	_check(beetle.health < beetle.max_health and beetle.state() == NelvarRhinoBeetle.State.FLIGHT,
+		"The Devourer's swipe on the flying beetle: hurt %s, state %s" % [beetle.health < beetle.max_health,
+		beetle.state()])
+	beetle.process_mode = Node.PROCESS_MODE_DISABLED
 
 
 ## The water drops the player; a lily pad holds; a big raft carries exactly its shift; a
@@ -396,10 +533,11 @@ func _check_puffball(game: Node, data: NelvarThicketData, player: NelvarPlayer) 
 	_shoot(game, player, from, from.direction_to(ball.spec.center))
 	for i in 30:
 		await physics_frame
-	_check(not ball.spec.whole() and not balls.clouds.is_empty(), "A shot did not burst a puffball")
-	if balls.clouds.is_empty():
+	var clouds := balls.spore_clouds.clouds
+	_check(not ball.spec.whole() and not clouds.is_empty(), "A shot did not burst a puffball")
+	if clouds.is_empty():
 		return
-	var cloud: NelvarPuffballs.Cloud = balls.clouds[balls.clouds.size() - 1]
+	var cloud: NelvarSporeClouds.Cloud = clouds[clouds.size() - 1]
 	await create_timer(0.7).timeout
 	var health := player.health
 	await _place(player, cloud.center)
@@ -479,6 +617,14 @@ func _check_ants(game: Node, player: NelvarPlayer) -> void:
 		await process_frame
 		player.global_position = ants.ant_position(column, index)
 	_check(column.alive[index] == 0 and ants.splats.size() > splats, "The player stood on an ant and it was not squashed")
+	# The forest takes revenge: an enraged column comes; the beetle, not met yet, stays in its lair.
+	var beetle: NelvarRhinoBeetle = game.beetle
+	var angry := get_nodes_in_group("enemies").filter(func(enemy: Node) -> bool:
+		return enemy is NelvarAnt and (enemy as NelvarAnt).is_enraged())
+	_check((beetle == null or not beetle.fighting()) and not angry.is_empty(),
+		"A squashed ant before the beetle was met: the beetle fighting %s, %d enraged ants" % [beetle != null and beetle.fighting(), angry.size()])
+	for ant: Node in angry:
+		ant.queue_free()
 
 
 func _check_fade(game: Node, data: NelvarThicketData, player: NelvarPlayer) -> void:

@@ -26,13 +26,13 @@ func _draw_glow() -> void:
 	if not locked:
 		var spread := (1.0 - charge) * 26.0 + 4.0
 		var color := VIOLET.lerp(PALE, charge * 0.6)
-		var along := 0.0
-		while along < length:
-			var pulse := 0.5 + 0.5 * sin(along * 0.05 - age * 22.0)
+		var trail := 0.0
+		while trail < length:
+			var pulse := 0.5 + 0.5 * sin(trail * 0.05 - age * 22.0)
 			color.a = (0.2 + 0.5 * charge) * (0.5 + 0.5 * pulse)
-			dot(from + direction * along + side * spread, 3.0, color, true)
-			dot(from + direction * along - side * spread, 3.0, color, true)
-			along += 9.0
+			dot(from + direction * trail + side * spread, 3.0, color, true)
+			dot(from + direction * trail - side * spread, 3.0, color, true)
+			trail += 9.0
 		var seek := VIOLET
 		seek.a = 0.4 + 0.4 * charge
 		_glow.draw_arc(to, 16.0 + 12.0 * (1.0 - charge), age * 3.0, age * 3.0 + TAU * 0.75, 18, seek, 3.0)

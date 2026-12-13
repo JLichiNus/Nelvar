@@ -205,8 +205,65 @@ class Puffball:
 		return regrow <= 0.0
 
 
+## A Mushroom (NelvarMushroom on the map) asleep among the puffballs, passing for one of them.
+class Mushroom:
+	## On the map's pixel grid (its look keeps to it).
+	var center := Vector2.ZERO
+	## The puffball it passes for.
+	var radius := 34.0
+	var appearance_seed := 0
+
+
+## A spider's web at the foot of a giant (NelvarSpiderWeb on the map), stretched between
+## two roots out of its trunk on the south side; the giant's spider sits in the crown over it.
+class Web:
+	## The giant's id.
+	var giant := 0
+	## Where on the bark it comes from (radians from the giant's centre).
+	var angle := 0.0
+	## a_from, a_to, b_from, b_to: the two roots, from the bark out to their ends.
+	var roots := PackedVector2Array()
+	## Its outline (world): NelvarSpiderWeb.outline(roots).
+	var polygon := PackedVector2Array()
+	var bounds := Rect2()
+	var appearance_seed := 0
+
+	## Inside, or within `margin` of its edge.
+	func touches(point: Vector2, margin: float = 0.0) -> bool:
+		if not bounds.grow(margin).has_point(point):
+			return false
+		if Geometry2D.is_point_in_polygon(point, polygon):
+			return true
+		if margin <= 0.0:
+			return false
+		for i in polygon.size():
+			var closest := Geometry2D.get_closest_point_to_segment(point, polygon[i], polygon[(i + 1) % polygon.size()])
+			if closest.distance_to(point) < margin:
+				return true
+		return false
+
+
 ## Extra things this map knows about beside the earth's: a flag for low obstacles and
 ## the footprints of the long ones.
+## The Rhino Beetle's lair (the map's mini-boss): by the roots of an inner giant on the edge
+## of a clearing far from the start, the ground before it clear for the fight.
+class Lair:
+	var giant := 0
+	## The clearing before it (-1: open ground away from the clearings).
+	var clearing := 0
+	## Where it digs, out from the bark (the first: where it starts), and the way each faces
+	## (into the bark).
+	var spots := PackedVector2Array()
+	var faces := PackedVector2Array()
+	## The ground before it, kept clear of solid things.
+	var arena := Vector2.ZERO
+	var arena_radius := 320.0
+	var appearance_seed := 0
+
+	func covers(point: Vector2, margin: float = 0.0) -> bool:
+		return point.distance_to(arena) < arena_radius + margin
+
+
 class Item extends NelvarEarthData.Thing:
 	## Stands on layer 6 (low obstacles): the flight and the dash pass over it.
 	var low := false
@@ -232,6 +289,10 @@ var rafts: Array[Raft] = []
 var loops: Array[PondLoop] = []
 var fallen: Fallen
 var puffballs: Array[Puffball] = []
+var mushrooms: Array[Mushroom] = []
+var webs: Array[Web] = []
+## The Rhino Beetle's lair; null when none fitted.
+var beetle_lair: Lair
 ## Small openings in the crowns beside the clearings: (x, y, radius).
 var windows: Array[Vector3] = []
 ## The clearing with the start.
@@ -243,7 +304,7 @@ var bounds := Rect2()
 var now := 0.0
 
 const _HAZARD_CELL := 256.0
-## Cell -> the puffballs near it.
+## Cell -> the puffballs and the Mushrooms near it.
 var _hazard_grid := {}
 
 
@@ -301,10 +362,37 @@ func damp_at(point: Vector2) -> float:
 	return best
 
 
+## The web the point is in (or within `margin` of), or null.
+func web_at(point: Vector2, margin: float = 0.0) -> Web:
+	for web in webs:
+		if web.touches(point, margin):
+			return web
+	return null
+
+
+## The giants with a spider (the ones with webs), by id.
+func spider_giants() -> Array[int]:
+	var result: Array[int] = []
+	for web in webs:
+		if not result.has(web.giant):
+			result.append(web.giant)
+	return result
+
+
 func puffball_at(point: Vector2, margin: float = 0.0) -> Puffball:
-	for puffball: Puffball in _hazard_grid.get(Vector2i((point / _HAZARD_CELL).floor()), []):
-		if point.distance_to(puffball.center) < puffball.radius + margin:
+	for item: Variant in _hazard_grid.get(Vector2i((point / _HAZARD_CELL).floor()), []):
+		var puffball := item as Puffball
+		if puffball != null and point.distance_to(puffball.center) < puffball.radius + margin:
 			return puffball
+	return null
+
+
+## The Mushroom standing at the point (within `margin` of its look's radius), or null.
+func mushroom_at(point: Vector2, margin: float = 0.0) -> Mushroom:
+	for item: Variant in _hazard_grid.get(Vector2i((point / _HAZARD_CELL).floor()), []):
+		var mushroom := item as Mushroom
+		if mushroom != null and point.distance_to(mushroom.center) < mushroom.radius + margin:
+			return mushroom
 	return null
 
 
@@ -354,57 +442,57 @@ func fall_at(point: Vector2) -> int:
 ## True when the pond can be crossed from its south shore to its north shore over the pads
 ## and the rafts, with no step longer than RUN_GAP, waiting on the pads (or riding a raft
 ## that holds) as long as it takes. Small rafts only count for the moment they pass.
-static func crossable(pond: NelvarRadial, lilies: Array[Lily], rafts: Array[Raft]) -> bool:
-	if lilies.is_empty() and rafts.is_empty():
+static func crossable(pond: NelvarRadial, pads: Array[Lily], drifts: Array[Raft]) -> bool:
+	if pads.is_empty() and drifts.is_empty():
 		return false
-	var period := rafts[0].period if not rafts.is_empty() else 1.0
+	var period := drifts[0].period if not drifts.is_empty() else 1.0
 	var on_lily := PackedByteArray()
-	on_lily.resize(lilies.size())
+	on_lily.resize(pads.size())
 	var on_raft := PackedByteArray()
-	on_raft.resize(rafts.size())
+	on_raft.resize(drifts.size())
 	var samples := 120
 	for round_index in 3:
 		for s in samples:
 			var time := period * s / samples
-			var now := on_raft.duplicate()
+			var ridden := on_raft.duplicate()
 			var changed := true
 			while changed:
 				changed = false
-				for r in rafts.size():
-					if now[r] == 1:
+				for r in drifts.size():
+					if ridden[r] == 1:
 						continue
-					var reach := _shore_gap(pond, rafts[r].position_at(time), rafts[r], null) <= RUN_GAP \
-						and _shore_side(pond, rafts[r].position_at(time)) > 0
-					for l in lilies.size():
-						if on_lily[l] == 1 and -rafts[r].depth_at(lilies[l].center, time) - lilies[l].radius <= RUN_GAP:
+					var reach := _shore_gap(pond, drifts[r].position_at(time), drifts[r], null) <= RUN_GAP \
+						and _shore_side(pond, drifts[r].position_at(time)) > 0
+					for l in pads.size():
+						if on_lily[l] == 1 and -drifts[r].depth_at(pads[l].center, time) - pads[l].radius <= RUN_GAP:
 							reach = true
 					if reach:
-						now[r] = 1
-						if not rafts[r].small():
+						ridden[r] = 1
+						if not drifts[r].small():
 							on_raft[r] = 1
 						changed = true
-				for l in lilies.size():
+				for l in pads.size():
 					if on_lily[l] == 1:
 						continue
-					var lily := lilies[l]
+					var lily := pads[l]
 					var reach := _shore_gap(pond, lily.center, null, lily) <= RUN_GAP and _shore_side(pond, lily.center) > 0
-					for other in lilies.size():
-						if on_lily[other] == 1 and lily.center.distance_to(lilies[other].center) \
-								- lily.radius - lilies[other].radius <= RUN_GAP:
+					for other in pads.size():
+						if on_lily[other] == 1 and lily.center.distance_to(pads[other].center) \
+								- lily.radius - pads[other].radius <= RUN_GAP:
 							reach = true
-					for r in rafts.size():
-						if now[r] == 1 and -rafts[r].depth_at(lily.center, time) - lily.radius <= RUN_GAP:
+					for r in drifts.size():
+						if ridden[r] == 1 and -drifts[r].depth_at(lily.center, time) - lily.radius <= RUN_GAP:
 							reach = true
 					if reach:
 						on_lily[l] = 1
 						changed = true
-			for l in lilies.size():
-				if on_lily[l] == 1 and _shore_side(pond, lilies[l].center) < 0 \
-						and _shore_gap(pond, lilies[l].center, null, lilies[l]) <= RUN_GAP:
+			for l in pads.size():
+				if on_lily[l] == 1 and _shore_side(pond, pads[l].center) < 0 \
+						and _shore_gap(pond, pads[l].center, null, pads[l]) <= RUN_GAP:
 					return true
-			for r in rafts.size():
-				var at := rafts[r].position_at(time)
-				if now[r] == 1 and _shore_side(pond, at) < 0 and _shore_gap(pond, at, rafts[r], null) <= RUN_GAP:
+			for r in drifts.size():
+				var at := drifts[r].position_at(time)
+				if ridden[r] == 1 and _shore_side(pond, at) < 0 and _shore_gap(pond, at, drifts[r], null) <= RUN_GAP:
 					return true
 	return false
 
@@ -437,19 +525,26 @@ func giant_at(point: Vector2, margin: float = 0.0) -> Giant:
 	return null
 
 
-## Files each puffball in the cells within 120 beyond it (puffball_at asks one cell).
+## Files each puffball and Mushroom in the cells within 120 beyond it (puffball_at and
+## mushroom_at ask one cell).
 func index_hazards() -> void:
 	_hazard_grid.clear()
 	for puffball in puffballs:
-		var reach := puffball.radius + 120.0
-		var from := Vector2i(((puffball.center - Vector2.ONE * reach) / _HAZARD_CELL).floor())
-		var to := Vector2i(((puffball.center + Vector2.ONE * reach) / _HAZARD_CELL).floor())
-		for y in range(from.y, to.y + 1):
-			for x in range(from.x, to.x + 1):
-				var key := Vector2i(x, y)
-				if not _hazard_grid.has(key):
-					_hazard_grid[key] = []
-				_hazard_grid[key].append(puffball)
+		_file_hazard(puffball, puffball.center, puffball.radius)
+	for mushroom in mushrooms:
+		_file_hazard(mushroom, mushroom.center, mushroom.radius)
+
+
+func _file_hazard(item: Object, center: Vector2, radius: float) -> void:
+	var reach := radius + 120.0
+	var from := Vector2i(((center - Vector2.ONE * reach) / _HAZARD_CELL).floor())
+	var to := Vector2i(((center + Vector2.ONE * reach) / _HAZARD_CELL).floor())
+	for y in range(from.y, to.y + 1):
+		for x in range(from.x, to.x + 1):
+			var key := Vector2i(x, y)
+			if not _hazard_grid.has(key):
+				_hazard_grid[key] = []
+			_hazard_grid[key].append(item)
 
 
 # --- Standing, landing, spawning --------------------------------------------------------
@@ -467,8 +562,8 @@ func is_blocked(point: Vector2, radius: float) -> bool:
 
 
 ## Free ground for a body of `radius` (the enemy spawner's question): on the floor, out of
-## the water, clear of trunks, the fallen giant (and its tunnel), solid things and
-## the puffballs.
+## the water, clear of trunks, the fallen giant (and its tunnel), solid things, the
+## puffballs, the Mushrooms and the spiders' webs.
 func has_clearance(point: Vector2, radius: float) -> bool:
 	if not super.has_clearance(point, radius):
 		return false
@@ -476,7 +571,9 @@ func has_clearance(point: Vector2, radius: float) -> bool:
 		return false
 	if fallen != null and fallen.covers(point, radius):
 		return false
-	return puffball_at(point, radius) == null
+	if web_at(point, radius) != null:
+		return false
+	return puffball_at(point, radius) == null and mushroom_at(point, radius) == null
 
 
 ## Where a fall brings the player back: firm ground well away from the water (a lily pad

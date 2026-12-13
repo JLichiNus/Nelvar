@@ -1,0 +1,64 @@
+[gd_scene load_steps=14 format=3]
+
+[ext_resource type="Script" path="res://enemies/mosquito/mosquito.gd" id="1_script"]
+[ext_resource type="Script" path="res://fx/occlusion_outline.gd" id="2_outline"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/mosquito_buzz.tres" id="3_buzz"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/mosquito_windup.tres" id="4_windup"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/mosquito_stab.tres" id="5_stab"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/mosquito_drink.tres" id="6_drink"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/mosquito_shoot.tres" id="7_shoot"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/mosquito_sprout.tres" id="8_sprout"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/mosquito_pop.tres" id="9_pop"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/mosquito_hurt.tres" id="10_hurt"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/mosquito_death.tres" id="11_death"]
+
+[sub_resource type="CapsuleShape2D" id="CapsuleShape2D_mosquito"]
+radius = 9.0
+height = 38.0
+
+[node name="Mosquito" type="CharacterBody2D" groups=["enemies"]]
+collision_layer = 8
+collision_mask = 1
+motion_mode = 1
+script = ExtResource("1_script")
+max_health = 35.0
+contact_damage = 0.0
+death_duration = 0.4
+buzz_stream = ExtResource("3_buzz")
+windup_stream = ExtResource("4_windup")
+stab_stream = ExtResource("5_stab")
+drink_stream = ExtResource("6_drink")
+shoot_stream = ExtResource("7_shoot")
+sprout_stream = ExtResource("8_sprout")
+pop_stream = ExtResource("9_pop")
+hurt_stream = ExtResource("10_hurt")
+death_stream = ExtResource("11_death")
+
+[node name="Shadow" type="Node2D" parent="."]
+
+[node name="Sprite" type="Sprite2D" parent="Shadow"]
+
+[node name="Visual" type="Node2D" parent="."]
+
+[node name="Body" type="Sprite2D" parent="Visual"]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, -9)
+shape = SubResource("CapsuleShape2D_mosquito")
+
+[node name="OcclusionOutline" type="CanvasGroup" parent="." node_paths=PackedStringArray("sources")]
+script = ExtResource("2_outline")
+sources = [NodePath("../Visual/Body")]
+outline_color = Color(0.95, 0.9, 0.92, 0.95)
+fill_color = Color(0.6, 0.55, 0.65, 0.2)
+
+[node name="WindupSound" type="AudioStreamPlayer2D" parent="."]
+max_distance = 1600.0
+panning_strength = 0.5
+bus = &"SFX"
+
+[node name="HurtSound" type="AudioStreamPlayer2D" parent="."]
+volume_db = -6.0
+max_distance = 1600.0
+panning_strength = 0.5
+bus = &"SFX"

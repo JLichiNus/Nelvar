@@ -63,6 +63,43 @@ extends Resource
 ## Hazards keep this far from the start.
 @export var start_clearance: float = 300.0
 
+@export_group("Mushrooms")
+## Mushrooms asleep among the puffballs (NelvarMushroom), each in a group of its own.
+@export var mushrooms: Vector2i = Vector2i(3, 4)
+## The puffball it passes for: its radius.
+@export var mushroom_radius: float = 34.0
+## From the edge of a puffball of its group.
+@export var mushroom_puffball_gap: Vector2 = Vector2(50.0, 110.0)
+@export var mushroom_start_clearance: float = 700.0
+## Between two Mushrooms (so a group of puffballs has one at most).
+@export var mushroom_gap: float = 450.0
+## From the Rhino Beetle's lair's spots.
+@export var mushroom_lair_gap: float = 300.0
+
+@export_group("Spiders")
+## Giants with a spider in the crown and its webs at their feet.
+@export var spiders: Vector2i = Vector2i(2, 3)
+@export var webs_per_spider: Vector2i = Vector2i(1, 2)
+## A web's roots: how far they reach out of the trunk, and the chord between them at the bark.
+@export var web_root_length: Vector2 = Vector2(100.0, 150.0)
+@export var web_chord: Vector2 = Vector2(120.0, 180.0)
+## A web keeps this far from the trails, the water and the start.
+@export var web_trail_gap: float = 30.0
+@export var web_water_gap: float = 40.0
+@export var web_start_clearance: float = 700.0
+## Free ground between two webs of one trunk.
+@export var web_gap: float = 60.0
+
+@export_group("Mini-boss")
+## The Rhino Beetle's lair: at the roots of a giant on the edge of a clearing at least this
+## far from the start, this far from any web and the water.
+@export var lair_start_distance: float = 1400.0
+@export var lair_web_gap: float = 250.0
+@export var lair_water_gap: float = 120.0
+## Its dig spots out from the bark, and the ground before it kept clear of solid things.
+@export var lair_out: float = 70.0
+@export var lair_arena: float = 320.0
+
 @export_group("Things")
 @export var acorns: Vector2i = Vector2i(20, 35)
 @export var mushroom_groups: Vector2i = Vector2i(6, 12)

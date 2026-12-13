@@ -6,10 +6,12 @@ extends Control
 
 const ART_PIXEL := 3.0
 const SPACING := 11.0
-const DIM := Color(0.36, 0.28, 0.5, 0.9)
-const LIT := Color(0.9, 0.84, 1.0)
-const BURN := Color(0.62, 0.4, 1.0)
-const DARK := Color(0.12, 0.08, 0.2, 0.9)
+
+## The diamonds' colours (NelvarBossHudStyle: pip_dim, pip_lit, pip_burn, pip_dark).
+var dim := Color(0.36, 0.28, 0.5, 0.9)
+var lit := Color(0.9, 0.84, 1.0)
+var burn := Color(0.62, 0.4, 1.0)
+var dark := Color(0.12, 0.08, 0.2, 0.9)
 
 var count := 4
 var current := 0
@@ -67,34 +69,34 @@ func _diamond(center: Vector2, radius: int, color: Color, filled: bool) -> void:
 
 func _draw() -> void:
 	# A thin thread joining the diamonds.
-	var thread := DARK
+	var thread := dark
 	var a := _center(0)
 	var b := _center(count - 1)
 	draw_rect(Rect2(a.x, a.y, b.x - a.x, ART_PIXEL), thread)
 	for i in count:
 		var center := _center(i)
 		if i < current:
-			_diamond(center, 2, DARK, true)
-			_diamond(center, 2, DIM.darkened(0.3), false)
+			_diamond(center, 2, dark, true)
+			_diamond(center, 2, dim.darkened(0.3), false)
 		elif i == current:
 			var pulse := 0.5 + 0.5 * sin(_age * 4.0)
 			var light := minf(_broke / 0.6, 1.0)
-			var halo := BURN
+			var halo := burn
 			halo.a = (0.25 + 0.25 * pulse) * light
 			_diamond(center, 3, halo, false)
-			_diamond(center, 2, BURN.lerp(LIT, 0.3 + 0.4 * pulse) if light >= 1.0 else LIT, true)
-			_diamond(center, 0, LIT, true)
+			_diamond(center, 2, burn.lerp(lit, 0.3 + 0.4 * pulse) if light >= 1.0 else lit, true)
+			_diamond(center, 0, lit, true)
 		else:
-			_diamond(center, 2, DARK, true)
-			_diamond(center, 2, DIM, false)
+			_diamond(center, 2, dark, true)
+			_diamond(center, 2, dim, false)
 	# The phase that just broke, flying apart.
 	if _broke < 0.8 and current > 0:
 		var origin := _center(current - 1)
 		var fade := 1.0 - _broke / 0.8
 		for shard in _shards:
-			var color := LIT.lerp(BURN, 1.0 - fade)
+			var color := lit.lerp(burn, 1.0 - fade)
 			color.a = fade
 			_pixel(origin + Vector2(shard.z, shard.w) * _broke * 1.6, color)
-		var flash := LIT
+		var flash := lit
 		flash.a = fade
 		_diamond(origin, int(2 + _broke * 6.0), flash, false)

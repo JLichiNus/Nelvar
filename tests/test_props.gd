@@ -85,8 +85,8 @@ func _physics_check() -> void:
 		enemy.queue_free()
 	game.enemy_spawner.set_process(false)
 	var player: NelvarPlayer = game.player
-	var rock: NelvarProp
-	var bush: NelvarProp
+	var rock: NelvarProp = null
+	var bush: NelvarProp = null
 	for node: NelvarProp in game.prop_nodes:
 		_check(node.get_parent() == game.actors and node.z_index == player.z_index,
 			"Prop cannot sort against the player")

@@ -36,6 +36,20 @@ const ABYSS_TINT := Color(0.45, 0.25, 0.85, 0.0)
 const LOW_HEALTH_SHARE := 0.3
 ## Standing still for mutations: slower than this counts as not moving.
 const STILL_SPEED := 12.0
+## After a shove the player stands firm this long: shoves do not add up (the enemies'
+## rule 5), a new one in this time does nothing.
+const SHOVE_GUARD := 1.0
+## On slippery ground (traction under 1) a shove carries the player longer: its time is
+## divided by the traction, up to this many times (the push is the same, so the slide is
+## longer). Every pusher gets it; on ordinary ground nothing changes.
+const SHOVE_ICE_STRETCH := 2.5
+## A carrier that is gone (the map changed under it) drops the player by itself: this
+## much damage from GRAB_LOOSE_HEIGHT up (less from lower, never under GRAB_LOOSE_MIN),
+## over GRAB_LOOSE_FALL seconds.
+const GRAB_LOOSE_DAMAGE := 12.0
+const GRAB_LOOSE_HEIGHT := 56.0
+const GRAB_LOOSE_MIN := 3.0
+const GRAB_LOOSE_FALL := 0.25
 ## Armor (percent of a hit shrugged off) stops here, however mutations add up.
 const MAX_ARMOR := 80.0
 ## Stats this script reads for every Wanderer: a mutation of them fits anyone. A kit's
@@ -126,10 +140,13 @@ var traction := 1.0
 ## the compression only reach enemies the player can see. 0 (every other map): no check.
 ## The location sets it on its own player.
 var sight_mask := 0
-## Shared modifiers (the volcano's fresh lava; mutations later): a multiplier of the
-## movement speed, and of the rate of attacks (cooldowns, animations, projectiles).
+## Shared modifiers: a multiplier of the movement speed, and of the rate of attacks
+## (cooldowns, animations, projectiles). move_scale is the result of slow_down() calls:
+## the strongest slow of the last physics frame, 1 with none.
 var move_scale := 1.0
 var attack_rate := 1.0
+## The strongest slow asked since this player's last physics step (slow_down()).
+var _slow_asked := 1.0
 ## A Wanderer's own abilities slow it down (the Soul Devourer winding up Exodus).
 var ability_speed_scale := 1.0
 var _speed_boost_state := SpeedBoostState.READY
@@ -155,6 +172,16 @@ var level_kills: int:
 	set(value):
 		run.player.level_kills = value
 var _invulnerability_left := 0.0
+## Shares of kills not yet making a whole one (register_kill).
+var _kill_shares := 0.0
+## False while register_kill() counts kills that do not grow the Rejection (enemy_killed
+## is emitted then: NelvarRejection reads it).
+var kills_count_rejection := true
+## The camera's shake (shake_camera()): its strength now, and the time it has left of its
+## whole time.
+var _quake := 0.0
+var _quake_left := 0.0
+var _quake_time := 0.0
 var _is_dead := false
 # Полёт кончился, но под смерчем мелкий камень: приземлимся, когда он останется позади.
 var _landing_pending := false
@@ -165,6 +192,26 @@ var _launch_time := 0.0
 var _launch_duration := 0.0
 var _launch_push := Vector2.ZERO
 var _launch_height := 0.0
+# Толчок (shove()): добавка к скорости, которая гаснет к концу толчка.
+var _shove_push := Vector2.ZERO
+var _shove_time := 0.0
+var _shove_duration := 0.0
+var _shove_guard_left := 0.0
+# В когтях (grab()): кто держит, на какой высоте тело; падение после release().
+var _grabbed := false
+var _carrier: Node2D
+var _grab_height := 0.0
+var _dropping := false
+var _drop_time := 0.0
+var _drop_duration := 0.0
+var _drop_from := 0.0
+var _drop_damage := 0.0
+# На языке (tether()): кто тянет и с какой скоростью сейчас (drag()).
+var _tethered := false
+var _holder: Node2D
+var _drag_velocity := Vector2.ZERO
+## Where the AimPivot rests (grab() lifts it with the body, so shots leave from it).
+var _aim_rest_y := 0.0
 var _max_health_now := 0.0
 # Health shown by the bar, so regeneration does not spam health_changed.
 var _shown_health := 0
@@ -224,6 +271,7 @@ func _ready() -> void:
 	# Enemies report kills to this group (register_kill).
 	add_to_group(&"player")
 	(collision_shape.shape as CircleShape2D).radius = BODY_RADIUS
+	_aim_rest_y = aim_pivot.position.y
 	_ready_abilities()
 
 
@@ -235,6 +283,7 @@ func _ready_abilities() -> void:
 
 func _process(delta: float) -> void:
 	_update_sounds(delta)
+	_update_quake(delta)
 	if _is_dead or _is_falling:
 		_watch_cooldowns()
 		return
@@ -297,6 +346,9 @@ func adjust_zoom(multiplier: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	# Slows asked before this step (by nodes stepped earlier) or after the last one count.
+	move_scale = _slow_asked
+	_slow_asked = 1.0
 	if _is_dead or _is_falling:
 		return
 	if held:
@@ -305,8 +357,17 @@ func _physics_process(delta: float) -> void:
 		_update_animation(Vector2.ZERO)
 		return
 	_invulnerability_left = maxf(_invulnerability_left - delta, 0.0)
+	_shove_guard_left = maxf(_shove_guard_left - delta, 0.0)
 	body_visual.hold_facing(delta)
 	_regenerate(delta)
+	if is_grabbed():
+		_update_grab(delta)
+		return
+	if _tethered and not is_instance_valid(_holder):
+		untether()
+	if _tethered:
+		_update_tether()
+		return
 
 	var direction := Input.get_vector(
 		"move_left",
@@ -337,7 +398,10 @@ func _physics_process(delta: float) -> void:
 		* (1.0 if sure_footed else traction)
 	rate *= handling
 	velocity = velocity.move_toward(target_velocity, rate * delta)
-	move_and_slide()
+	if is_shoved():
+		_move_shoved(delta)
+	else:
+		move_and_slide()
 	if _landing_pending and not _is_over_low_obstacle():
 		_land()
 	_update_animation(direction)
@@ -387,22 +451,55 @@ func kills_to_next_level() -> int:
 	return ceili(first_level_kills * pow(level_kills_growth, level - 1))
 
 
-## Called by an enemy when it dies (through the "player" group).
-func register_kill() -> void:
+## Called by an enemy when it dies (through the "player" group), with the share of a kill
+## it counts for (NelvarEnemy.kill_share): shares add up, and every whole one is a kill (a
+## mini-boss counts for ten at once). `toward_rejection` false: the kills grow the level and
+## the adaptation meter but not the Rejection (a mini-boss gives its own share of it).
+func register_kill(share: float = 1.0, toward_rejection := true) -> void:
 	if _is_dead:
 		return
-	heal(stats.value(&"kill_heal"))
-	enemy_killed.emit()
-	run.player.kills += 1
-	level_kills += 1
-	while level_kills >= kills_to_next_level():
-		level_kills -= kills_to_next_level()
-		level += 1
-	level_changed.emit(level, level_kills, kills_to_next_level())
+	_kill_shares += share
+	kills_count_rejection = toward_rejection
+	while _kill_shares >= 1.0 - 0.0001:
+		_kill_shares = maxf(_kill_shares - 1.0, 0.0)
+		heal(stats.value(&"kill_heal"))
+		enemy_killed.emit()
+		run.player.kills += 1
+		level_kills += 1
+		while level_kills >= kills_to_next_level():
+			level_kills -= kills_to_next_level()
+			level += 1
+		level_changed.emit(level, level_kills, kills_to_next_level())
+	kills_count_rejection = true
+
+
+## The camera shakes by up to `strength` world units, settling over `time` seconds (a
+## heavy step nearby, a blow on the ground); a weaker shake does not cut a stronger one short.
+func shake_camera(strength: float, time: float) -> void:
+	if time <= 0.0 or strength < _quake * _quake_left / maxf(_quake_time, 0.001):
+		return
+	_quake = strength
+	_quake_left = time
+	_quake_time = time
+
+
+func _update_quake(delta: float) -> void:
+	if _quake_left <= 0.0:
+		return
+	_quake_left = maxf(_quake_left - delta, 0.0)
+	var power := _quake * _quake_left / _quake_time
+	camera.offset = Vector2(randf_range(-power, power), randf_range(-power, power)).round()
+
+
+## Slows the player to `factor` of their speed. A source (fresh lava, resin) calls it every
+## physics frame while it holds; several at once give the strongest, none gives 1.
+func slow_down(factor: float) -> void:
+	_slow_asked = minf(_slow_asked, factor)
+	move_scale = minf(move_scale, factor)
 
 
 func is_airborne() -> bool:
-	return _speed_boost_state == SpeedBoostState.ACTIVE or is_launched()
+	return _speed_boost_state == SpeedBoostState.ACTIVE or is_launched() or is_grabbed()
 
 
 ## True while thrown through the air (launch()).
@@ -410,13 +507,63 @@ func is_launched() -> bool:
 	return _launch_time < _launch_duration
 
 
+## Shoves the player along `push` (world units per second), the push dying down evenly
+## over `duration` seconds. The player stays on the ground (a brink lets them fall as
+## always) and keeps their control: a step against the shove takes some of it away.
+## On ice (traction under 1) it lasts longer, up to SHOVE_ICE_STRETCH times.
+## From then the player stands firm for SHOVE_GUARD (and the stretch): another shove in that time does
+## nothing. In the air, falling, dead or held, nothing happens. True if it shoved.
+func shove(push: Vector2, duration: float) -> bool:
+	if _is_dead or _is_falling or held or is_airborne() or duration <= 0.0 \
+			or _shove_guard_left > 0.0 or _tethered:
+		return false
+	var stretched := duration * clampf(1.0 / maxf(traction, 0.01), 1.0, SHOVE_ICE_STRETCH)
+	_shove_push = push
+	_shove_duration = stretched
+	_shove_time = 0.0
+	# The guard grows with the slide: on ice the next push does not cut a long slide short.
+	_shove_guard_left = SHOVE_GUARD + stretched - duration
+	return true
+
+
+## True while a shove is still carrying the player.
+func is_shoved() -> bool:
+	return _shove_time < _shove_duration
+
+
+# The shove rides on top of the player's own speed for this step and is taken off
+# again: the player's own speed is what they steer, the push only carries them.
+func _move_shoved(delta: float) -> void:
+	_shove_time += delta
+	var push := _shove_push * maxf(1.0 - _shove_time / _shove_duration, 0.0)
+	var own := velocity
+	velocity = own + push
+	move_and_slide()
+	velocity = own
+	for i in get_slide_collision_count():
+		var normal := get_slide_collision(i).get_normal()
+		if velocity.dot(normal) < 0.0:
+			velocity = velocity.slide(normal)
+	if _shove_time >= _shove_duration:
+		_end_shove()
+
+
+func _end_shove() -> void:
+	_shove_push = Vector2.ZERO
+	_shove_time = 0.0
+	_shove_duration = 0.0
+
+
 ## Throws the player up and along `push` (world units per second) for `duration`
 ## seconds, the body rising `height` above the ground and coming down again. In the air
 ## the player is airborne (lava, enemies and low stones do not touch them) and steers
-## only a little (launch_control). The flight's cooldown is not touched.
+## only a little (launch_control). The flight's cooldown is not touched. A tongue that
+## held the player lets go.
 func launch(push: Vector2, height: float, duration: float) -> void:
 	if _is_dead or _is_falling or duration <= 0.0:
 		return
+	untether()
+	_end_shove()
 	_launch_push = push
 	_launch_height = height
 	_launch_duration = duration
@@ -443,6 +590,166 @@ func _update_launch(direction: Vector2, delta: float) -> void:
 		if _speed_boost_state != SpeedBoostState.ACTIVE:
 			set_collision_mask_value(LOW_OBSTACLE_LAYER_NUMBER, true)
 	_update_animation(direction)
+
+
+## Taken up by `carrier` (an enemy that carries the player: the Pterodactyl). From now
+## the carrier places the player every physics frame (carry_to) and lets go (release); in
+## its claws the player cannot move or fly but aims and attacks, and is airborne (lava,
+## geysers and enemies below do not reach them). Refused (false) when dead, falling, held,
+## in the air or still standing firm after a shove (SHOVE_GUARD: a grab is a jerk too).
+func grab(carrier: Node2D) -> bool:
+	if not is_grabbable():
+		return false
+	_grabbed = true
+	_carrier = carrier
+	_dropping = false
+	_grab_height = 0.0
+	_is_running = false
+	_landing_pending = false
+	_end_shove()
+	velocity = Vector2.ZERO
+	set_collision_mask_value(LOW_OBSTACLE_LAYER_NUMBER, false)
+	body_visual.stop_tween()
+	return true
+
+
+## In the claws: the player's ground point and how high the body is held over it. The
+## carrier checked the way beforehand: nothing is in it.
+func carry_to(point: Vector2, height: float) -> void:
+	if not _grabbed or _dropping:
+		return
+	global_position = point
+	_set_lift(height)
+
+
+## Can be taken up now (grab() would take): on the ground, not standing firm after a shove,
+## not on a tongue (tether() takes on the same terms).
+func is_grabbable() -> bool:
+	return not (_is_dead or _is_falling or held or rejected or is_airborne() or _shove_guard_left > 0.0
+		or _tethered)
+
+
+## The claws open: the body falls from where it is to the ground in `fall_time` (faster
+## and faster), then takes `damage` (past the invulnerability, like a fall) and stands
+## firm for SHOVE_GUARD.
+func release(fall_time: float, damage: float) -> void:
+	if not _grabbed or _dropping:
+		return
+	_carrier = null
+	_dropping = true
+	_drop_time = 0.0
+	_drop_duration = maxf(fall_time, 0.01)
+	_drop_from = _grab_height
+	_drop_damage = damage
+
+
+## In the claws or falling from them.
+func is_grabbed() -> bool:
+	return _grabbed
+
+
+## The body's height over the ground in the claws or falling from them (0 otherwise).
+func grab_height() -> float:
+	return _grab_height if _grabbed else 0.0
+
+
+func _update_grab(delta: float) -> void:
+	velocity = Vector2.ZERO
+	_is_running = false
+	if not _dropping and not is_instance_valid(_carrier):
+		release(GRAB_LOOSE_FALL, maxf(GRAB_LOOSE_MIN, GRAB_LOOSE_DAMAGE * _grab_height / GRAB_LOOSE_HEIGHT))
+	if _dropping:
+		_drop_time += delta
+		var t := clampf(_drop_time / _drop_duration, 0.0, 1.0)
+		_set_lift(_drop_from * (1.0 - t * t))
+		if t >= 1.0:
+			_land_from_grab()
+			return
+	_update_animation(Vector2.ZERO)
+
+
+func _land_from_grab() -> void:
+	var damage := _drop_damage
+	_clear_grab()
+	if sounds != null:
+		sounds.land_sound.play()
+	_update_animation(Vector2.ZERO)
+	_shove_guard_left = SHOVE_GUARD
+	take_damage(damage, Vector2.INF, true)
+
+
+## Out of the claws at once, on the ground, unhurt (a fall into the abyss, a death).
+func _clear_grab() -> void:
+	if not _grabbed:
+		return
+	_grabbed = false
+	_dropping = false
+	_carrier = null
+	_drop_damage = 0.0
+	_set_lift(0.0)
+	set_collision_mask_value(LOW_OBSTACLE_LAYER_NUMBER, _speed_boost_state != SpeedBoostState.ACTIVE)
+
+
+func _set_lift(height: float) -> void:
+	_grab_height = height
+	body_visual.position.y = body_visual.rest_position.y - height
+	aim_pivot.position.y = _aim_rest_y - height
+
+
+## Caught on a tongue by `holder` (an enemy that drags the player along the ground: the
+## Salamander). The player stays on the ground — the lava and the enemies there reach
+## them — but cannot walk or fly; they aim and attack. From now the holder moves them
+## every physics frame (drag) and lets go (untether); a holder that is gone lets go by
+## itself. Refused (false) on the terms of is_grabbable(): dead, falling, held, in the
+## air, standing firm after a shove (SHOVE_GUARD), or on a tongue already.
+func tether(holder: Node2D) -> bool:
+	if not is_grabbable():
+		return false
+	_tethered = true
+	_holder = holder
+	_drag_velocity = Vector2.ZERO
+	_end_shove()
+	_is_running = false
+	velocity = Vector2.ZERO
+	return true
+
+
+## On the tongue: the speed the holder drags the player at, till it says otherwise.
+func drag(drag_velocity: Vector2) -> void:
+	if _tethered:
+		_drag_velocity = drag_velocity
+
+
+## The tongue lets go: the player keeps a little of the pull (as after a throw) and stands
+## firm for SHOVE_GUARD — no shove, grab or tongue at once (the enemies' rule 5).
+func untether() -> void:
+	if not _tethered:
+		return
+	_tethered = false
+	_holder = null
+	_shove_guard_left = SHOVE_GUARD
+	velocity = _drag_velocity * 0.3
+	_drag_velocity = Vector2.ZERO
+
+
+func is_tethered() -> bool:
+	return _tethered
+
+
+func is_tethered_by(holder: Node) -> bool:
+	return _tethered and _holder == holder
+
+
+# On the tongue: dragged, the rocks stop the body; it faces the holder.
+func _update_tether() -> void:
+	_is_running = false
+	velocity = _drag_velocity
+	move_and_slide()
+	var to_holder := _holder.global_position - global_position
+	body_visual.animate(Vector2.ZERO, to_holder if to_holder.length_squared() > 1.0 else aim_direction,
+		false, false)
+	if not is_flight_protected():
+		_check_enemy_contact()
 
 
 ## In flight the player passes over enemies and hazards unharmed, unless a
@@ -484,8 +791,11 @@ func is_falling() -> bool:
 func fall_into_abyss(duration: float, tint := ABYSS_TINT) -> void:
 	if _is_dead or _is_falling:
 		return
+	_clear_grab()
+	untether()
 	_is_falling = true
 	_is_running = false
+	_end_shove()
 	_launch_duration = 0.0
 	_launch_time = 0.0
 	velocity = Vector2.ZERO
@@ -498,6 +808,9 @@ func recover_at(point: Vector2) -> void:
 	if not _is_falling or _is_dead:
 		return
 	_is_falling = false
+	_clear_grab()
+	untether()
+	_end_shove()
 	body_visual.stop_tween()
 	global_position = point
 	velocity = Vector2.ZERO
@@ -507,9 +820,11 @@ func recover_at(point: Vector2) -> void:
 
 
 ## `from`: world point the hit came from (for the damage vignette); INF if none.
-func take_damage(amount: float, from: Vector2 = Vector2.INF) -> void:
-	if _is_dead or god_mode or rejected or held or is_flight_protected() or _invulnerability_left > 0.0 \
-			or amount <= 0.0:
+## `piercing`: hurts even within the invulnerability after another hit (a fall: the
+## hit that threw the player off the brink must not spare them the fall).
+func take_damage(amount: float, from: Vector2 = Vector2.INF, piercing := false) -> void:
+	if _is_dead or god_mode or rejected or held or is_flight_protected() \
+			or (_invulnerability_left > 0.0 and not piercing) or amount <= 0.0:
 		return
 	amount *= _damage_taken_multiplier()
 	health = maxf(health - amount, 0.0)
@@ -664,7 +979,9 @@ func _on_stats_changed() -> void:
 	var new_max := get_max_health()
 	if is_equal_approx(new_max, _max_health_now):
 		return
-	if new_max > _max_health_now and not _is_dead:
+	# Not at zero: the killing blow grows the adaptation meter (damaged), and a mutation it
+	# ripens must not raise the dying Wanderer back before take_damage() sees the zero.
+	if new_max > _max_health_now and not _is_dead and health > 0.0:
 		health += new_max - _max_health_now
 	health = minf(health, new_max)
 	_max_health_now = new_max
@@ -689,6 +1006,8 @@ func _check_enemy_contact() -> void:
 
 
 func _die() -> void:
+	_clear_grab()
+	untether()
 	_is_dead = true
 	_invulnerability_left = 0.0
 	velocity = Vector2.ZERO
@@ -700,7 +1019,8 @@ func _die() -> void:
 
 
 func _try_speed_boost() -> void:
-	if _speed_boost_state != SpeedBoostState.READY:
+	# No flight in the claws or on a tongue.
+	if _speed_boost_state != SpeedBoostState.READY or is_grabbed() or _tethered:
 		return
 	_speed_boost_state = SpeedBoostState.ACTIVE
 	# В полёте мелкие валуны остаются внизу.

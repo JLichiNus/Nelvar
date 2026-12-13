@@ -6,9 +6,9 @@ extends NelvarCaveThingStage
 ## place — winding, with niches and slits, a grotto at the end of each dead end; the ice
 ## pillars; the walls' distance field with the thin walls cut away; the sunny spots and
 ## their snow, the icy passages and the start; chasms with ice arches, crevasses with
-## snow bridges, geysers, the lakes (frozen, melting, open water), the creatures frozen
-## into the lakes and the walls and floating on the water, and everything standing on
-## the floor.
+## snow bridges, geysers, the lakes (frozen, melting, open water), the Frozen Beast's lair
+## in a face of the biggest cold hall, the creatures frozen into the lakes and the walls
+## and floating on the water, and everything standing on the floor.
 ##
 ## Every stage draws from its own seeded generator. After each chasm, crevasse and
 ## melting or open lake the floor is searched from the start: what would cut a hall off
@@ -18,9 +18,9 @@ extends NelvarCaveThingStage
 ## The stages are a chain of classes in generator/, one per group, each using only those
 ## below it: NelvarCaveLayout (the shared state, the halls, passages, grottos, niches,
 ## pillars and the zones), NelvarCaveDropStage (chasms, crevasses), NelvarCaveWaterStage
-## (geysers, lakes, thin ice, creatures, floaters), NelvarCaveThingStage (the placement
-## rules and the things); the walls (NelvarCaveCarver) and the reachability checks
-## (NelvarCaveReach) are parts of their own.
+## (geysers, lakes, thin ice, creatures, floaters), NelvarCaveLairStage (the Frozen
+## Beast's lair), NelvarCaveThingStage (the placement rules and the things); the walls
+## (NelvarCaveCarver) and the reachability checks (NelvarCaveReach) are parts of their own.
 
 
 func generate(config: NelvarCaveConfig, world_seed: int) -> NelvarCaveData:
@@ -48,6 +48,7 @@ func generate(config: NelvarCaveConfig, world_seed: int) -> NelvarCaveData:
 	_crevasses(_rng("crevasses"))
 	_data.index_crevasses()
 	_geysers(_rng("geysers"))
+	_lair(_rng("lair"))
 	_lakes(_rng("lakes"))
 	_thin_ice(_rng("thin"))
 	_creatures(_rng("creatures"))

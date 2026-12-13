@@ -69,7 +69,7 @@ func _physics_check() -> void:
 	await physics_frame
 	var player: NelvarPlayer = game.player
 	_check(game.actors.y_sort_enabled, "Actors do not use Y-sort")
-	var chosen: NelvarTree
+	var chosen: NelvarTree = null
 	for node: NelvarTree in game.tree_nodes:
 		_check(node.z_index == player.z_index, "Tree cannot sort against the player")
 		var collider: CollisionShape2D = node.get_node("TrunkCollision")

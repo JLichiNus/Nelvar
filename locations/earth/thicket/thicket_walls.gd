@@ -39,13 +39,13 @@ static func _fallen_body(fallen: NelvarThicketData.Fallen) -> StaticBody2D:
 	var axis := fallen.axis()
 	var normal := fallen.normal()
 	var length := fallen.length()
-	var box := func(from: float, to: float, near: float, far: float) -> void:
-		var shape := ConvexPolygonShape2D.new()
-		shape.points = PackedVector2Array([fallen.start + axis * from + normal * near, fallen.start + axis * to + normal * near,
-			fallen.start + axis * to + normal * far, fallen.start + axis * from + normal * far])
-		var collider := CollisionShape2D.new()
-		collider.shape = shape
-		body.add_child(collider)
+	var box := func(s0: float, s1: float, near: float, far: float) -> void:
+		var quad := ConvexPolygonShape2D.new()
+		quad.points = PackedVector2Array([fallen.start + axis * s0 + normal * near, fallen.start + axis * s1 + normal * near,
+			fallen.start + axis * s1 + normal * far, fallen.start + axis * s0 + normal * far])
+		var part := CollisionShape2D.new()
+		part.shape = quad
+		body.add_child(part)
 	box.call(0.0, length, -fallen.radius, -fallen.tunnel)
 	var cuts: Array[Vector2] = []
 	for breach in fallen.breaches:

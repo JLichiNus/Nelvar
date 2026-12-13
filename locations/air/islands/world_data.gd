@@ -32,6 +32,16 @@ class Border:
 	var shore: bool
 
 
+## The Sky Jelly's lair (NelvarWorldGenerator._jelly_lair): a clearing on the large island
+## farthest from the start, firm all round, kept free of trees and rocks.
+class JellyLair:
+	var island_id: int
+	## The clearing's middle and how far it is clear.
+	var clearing: Vector2
+	var radius: float
+	var appearance_seed: int
+
+
 class Chunk:
 	var rect: Rect2
 	var depth: int
@@ -62,6 +72,21 @@ var root: Chunk
 var leaves: Array[Chunk] = []
 var bounds: Rect2
 var spawn_position: Vector2
+## The Sky Jelly's lair, or null where none fitted (no mini-boss on the map then).
+var jelly_lair: JellyLair
+
+
+## The island the point is on (its id), or -1 on a bridge or over the sky.
+func island_at(point: Vector2) -> int:
+	if root == null:
+		return -1
+	var chunk := root.find_leaf(point)
+	if chunk == null:
+		return -1
+	for id in chunk.island_ids:
+		if Geometry2D.is_point_in_polygon(point, islands[id].polygon):
+			return id
+	return -1
 
 
 func is_walkable(point: Vector2) -> bool:
@@ -97,6 +122,25 @@ func is_firm(point: Vector2, radius: float) -> bool:
 			if point.distance_squared_to(closest) < radius * radius:
 				return false
 	return true
+
+
+## The closest point of a border (a shore, a bridge side) within `reach` of the point, or
+## Vector2.INF. It looks at the borders of every leaf the square round the point touches
+## (a few dozen rectangles), not at all of them: a few times a second is cheap.
+func nearest_border(point: Vector2, reach: float) -> Vector2:
+	var best := Vector2.INF
+	var best_distance := reach * reach
+	var square := Rect2(point - Vector2.ONE * (reach + 1.0), Vector2.ONE * (reach + 1.0) * 2.0)
+	for leaf in leaves:
+		if not leaf.rect.intersects(square):
+			continue
+		for border in leaf.borders:
+			var closest := Geometry2D.get_closest_point_to_segment(point, border.start, border.finish)
+			var distance := point.distance_squared_to(closest)
+			if distance <= best_distance:
+				best_distance = distance
+				best = closest
+	return best
 
 
 func has_clearance(point: Vector2, radius: float) -> bool:

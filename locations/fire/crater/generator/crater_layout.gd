@@ -36,6 +36,10 @@ func _fits(point: Vector2, radius: float, solid: bool, trail_gap: float, lava_ga
 		return false
 	if _data.lava_depth(point) > -(radius + lava_gap):
 		return false
+	# The Fire Giant's lair: nothing solid in the ground before it, nothing at all where it lies.
+	var lair := _data.giant_lair
+	if lair != null and ((solid and lair.covers(point, radius)) or point.distance_to(lair.rest) < 90.0 + radius):
+		return false
 	var spawn_gap := _config.spawn_clearance if solid else 50.0
 	if point.distance_to(_data.spawn_position) < spawn_gap + radius:
 		return false

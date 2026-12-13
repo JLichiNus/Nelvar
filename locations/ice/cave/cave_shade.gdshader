@@ -3,9 +3,8 @@ render_mode unshaded;
 
 // The dark of the ice cave, multiplied over everything (NelvarCloudSea as an overlay with
 // multiply blending, parallax 1). In the dark a cold blue dusk (`dark`): everything still
-// reads. Under the holes in the roof the sun leaves things as they are; round the player
-// their own soft light (never quite as bright as the sun); the crystals, the ice by the
-// sun and the geysers' warmth lift the dusk a little; an eruption flashes. The light
+// reads. Under the holes in the roof the sun leaves things as they are; the crystals, the
+// ice by the sun and the geysers' warmth lift the dusk a little; an eruption flashes. The light
 // falls in a few dithered steps, one per art pixel.
 
 uniform vec2 base_pixel;
@@ -22,8 +21,6 @@ uniform vec2 light_origin;
 uniform vec2 light_size = vec2(0.0);
 uniform float light_scale = 4.0;
 uniform vec3 dark = vec3(0.46, 0.52, 0.66);
-// The player's own light: art pixel, radius (art px), strength.
-uniform vec4 player = vec4(0.0, 0.0, 47.0, 0.85);
 // Eruptions: art pixel, radius (art px), strength.
 uniform vec4 flares[8];
 uniform int flare_count = 0;
@@ -47,8 +44,6 @@ void fragment() {
 	vec2 pixel = base_pixel + floor(UV * sea_size);
 	vec4 light = light_at(pixel);
 	float lit = light.r;
-	float d = length(pixel + 0.5 - player.xy) / max(player.z, 1.0);
-	lit = max(lit, player.w * (1.0 - smoothstep(0.3, 1.0, d)));
 	lit = max(lit, light.g * 0.42);
 	float warm = light.b;
 	for (int i = 0; i < 8; i++) {

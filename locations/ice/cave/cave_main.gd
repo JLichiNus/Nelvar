@@ -2,9 +2,9 @@ class_name NelvarCaveMain
 extends NelvarLocation
 ## The ice cave (developer setting "Запускать игру на Льду"): a maze of halls and
 ## winding passages cut into blue ice with dead creatures frozen into it. Mostly dusk (an
-## overlay multiplies it in; the player carries their own soft light); under holes in the
-## roof the sun shines in slanting shafts, snow falls and lies, pines grow. The big halls
-## are cold — frost, mist, ice pillars, geysers.
+## overlay multiplies it in); under holes in the roof the sun shines in slanting shafts,
+## snow falls and lies, pines grow. The big halls are cold — frost, mist, ice pillars,
+## geysers.
 ##
 ## The walls are solid: the cave's distance field gives the collision, the logic and the
 ## floor one boundary; the flight does not pass over them (it passes over the chasms, the
@@ -18,7 +18,10 @@ extends NelvarLocation
 ## the blast throws hoppers back from the mouth; the player is never hurt or thrown, so a
 ## geyser is a good place to fight. Hoppers blown into a drop or the water die, never jump
 ## into them, and the spawner only puts them where the way on foot is short; the wind
-## wave does not reach through the walls.
+## wave does not reach through the walls. The mini-boss, the Frozen Beast, sleeps in a face
+## of the biggest cold hall (NelvarCaveData.beast_lair); its heartbeat and the old cracks on
+## the floor (NelvarCaveLair) give it away, an eruption under it tosses it; while it is
+## fought, walls of ice close the ways out of its hall (NelvarCaveSeal).
 ##
 ## Loading builds the floor's maps first, then paints what stands near the start on several
 ## cores (NelvarPaintQueue); the rest is painted while the game runs. The
@@ -46,12 +49,16 @@ const STILL_SPEED := 60.0
 const HINT_MELT := "Подтаявший лёд: не задерживайся на нём даже на ходу"
 const HINT_CHASM := "Пропасть. Ищи ледяную арку, разбегись (Ctrl) или взлети (Shift)"
 const HINT_OPEN := "Открытая вода не держит. Обойди или перелети (Shift)"
+const BEAST_SCENE := preload("res://enemies/frozen_beast/frozen_beast.tscn")
+## The boss bar's colours on the ice maps.
+const BOSS_HUD_STYLE := preload("res://locations/ice/common/boss_hud_style.tres")
+## The meter stopped at the cap while the Frozen Beast lives.
+const HINT_CAP := "Пещера не отпустит, пока во льду бьётся сердце"
+const SEAL_RISE_SOUND := preload("res://assets/audio/sfx/beast_crack.tres")
+const SEAL_BREAK_SOUND := preload("res://assets/audio/sfx/beast_slab.tres")
 ## An eruption throws hoppers this far from the mouth, this hard.
 const BLAST_REACH := 110.0
 const BLAST_PUSH := 620.0
-## The player's own light: radius (world units), strength.
-const LIGHT_RADIUS := 190.0
-const LIGHT_STRENGTH := 0.85
 const DARK := Vector3(0.46, 0.52, 0.66)
 const MAX_RIPPLES := 12
 const MAX_FLARES := 8
@@ -99,6 +106,19 @@ var _blasted: Array[Dictionary] = []
 var _snowfalls: Array[CPUParticles2D] = []
 var _hinted := {}
 var _wall_lines := {}
+## The map's mini-boss in its wall (null where no lair fitted) and the lair's cracks; a
+## preview's beast is out of the tree until _let_loose().
+var beast: NelvarFrozenBeast
+var lair_node: NelvarCaveLair
+var _held_beast := false
+## The walls of ice across the ways out of its hall while it is fought (_watch_seals()), and
+## where they stand (NelvarCaveData.hall_seals()); none once it is dead. Once the hall is
+## closed (_sealing) a seal still down rises as soon as nobody big stands where it would.
+var seals: Array[NelvarCaveSeal] = []
+var _seal_lines: Array[PackedVector2Array] = []
+var _seal_up := PackedByteArray()
+var _sealing := false
+var _seals_done := false
 
 @onready var abyss: NelvarCloudSea = $Abyss
 @onready var depths: NelvarIceDepths = $Depths
@@ -119,8 +139,8 @@ func _entry_point(_entry: StringName) -> Vector2:
 
 
 ## The generator, ahead of the map (NelvarLocation.prepare_scene()).
-static func prepare(scene: PackedScene, world_seed: int) -> Variant:
-	return NelvarCaveGenerator.new().generate(scene_value(scene, &"config"), world_seed)
+static func prepare(scene: PackedScene, run_seed: int) -> Variant:
+	return NelvarCaveGenerator.new().generate(scene_value(scene, &"config"), run_seed)
 
 
 func _build() -> void:
@@ -155,16 +175,19 @@ func _build() -> void:
 	for _i in data.geysers.size():
 		_blasted.append({})
 	geysers.setup(data)
+	_beast()
+	_watch_cap()
 	enemy_spawner.start(data)
 	show_seed()
 	_update_status()
 	var zones := NelvarCaveData.Zone
 	var pools := NelvarCaveData.Pool
-	print("Nelvar ice cave seed: %d | halls: %d (cold %d, sunny %d, dark %d, grottos %d) | passages: %d | geysers: %d | lakes: %d frozen, %d melting, %d open | chasms: %d (%d arches) | crevasses: %d | creatures: %d | floaters: %d | things: %d | %d ms" % [
+	print("Nelvar ice cave seed: %d | halls: %d (cold %d, sunny %d, dark %d, grottos %d) | passages: %d | geysers: %d | lakes: %d frozen, %d melting, %d open | chasms: %d (%d arches) | crevasses: %d | creatures: %d | floaters: %d | beast's lair: %s | things: %d | %d ms" % [
 		data.world_seed, data.halls.size(), data.zone_count(zones.COLD), data.zone_count(zones.SUNNY),
 		data.zone_count(zones.DARK), data.zone_count(zones.GROTTO), data.passages.size(), data.geysers.size(),
 		data.pool_count(pools.FROZEN), data.pool_count(pools.MELT), data.pool_count(pools.OPEN), data.chasms.size(),
-		data.arch_count(), data.crevasses.size(), data.frozen.size(), data.floaters.size(), data.things.size(),
+		data.arch_count(), data.crevasses.size(), data.frozen.size(), data.floaters.size(),
+		str(data.beast_lair.rest.round()) if data.beast_lair != null else "none", data.things.size(),
 		Time.get_ticks_msec() - started])
 
 
@@ -173,6 +196,144 @@ func _exit_tree() -> void:
 		return
 	if _queue != null:
 		_queue.stop()
+
+
+## The Frozen Beast asleep in the face of its hall, its heartbeat through the ice; the map's
+## mini-boss.
+func _beast() -> void:
+	var lair := data.beast_lair
+	if lair == null:
+		return
+	lair_node = NelvarCaveLair.new()
+	lair_node.name = "Lair"
+	lair_node.setup(lair, data)
+	world_layer.add_child(lair_node)
+	world_layer.move_child(lair_node, 0)
+	beast = BEAST_SCENE.instantiate() as NelvarFrozenBeast
+	beast.ground = data
+	beast.hazards = hazards
+	beast.marks = snow_marks
+	beast.lair_wall = lair.wall
+	beast.lair_rest = lair.rest
+	beast.lair_face = lair.face
+	beast.lair_hall = lair.hall
+	beast.hud_style = BOSS_HUD_STYLE
+	beast.position = actors.to_local(lair.wall)
+	beast.stirred.connect(lair_node.stir)
+	beast.broke_out.connect(lair_node.breach)
+	beast.defeated.connect(_open_seals)
+	_seal_lines = data.hall_seals(lair.hall)
+	_seal_up.resize(_seal_lines.size())
+	_seal_up.fill(0)
+	if _seal_lines.size() < data.halls[lair.hall].exits.size():
+		push_warning("Ice cave %d: %d of %d ways out of the beast's hall cannot be sealed" % [
+			data.world_seed, data.halls[lair.hall].exits.size() - _seal_lines.size(), data.halls[lair.hall].exits.size()])
+	set_mini_boss(beast)
+	if visit.preview:
+		_held_beast = true
+	else:
+		actors.add_child(beast)
+
+
+## The fight has begun, the player and the beast are both in its hall: walls of ice rise
+## across its ways out, so the fight stays where the beast has room (the passages are too
+## narrow for it); they shatter when it dies (_open_seals()).
+func _watch_seals() -> void:
+	if _seals_done or beast == null or not beast.is_inside_tree() or player.health <= 0.0:
+		return
+	var hall := data.beast_lair.hall
+	if not _sealing:
+		if not beast.fighting() or data.hall_at(player.global_position) != hall:
+			return
+		var out := beast.state() in [NelvarFrozenBeast.State.WAKE, NelvarFrozenBeast.State.BURST]
+		if not out and data.hall_at(beast.global_position) != hall:
+			return
+		_sealing = true
+	var raised := false
+	for i in _seal_lines.size():
+		var line := _seal_lines[i]
+		if _seal_up[i] == 1 or not _seal_clear(line):
+			continue
+		_seal_up[i] = 1
+		raised = true
+		_push_off_seal(line)
+		var seal := NelvarCaveSeal.new()
+		seal.name = "Seal%d" % i
+		actors.add_child(seal)
+		seal.global_position = Vector2.ZERO
+		seal.setup(line[0], line[1], NelvarCaveData.SEAL_THICK, data, data.beast_lair.appearance_seed + i * 7919)
+		seals.append(seal)
+		NelvarOneShotSound.play(actors, SEAL_RISE_SOUND, (line[0] + line[1]) * 0.5, 0.0, 0.8, 0.0)
+	if raised:
+		var up: Array[PackedVector2Array] = []
+		for i in _seal_lines.size():
+			if _seal_up[i] == 1:
+				up.append(_seal_lines[i])
+		data.set_seals(up)
+
+
+## Neither the beast's body nor the player stands where the seal along `line` would rise.
+func _seal_clear(line: PackedVector2Array) -> bool:
+	var half := NelvarCaveData.SEAL_THICK * 0.5
+	return _to_segment(player.global_position, line) > half + 24.0 \
+		and _to_segment(beast.global_position, line) > half + beast.body_radius + 8.0
+
+
+## Small enemies standing where the seal along `line` rises are put on its side of the hall.
+func _push_off_seal(line: PackedVector2Array) -> void:
+	var half := NelvarCaveData.SEAL_THICK * 0.5
+	var shape := data.halls[data.beast_lair.hall].shape
+	var inward := (line[1] - line[0]).orthogonal().normalized()
+	var middle := (line[0] + line[1]) * 0.5
+	if shape.signed_distance(middle + inward * 40.0) < shape.signed_distance(middle - inward * 40.0):
+		inward = -inward
+	for enemy in NelvarEnemy.on_ground(get_tree()):
+		if enemy == beast:
+			continue
+		var point := enemy.global_position
+		var closest := Geometry2D.get_closest_point_to_segment(point, line[0], line[1])
+		if point.distance_to(closest) < half + 22.0:
+			enemy.global_position = closest + inward * (half + 26.0)
+
+
+func _to_segment(point: Vector2, line: PackedVector2Array) -> float:
+	return point.distance_to(Geometry2D.get_closest_point_to_segment(point, line[0], line[1]))
+
+
+## The beast is dead: the walls of ice across the ways out shatter.
+func _open_seals() -> void:
+	_seals_done = true
+	for seal in seals:
+		if is_instance_valid(seal):
+			NelvarOneShotSound.play(actors, SEAL_BREAK_SOUND, (seal.a + seal.b) * 0.5, 0.0, 0.9, 0.0)
+			seal.shatter()
+	seals.clear()
+	data.set_seals([] as Array[PackedVector2Array])
+
+
+## The meter stops at the cap: the map says why (once).
+func _watch_cap() -> void:
+	if rejection != null and has_mini_boss and not rejection.capped.is_connected(_on_capped):
+		rejection.capped.connect(_on_capped)
+
+
+func _on_capped() -> void:
+	if not _hinted.has(HINT_CAP):
+		_hinted[HINT_CAP] = true
+		say(HINT_CAP)
+
+
+func _let_loose() -> void:
+	if _held_beast:
+		_held_beast = false
+		actors.add_child(beast)
+	_watch_cap()
+
+
+## A preview dropped before it was played: its beast was never in the tree.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and _held_beast and is_instance_valid(beast):
+		beast.free()
 
 
 func _update_status() -> void:
@@ -329,22 +490,22 @@ func _setup_ground() -> void:
 	var sdf := NelvarCaveField.sdf_texture(data)
 	var zone := _field.zone_texture()
 	var light := _field.light_texture()
-	var material := ground.backdrop_material()
-	material.set_shader_parameter("texel_size", float(STEP))
-	material.set_shader_parameter("noise_offset", noise_offset)
-	material.set_shader_parameter("sdf_tex", sdf)
-	material.set_shader_parameter("sdf_origin", data.sdf_origin)
-	material.set_shader_parameter("sdf_size", Vector2(data.sdf_size))
-	material.set_shader_parameter("sdf_cell", NelvarCaveData.CELL)
-	material.set_shader_parameter("field_tex", _field.texture())
-	material.set_shader_parameter("zone_tex", zone)
-	material.set_shader_parameter("field_origin", Vector2(_field.origin))
-	material.set_shader_parameter("field_size", Vector2(_field.size))
-	material.set_shader_parameter("marks_tex", snow_marks.texture())
-	material.set_shader_parameter("marks_origin", Vector2(_field.origin))
-	material.set_shader_parameter("marks_size", Vector2(_field.size))
-	material.set_shader_parameter("mark_life", MARK_LIFE)
-	for target in [material, shade.backdrop_material(), shine.backdrop_material()]:
+	var mat := ground.backdrop_material()
+	mat.set_shader_parameter("texel_size", float(STEP))
+	mat.set_shader_parameter("noise_offset", noise_offset)
+	mat.set_shader_parameter("sdf_tex", sdf)
+	mat.set_shader_parameter("sdf_origin", data.sdf_origin)
+	mat.set_shader_parameter("sdf_size", Vector2(data.sdf_size))
+	mat.set_shader_parameter("sdf_cell", NelvarCaveData.CELL)
+	mat.set_shader_parameter("field_tex", _field.texture())
+	mat.set_shader_parameter("zone_tex", zone)
+	mat.set_shader_parameter("field_origin", Vector2(_field.origin))
+	mat.set_shader_parameter("field_size", Vector2(_field.size))
+	mat.set_shader_parameter("marks_tex", snow_marks.texture())
+	mat.set_shader_parameter("marks_origin", Vector2(_field.origin))
+	mat.set_shader_parameter("marks_size", Vector2(_field.size))
+	mat.set_shader_parameter("mark_life", MARK_LIFE)
+	for target in [mat, shade.backdrop_material(), shine.backdrop_material()]:
 		target.set_shader_parameter("light_tex", light)
 		target.set_shader_parameter("light_origin", Vector2(_field.light_origin))
 		target.set_shader_parameter("light_size", Vector2(_field.light_size))
@@ -444,9 +605,9 @@ func _process(delta: float) -> void:
 		_snowfalls[i].emitting = view.grow(spot.reach() + 200.0).has_point(spot.center)
 	geysers.clock = clock
 	steam.gusts = NelvarWind.gusts_in(self)
-	var material := ground.backdrop_material()
-	material.set_shader_parameter("time", time)
-	material.set_shader_parameter("snow_clock", snow_clock)
+	var mat := ground.backdrop_material()
+	mat.set_shader_parameter("time", time)
+	mat.set_shader_parameter("snow_clock", snow_clock)
 	var cracks: Array[Vector4] = []
 	for crack in hazards.cracks:
 		var stage := 1.0 + crack.held_time / NelvarIceHazards.CRACK_LINGER if crack.held \
@@ -456,25 +617,25 @@ func _process(delta: float) -> void:
 	var crack_count := cracks.size()
 	while cracks.size() < MAX_CRACKS:
 		cracks.append(Vector4.ZERO)
-	material.set_shader_parameter("cracks", cracks)
-	material.set_shader_parameter("crack_count", crack_count)
+	mat.set_shader_parameter("cracks", cracks)
+	mat.set_shader_parameter("crack_count", crack_count)
 	var holes: Array[Vector4] = []
 	for hole in data.holes:
 		holes.append(Vector4(hole.center.x / STEP, hole.center.y / STEP, hole.radius / STEP, hole.freeze))
 	var hole_count := holes.size()
 	while holes.size() < MAX_HOLES:
 		holes.append(Vector4.ZERO)
-	material.set_shader_parameter("holes", holes)
-	material.set_shader_parameter("hole_count", hole_count)
+	mat.set_shader_parameter("holes", holes)
+	mat.set_shader_parameter("hole_count", hole_count)
 	var ripples := floaters.ripples().slice(0, MAX_RIPPLES)
 	var ripple_count := ripples.size()
 	while ripples.size() < MAX_RIPPLES:
 		ripples.append(Vector4.ZERO)
-	material.set_shader_parameter("ripples", ripples)
-	material.set_shader_parameter("ripple_count", ripple_count)
+	mat.set_shader_parameter("ripples", ripples)
+	mat.set_shader_parameter("ripple_count", ripple_count)
 	var at := player.global_position / STEP
-	material.set_shader_parameter("strain", Vector3(at.x, at.y, strain))
-	# The light: the player's own, the geysers' warmth, the eruptions' flashes.
+	mat.set_shader_parameter("strain", Vector3(at.x, at.y, strain))
+	# The light: the geysers' warmth, the eruptions' flashes.
 	var flares: Array[Vector4] = []
 	var heat: Array[Vector4] = []
 	var center := player.global_position
@@ -496,7 +657,6 @@ func _process(delta: float) -> void:
 		heat.append(Vector4.ZERO)
 	var dusk := shade.backdrop_material()
 	dusk.set_shader_parameter("time", time)
-	dusk.set_shader_parameter("player", Vector4(at.x, at.y - 4.0, LIGHT_RADIUS / STEP, LIGHT_STRENGTH))
 	dusk.set_shader_parameter("flares", flares)
 	dusk.set_shader_parameter("flare_count", flare_count)
 	dusk.set_shader_parameter("heat", heat)
@@ -536,6 +696,7 @@ func _physics_process(delta: float) -> void:
 	hazards.update_cracks(delta)
 	hazards.enemies()
 	_geysers()
+	_watch_seals()
 	snow_marks.set_clock(snow_clock)
 	snow_marks.track_player(player.global_position, player.is_airborne() or player.is_falling() or hazards.falling)
 	_melting(delta)
@@ -579,7 +740,7 @@ func _melting(delta: float) -> void:
 
 
 ## Geysers: the eruption (drawn by NelvarCaveGeysers, steam thrown up) throws the hoppers
-## near the mouth back; the player is left alone.
+## near the mouth back and tosses the Frozen Beast; the player is left alone.
 func _geysers() -> void:
 	for i in data.geysers.size():
 		var geyser := data.geysers[i]
@@ -596,6 +757,10 @@ func _geysers() -> void:
 				var offset := enemy.global_position - geyser.position
 				if offset.length() < BLAST_REACH:
 					_blasted[i][enemy] = true
+					if enemy is NelvarFrozenBeast:
+						# Too heavy to push: the eruption tosses it (a slab off, stunned).
+						(enemy as NelvarFrozenBeast).toss(geyser.position)
+						continue
 					var away := offset.normalized() if offset.length() > 0.1 else Vector2.from_angle(randf() * TAU)
 					enemy.apply_knockback(away * BLAST_PUSH)
 		_geyser_stage[i] = stage

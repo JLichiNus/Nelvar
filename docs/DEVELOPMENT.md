@@ -6,7 +6,7 @@ pipeline work, and how to run the checks. Game rules and numbers are in
 
 ## Running
 
-Open `project.godot` in **Godot 4.7.2** and press **F5**. No external
+Open `project.godot` in **Godot 4.8** and press **F5**. No external
 dependencies are required.
 
 Each run gets a new random seed; the first map takes it as its own, printed to
@@ -19,7 +19,7 @@ after `--`:
 godot --path . -- --seed=20261120
 ```
 
-Here `godot` means the path to your Godot 4.7.2 executable.
+Here `godot` means the path to your Godot 4.8 executable.
 
 Unless a start is chosen, «Играть» opens one of the maps marked `random_start` in the
 catalog (the air islands, the volcano, the ice cave and the giant forest), picked by the
@@ -73,10 +73,17 @@ a scene change began).
 - `/hp add|remove|set <amount>`, `/hp full`, `/hp max <amount>` (base
   maximum); `remove` and `set` pass armor and invulnerability;
 - `/god [on|off]`, `/cooldowns reset|off|on`, `/level set|add <n>`;
-- `/spawn <enemy> [count] [tempered]` (at the cursor; `tempered` — with the tempered
-  move, for a kind that has one), `/kill [enemy|boss]` (without an
-  argument every enemy but the boss), `/spawner on|off`, `/threat [1–4]` (the map's
-  threat step: shown, or set for the enemies that come from now on);
+- `/spawn <enemy> [count] [tempered]` (at the cursor, on the map's ground; `tempered` — with
+  the tempered move, for a kind that has one), `/kill [enemy|boss]` (without an argument every
+  enemy but the bosses: the One and a mini-boss), `/spawner on|off`, `/threat [1–4]` (the
+  map's threat step: shown, or set for the enemies that come from now on and as the map's
+  number for every living enemy but a mini-boss — from 3 the late moves; `/spawn` puts
+  enemies with it).
+  `rhino` is the Rhino Beetle, `jelly` the Sky Jelly and `giant` the Fire Giant, in its fight at once with its bar
+  and no lair (it neither caps the Rejection nor joins the objectives); `/miniboss kill` kills the map's mini-boss
+  (or one called up) as if in the fight, reward and all, to try the way on without it. `hopper` is the
+  red hopper without an element, which no map brings; `hopper_earth`, `hopper_air`,
+  `hopper_fire` (lava only in the crater) and `hopper_ice` are the maps' own;
 - `/tp` (to the cursor) or `/tp <x> <y>`, `/timescale <scale>` (kept until
   `/restart` or a new `/timescale`), `/stats [all]`, `/restart`, `/clear`;
 - `/rejection` — the Rejection now, with its tear (no rifts first); `/rejection
@@ -114,6 +121,44 @@ player calls them from its own `_process`/`_physics_process`. The attacks
 (`NelvarWindProjectile`, `NelvarWindWave`, `NelvarWindCompression`) take the
 player's numbers through a typed `setup()` and go into the scene the player
 was placed in (its `owner`), so they stay in the world as the player moves.
+LMB shots are in the `player_shots` group, where an enemy that sees shots coming (the
+Butterfly) finds them.
+
+`NelvarPlayer.shove(push, duration)` is how an enemy pushes the player (rule 5 of
+`ENEMIES.md`): the push rides on top of the player's own speed and dies down evenly over
+`duration`, the player stays on the ground (a map's brink catches them as on foot) and
+keeps control, so a step against it takes some of it away. For `SHOVE_GUARD` (1 s) after
+it, another shove does nothing; it does nothing in the air, falling, dead or held. On
+slippery ground (`traction` under 1, the ice maps) its `duration` is divided by the
+traction, up to `SHOVE_ICE_STRETCH` (2.5) times, so the same push slides further, and the
+guard grows by the same stretch; at traction 1 nothing changes. The
+crater's splashes and the thicket's branches still add to `velocity` directly.
+
+`NelvarPlayer.grab(carrier)` is how an enemy carries the player through the air (the
+Pterodactyl). It is refused (`is_grabbable()` false) when dead, falling, held, in the air
+or within `SHOVE_GUARD` of a shove: a grab is a jerk too. In the claws the carrier places
+the player every physics frame with `carry_to(point, height)` (the ground point, and the
+body and the `AimPivot` lifted by `height`, so shots leave from the body); the player
+cannot move or fly but aims and attacks, and `is_airborne()` is true (lava, geysers,
+enemies and the volcano's floes leave them alone, nothing hurts them but the fall).
+`release(fall_time, damage)` lets go: the body falls faster and faster to the ground,
+then takes `damage` piercing the invulnerability and stands firm for `SHOVE_GUARD`.
+`is_grabbed()` is true in the claws and during the fall, `grab_height()` is the body's
+height. A carrier that is gone lets the player drop by itself (damage by height);
+`fall_into_abyss`, `recover_at` and death end a grab unhurt.
+
+`NelvarPlayer.tether(holder)` is how an enemy drags the player along the ground (the
+Salamander's tongue). It is refused on the terms of `is_grabbable()` (and on a tongue
+already); `is_grabbable()` is false on a tongue, and `shove()` does nothing there. On the
+tongue the holder sets the speed every physics frame with `drag(velocity)`; the player's
+own branch of `_physics_process` moves them at it (`move_and_slide`: rocks stop them),
+facing the holder, and reads no movement keys; flight (`_try_speed_boost`) and the
+Devourer's dash are refused, but aiming and attacks go on. The player stays on the ground
+(`is_airborne()` false), so a map's lava burns them as always and enemies hurt them.
+`untether()` lets go: the player keeps 0.3 of the pull and stands firm for `SHOVE_GUARD`;
+`fall_into_abyss`, `recover_at`, death, `launch()` and a holder that is gone end it unhurt.
+`is_tethered()`, `is_tethered_by(node)`.
+
 Their air is not in the sprites: curling puffs (`fx/wind_projectile_trail.gd`) trail the
 shot, peel off the wave's back edge, run ahead of it as it slows, burst where it hits and
 where it breaks up, and trail the compression's arcs, burst on its impact and ticks and
@@ -430,11 +475,28 @@ picking up from 30%. Sounds: `assets/audio/sfx/rejection_*.wav`
 sum, the next map starts with full health; everything else of the run carries as with
 `enter()`.
 
+A map's mini-boss holds the reality (GDD §1.2, §4.17): `NelvarRejection.set_level` keeps
+the level at `cap()` — the map's `rejection_cap()` (`NelvarLocation`: `BOSS_CAP` 90 while
+its mini-boss lives, else `FULL`) — unless `past_cap` (the console's `force_level`), and
+emits `capped` the first time it stops there (the meter pulses slowly while
+`is_capped()`, the map may say why). The boss's death calls `boss_defeated()`:
+`BOSS_SHARE` (10) at once; reaching `FULL` it tears `BOSS_RUPTURE_DELAY` (2 s) later. The
+boss's reward kills come with `NelvarPlayer.kills_count_rejection` off, so they do not add
+`PER_KILL`. The map is untyped here and GameFlow is asked only about the map being played
+(`foresee` takes a `NelvarLocation`), so a test can drive the class with a stand-in map.
+
 The meter is `NelvarIntoleranceBar` (`ui/location_ui/hud/intolerance_bar.gd` and its
 shader), added by `NelvarLocationUI.show_rejection()` in the top right corner, under the
 frames-per-second counter when that is on; one stripe under it per reality left. The
 received mutations' tiles sit in the top left corner, under the info panel when that is
-shown.
+shown. Left of the meter `NelvarObjectives` (`ui/location_ui/hud/objectives.gd`, made by
+`NelvarLocationUI.show_objectives()`) lists what is left to do to leave the map:
+`NelvarLocation.objectives()` gives `{id, text, done}` lines (`rejection`, and `mini_boss`
+on a map with one, named after its first fight), refreshed on `objectives_changed` and the
+Rejection's signals; a line done is ticked, struck through, flashes and chimes
+(`objective_done.wav`). On a screen too narrow for it beside the boss bar it stands below
+the bar. The boss bar (`NelvarBossHud`, `boss_hud.tscn`) is part of every map's interface
+(`NelvarLocationUI.boss_hud`), hidden until a mini-boss tracks it.
 
 ### A map on its own
 
@@ -517,24 +579,67 @@ The spawner (`enemies/enemy_spawner.gd`) brings several kinds: each spawn picks
 an `NelvarEnemyKind` (scene, weight, own cap) among those below their cap, on
 walkable ground around the player, away from trunks and rocks. Weights, caps
 and behaviour are in `GDD.md` §4.
+The spawner counts heads, not nodes (`NelvarEnemy.head_count()`, 1 by default): a
+Snowball clump is three, so breaking it takes nobody over `max_alive` or its kind's cap.
+The crowd grows with the threat step (below). The spawner passes the step to every enemy it
+puts as the map's number (`NelvarEnemy.location_number`, `NelvarEnemySpawner.map_number()`:
+`threat`, or with none the player's run, `NelvarRunState.map_number_of`); one put otherwise
+asks the run. `NelvarEnemy.is_late()` (map number from `late_from`, 3 by default) opens the
+enemies' late moves; a mini-boss's health grows with the same `map_number()`.
+A pointed shot (the LMB wind shot) calls `take_shot(amount, from, direction)` when the
+target has it (`NelvarEnemy` and `NelvarEnemyHurtbox` do: by default it is `take_damage`), so
+an enemy can tell a shot from a blow. `is_overhead()` (false by default) says an enemy is out
+of reach of blows at arm's length: the Devourer's flame swipe and ash trail pass it by
+(`NelvarDevourerHits.is_overhead`).
 
 **Threat steps** (`core/threat.gd`, `NelvarThreat`, `GDD.md` §6.2). The map sets its
 spawner's `threat` from its visit (`NelvarThreat.of_visit()`: the visit's number + 1, at
 most 4) before the spawner starts, and again when a preview is awakened. The scene's
 numbers are step 2; the other steps scale the start count, `max_alive`, the interval and
-each kind's own cap. `dress()` raises a new enemy's `max_health` before it enters the tree
+each kind's own cap (`current_max_alive()`, `current_interval()`, `cap_of()`). `dress()` raises a new enemy's `max_health` before it enters the tree
 (so «Отвергнутое»'s cards multiply on top of it) and, for a kind with `tempered_move`,
 sets `NelvarEnemy.tempered` by the step's share — the roll is made only where it can come
 out, so steps 1–2 spawn as before. A kind's `min_threat` holds heavies and pushers back
-from the first map; with every kind held back nothing comes (not `enemy_scene`).
+from the first map; with every kind held back nothing comes.
 `threat = 0` keeps the scene's numbers (the test arena).
 
-- **Прыгун** (`enemies/hopper/`) — a ball that hops about at random.
+- **Прыгун** (`enemies/hopper/`) — a ball that hops about at random. Every map has
+  its own element's hopper, a scene inherited from `hopper.tscn` with its colours and
+  a `landing` (`NelvarHopperLanding`): what it leaves where it lands, now and then —
+  resin that slows (`earth/`, the thicket), a gust funnel (`air/`, the islands: it
+  hurts the player, bends LMB shots, the wave blows it onto enemies), a blot of lava
+  (`fire/`, the crater: `NelvarLavaSplashes.add_blot` through
+  `NelvarGround.landing_host`), a volley of 8 ice shards flying out along the
+  frost mark's rays (`ice/`, the cave; a landing
+  on thin ice cracks it, `NelvarIceHazards`). A landing jump comes once in
+  `cooldown_min..max` s (4–7), only with the player within `player_range` (900) and
+  fewer than `max_active` of the kind alive; it is chosen at the start of a longer
+  windup (`effect_windup`), and from then a mark (`NelvarHopperMark`, or the blot's
+  own cracks) shows where and how wide, follows a push and goes if the jump breaks
+  off. On a late map a natural landing is followed, at `double_jump_chance` (0.4), by a
+  second jump `double_jump_reach` (half) as long after a `double_jump_pause` (0.25 s) sit,
+  with a dim mark down from the first landing (the element's own if the first was a landing
+  jump); a push in the jump or the sit, compression and roots call it off.
+  The red `hopper.tscn` without a landing is left to the console and the tests;
+  the test arena brings the four elemental ones. Slows go through
+  `NelvarPlayer.slow_down()`: the strongest of a frame wins.
 - **Свистун** (`enemies/whistler/`) — a hollow sack of dry reed rooted in the
   ground, with a tube for a mouth that turns after the player. While drawing
   breath it swells, quivers, air streams into the tube and it whistles higher.
   Its pink soap bubbles float above their shadow, which is their collider;
   turned back by the wave, a bubble takes the colours of the wind (`deflect`).
+- **Муравьи** (`enemies/ants/`) — a column of red ants (`NelvarAnt`) on one trail of
+  pheromone (`NelvarAntTrail`, lilac drops on the floor): the leader goes for the player
+  round the trunks and lays it, the rest walk it point by point; when the leader is gone,
+  the first to reach the trail's end leads. Near the player an ant leaves the trail for
+  its own side of them, rears up (the silhouette: front raised, mandibles wide) and bites.
+  A push (`_on_knockback`) smudges every trail round the ant (`smudge_all`) and loses it:
+  it runs about, sniffs wider and wider for the live part of a trail (past its last
+  smudge; the part behind is a dead end) and, finding none, starts its own. A column
+  comes at one spot (`NelvarEnemyKind.group`, `group_spacing`): the spawner puts the
+  group in a line away from the player and tells the first (`NelvarEnemy.gather`); the
+  console's `/spawn ants N` does the same. An ant is a third of a kill
+  (`NelvarEnemy.kill_share`; `NelvarPlayer.register_kill(share)` adds shares up).
 - **Бегунок** (`enemies/runner/`) — a tiny fluffy bird on long legs. Winding
   up, it crouches, scratches the ground and chirps while a dashed orange arrow
   grows along the ground and turns light when it locks. A dash leaves a wind
@@ -543,11 +648,396 @@ from the first map; with every kind held back nothing comes (not `enemy_scene`).
   after a clean first dash with the player still in range and in the clear, plants
   its feet for a second, shorter windup (`second_windup_duration`, at least 0.35 s)
   and dashes again.
+- **Бабочка** (`enemies/butterfly/`, the islands only) — the pusher: a violet butterfly
+  that flies low, its collider and origin by its shadow (a capsule up to the body, so
+  shots aimed at the body hit). It comes round to the land side of the player, away from
+  the nearest brink (`NelvarGround.nearest_drop`; the islands answer with
+  `NelvarWorldData.nearest_border`, asked five times a second), opens its wings wide and
+  draws the air in while a lilac fan (`NelvarButterflyGust`, z −1 under the actors)
+  grows on the ground toward the player, turns after them slowly and locks; the flap
+  hurts a little and `shove()`s whoever is in it on the ground, and pushes enemies in it.
+  Then it stalls low. From afar it dodges `player_shots` that would hit it; a wave in the
+  windup sends it tumbling, compression breaks the windup off. Before it notices the
+  player it sits on bushes (`NelvarGround.resting_spots`). It mostly flies over things: its
+  mask is the world's big obstacles and the brinks, not the small rocks.
+- **Комар** (`enemies/mosquito/`, the islands only) — the second chaser: a small dark
+  mosquito that flies low like the Butterfly (the same capsule by its shadow; the way round
+  trunks, keeping to the land and apart from its kind is `NelvarLowFlight`, shared with
+  the Butterfly) and weaves across its way (`_weave()`, added to the velocity, not
+  smoothed). With the player on the ground 60–130 off it winds up still while a thin strip
+  (`NelvarMosquitoStabMark`, z −1) turns after the player and locks, then darts along it;
+  a hit leaves it sated (`BLOATED`: slow, no attacks, digests in 12 s). Sated, `_absorb`
+  turns any hit into `burst_after(0)` (a push in the same frame makes it 0.25 s, so a
+  wave throws it first; a trunk or an enemy it runs into bursts it at once); the burst
+  is a lethal hit of its own and leaves `NelvarMosquitoSplash`, which hurts every enemy
+  within 70 on its first physics frame (never the player) and calls `burst_after` on
+  sated ones. From afar it shoots a `NelvarMosquitoThorn` (an Area2D on the Enemies layer,
+  like the Snowball's icicle: the shot breaks it, `deflect()` turns it) that, if it reaches
+  the end of its way over land, sprouts into a spike: a `StaticBody2D` on
+  `NelvarObstacle.LOW_OBSTACLE_LAYER` plus the area round it (hurts the player on foot, a
+  ground enemy once), in the `mosquito_spikes` group (at most six, the oldest withers). It
+  waits to sprout while the player or a ground enemy stands on the spot. Gusts of the
+  `hopper_gusts` group within 26 of its shadow send it tumbling round them and lose it the
+  player; it polls them every frame in free flight, every 0.1 s otherwise.
+- **Огненная акула** (`enemies/shark/`, the volcano only) — the first enemy that lives in
+  a drop: it swims in the crater's lava (`NelvarGround.swim_depth`), steering like the
+  butterfly (`STEER_ANGLES`) toward lava deeper than `swim_margin` and never moving into
+  shallower; where the lava does not lead to its target it goes deep (`DEEP`) and comes up
+  nearer. Under the lava it `is_hidden()` (no collision layer, compression skips it, a
+  shot over the fin hisses) and `is_airborne()` (the map's lava, geysers and splashes do
+  not touch it); only lying on the shore after a bite is it on the ground (the floes carry
+  it then), and a `fall()` into lava makes it dive unhurt. From afar it boils
+  (`NelvarSharkBoil`), surfaces and spits a `NelvarMagmaSpit` that arcs to where the
+  player stood; on the volcano the spit's mark is a blot of `NelvarLavaSplashes.add_blot`
+  with its own damage, elsewhere it draws its own and hits by itself; the wave
+  `deflect()`s it, LMB shots pass under it (`bend_shot`). A player by the lava is
+  ambushed: a strip (`NelvarSharkLungeMark`, z −1) grows from the lava's edge, turns and
+  locks, the shark lunges and bites at its end, lies on the shore and slides back. Its
+  fin's wake, ripple rings and shadow are `NelvarSharkWake` (its `$Shadow`); the volcano
+  lights its boils (`NelvarShark.flares()`). Before the player it circles its pool and
+  bites Fire Hoppers by the lava. The console's `/spawn shark` brings it up in the lava
+  nearest the cursor (within 300), or refuses where there is none.
+- **Птица** (`enemies/pterodactyl/`, the volcano only) — the first enemy that carries the
+  player (`NelvarPlayer.grab`). Its origin is its shadow on the ground, the body
+  `_height` over it (80 hunting) and, in the stoop, off it by `_offset`; its collider is a
+  circle on the body (shoot the bird, not the shadow), and in the air its mask is empty and
+  `is_airborne()` true. The shadow and the ring of the grab are `NelvarPterodactylShadow`
+  (its `$Shadow`, z −1), the pass's lane `NelvarGroundLane` (top_level, z −1). It
+  circles (`CIRCLE`), stoops (`STOOP`: the shadow follows the player at `stoop_follow` and
+  locks), dives (`SWOOP`) and carries (`CARRY`) only along a way it checked beforehand with
+  `NelvarGround.is_firm_drop` (`_plan_carry`: the dive's way, then turned, then the spot
+  itself), so every drop, early ones too, lands on firm ground; only `_break_off` (its
+  death) opens the claws early. Over `reach_height` it is `is_hidden()` (off the Enemies
+  layer; `_absorb`, `apply_knockback`, `apply_hold`, `can_be_snared` refuse): it is hit
+  only low, on the ground, the pass and the bottom of a dive.
+  From further off it flies a pass along a locked lane and bites (`PASS_DESCEND`,
+  `PASS`). It rests on firm spots (`LAND`, `REST`, `TAKEOFF`): on the ground (mask World
+  and Edges, collider at its feet, in `on_ground()`), carried by floes; `fall()` into lava
+  burns it (`lava_burn`) and it takes off. `is_resting()` makes it a Fire Shark's prey,
+  and the shark's bite `startle()`s it into the air. Only one attack at a time among all
+  Pterodactyls (`_flock`). Its art is `NelvarPterodactylArt`: a 3D skeleton of round
+  cones posed per `Pose` and drawn at runtime into a depth buffer, lit by the bones'
+  normals, in `DIRECTIONS` directions (the Visual's flip mirrors them). It turns to the
+  way it goes (`_heading`, on the art's ground plane: the dive, the lane, the carry, the
+  run, else the body's motion); the shadow's wings lie across that way. The console's
+  `/spawn ptero` brings it.
+- **Саламандра** (`enemies/salamander/`, the volcano only) — the first enemy that drags the
+  player along the ground (`NelvarPlayer.tether`). It runs in dashes on free ground
+  (`NelvarGround.can_spawn_at` 24 ahead; `_keep_off_drops` stops its own running short of a
+  brink, a push still takes it over) and leaps channels no wider than `leap_gap` (`LEAP`,
+  `is_airborne()` after the crouch). Hunting (`STALK`) it searches a little every frame
+  (`SEARCH_BUDGET_USEC`): a flood over a grid of `NAV_CELL` round itself (`_flood_some`,
+  leaps included) says where it can get to, then the spots round the player are tried
+  nearest first — firm, reached, the line to the player crossing lava by
+  `NelvarGround.drop_span` (at least `min_lava_width`, starting within `lava_reach`) and
+  clear of stones; after `stalk_give_up` with none, any bare spot. It follows the flood's
+  way (`_path`: its corners and leaps). There it aims (`AIM`: the lane `NelvarGroundLane`
+  with the chevrons back, turning and locking), shoots (`SHOOT`: the tongue
+  `NelvarSalamanderTongue`, top_level, z −1), and holds (`LATCH`) and pulls (`PULL`) a
+  caught player with `drag()`; the map's lava does the rest. Dragged to the mouth the
+  player is bitten and `untether()`ed (`RECOIL`). A miss sticks (`STUCK`, rolled in by
+  `RETRACT`); three hits, a wave or compression `_snap()` the tongue (`STAGGER`). `fall()`
+  into lava (`swim_depth` > 0) dives it (`DIVE`: `is_hidden()`, off the Enemies layer) and
+  brings it out on the nearest free shore; off the edge it dies as any. Its art is
+  `NelvarSalamanderArt`: a 3D model of balls (the spine bent in an S, legs, spots, eyes,
+  collar, lit throat) drawn into a depth buffer in 16 directions, posed per `Pose`. The
+  console's `/spawn salamander` brings it.
+- **Паук-тенётник** (`enemies/spider/`, the giant forest only) — the first enemy the map
+  puts, not the spawner (`head_count()` 0), and the first that catches other enemies. Its
+  webs are their own nodes (`NelvarSpiderWeb`, top_level, z −1, painted once per look with
+  the two roots they hang between): a player on foot in one is slowed (`slow_down`), an
+  enemy in `on_ground()` is held by `NelvarEnemy.snare()` — the base keeps a web's hold
+  beside compression's (`_snare_left`, `_squeeze_left`; `_hold_left` is the longer, so
+  every enemy that stands still while `_hold_left > 0` is caught with no change of its
+  own); a push (`apply_knockback`) tears it out of the web, and `can_be_snared()` keeps it
+  from being caught again for `SNARE_GUARD`. A web tears from `NelvarWind.gusts_in` wider
+  than a shot or from a `NelvarWindCompression` that is `squeezing()` over it. The spider
+  sits in the crown (`PERCH`, `WAIT`: `is_hidden()`, off the Enemies layer like the shark)
+  and comes down for a player in a web's `alarm()` (only in the shade: `crown_cover`, the
+  thicket's data, `sun_at`) or for an enemy a web holds: `DESCEND` (the shadow
+  `NelvarSpiderShadow` follows at `follow_speed`, leashed to `perch`, then locks),
+  `DROP`, `HANG`, `CLIMB`. Its origin is the shadow, the body `_height` over it. The thread
+  is `NelvarSpiderThread`, an Area2D on the Enemies layer while it hangs low: a shot's
+  `take_damage` on it is `cut()` (`FALL`, `STUNNED`, `RUN` home on the ground, mask World
+  and Edges), the wave's `deflect` does nothing. A wave swings it (`SWING`), compression
+  holds it hanging. It mends a torn web (`SPIN`) when the player is far. Art:
+  `NelvarSpiderArt`. `/spawn spider` brings it with a web of its own
+  (`NelvarSpider.place_with_web`).
+- **Гриб** (`enemies/mushroom/`, the giant forest only) — the second enemy the map puts
+  (`head_count()` 0): asleep among the puffballs it is painted by the puffballs' own brush
+  (`NelvarPuffballLook`, `locations/earth/common/puffball_look.gd`, `WHOLE`, on the map's
+  pixel grid 4, not `FIGURE_TEXEL`; its poses are more `State`s of the same ball, kept per
+  instance since the dither follows its spot), its position snapped to the grid, the
+  `OcclusionOutline` off, `can_be_held()` false, a `Stem` StaticBody on LowObstacles blocking
+  the way like a puffball (its own body is on Enemies only). States `DORMANT`, `WAKE`
+  (0.9 s: squat, stretch, a puff of spores — rule 1), `AWAKE`, `AIM`, `PUFF`, `DEFLATED`,
+  `STUNNED`, `SETTLE` (back to sleep after 10 s with the player past 600). The volley is
+  `NelvarMushroomSprout` (`mushroom_sprout.gd`, added to the Mushroom's parent: it outlives
+  it): the dashed ring from the shot (z −1), the spore over everything while it flies, then
+  a toadstool (`NelvarMushroomArt`) whose `Hit` Area2D on the Enemies layer pops it on
+  `take_damage`; a player walking into it or an enemy in `on_ground()` at it pops it too.
+  Every cloud goes through `NelvarSporeClouds` (`locations/earth/common/spore_clouds.gd`):
+  the puffballs' clouds moved there, each `Cloud` carries its own `swell`, `linger` and
+  damage; it reads its own gusts (`NelvarWind.gusts_in(get_parent())`) and skips enemies in
+  the `spore_proof` group (the Mushroom). The map makes one beside its `Spores`;
+  `find_or_make()` gives the player's scene's one, or makes one with its own `NelvarSmoke`
+  (a test, `/spawn mushroom` elsewhere). The first hit on a sleeper is the base's now
+  (`NelvarEnemy.sleeper_scale`, `sleeper_stun`, `_asleep()`, `_on_sleeper_hit()`): the
+  Mushroom is stunned, the mini-bosses only doubled as before.
+- **Мини-боссы** (`enemies/mini_boss.gd`, `@abstract NelvarMiniBoss`; GDD §4.17) — one a
+  map, put by the map in its lair (`NelvarLocation.set_mini_boss()`, which also hands it the
+  map's number in the run, `location_number`); `head_count()` 0. Health
+  `base_health × (1 + health_growth × (n − 1))` (`boss_health()`). It lives its own life
+  until the player is within `notice_range` and `can_see` it, or hits it: `begin_fight()`
+  (the title the first time, `call_stream`, the bar: `hud.track(self, name, phases, …,
+  refill = false)` — one bar over all the health, a diamond per `phase_shares` entry,
+  `show_phase()`), `fight_started`, the hook `_on_fight_begun()`. Further than `bar_range`
+  for `bar_lost_time` the bar goes (`untrack()`, `fade_out`) and comes back near;
+  `bar_shown` sets the spawner's `limit_scale` (`spawner_scale`, the share of `max_alive`).
+  `_on_hurt` emits `health_changed`, walks the phases (`phase_changed`, `_enter_phase()`),
+  then `_on_boss_hurt()`. Its death: `_count_kill()` registers `kill_share` (10) kills with
+  `toward_rejection` off (`NelvarPlayer.register_kill` counts every whole kill of a share
+  now; the Devourer's override takes the flag too), the player's
+  `NelvarMutationDirector.ripen_now()`, the title, `defeated` (the map lifts the cap and
+  marks the objective). The HUD is found through the parents (a node with `ui`), untyped.
+  `apply_hold` fades in a row: a hold within `hold_memory` (10 s) of the last one's end lasts
+  `hold_fade` (×0.5) of that one, and after `hold_stacks` (3) none (no `_on_hold` either)
+  until the memory passes. The first hit on it asleep in its lair passes ×`sleeper_scale`
+  (2) in `NelvarEnemy.take_damage`, before `_absorb`; a boss says when it sleeps by `_asleep()`.
+  A long body is hit through `NelvarEnemyHurtbox` (`enemies/enemy_hurtbox.gd`): an Area2D on
+  the Enemies layer that hands `take_damage`, `apply_knockback`, `apply_hold`,
+  `guards_from` to its enemy, whose own body is then off the Enemies layer (layer 0), so
+  nothing hits twice; compression still picks the enemy from the `enemies` group.
+- **Жук-носорог** (`enemies/rhino_beetle/`, `NelvarRhinoBeetle`, the thicket's mini-boss)
+  — a circle of 46 for its feet and a capsule hurtbox (180 × 44) along its 16-way facing,
+  lifted with it in flight. States: `LAIR` (digs at `lair_spots`, faces `lair_faces`, walks
+  between them; its dig sound carries 1100), `FIGHT` (turns at `turn_rate`, keeps
+  `keep_range`, `_steer` probes the floor and the trunks), `DIG → TOSS` (3 pebbles, 5 in
+  phase 2, or one acorn taken from `NelvarFalling.take_acorn` by its horn:
+  `NelvarRhinoClod`, its shadow and ring follow the player and lock, it lands on its own:
+  hurts the player and enemies, bursts puffballs, an acorn `lay_acorn`s again), `BACKSTEP →
+  RAM → RECOVER` or `STUCK` (`NelvarRamMark`; the strip is raycast short of trunks; the ram
+  stops at the player), `KICK_WINDUP → KICK` (the player behind for `kick_delay`, held as
+  behind `behind_hold` degrees inside `behind_angle` as it turns; `NelvarKickMark`), `ROAR`
+  (phase 2, deferred while it is on its back or flying), `TAKEOFF → FLIGHT → LANDED`
+  (phase 2, or after `unreachable_time` out of reach in phase 1 with no blow;
+  `NelvarLandingMark` follows at `landing_follow` and locks), `FLIPPED → ROLL` (then steady
+  for `steady_time`). Armour in `_absorb`: ×`armor_scale` from the front arc (a blow with no
+  point counts from the player beside it), ×`flipped_scale` on its back, whole with its
+  elytra open; `guards_from` stops the LMB shot on the front. Pushes from the side add
+  `tilt` (a wave `tilt_per_wave`, an oak's acorn `struck_from_above`), at `tilt_full` it
+  flips; compression from the side flips it at once; in the air both drop it
+  (`drop_damage`). It tears through webs (`can_be_snared()` false); the water takes
+  `water_share` and puts it on the nearest shore. Its marks share `NelvarRhinoMark`
+  (dashed cells with a dark twin, solid when locked, a flash on the strike). Art:
+  `NelvarRhinoBeetleArt`, a small 3D rig of ellipsoids and round cones (belly, elytra on
+  hinges, wings, pronotum and its horn, head and the great horn, six legs) ray-cast into a
+  depth buffer per art texel and shaded, 24 poses × 9 painted directions (16 drawn, the
+  rest mirrored), painted lazily and warmed on one `WorkerThreadPool` task. `/spawn rhino`.
+- **Небесная медуза** (`enemies/sky_jelly/`, `NelvarSkyJelly`, the islands' mini-boss) — no
+  collider (layer and mask 0, `is_airborne()`): its `global_position` is its shadow, the dome
+  `height()` over it (`body_position()`), and a `NelvarEnemyHurtbox` rectangle (`hurt_size`)
+  rides with the dome. Gas: four bubbles (`bubbles()`, `lit()`); the target height is
+  `rise_height − step_height × out` (`target_height()`), at least `sky_floor` over the sky.
+  Over `overhead_height` it is `is_overhead()`. `_absorb` passes nothing unless `is_deflated()`
+  (`SINK`, `LOW`, the first `swell_low` of `SWELL`): a hit only glints (`_glint`) and wakes it.
+  Shots do not burst bubbles: in `FIGHT`/`FOLLOW` it lets them go itself, one at a time
+  (`_try_orb`, `orb()`, `orb_launched`): the lit one nearest the player becomes a
+  `NelvarJellyOrb` (`jelly_orb.gd`, an `Area2D` on the Enemies layer, `orb_health`, homes in at
+  `orb_speed` turning `orb_turn`, bursts on the player for `orb_damage`, no end of its own); the
+  next one `orb_gap` (`orb_gap_2` in phase 2) after it is gone, the first `orb_first` into the
+  fight or after a swell. The last one let go and gone (`SPENDING` states, not over the sky):
+  `SINK → LOW → SWELL`. States: `GRAZE` (drifts over
+  `lair_clearing`, sifts a bush with `NelvarProp.rustle()`), `WAKE`, `FIGHT` (holds an island,
+  `_hold_island`; the player on another island for `leave_time`, it travels there),
+  `RETURN` (pushed over the sky: back to firm land, no attacks), `LIFT → LASH → LASH_REST`
+  (`NelvarJellyLashMark`, `lash_mark()`), `SQUEEZE → RAIN` (`NelvarJellyDropMark`s,
+  `drop_marks()`, each landing leaves a `NelvarStingPuddle`, group `jelly_puddles`, at most 14;
+  no gas spent),
+  `HOVER → GRAB → CARRY` or `MISS` (`NelvarJellyGrabMark`, `grab_mark()`: the ring follows the
+  player at `ring_speed` and locks, the way is toward `ground.nearest_drop` within
+  `edge_reach`; `NelvarPlayer.grab`/`carry_to`/`release(drop_fall, 0)`, `release_hits` hits
+  let go), `CRACK` and `FOLLOW` in phase 2. A push breaks a windup (`_steady_left`), compression
+  takes it only deflated (`can_be_held()`, `apply_hold`) and breaks its attack. Phase 2 tears off `torn`
+  `NelvarJellyTentacle`s (`jelly_tentacle.gd`, an enemy on its own: `CRAWL → RISE → LASH →
+  REST`, a strip of its own, `head_count` 0, no kill; knocked faster than `fling_speed` it
+  leaves the Edges mask and falls off; they die with the jelly, `torn_tentacles()`), and
+  `FOLLOW` drops a trail of drops. The ropes are `NelvarJellyTentacles` (`jelly_tentacles.gd`,
+  top level, eight `Rope`s from the rim to tips on the ground); their tips trace furrows in
+  `furrows` (`NelvarJellyLair`). Art: `NelvarSkyJellyArt`, the dome painted from `SHAPES` per
+  pose (pulse, squeeze, spent, low, swell, death) on a 108×80 canvas, cracks and six frames
+  of sheen as separate images, painted and cached when the first jelly spawns; the bubbles
+  are drawn live (`BubbleView`). `/spawn jelly`.
+- **Огненный гигант** (`enemies/fire_giant/`, `NelvarFireGiant`, the volcano's mini-boss) — a
+  circle of 56 on the World and Edges mask (layer 0) and a round hurtbox of 80 lifted
+  `HURTBOX_LIFT`. `heat` (0–`heat_max`) is spent by its attacks (`wave_heat`, `fist_heat`,
+  `throw_heat`) and by damage (`hurt_heat` per `hurt_share` of its health, in
+  `_on_boss_hurt`); at 0 it goes `COOLING → COOLED` (×`cooled_scale` in `_absorb`) and
+  stands where it is for `cooled_time` (`_cooled_left`, held by the hold), turning to the
+  player, fists only; then `_rekindle` → `STEAM` (heat back to the full, one lost boulder
+  slot back, the steam ring). A push breaks a wind-up with a `STAGGER` and leaves it
+  `steady_time` (6 s) steady. In phase 1 a giant lost in the lava wades (`_wading_out`)
+  until it is on firm ground again. States also `HEAP`/`SCOOP`/`WAKE` (the lair;
+  `_asleep()` on the heap), `FIGHT` (`_update_fight` picks fists, wave,
+  volley, throw, pull, leap), `FISTS_UP → FISTS_STUCK` (`NelvarFistMark`, two circles of
+  `fist_hot_radius` while hot; hot, a row of `fist_combo` blows: `_slam` sets `_fist_again`,
+  `FISTS_STUCK` lasts `fist_recover` and `_fists_again` raises them anew; only the last
+  blow sticks, spends heat and opens cracks),
+  `VOLLEY_WINDUP → VOLLEY` (`_volley`: a fan of `NelvarGiantShard`, `giant_shard.gd`, plain
+  Node2Ds with a fixed `NelvarLandingMark`; landing they hurt and leave blots in the group
+  `giant_shards`),
+  `WAVE_SETUP → WAVE_WINDUP → WAVE` (it stands so that the drop is behind the player;
+  `NelvarWaveMark`, a `NelvarRamMark` with a thread mode; `NelvarPlayer.shove` along it),
+  `THROW_WINDUP → THROW`, `PULL`, `ERUPT` (phase 2: it wades, `_wades()`, and its fists open
+  cracks with `NelvarLavaSplashes.add_crack`, `NelvarCrackMark` before them, and a ring of
+  shock, `_start_ring`/`_update_ring`, drawn by `NelvarShockMark`),
+  `LEAP_CROUCH → LEAP → LEAP_LAND` (after `unreachable_time`, a ringed `NelvarLandingMark`,
+  only onto firm ground, `is_firm_drop`). `fall()` never hurts it: off the edge it is put
+  on the nearest shore, in lava it wades out. Its walk leaves blots (`_update_steps`, the
+  group `giant_trail`, at most `MAX_TRAIL_BLOTS`); its fists leave one. Lava comes through
+  `lava_host()`: its own `splashes` or `ground.landing_host`. `flares()` lights it in the
+  crater's glow. Thrown boulders are `NelvarGiantBoulder` (`giant_boulder.gd`, an enemy of
+  300 HP that does not count as a kill): `prepare`/`launch` (its ring follows the player and
+  locks), `REST` (on the World layer, an obstacle; a push rolls it, `fall()` within
+  `PUSH_MEMORY` of a push costs the giant `boulder_share`, so does breaking it; sinking on
+  its own costs nothing), `pull()` → `THREAD → ROLL` home (`boulder_home`), `crumble()` after
+  `boulder_crumble`. Art: `NelvarFireGiantArt`, a 3D rig of ellipsoids and round cones like
+  the beetle's (`LOOKS`: pose → drop, pitch, legs, arms, heap, held), 26 poses × 9 painted
+  directions on a 112×128 canvas, with a mask beside each image (R seam, G height, B the
+  chest's core, A the boulder slot) that `fire_giant.gdshader` reads: seams glow up to
+  `fill` (the heat, the cooled time running out) at `glow`, flash white before the steam, a missing slot is
+  a dark hollow, below `wade_line` the body is cut off at the lava. Seams are where two
+  parts meet or one sits a little in front of the other (`SEAM_DEPTH`), and where a wave
+  over each boulder (or a limb's stack of stones) changes sign. `/spawn giant`.
+- **Вмёрзший** (`enemies/frozen_beast/`, `NelvarFrozenBeast`, the ice cave's mini-boss) — a
+  circle of 44 on the World and Edges mask (layer 0) and a capsule hurtbox (168 × 46) along
+  its 16-way facing; asleep, a circle of `wall_hurtbox_radius` on its face (`lair_edge()`),
+  under the floor one of `mound_radius`. Its own velocity `_vel` changes by the floor's
+  grip (`_hold_at`: 0 on ice, 1 on snow and stone, from `grip_at`; `_accel_at`, `_decel_at`,
+  `_turn_at`); `_move()` reports a crash into World faster than `crash_speed` while it runs,
+  skids or drifts after a push on ice (`_drift_left`) → `STUN` (×`stun_scale`) and a slab
+  off. `_check_floor` breaks thin and melting ice under it after `thin_break`
+  (`hazards.break_at`, else a `Hole` in the data) → `SWIM` to `_nearest_shore` →
+  `CLIMB_OUT`; `fall()` into water swims, into a crevasse or a chasm `_start_climb`
+  (`fall_share` past the shell, never to death, `CLIMB`, then `edge_wary` braking
+  `edge_gap` short of brinks). The shell: `_slabs` (3), `shell_scale[slabs]` in `_absorb`
+  in phase 1, knocked off only by the world (`_lose_slab`, `slab_lost`); `_phase_name()`
+  shows them. States: `FROZEN`/`STIR` (`stirred`) in the wall, `WAKE` (`NelvarBurstMark`,
+  a cone) → `BURST` (`broke_out`, `NelvarIceSpikes` with `spread` along the cone, a leap
+  from `lair_wall` to `lair_rest`), `FIGHT`, the run `BRACE → RAM → SKID → HALT`: its path
+  is `_slide_path` (`slide_path()`), stepping the strip at its speed, then braking by the
+  floor at every step, cut by walls (`_wall_distance`, three rays), drops, thin ice and,
+  wary, brinks: `{strip, tail, end, speed}`, drawn by `NelvarSlideMark` (dashed strip, a
+  sparser tail, the end's sign by `End`); a push breaks the brace (`steady_time`),
+  compression mid-run on ice leaves `SPIN`. The swipe `REAR → SWIPE → LOWER`
+  (`NelvarSwipeMark`, sectors in world angles following its facing until each locks; two
+  in phase 2). Phase 2: `SHED` (frost marks under the slabs, `NelvarHopperMark` with
+  `rays`/`ray_turn`, then spikes), the dig `DIG → TUNNEL → SURFACE → HALF`
+  (`NelvarTunnelMark`, the mound and the ring; under the floor a finite `from` only puffs
+  snow, a push, compression or a blow from every side tear it out, `_pull_out`); the dead
+  end (`unreachable_time` no nearer than `reach_range`) digs to a firm, reachable spot by
+  the player (`_find_escape_goal`; phase 1 off them, no blow). `toss(mouth)` is a geyser's
+  throw (`TOSSED → STUN`, a slab off). Art: `NelvarFrozenBeastArt`, a 3D rig of ellipsoids
+  and round cones like the beetle's (`LOOKS`: pitch, head, legs, gait, roll, lift, sink),
+  33 poses × 9 painted directions on an 88×92 canvas; the slabs are separate images
+  (faceted normals, depth-tested against the body) so each can go. `/spawn beast`.
+- **Щитоносец** (`enemies/shield_bearer/`, the ice cave only) — the first enemy with a
+  guard on one side: a sharp ice shield in front of its body (`facing`, turning at
+  `turn_rate`), a sprite of its own painted in 16 directions with cracks as it wears
+  (`NelvarShieldBearerArt`), before the body or behind it. Its `_absorb` gives a hit from
+  the front arc to the shield (`shield_left`, broken — `bare_time` without it, then it
+  grows back) and answers `guards_from(from)`, which stops an LMB shot on it. Touching
+  the shield hurts (its own check, `contact_damage` is 0), hoppers bounce off it. The
+  trail of spikes (`NelvarSpikeTrail`, a sibling on the floor, z −1): a dashed strip while
+  the shield is raised, locked before the slam, then spikes run along it and stand; its
+  length (`trail_length`) is cut by rays on the World layer (brinks excepted) and
+  `is_walkable`, stopping `trail_gap` short and needing free floor along one side. The
+  side bash shows a sector (`NelvarBashMark`) and `shove()`s. A wave into the shield
+  (`_on_knockback` reads the hit `_absorb` saw that frame) knocks it off balance, one from
+  the side turns it round, compression drops the shield: `OPEN`, unguarded on every side.
+  It comes only in halls: its kind's `spawn_room` (110) is more free floor than any
+  passage has. Before the player it walks its hall from wall to wall, round the ice.
+- **Снежные шарики** (`enemies/snowball/`, the ice cave only) — the crowd that changes its
+  number: `NelvarSnowball` is both the small ball and the clump three of them stick into.
+  A band (`NelvarSnowBand`, a RefCounted ticked by its first living member) is made by
+  `gather` (a lone one gets its own): it notices the player as one, gives each a place on
+  a ring round them (`SLOTS`), keeps at most two aiming and two stabbing, and every second
+  may huddle three that roll near each other; on the ring they are too far apart, so it
+  first calls three neighbours together (`gathering`). The icicle (`NelvarIcicle`, an
+  Area2D on the Enemies layer like the whistler's bubble) is broken by an LMB shot and
+  `deflect()`ed by the wave. It dodges `player_shots` only from its front (`facing`, the
+  way it rolls or, standing, the player) through `NelvarShotThreat` (`enemies/
+  shot_threat.gd`, the shot prediction shared with the Butterfly). A huddle ends with the
+  healthiest one `become_clump()`: health and `kill_share` added up, a bigger collider of
+  its own, `head_count()` 3; the other two `vanish()` (out of the group, no kill). A push
+  breaks the clump (`apply_knockback`, deferred out of the wave's physics signal): two new
+  Snowballs from `scene_file_path` join the band, the health is split, they fly apart and
+  for `break_guard` take neither hits nor pushes (the same wave would hit the new ones
+  again). A charge into a World body breaks it too. Its own roll never takes it over a
+  brink: the way and its sides are probed every few units (`_safe_way`), and a step that
+  still ended over a drop with no push is taken back (`_hold_brink`). The marks on the
+  floor are `NelvarHuddleMark` and `NelvarChargeMark` (top_level, z −1), the art
+  `NelvarSnowballArt` (front, side and back views). The console's `/spawn snowballs N`
+  brings one band.
+- **Сосульник** (`enemies/icicler/`, the ice cave only) — the first enemy the spawner puts
+  on a ceiling: a kind with `NelvarEnemyKind.ceiling` comes only where
+  `NelvarGround.ceiling_at(point)` is not -1 (-1 on every map but the cave; the cave
+  answers almost everywhere: a hall's index, or halls.size() + a passage's, `CEILING_INSET`
+  off the walls and out of the sun). Its origin is
+  the shadow on the floor, the body `_height` over it. On the ceiling (`CEILING`, `AIM`:
+  `is_hidden()`, `is_airborne()`, no collision layer or mask, `_absorb` takes nothing,
+  pushes and holds do not reach it) the shadow crawls after the player, kept to the
+  ceiling it came under (`_ceiling`; with none, a `free_leash` circle). It drops on a
+  player on foot near it over `ground.is_firm_drop` (the cave adds the walls and melting
+  ice): `AIM` (snow from `$Snow`, the shadow, heap and ring in `NelvarIciclerMark`), `FALL`,
+  the impact on the player and on every `on_ground()` enemy in the ring. `STUCK` in the
+  floor it is on World besides Enemies (an obstacle), pushes are zeroed in
+  `_on_knockback`, hits are ×`stuck_damage_scale`, compression stops its clock; `RISE`;
+  then a ground enemy for good (mask World and Edges, grip-scaled steering like the
+  Snowballs): `CHASE` keeps `lance_distance`, `WINDUP` (a ray on World must be clear; the
+  strip is `NelvarIciclerThrustMark`, top_level, z −1), `THRUST` (the hit is checked
+  against the segment its point swept, `TIP_REACH` ahead of the origin; a slide collision
+  facing it is `WALL_STUCK`, an enemy at the point ends it), `RECOVER`; a push or a hold in
+  the windup or the thrust is `STAGGER`. Art: `NelvarIciclerArt` (cones painted per pose
+  with up to three stages of cracks by lost health; side on, the Visual tilts to the
+  aim). `/spawn icicler` puts it on the ceiling over the cursor.
+- **Облачный скат** (`enemies/cloud_ray/`, the air islands only) — the first enemy that
+  lives in the open sky past the edge: a kind with `NelvarEnemyKind.sky` comes only where
+  `NelvarGround.sky_gap(point, sky_room.y)` is in `sky_room` (180–600; -1 on every map but
+  the islands, whose `NelvarIslandsGround` answers 0 on land, else the distance to
+  `nearest_border`), with no walk to the player measured and never without a map. Its
+  origin is its point on the islands' plane, the body `height()` over it (24 over the
+  clouds, 8 on the pass, 0 under). It has no collision mask (shores do not stop it, it
+  swims under the islands) and is on Enemies only while not `is_hidden()` (`DEEP`,
+  `STALK`, `LINE_UP`, `PASS_WARN`, the first half of `RISE`, the second of `DIVE`;
+  `_sync_layer()` each frame); `_absorb` takes nothing then; `is_airborne()` always.
+  With the player within `engage_edge` of a brink (`_edge`, asked every 0.25 s) it picks a
+  spot out from that brink (`_hold_point`: `hold_range` from every shore, `player_range`
+  from the player, `pair_distance` from other rays' spots), and volleys there when it is
+  in the camera's view (`NelvarViewRect`) and no other ray rose within `pair_gap`: `RISE`,
+  `CHARGE`, `VOLLEY` (`NelvarCloudBolt`: an `Area2D` like the whistler's bubble, Enemies
+  layer, `deflect` turns it onto the player's attacks layer along the wave), `HOVER`,
+  `DIVE`. After `volleys_before_pass` it plans a pass (`_plan_pass`: points `PASS_STEP`
+  apart walked along `nearest_drop` at `pass_offset`, each over the sky within
+  `pass_corridor` of the shore, cut short where they stop), swims to its start, shows the
+  strip (`PASS_WARN`, pushed below the cliff by `cliff_cover` on shores facing down) and
+  follows the path (`PASS`). A wave over the clouds is turned outward from the shore
+  (`_outward`) and scares it (`SCARED`, `scare_time` without volleys). Under the clouds
+  its ripple, rings and strip are `NelvarCloudRayWake` (top_level, z −11 absolute, under
+  the islands' z −10, so land hides it); its shadow on the clouds is `$Shadow` (z −11). Art:
+  `NelvarCloudRayArt` (seen from above, painted for 8 headings in a squashed plane, the
+  heading picked by `sector_of`). `/spawn cloud_ray` puts it under the clouds at the cursor.
 
 Every enemy extends `NelvarEnemy` (`enemies/enemy.gd`): health, a hit (flash and
 cry), knockback, the hold of R compression, death and the fall into a drop. A kind
-adds only its own behaviour through hooks (`_on_hurt`, `_on_knockback`, `_on_hold`,
-`_break_off`, `_on_death`, `_appear_over`); its numbers (health, death time,
+adds only its own behaviour through hooks (`_absorb`, `_on_hurt`, `_on_knockback`,
+`_on_hold`, `_break_off`, `_on_death`, `_appear_over`). `take_damage(amount, from)`
+knows where a hit came from: the LMB shot passes the point it was a step ago, the wave
+where the player stood when they cast it (`NelvarWindWave.cast_from`); compression,
+falls and everything else pass nothing (`Vector2.INF`: every side). `_absorb(amount,
+from)` returns what reaches the health (all of it by default; the Shield Bearer's shield
+takes hits from its front); 0 — no flash, no cry. Other things attacks hit (bubbles,
+puffballs, the boss) take the same optional `from`. Its numbers (health, death time,
 knockback) are set in its scene. `contact_damage` is what touching it does right now and
 is 0 unless it attacks with its body (a Hopper in a jump, a Runner dashing): bumping into
 an enemy is harmless (ENEMIES.md, rule 7). The player's `armor` stat (percent, capped at
@@ -556,16 +1046,38 @@ the player (`_seek_player`, `_player_alive`), the springy squash (`_kick`, `_spr
 blinking, a sound fading out and handing its dust or air to the parent on death
 (`_leave_behind`). The art is painted once per look and kept by `NelvarEnemyArt`
 (also the round shadow; the whistler's bubbles use it too); the runner's and the
-whistler's pixel painting is in `NelvarRunnerArt` and `NelvarWhistlerArt`, in the
-colours of their scenes' exports.
+whistler's pixel painting is in `NelvarRunnerArt` and `NelvarWhistlerArt` (the
+butterfly's in `NelvarButterflyArt`, the mosquito's in `NelvarMosquitoArt`, the shark's in `NelvarSharkArt`, the pterodactyl's in
+`NelvarPterodactylArt`, the salamander's in `NelvarSalamanderArt`), in the colours of
+their scenes' exports.
+
+`NelvarEnemy.is_hidden()` (false by default) marks an enemy out of reach for now (a Fire
+Shark under the lava); the enemy itself keeps off the Enemies layer meanwhile, so shots
+and waves pass. Compression asks `NelvarEnemy.can_be_held()` (`not is_hidden()` by
+default; a Cloud Ray only on its pass along the edge): `NelvarPlayerAttacks` does not pick
+an enemy that says no, and a compression already on its way lets go
+(`NelvarWindCompression._is_target_alive`).
 
 What is underfoot is `NelvarGround` (`locations/shared/ground.gd`), the only thing
 enemies and the spawner know of a map: `fall_at` (the map's own kind of drop),
 `is_safe_landing` and `can_spawn_at` are abstract, so a map's data that leaves one
-out does not load; `is_walkable`, `grip_at` (ice) and `path_distance` (the cave's
-maze) have answers for open ground. The earth, fire and ice kits extend it; the air
+out does not load; `is_walkable`, `grip_at` (ice), `path_distance` (the cave's
+maze), `nearest_drop` (a brink a push can send the player over: none on open ground),
+`resting_spots` (bushes for a butterfly: none), `is_firm_drop` (where the Pterodactyl may
+drop the player: off every drop by the body's radius and clear of solid things; the crater
+answers `is_safe_landing` and clear of solid things), `swim_depth` and `can_swim_at` (lava a
+Fire Shark swims and comes up in: none; the crater answers from `lava_depth_at` at its
+clock, away from the vent), `sky_gap` (how far out in the open sky past an edge a point
+is: -1, no such sky; the islands answer it) have answers for open ground; `drop_span(from,
+to)` (the first stretch of drop on a segment, by `fall_at` every 8: how much lava lies
+between the Salamander and the player) is built on `fall_at` for every map. The earth, fire and ice kits extend it; the air
 islands wrap their data in `NelvarIslandsGround`. A map hands its ground to
-`enemy_spawner.start(ground)`; its hazards reach enemies through
+`enemy_spawner.start(ground)`; a kind with `NelvarEnemyKind.swims` appears where
+`can_swim_at` (never without a map), with no walk to the player measured; one with
+`NelvarEnemyKind.sky` where `sky_gap` is in its `sky_room`, the same way; a kind with
+`NelvarEnemyKind.spawn_room` asks `can_spawn_at` with that much room (more than the
+spawner's own `spawn_clearance`): a big one keeps out of narrow ways. Its hazards
+reach enemies through
 `NelvarEnemy.on_ground()` and drop them with `fall()`. Brinks that stop enemies but
 not the player are on `NelvarGround.EDGE_LAYER`.
 
@@ -684,6 +1196,102 @@ Enemies:
   into trunks and tweets dizzily (`runner_bonk_*`), peeps when hit
   (`runner_hurt_*`) and dies with a squawk and a puff of feathers
   (`runner_death_*`).
+- **Ants** rattle with a rising dry chitter as they rear (`ant_rear_*`, 0.45 s, as
+  long as the rear), snap their mandibles on the bite (`ant_bite_*`), tick when hit
+  (`ant_hurt_*`) and die with a crunch and a last scrabble of legs (`ant_death_*`).
+  They make no footfalls: a column of them would patter without end.
+- **Butterfly** rustles its wings now and then in flight (`butterfly_flutter_*`, quiet),
+  swells into a quickening rustle with the wind drawn in through its windup
+  (`butterfly_windup_*`, 0.7 s), claps out a gust on the flap (`butterfly_flap_*`), flicks
+  dryly when hit (`butterfly_hurt_*`) and crumbles into a fading flutter
+  (`butterfly_death_*`).
+- **Mosquito** whines in short snatches in flight (`mosquito_buzz_*`, lower when sated),
+  its whine climbs through the windup (`mosquito_windup_*`, 0.6 s; pitched down and quieter
+  for the thorn's aim), the stab is a short "tsyk" (`mosquito_stab_*`), drinking a wet slurp
+  (`mosquito_drink_*`), the thorn leaves with a dry crack (`mosquito_shoot_*`), a spike
+  pushes out with a woody crunch (`mosquito_sprout_*`, pitched up when a thorn or spike
+  breaks), a sated one bursts with a wet pop (`mosquito_pop_*`, in place of its death sound),
+  it squeals when hit (`mosquito_hurt_*`) and its whine sputters out (`mosquito_death_*`).
+- **Fire Shark** hisses quietly as its fin cuts the lava (`shark_swim_*`, heard only
+  close by; the same hiss when a shot passes over it), boils with quickening bubbles
+  over a rising rumble before it strikes (`shark_boil_*`, 0.8 s), gulps and spits
+  (`shark_spit_*`), bursts out with a splash and a snap of the jaws (`shark_lunge_*`),
+  cracks when hit (`shark_hurt_*`) and crumbles into hissing coals (`shark_death_*`).
+  Its clot of magma lands with a heavy splat and a sizzle (`magma_splat_*`).
+- **Pterodactyl** beats its leathery wings heavily (`ptero_flap_*`, loud while it
+  carries), cries hoarsely now and then as it circles (`ptero_cry_*`, quiet), shrieks
+  through the stoop (`ptero_screech_*`, 0.8 s), tears the air on the dive and the pass
+  (`ptero_swoop_*`), snaps its beak on a bite (`ptero_bite_*`), clicks its claws on the
+  rock as it runs (`ptero_step_*`), squawks when hit (`ptero_hurt_*`) and falls with a
+  failing cry into a crumble of ash (`ptero_death_*`).
+- **Salamander** patters on the rock as it runs (`salamander_step_*`), hisses through the
+  aim (`salamander_hiss_*`, 0.8 s), lashes out its tongue (`salamander_tongue_*`), the tip
+  slaps onto the ground and onto the caught player (`salamander_stick_*`), the pull
+  squelches and strains (`salamander_pull_*`, every 0.5 s), a torn tongue snaps
+  (`salamander_snap_*`), the jaws crunch on a bite (`salamander_bite_*`), it hisses sharply
+  when hit (`salamander_hurt_*`) and its hiss sinks into crumbling embers
+  (`salamander_death_*`).
+- **Spider** pays out its thread with a thin rising whistle as it comes down
+  (`spider_descend_*`), snaps its fangs (`spider_bite_*`), its cut thread twangs
+  (`spider_snap_*`) and it lands on its back with a soft thump (`spider_thud_*`); it
+  chitters when hit (`spider_hurt_*`) and dies curling up (`spider_death_*`). A web tears
+  with a dry crackle (`web_tear_*`).
+- **Mushroom** wakes with a dry crackle in three jerks and a sigh of spores
+  (`mushroom_wake_*`), swells with a creak before a volley (`mushroom_charge_*`), lobs it
+  with a dull "pff" (`mushroom_shoot_*`), hisses as it shrinks before its cloud
+  (`mushroom_hiss_*`; the cloud itself is a puffball's `puffball_pop`), thuds softly when hit
+  (`mushroom_hurt_*`) and crumples (`mushroom_death_*`). A sprout whistles thinly as it swells
+  (`sprout_swell_*`) and pops quieter than a puffball (`sprout_pop_*`).
+- **Rhino Beetle** (`tools/gen_sfx.py`, all chitin and earth): heavy steps
+  (`rhino_step_*`, with a small camera quake), its armour clacks when a hit glances off
+  (`rhino_clack_*`), it digs (`rhino_dig_*`, also its lair's quiet digging) and tosses
+  (`rhino_toss_*`), pebbles thud (`pebble_thud_*`), it scrapes back before the ram
+  (`rhino_scrape_*`), rams (`rhino_ram_*`) and sticks into a trunk (`rhino_thunk_*`); tilting
+  it creaks (`rhino_creak_*`), it flips (`rhino_flip_*`), flails (`rhino_flail_*`) and rolls
+  back (`rhino_roll_*`); it roars into phase 2 (`rhino_roar_*`), buzzes in flight
+  (`rhino_buzz.wav`, a seamless loop), lands (`rhino_land_*`), groans when hurt
+  (`rhino_hurt_*`) and dies (`rhino_death_*`). A mini-boss's fight opens with a low call
+  (`mini_boss_call.wav`); a done objective chimes (`objective_done.wav`).
+- **Fire Giant** (`tools/gen_sfx.py`, stone and magma): heavy grinding steps
+  (`giant_step_*`, with a camera quake within `shake_range`), a low rumble that carries
+  1000 from its lair (`giant_rumble.wav`, a seamless loop), it rises from the heap
+  (`giant_rise_*`), hisses as it pours lava on itself (`giant_hiss_*`), cools with a
+  crackle (`giant_cool_*`), bursts with steam (`giant_steam_*`),
+  raises its fists (`giant_raise_*`), slams (`giant_slam_*`), opens cracks
+  (`giant_crack_*`), winds up the wave (`giant_wave_windup_*`), rolls it (`giant_wave_*`),
+  tears a boulder off (`giant_tear_*`) and throws it (`giant_throw_*`); a boulder lands
+  (`boulder_land_*`), hums on its thread (`boulder_hum_*`), rolls (`boulder_roll_*`),
+  breaks (`boulder_break_*`) and sinks (`boulder_sink_*`); the giant roars into phase 2
+  (`giant_roar_*`), crouches to leap (`giant_crouch_*`), lands (`giant_land_*`), grunts
+  when hurt (`giant_hurt_*`) and crumbles (`giant_death_*`).
+- **Sky Jelly** (`tools/gen_sfx.py`, soft and wet, `jelly_tone`): a low hum that carries
+  1100 from it (`jelly_hum.wav`, a seamless loop), it sifts a bush (`jelly_sift_*`), wakes
+  (`jelly_wake_*`), pulses as it swims (`jelly_pulse_*`), lifts a tentacle (`jelly_lift_*`)
+  and lashes (`jelly_lash_*`), squeezes (`jelly_squeeze_*`), drips (`jelly_drip_*`), hangs
+  over the player (`jelly_hover_*`), grabs (`jelly_grab_*`) and throws (`jelly_throw_*`); a
+  bubble pops (`jelly_pop_*`) and fills again (`jelly_bubble_*`), the dome sinks
+  (`jelly_sink_*`) and swells (`jelly_swell_*`), cracks into phase 2 (`jelly_crack_*`), is
+  hurt (`jelly_hurt_*`) and dies (`jelly_death_*`). A torn tentacle crawls
+  (`tentacle_crawl_*`), lashes (`tentacle_lash_*`) and dies (`tentacle_death_*`).
+- **Icicler** cracks overhead as it aims and louder as the ring fixes (`icicler_crack_*`),
+  lands with a deep thud and a ring of ice (`icicler_impact_*`), creaks out of the floor
+  (`icicler_rise_*`), scrapes into a rising whine in the windup (`icicler_windup_*`),
+  whistles in the thrust (`icicler_thrust_*`), clinks when hit (`icicler_hurt_*`) and
+  splits with a crack and falling pieces (`icicler_death_*`).
+- **Cloud Ray** parts the clouds with a swelling rustle as it rises (`cloud_ray_rise_*`),
+  hums up into a whistle as it charges (`cloud_ray_charge_*`), lets each clot go with a soft
+  puff (`cloud_ray_shot_*`), whistles along the shore before its pass (`cloud_ray_pass_*`),
+  slaps dully when hit (`cloud_ray_hurt_*`) and dies with a long breath and a rustle
+  (`cloud_ray_death_*`). A clot bursts with a fluffy "pff" (`cloud_bolt_pop_*`); batted
+  back by the wave it sounds like a deflected bubble.
+- **Snowballs** rustle as they roll (`snow_roll_*`, quiet, only the rolling one nearest
+  the player), creak as the icicle goes up (`snow_aim_*`), whistle it away
+  (`icicle_throw_*`), and the icicle tinkles apart (`icicle_break_*`); a stab is a scrape
+  and a swish (`snow_stab_wind_*`, `snow_stab_*`), a dodge a puff and a squeak
+  (`snow_dodge_*`). A huddle crunches tighter for a second (`snow_huddle_*`), the clump
+  forms with a thump (`clump_form_*`), churns before a charge (`clump_charge_*`), hits a
+  wall with a thud (`clump_hit_*`) and breaks with a whump (`clump_break_*`). A hit
+  crunches (`snow_hurt_*`), death is a soft burst of snow (`snow_death_*`).
 
 ### Boss sounds
 
@@ -725,7 +1333,9 @@ for a moment (`COYOTE_TIME` in `locations/air/islands/islands_main.gd`), longer 
 the clouds, lose 10 HP and come back where they last stood firmly
 (`SAFE_CLEARANCE` from any edge, so the middle of a bridge counts). The flight
 (Shift) carries them over the sky, even from island to island, but landing in it
-is a fall too. Height differences are not implemented yet.
+is a fall too. Height differences are not implemented yet. Enemies keep to the islands
+and bridges except the Cloud Ray, which lives past the edge in the sky round them
+(`NelvarIslandsGround.sky_gap`; the spawner's `Resource_kind_cloud_ray` has `sky`).
 
 ### Sky and wind
 
@@ -785,6 +1395,20 @@ Neither is placed where a tree crown would hide it. Both Y-sort with the player
 and outline it when it stands behind them. Counts and sizes are in
 `locations/air/islands/prop_config.tres`; clearances come from the forest config.
 
+### The Sky Jelly's lair
+
+The generator picks it last (`_jelly_lair` in `world_generator.gd`, `NelvarWorldData.JellyLair`):
+a large island other than the start's, far ones first (1400 from the start), then more
+bridges away, then farther; on it the clearing is a point on a 40 grid with no shore within
+240 (`nearest_border`). Trees (`NelvarForestGenerator.in_lair`) and rocks keep out of it,
+and at least 4 bushes stand in a ring of 260–420 round it (`_lair_bushes`). The map
+(`_jelly()` in `islands_main.gd`) puts the jelly over the clearing with the bushes near it
+and a `NelvarJellyLair` (`jelly_lair.gd`) for the furrows: 12–18 old ones at first, new
+ones traced by its tentacle tips, fading over 40 s, at most 60, drawn on a 4 grid. A preview
+holds the jelly out of the tree. `NelvarIslandsGround` answers `island_at`,
+`island_center` and `is_firm` for it. A bush rustles (`NelvarProp.rustle()`): it sways a
+pixel and drops two or three leaves.
+
 ## The giant forest (earth)
 
 `/start earth_thicket` (a modified run, on the Wanderer choice)
@@ -822,6 +1446,25 @@ earth's `NelvarEarthData`, so its things and the spawner work with it):
   bluebells and daisies, fallen leaves, twigs, snail shells, feathers, dew drops, bones, now
   and then a ribcage with roots grown through it, statues overgrown with roots,
   glowing mushrooms and a petrified wanderer in the tunnel.
+- **Spiders' webs** (`_webs`, its own random stream `webs`): at the south feet of 2–3
+  inner giants (not dead ones), 1–2 each, every web between two roots out of the bark,
+  wholly in the shade, off the trails, the water, the puffballs and the fallen giant, far
+  from the start (`NelvarThicketData.Web`, `web_at`), not at the Rhino Beetle's giant and
+  `lair_web_gap` from its lair. Things and the spawner (`has_clearance`) keep out of them.
+- **The Rhino Beetle's lair** (`_lair`, before the webs, its own stream `lair`;
+  `NelvarThicketData.beetle_lair`, a `Lair`): three dig spots `lair_out` from the bark of a
+  giant on the rim of a clearing at least `lair_start_distance` from the start (then 3/4,
+  then half of it), on the trunk's south side (`LAIR_SOUTH`: north of its foot the trunk is
+  drawn over it), every spot reached on foot from the start (`_Reach`, a flood over a grid
+  of 40 with the water and the trunks closed), off the water and the puffballs; the ground
+  before it (`arena`, `lair_arena`) is dry floor and solid things keep off it (`_fits`).
+  With no clearing that has room, the south side of any inner giant far enough (`clearing`
+  −1); none at all (about one seed in 60): no lair and no mini-boss.
+- **Mushrooms** (`_sleeper_mushrooms`, after the webs, its own stream `mushrooms`;
+  `NelvarThicketData.Mushroom`, `mushroom_at`, in the hazards' grid): 3–4, each 50–110 from
+  the edge of a puffball with a puffball's room (`_hazard_room`), at least 700 from the
+  start, 300 from the lair's spots and 450 from each other, off the webs, on the pixel
+  grid. Things (`_fits`) and the spawner (`has_clearance`) keep off them.
 
 Playing it (`NelvarThicketMain`):
 
@@ -834,7 +1477,8 @@ Playing it (`NelvarThicketMain`):
 - **Puffballs** (`NelvarPuffballs`) burst from a shot, the wave, a falling acorn or a walk
   into them: a cloud of 120–170 swells for 0.6 s and thins out over 5 s (3 damage every
   0.5 s to the player, 8 to enemies). The wave drives the whole cloud its way, a shot blows
-  a hole in it (the spores are `NelvarSmoke` in the spores' palette). They grow back after
+  a hole in it (the spores are `NelvarSmoke` in the spores' palette; the clouds are
+  `NelvarSporeClouds`, `spore_clouds`, made in `_paint_world` and shared with the Mushrooms). They grow back after
   20 s.
 - **Acorns and branches** (`NelvarFalling`) fall only under an oak (never over a clearing):
   a shadow grows for 1.1 s (40% aimed where the player is going), then the acorn strikes
@@ -843,8 +1487,19 @@ Playing it (`NelvarThicketMain`):
   across a trail.
 - **The water:** a step in holds 0.12 s, then the player goes under (10 damage, back on safe
   ground). Hoppers blown into the water die; they never jump into it.
-- **Enemies:** hoppers and whistlers (at most 3); the whistlers' bubbles burst on trunks and
-  float over low obstacles.
+- **Enemies:** hoppers, whistlers (at most 3) and columns of 4–6 ants (at most 12); the
+  whistlers' bubbles burst on trunks and float over low obstacles, the ants go round the
+  trunks on their trail, and ants blown into the water drown like hoppers. The map itself
+  puts the webs (`NelvarSpiderWeb`) and a spider (`NelvarSpider`) in the crown of each
+  giant that has them (`_spiders`, `spiders`, `web_nodes`); the first time the player is
+  stuck in a web it says how to tear it (`HINT_WEB`). It puts the Rhino Beetle at its lair
+  (`_beetle`: `beetle`, with `falling`, `puffballs`, the data as its ground) and the lair's
+  dug ground (`NelvarThicketLair`, `thicket_lair.gd`: pits by the bark and heaps of earth in
+  the floor's art pixels), and makes it the map's mini-boss; a preview holds it out of the
+  tree until `_let_loose()`. It puts the Mushrooms asleep among the puffballs
+  (`_mushrooms`, `mushrooms`, with the map's `spore_clouds`; a preview holds them too). The
+  first time the meter stops at its cap the map says
+  «Чаща держится за своего хозяина» (`HINT_CAP`).
 
 The light: the crowns' shade is multiplied over everything (`canopy_shade.gdshader`: a
 green-brown dusk, full light on the clearings, flecks of sun trembling with the wind far
@@ -856,7 +1511,8 @@ damp, the ant trails, the ponds with a clay north bank, the giants' long shadows
 tunnel's rotten floor, the ring's roots beyond the edge. Ants march along the trails and
 step round the player, big leaves glide down with their shadows. F3 shows the ring and the
 trunks, the clearings and trails, the oaks' reach, the puffballs, the spore clouds, the
-rafts and lily pads, the tunnel's walls. Beetles crawl up the bark; eyes glint now and then
+rafts and lily pads, the webs with the spiders' alarm round them, the spiders' perches
+and leashes, the Mushrooms (body, wake radius, cloud reach, volley range), the tunnel's walls. Beetles crawl up the bark; eyes glint now and then
 in a trunk's hollow. The warnings are heard as well as seen (`tools/gen_sfx.py`:
 `acorn_rustle`, `acorn_thud`, `branch_crack`, `puffball_pop`).
 
@@ -919,6 +1575,14 @@ by side.
   thrown back.
 - Stones, crystals, snags (a charred tree or two at most), vents over sulfur under smoke
   banks, ember grass by the lava, ash flowers and shrubs.
+- **The Fire Giant's lair** (`_lair` in `NelvarCraterThingStage`, before the geysers, its
+  own stream `lair`; `NelvarCraterData.giant_lair`, a `Lair`): on the cape furthest from
+  the start beyond `LAIR_DISTANCE` (1400), its `rest` 90 in from the cape's tip facing the
+  lava, the `arena` (r 220) before it; with no such cape, a shore of the rim at least
+  `LAIR_RIM` wide. No geyser on its cape and none in it, solid things keep out of it
+  (`crater_layout._fits`). 6–9 patches of black crust with ember seams (`NelvarCraterLair`,
+  z −1) and three smoke wisps mark it. `NelvarCraterData.nearest_drop(point, reach)` finds
+  the nearest lava (rings of 16), for the giant's wave and its way to the lava.
 
 Nothing is a wall here: **the lava and the edge are falls**. A
 step over either holds for 0.12 s (sparks hiss under the player over the lava), then the
@@ -935,7 +1599,22 @@ the lake); the fresh lava burns (4 HP every 0.5 s) and slows to 0.6 for 3 s, set
 safe crust for 8 s and fades. Hoppers appear on the rim and on the floes that never sink
 (`NelvarCraterData.can_spawn_at`) and may land on such floes too; they burn
 in the lava (floes hold them), die off the edge and on a sinking floe, and never land in a
-geyser or fresh lava.
+geyser or fresh lava. A fire hopper's landing jump cracks the rock under its mark for its
+windup and jump, then a round **blot** of the same lava (r 34) comes out where it lands
+(`NelvarLavaSplashes.add_blot`): 6 HP and no shove, a third of their health at most for
+other enemies, nothing for its own hopper; it burns and slows like a splash, its crust
+cools for 4 s and fades in 4. At most 6 blots (`can_blot`/`add_blot` take a group and its
+cap: the Fire Giant's trail has its own), within the 28 splashes. A **crack**
+(`add_crack(from, to, width, warn, owner, damage)`) is a strip of the same lava that
+warns with a glowing line growing along it, on the rim or cut short where it leaves a
+steady floe (the Fire Giant's eruption). A Fire Shark's
+magma spit makes the same blot (`add_blot(..., damage)`: 10 to the player) where it can
+land on firm ground or a steady floe. The spawner brings fire hoppers (weight 3) and Fire
+Sharks (weight 1, at most 2) and Pterodactyls (weight 1.5, at most 2) through
+`enemy_kinds`; sharks come up in the lake's lava (`NelvarCraterData.can_swim_at`), and
+their boils light the lava as flares. A grabbed player is airborne, so the floes do not
+carry them and the lava does not burn them; a resting Pterodactyl is on the ground, so
+the floes carry it and a Fire Shark hunts it as it hunts Fire Hoppers.
 
 The floor (`locations/fire/crater/crater_ground.gdshader`) computes the lake, the capes and
 the summit's edge exactly as `NelvarCraterData` does (the edge from a table of
@@ -1006,6 +1685,17 @@ with frost, mist, ice pillars and geysers.
   through the ice from one passage to another, 6–10 caught in ice flows at the foot of
   the south faces (some heads watch), the winged and the crawler besides the
   beast, fish and serpent.
+- **The Frozen Beast's lair** (`NelvarCaveLairStage`, `generator/cave_lair_stage.gd`,
+  after the geysers, before the lakes; `NelvarCaveData.beast_lair`, a `BeastLair`): a face
+  of the biggest cold hall further than 1400 from the start (then the others), with ice at
+  least 140 thick behind it, no passage mouth within 260, the cone of its burst (320,
+  ±35°) clear of drops, water, geyser mouths and pillars, the floor round where it fights
+  clear of drops within 260; south faces first. Its own frozen lake with thin ice within
+  600 of where it fights is laid first (`_lair_lake`, `_thin_patches` toward that place);
+  the other lakes keep out of its cone and off where it lands (`_try_lake`), wall creatures
+  and embedded parts 300 from it (`_near_lair`), things out of the cone (`covers`). A
+  second, looser pass (ice 100, mouths 150, the cone's middle); none fits (about 1 seed in
+  20): no mini-boss, a warning.
 - **Things:** crystals (shards, druses, hexagonal columns, slabs, fans; clear blue, deep
   blue, now and then violet; about 30% glow), boulders with snow caps on the snow and frost
   caps in the dark, smooth stones of ice, stalagmites round the geysers and under the sun,
@@ -1029,14 +1719,39 @@ Playing it (`NelvarCaveMain`; the falls, the thin ice and the holes are the ice 
   **crevasses** are falls (0.09 s on the edge, then back on safe ground with 12 HP less).
 - **Geysers** (1–3 per cold hall) go round every 14–22 s: 1.5 s of bubbling, 1.2 s of
   eruption (a column of water and steam, a flash of warm light), the warmth wider for 4 s.
-  The blast throws hoppers back from the mouth; the player is never hurt or thrown. Steam
+  The blast throws hoppers back from the mouth and tosses the Frozen Beast (`toss()`); the
+  player is never hurt or thrown. Steam
   (`NelvarSmoke` in white) hangs over them and is blown away by the wind.
 - **Snow** takes marks (`NelvarSnowMarks`, asking `is_snow()`); snow
   falls through each hole in the roof while it is near the screen.
-- **Enemies:** the spawner only puts a hopper where the way on foot from the player is
+- **The mini-boss** (`_beast()`): the Frozen Beast asleep at `lair.wall` with the map's
+  `hazards` (it breaks the ice through them) and `snow_marks`, the ice boss bar
+  (`locations/ice/common/boss_hud_style.tres`); `NelvarCaveLair` draws its old floor
+  cracks, a crack along the face at each stir and the breach once it is out. A preview
+  holds it out of the tree until `_let_loose()`; at the cap the map says
+  `HINT_CAP` once.
+- **Seals of the beast's hall** (`_watch_seals()`, `NelvarCaveSeal`,
+  `locations/ice/cave/cave_seal.gd`): once the fight has begun with the player and the
+  beast both in its hall, a wall of ice rises across each way out, so the fight never runs
+  into a passage too narrow for the beast. `NelvarCaveData.hall_seals()` finds them when
+  the beast is placed: per exit a segment across its passage `SEAL_SPARE` 40 past the
+  hall's outline, on plain floor off other halls, both ends found in the ice within
+  `SEAL_REACH` 220, and clear of the lair (`BeastLair.covers()`: a lair by a passage's
+  mouth puts the seal further in). Each seal rises once neither the beast's body nor the
+  player stands on it; small enemies on it are put on the hall's side. A seal is a `StaticBody2D` rectangle `SEAL_THICK` 28 thick on World and
+  Walls (the player, the beast — it crashes into one as into a wall —, shots, sight and the
+  tunnel's bump stop at it) and a row of y-sorted ice pillars that push up out of the
+  floor in 0.35–0.6 s. `set_seals()` closes the cells under them in `NelvarCavePaths`
+  (`block()`), so the spawner puts nothing behind them and the beast's dig out of a dead end
+  stays in. The beast's death (`defeated`) shatters them.
+- **Enemies:** Ice Hoppers (weight 3), Shield Bearers (weight 1, at most 2, only in
+  halls: `spawn_room` 110), bands of 4–6 Snowballs (weight 1.5, at most 12 heads) and
+  Iciclers (weight 2, at most 4) on the dark ceiling (`ceiling_at`: any hall or passage
+  `CEILING_INSET` 28 off the walls, where `sun_at` is under 0.05). The spawner only puts an enemy where the way on foot from the player is
   short (`path_distance`: `NelvarCavePaths`, a grid of 32 searched again when the player moves on), not in
-  the next passage behind a wall; hoppers never jump into a drop or onto thin or melting
-  ice, and die when blown into one; the wind wave and the compression stop at the walls
+  the next passage behind a wall; hoppers never jump into a drop or onto melting ice,
+  and die when blown into one. A hopper landing on thin ice leaves a crack that holds
+  (the player's next step on it breaks it), on such a crack it breaks through; the wind wave and the compression stop at the walls
   (`NelvarPlayer.sight_mask`, 0 on every other map).
 
 The floor (`locations/ice/cave/cave_ground.gdshader`) draws the walls' south faces (layers of
@@ -1179,7 +1894,21 @@ godot --headless --path . --script tests/test_console.gd
 godot --headless --path . --script tests/test_flow.gd
 godot --headless --path . --script tests/test_whistler.gd
 godot --headless --path . --script tests/test_runner.gd
+godot --headless --path . --script tests/test_butterfly.gd
+godot --headless --path . --script tests/test_mosquito.gd
+godot --headless --path . --script tests/test_shark.gd
+godot --headless --path . --script tests/test_pterodactyl.gd
+godot --headless --path . --script tests/test_salamander.gd
+godot --headless --path . --script tests/test_spider.gd
+godot --headless --path . --script tests/test_mushroom.gd
+godot --headless --path . --script tests/test_rhino_beetle.gd
+godot --headless --path . --script tests/test_sky_jelly.gd
+godot --headless --path . --script tests/test_icicler.gd
+godot --headless --path . --script tests/test_cloud_ray.gd
+godot --headless --path . --script tests/test_shield_bearer.gd
+godot --headless --path . --script tests/test_snowballs.gd
 godot --headless --path . --script tests/test_hopper.gd
+godot --headless --path . --script tests/test_ants.gd
 godot --headless --path . --script tests/test_threat.gd
 godot --headless --path . --script tests/test_devourer.gd
 godot --headless --path . --script tests/test_sculptor.gd
@@ -1202,7 +1931,9 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
 
 - **World** — island counts, connectivity, determinism, chunk geometry, spawn
   clearance, bridge landings, actual character movement and collision
-  boundaries.
+  boundaries; on the first six seeds, the sky past the shores (`sky_gap`: 0 on land, the
+  way to the nearest land 200 out); on the first eight, the Sky Jelly's lair (a large island
+  that is not the start's, a firm clearing without trees or rocks, bushes round it).
 - **Terrain** — repeatable island and bridge artwork across different chunk
   subdivisions, surface coverage, grass and flower settings, hanging roots and
   unchanged map geometry.
@@ -1210,6 +1941,12 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   routes, circular colliders and actual movement into and around a tree.
 - **Props** — rock and bush placement rules, repeatable prop art, rock
   colliders that stop the player and bushes the player walks through.
+- **Sky Jelly** — over a stub of land rectangles: its art, health, safe touch, the first hit
+  asleep, ×0.3 up high, the flame swipe passing it high and hitting it low, a real wind shot
+  bursting a bubble and the sink, the lash on its strip and beside it, the rain and its
+  puddles, the grab near a brink (over the sky) and far from one (on land, unhurt), stepping,
+  flying and a shove out of the ring, the hold, the push, the way back from the sky, phase 2
+  and its tentacles, and the death.
 - **Volcano** — the layout (the rim never narrower than its minimum, capes as
   long as asked, geysers and things on rock, passages, the ring road on rock all
   the way round), that floes never run aground or touch each other, drift
@@ -1221,8 +1958,9 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   that throw the player back hurt while a moment over the lava is not, a sinking
   floe takes the player down and says why, a geyser hurts and throws (and a
   throw into the lava burns), a splash hurts and shoves, its fresh lava burns
-  and slows and its crust does not, and hoppers die in the lava, off the edge
-  and on a sinking floe.
+  and slows and its crust does not, a hopper's blot hurts without a shove and
+  spares its hopper, slows and keeps hoppers off till it sets, and hoppers die
+  in the lava, off the edge and on a sinking floe.
 - **Cave** — the layout (halls of every kind, two ways out of every hall and one
   out of every grotto, at least three loops, the start on the snow of a sunny
   hall, geysers in the cold halls, snow only round the sun and the pines and
@@ -1235,7 +1973,8 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   scene: the walls hold even in flight, melting ice gives under a walker and not
   under a runner and at once under a stander, open water and a chasm drop the
   player and bring them back hurt, a run crosses a narrow place of a chasm, thin
-  ice breaks, an icy passage slides, snow takes marks and stone does not,
+  ice breaks, a hopper's landing on it leaves a crack the next step breaks, an
+  icy passage slides, snow takes marks and stone does not,
   hoppers blown into a drop die, the wave stops at a wall, an eruption throws a
   hopper and leaves the player be, and the spawner keeps to short ways on foot.
 - **Void** — walking cannot clear a leap but running can, flight covers every
@@ -1279,12 +2018,104 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
 - **Runner** — chase, windup and dash, dash damage, skid and recovery, stuns
   from trunks and waves, compression cancelling the dash, getting round walls,
   death; the tempered one's look and double dash (none after a bonk).
+- **Butterfly** — the player's shove (how far it carries, the guard of a second, none
+  in flight); the fan from the start of the windup, locked before the flap, the flap not
+  before 0.7 s; the flap hurting and shoving a player in the fan and not one behind it,
+  in flight or who stepped aside; coming from the land side by a brink and shoving over
+  it; shots dodged from afar, not close up or in the stall; the wave's tumble and
+  compression breaking the windup; sitting on a bush and waking; death. In the real
+  islands (`world`), a shove off the middle of a bridge is a fall.
+- **Mosquito** — every pose painted and distinct; the strip from the start of the windup,
+  locked 0.25 s before the stab, the stab not before 0.6 s; the stab hurting a player on
+  the strip on the ground and leaving it sated, not one behind it or in flight; a step
+  aside 0.2 s into the windup getting out at 60, 95 and 130; sated it is slow and does not
+  stab; a hit bursts it, the splash hurts an enemy near, bursts another sated one and
+  spares the player (both kills counted); it digests; a thorn on the player hurts and
+  grows nothing; a missed thorn grows into a spike that hurts a player on foot and breaks
+  under a shot; a thorn under a standing player waits; a wave in the windup tumbles it,
+  compression breaks it off; a hopper's gust tumbles it and it is lost after; death.
+- **Shark** — on a bare shore (lava west of x = 0): a shot passes over it under the lava
+  and compression does not pick it until it is out; the spit boils 0.8 s, lands where
+  the player stood and hurts by the spit's damage, misses one who stepped aside after it,
+  and a shot hits the shark while it is out; a wave turns the spit away; the bite boils
+  0.7 s and hurts a player at the edge, not one who stepped aside after the lock; it lies
+  ashore at least a second and is back under the lava after; compression keeps it out past
+  its time; pushed into the lava it dives unhurt; it never swims into shallow lava and goes
+  deep to get across land; death. In the real volcano (`crater`), there is lava to come up
+  in away from the vent, the spawner puts a swimming kind there, and sharks of the scene
+  appear in the lava. With no player about it hunts a Pterodactyl resting by the lava.
+- **Pterodactyl** — circling before the stoop, the stoop no shorter than 0.8 s and its
+  ring locked 0.3 s before the dive; a player walking away from the start of the stoop,
+  or flying, is not taken; a standing player is taken up 56, carried 70 and dropped (12
+  damage, under a second from the grab to the landing, no shove half a second later); by
+  lava (west of x = 0) it carries along the land, and by the very edge it does not dive;
+  three hits or compression open the claws (less damage); the pass bites a player in its
+  lane for 10, not one who stepped aside; resting it is on the ground, pushed into the
+  lava it is burnt and takes off; its death lets the player go and counts.
+- **Salamander** — on open ground and over a channel of lava (`ChannelGround`): its art (every
+  pose in 16 directions, none empty, all different); the aim no shorter than 0.8 s and its
+  lane locked 0.3 s before the shot; a player stepping aside after the lock, flying, or
+  just shoved is not caught; across the channel the caught player is dragged over the lava
+  and a fall into it takes them off the tongue; from the near bank it leaps the channel
+  and aims from across the lava; with no lava it pulls the player in and bites (8, no shove
+  half a second later); three hits, a wave or compression tear the tongue off; a miss
+  leaves it still for 1 s; pushed into the lava it dives (15) and comes out on the shore;
+  its death lets the player go and counts.
+- **Cloud Ray** — over a bare edge (land east of x = 0, sky west of it): under the clouds
+  it is off every layer, compression does not pick it and a hit does nothing; it stands
+  180–320 out and never comes up closer to the land; from the start of the rise to the
+  first clot is at least 1.1 s; a clot hurts a player standing still by its damage and
+  misses one walking aside; over the clouds a hit hurts it and compression still does not
+  pick it; a wave (even one toward the land) drives it out, and no clot comes for 3 s; a
+  clot batted back hurts it by the deflected damage; after two volleys (six clots) it
+  passes along the edge, every point of the path in the sky within 60 of the shore, and
+  compression holds it on the pass; the spawner brings a `sky` kind only 180–600 out in the
+  sky and never without a map.
+- **Shield Bearer** — a shot into the shield wears the shield and not the health, one from
+  behind hurts; a broken shield lets a hit from the front through and grows back in 6 s;
+  touching the shield hurts, standing close behind does not; the trail shows 0.8 s before
+  the slam, hurts the player on its locked line and not one who stepped aside after the
+  lock, its spikes stand 2.5 s; before a wall the trail stops 40 short of it, between two
+  walls with no room at its sides it does not strike; the side bash shoves and hurts a
+  player at its side (further on ice), not one behind; a wave into the shield does no
+  harm and opens it to a shot from the front; compression breaks a trail off and leaves
+  it open; death. In the real cave (`cave`), the spawner never puts one in a passage.
+- **Snowballs** — a shot at a Snowball's face is dodged, at its back it hurts, at its face
+  while it aims it hurts; the icicle flies 0.5 s after the windup starts and hurts the
+  player on its line for 5, not one who stepped aside after the lock; an LMB shot breaks an
+  icicle, a wave turns one into another Snowball (15); the stab hurts in front (4), not a
+  player who got behind after the lock; three near a noticed player huddle for 1 s into one
+  clump (`head_count()` 3, health and share added); a wave breaks a huddle up, and breaks a
+  clump into three with the health split that the same wave does not hit again; a charge
+  into a wall leaves three tumbling; a Snowball is a third of a kill, a clump a whole one;
+  the spawner counts a clump and a Snowball as four.
 - **Threat** — the steps' tables, the step of each visit, the scaled start count,
   `max_alive`, interval and kind caps, step 0 keeping the scene's numbers, kinds held
   back from the first map, health on step 3, the tempered share per step.
 - **Hopper** — the jump cycle (windup, arc over a shrinking shadow, airtime,
   distance, airborne the whole way), safe landings and middles, the slide on ice,
-  walls and brinks, harmless sitting and hurting in a jump, the wave, compression, spawn, death.
+  walls and brinks, harmless sitting and hurting in a jump, the wave, compression, spawn, death; the
+  elemental landings: no oftener than the cooldown and plain jumps unmarked, the
+  mark from the windup that follows a push and goes under compression, resin that
+  slows till it dries, a gust that bends shots, is blown onto enemies and hurts
+  without pushing, ice shards that hurt on their rays and not in the air, and every map bringing
+  its own element's hopper.
+- **Ants** — the art and the rear's taller silhouette, a column that walks its leader's trail
+  round a wall in a line, the rear before the bite and the bite, a step away and
+  compression that spare the player, a push that scatters the column and smudges the
+  trail till every ant is on a trail again, three ants for one kill, the spawner bringing
+  one column of 4–6 at one spot.
+- **Mushroom** — in a bare world (its clouds its own): asleep it is a puffball (the same
+  look and place, no outline, compression does not pick it); the player near wakes it with
+  a shudder no shorter than 0.9 s and nothing before its end; a volley lays three sprouts
+  where the player is and 70 to the sides, a sprout pops 2–3 s after its fall into a cloud
+  that hurts the player standing in it; walking off as the ring goes solid is safe; a hit on
+  a sprout's `Hit` pops it at once; up close its cloud comes 0.5 s after the hiss, walking off
+  at the hiss is safe, then it lies let out 2.5 s with no attacks; the first hit asleep is ×2
+  and stuns it with no cloud, the second ×1; compression breaks off a volley; a cloud hurts a
+  hopper but not the Mushroom, the wave drives a sprout's cloud; `head_count()` 0, one kill,
+  its sprouts pop after its death. The giant forest's test checks the Mushrooms' placement
+  and that they sleep on the map.
 - **Devourer** — the Soul Devourer's attacks and souls with held Hoppers: the swipe hits in
   front only and feeds half a soul, a kill sends a soul flying; the brand waits for its delay,
   keeps to its range and gives a soul more for a kill; the dash moves, spares the body, hits

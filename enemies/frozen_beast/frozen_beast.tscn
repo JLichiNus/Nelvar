@@ -1,0 +1,116 @@
+[gd_scene load_steps=29 format=3]
+
+[ext_resource type="Script" path="res://enemies/frozen_beast/frozen_beast.gd" id="1_script"]
+[ext_resource type="Script" path="res://fx/occlusion_outline.gd" id="2_outline"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/mini_boss_call.wav" id="s_call"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/beast_heartbeat.wav" id="s_heartbeat"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/beast_rumble.wav" id="s_rumble"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/beast_groan.tres" id="s_groan"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/beast_crack.tres" id="s_crack"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/beast_burst.tres" id="s_burst"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/beast_step.tres" id="s_step"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/beast_scrape.tres" id="s_scrape"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/beast_snort.tres" id="s_snort"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/beast_paw.tres" id="s_paw"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/beast_ram.tres" id="s_ram"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/beast_skid.tres" id="s_skid"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/beast_crash.tres" id="s_crash"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/beast_slab.tres" id="s_slab"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/beast_fall.tres" id="s_fall"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/beast_climb.tres" id="s_climb"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/beast_splash.tres" id="s_splash"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/beast_swim.tres" id="s_swim"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/beast_rear.tres" id="s_rear"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/beast_swipe.tres" id="s_swipe"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/beast_roar.tres" id="s_roar"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/beast_dig.tres" id="s_dig"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/beast_emerge.tres" id="s_emerge"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/beast_hurt.tres" id="s_hurt"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/beast_death.tres" id="s_death"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_beast"]
+radius = 44.0
+
+[node name="FrozenBeast" type="CharacterBody2D" groups=["enemies"]]
+collision_layer = 0
+collision_mask = 129
+motion_mode = 1
+script = ExtResource("1_script")
+display_name = "Вмёрзший"
+objective_name = "Вмёрзшего"
+title_text = "ВМЁРЗШИЙ"
+subtitle_text = "Древний зверь пещеры"
+phase_names = PackedStringArray("Ледяной панцирь", "Сбросил лёд")
+bar_colors = Array[Color]([Color(0.5, 0.78, 0.95, 1), Color(0.9, 0.97, 1, 1)])
+base_health = 8000.0
+health_growth = 0.35
+phase_shares = PackedFloat32Array(1, 0.5)
+notice_range = 520.0
+bar_range = 1400.0
+call_stream = ExtResource("s_call")
+heartbeat_stream = ExtResource("s_heartbeat")
+groan_stream = ExtResource("s_groan")
+crack_stream = ExtResource("s_crack")
+burst_stream = ExtResource("s_burst")
+step_stream = ExtResource("s_step")
+scrape_stream = ExtResource("s_scrape")
+snort_stream = ExtResource("s_snort")
+paw_stream = ExtResource("s_paw")
+ram_stream = ExtResource("s_ram")
+skid_stream = ExtResource("s_skid")
+crash_stream = ExtResource("s_crash")
+slab_stream = ExtResource("s_slab")
+fall_stream = ExtResource("s_fall")
+climb_stream = ExtResource("s_climb")
+splash_stream = ExtResource("s_splash")
+swim_stream = ExtResource("s_swim")
+rear_stream = ExtResource("s_rear")
+swipe_stream = ExtResource("s_swipe")
+roar_stream = ExtResource("s_roar")
+dig_stream = ExtResource("s_dig")
+rumble_stream = ExtResource("s_rumble")
+emerge_stream = ExtResource("s_emerge")
+max_health = 8000.0
+contact_damage = 0.0
+death_duration = 3.0
+kill_share = 10.0
+hurt_stream = ExtResource("s_hurt")
+death_stream = ExtResource("s_death")
+hurt_gap = 0.14
+
+[node name="Shadow" type="Node2D" parent="."]
+
+[node name="Sprite" type="Sprite2D" parent="Shadow"]
+
+[node name="Visual" type="Node2D" parent="."]
+
+[node name="Tint" type="Node2D" parent="Visual"]
+
+[node name="Body" type="Sprite2D" parent="Visual/Tint"]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_beast")
+
+[node name="OcclusionOutline" type="CanvasGroup" parent="." node_paths=PackedStringArray("sources")]
+script = ExtResource("2_outline")
+sources = [NodePath("../Visual/Tint/Body")]
+outline_color = Color(0.75, 0.92, 1, 0.95)
+fill_color = Color(0.3, 0.5, 0.7, 0.2)
+
+[node name="HurtSound" type="AudioStreamPlayer2D" parent="."]
+volume_db = -4.0
+max_distance = 1600.0
+panning_strength = 0.5
+bus = &"SFX"
+
+[node name="HeartSound" type="AudioStreamPlayer2D" parent="."]
+volume_db = -2.0
+max_distance = 1000.0
+panning_strength = 0.6
+bus = &"SFX"
+
+[node name="RumbleSound" type="AudioStreamPlayer2D" parent="."]
+volume_db = -6.0
+max_distance = 1000.0
+panning_strength = 0.5
+bus = &"SFX"

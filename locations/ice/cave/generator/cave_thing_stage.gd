@@ -1,5 +1,5 @@
 class_name NelvarCaveThingStage
-extends NelvarCaveWaterStage
+extends NelvarCaveLairStage
 ## The ice cave generator's things on the floor and the shared rules for placing them
 ## (on the floor, off the drops and the water, apart, a neighbour grid): the geysers'
 ## vents, statues in the grottos, pines and drifts on the snow, crystals, stones,
@@ -37,6 +37,8 @@ func _fits(point: Vector2, radius: float, solid: bool, wall_gap: float = 4.0, on
 	if _data.wall_depth(point) > -(radius * (0.6 if solid else 0.8) + wall_gap):
 		return false
 	if not _clear_of_hazards(point, radius + 24.0):
+		return false
+	if _data.beast_lair != null and _data.beast_lair.covers(point, radius):
 		return false
 	if on_ice:
 		if _data.lake_depth(point) < radius + 30.0 or _data.thin_depth(point) > -(radius + 30.0):
@@ -294,9 +296,9 @@ func _stones(rng: RandomNumberGenerator) -> void:
 	var boulders := rng.randi_range(_config.boulders.x, _config.boulders.y)
 	var stones := rng.randi_range(_config.stones.x, _config.stones.y)
 	for spec: Array in [[boulders, Vector2(30.0, 46.0)], [stones, Vector2(10.0, 24.0)]]:
-		var placed := 0
+		var laid := 0
 		for attempt in int(spec[0]) * 14:
-			if placed >= int(spec[0]):
+			if laid >= int(spec[0]):
 				break
 			var radius := rng.randf_range((spec[1] as Vector2).x, (spec[1] as Vector2).y)
 			var point := _floor_point(rng, 0.9 if rng.randf() < 0.7 else -1.0)
@@ -306,7 +308,7 @@ func _stones(rng: RandomNumberGenerator) -> void:
 			rock.variant = 0 if _data.snow_depth(point) > 0.0 else 1
 			rock.accent = rng.randf() < 0.45
 			_add(rock)
-			placed += 1
+			laid += 1
 	var ice_stones := rng.randi_range(_config.ice_stones.x, _config.ice_stones.y)
 	var placed := 0
 	for attempt in ice_stones * 14:
@@ -458,7 +460,7 @@ func _embedded(rng: RandomNumberGenerator) -> void:
 		for other: NelvarIceData.Thing in _grid.nearby(at, 120.0):
 			if other.position.distance_to(at) < other.spread() + radius + 16.0:
 				crowded = true
-		if crowded or at.distance_to(_data.spawn_position) < 200.0:
+		if crowded or at.distance_to(_data.spawn_position) < 200.0 or _near_lair(at, 0.0):
 			continue
 		var thing := _thing(Kind.EMBEDDED, at, radius, true, rng)
 		thing.variant = rng.randi_range(0, NelvarCaveData.Part.size() - 1)

@@ -119,6 +119,11 @@ func start_compression(target: Node2D, caster_position: Vector2) -> void:
 	_enter_phase(Phase.APPROACH)
 
 
+## Closed on its target and squeezing it (a spider's web under it tears: NelvarSpiderWeb).
+func squeezing() -> bool:
+	return _phase == Phase.SQUEEZE
+
+
 func _physics_process(delta: float) -> void:
 	if _phase == Phase.IDLE:
 		return
@@ -352,4 +357,6 @@ func _is_target_alive(target) -> bool:
 		is_instance_valid(target)
 		and target.is_inside_tree()
 		and target.is_in_group("enemies")
+		# Gone under (a Fire Shark that dived before the squeeze closed).
+		and not (target is NelvarEnemy and not (target as NelvarEnemy).can_be_held())
 	)

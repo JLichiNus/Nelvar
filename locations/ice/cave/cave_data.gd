@@ -33,9 +33,20 @@ const PATH_CELL := 32.0
 ## second), the flight this much.
 const LEAP_RUN := 34.0
 const LEAP_FLY := 100.0
+## A dark ceiling (ceiling_at) keeps this far off the walls: the Icicler's shadow does not
+## crawl into them (the passages are 36..95 half wide).
+const CEILING_INSET := 28.0
+## Over this much sun (a hole in the roof) the ceiling is not dark.
+const CEILING_SUN := 0.05
 ## Physics layer 9 ("Walls"): the cave's walls are on it besides World, so a sight line
 ## can tell them from the things (the player's sight_mask).
 const WALL_SIGHT_LAYER := 256
+## Seals across the ways out of a hall (hall_seals(), the Frozen Beast's fight): this far
+## into a passage past the hall's outline, this thick, reaching at most this far to each
+## side for the ice.
+const SEAL_SPARE := 40.0
+const SEAL_THICK := 28.0
+const SEAL_REACH := 220.0
 
 ## Hall kinds: a dark hall, a sunny one under a hole in the roof, a cold arena, a grotto
 ## at the end of a dead end.
@@ -190,6 +201,32 @@ class Floater:
 		return position + Vector2(cos(angle), sin(angle) * 0.7) * drift.x
 
 
+## The Frozen Beast's lair (NelvarCaveMain's mini-boss): its shape in the ice behind a face of
+## its hall, the face's point and the way out of it (to the floor), where it lands on
+## the floor.
+class BeastLair:
+	## The cone of ice it bursts out with (apex on the face): length, half angle (radians).
+	const CONE := 320.0
+	const CONE_HALF := 0.61
+	var hall := -1
+	var wall := Vector2.ZERO
+	var edge := Vector2.ZERO
+	var face := Vector2.DOWN
+	var rest := Vector2.ZERO
+	var appearance_seed := 0
+
+	## Whether a thing of `radius` at the point would stand in the cone or where it lands.
+	func covers(point: Vector2, radius: float) -> bool:
+		if point.distance_to(rest) < 110.0 + radius:
+			return true
+		var rel := point - edge
+		var along := rel.dot(face)
+		if along < -radius or along > CONE + radius:
+			return false
+		return absf(rel.angle_to(face)) < CONE_HALF + asin(clampf(radius / maxf(rel.length(), 1.0), 0.0, 1.0)) \
+			or rel.length() < radius + 40.0
+
+
 ## The cave's rectangle; solid ice all round.
 var bounds := Rect2()
 var halls: Array[Hall] = []
@@ -199,6 +236,8 @@ var tongues: Array[Tongue] = []
 var geysers: Array[Geyser] = []
 var chasms: Array[Chasm] = []
 var floaters: Array[Floater] = []
+## The Frozen Beast's lair; null where none fitted (no mini-boss on the map).
+var beast_lair: BeastLair
 ## Per lake: its kind (Pool) and, for open water, the band of melting ice round it.
 var pools := PackedInt32Array()
 var rims := PackedFloat32Array()
@@ -214,6 +253,9 @@ var sdf_size := Vector2i.ZERO
 ## Where the player is (NelvarCaveMain sets it every frame): path_distance() measures
 ## from here.
 var path_origin := Vector2.INF
+## The ways out closed now (set_seals()): segments (a, b) of SEAL_THICK, walls to the way on
+## foot too.
+var seals: Array[PackedVector2Array] = []
 
 const _HALL_CELL := 256.0
 const LINE_CELL := 128.0
@@ -306,13 +348,76 @@ func passage_near(point: Vector2) -> Vector3:
 	return best
 
 
+## The seals across the ways out of `hall`: per exit a segment (a, b) across its passage
+## SEAL_SPARE past the hall's outline, where the corridor is plain floor between two walls,
+## both ends in the ice; in the beast's hall clear of its lair (where it bursts out and
+## lands: a lair by a passage's mouth puts the seal further in). An exit where none fits is
+## left out.
+func hall_seals(hall: int) -> Array[PackedVector2Array]:
+	var found: Array[PackedVector2Array] = []
+	var shape := halls[hall].shape
+	for p in halls[hall].exits:
+		var passage := passages[p]
+		var total := passage.length()
+		var forward := passage.from == hall
+		var along := 0.0
+		while along < total and shape.signed_distance(passage.point_at(along if forward else total - along)) >= 0.0:
+			along += 8.0
+		along += SEAL_SPARE + SEAL_THICK * 0.5
+		while along < total:
+			var at := along if forward else total - along
+			var middle := passage.point_at(at)
+			# Plain floor, off the other halls too (a short passage reaches the next one soon).
+			if wall_depth(middle) < -8.0 and hall_depth(middle) < -SEAL_THICK:
+				var side := passage.direction_at(at).orthogonal()
+				var a := _seal_end(middle, side)
+				var b := _seal_end(middle, -side)
+				if a.is_finite() and b.is_finite() and not _seal_on_lair(hall, a, b):
+					found.append(PackedVector2Array([a, b]))
+					break
+			along += 8.0
+	return found
+
+
+## Whether a seal from a to b in `hall` would stand where the beast bursts out of its wall
+## or lands (BeastLair.covers()).
+func _seal_on_lair(hall: int, a: Vector2, b: Vector2) -> bool:
+	if beast_lair == null or beast_lair.hall != hall:
+		return false
+	var steps := maxi(1, ceili(a.distance_to(b) / 8.0))
+	for i in steps + 1:
+		if beast_lair.covers(a.lerp(b, float(i) / steps), SEAL_THICK * 0.5):
+			return true
+	return false
+
+
+## From the floor at `from` along `way` to SEAL_REACH: the first point well in the ice, INF
+## where there is none.
+func _seal_end(from: Vector2, way: Vector2) -> Vector2:
+	var gone := 0.0
+	while gone <= SEAL_REACH:
+		var at := from + way * gone
+		if wall_depth(at) > 8.0:
+			return at
+		gone += 4.0
+	return Vector2.INF
+
+
+## Closes the ways out across `list` (hall_seals()), none for an empty one: the way on foot
+## (path_distance) stops at them.
+func set_seals(list: Array[PackedVector2Array]) -> void:
+	seals = list
+	if _paths != null:
+		_paths.block(seals, SEAL_THICK)
+
+
 ## On the smooth ice of an icy passage: inside its corridor (and a little more), out of
 ## the halls.
 func icy_at(point: Vector2) -> bool:
 	# No containers: this runs several times a physics frame (the player, every hopper).
 	var entries: Array = _passage_grid.get(_line_cell(point), _NO_ENTRIES)
-	var count := entries.size()
-	for i in count:
+	var entry_count := entries.size()
+	for i in entry_count:
 		var entry: Vector2i = entries[i]
 		var passage := passages[entry.x]
 		if not passage.icy:
@@ -322,7 +427,7 @@ func icy_at(point: Vector2) -> bool:
 		var distance := point.distance_to(closest)
 		# Only the passage's nearest segment here counts (the first of equals).
 		var nearest := true
-		for j in count:
+		for j in entry_count:
 			var other: Vector2i = entries[j]
 			if j == i or other.x != entry.x:
 				continue
@@ -525,11 +630,30 @@ func is_open_ground(point: Vector2, margin: float = 0.0) -> bool:
 	return water_depth(point) < -margin and hole_depth(point) < -margin
 
 
-## Where a hopper may come down: clear of the walls (with room to spare), the falls,
-## thin ice and melting ice.
+## Where a hopper may come down: clear of the walls (with room to spare), the falls and
+## melting ice. Thin ice will do: the landing cracks it (NelvarIceHazards).
 func is_safe_landing(point: Vector2) -> bool:
-	return is_open_ground(point, 22.0) and wall_depth(point) < -26.0 and thin_depth(point) < -16.0 \
+	return is_open_ground(point, 22.0) and wall_depth(point) < -26.0 \
 		and hole_depth(point) < -30.0 and melt_depth(point) < -16.0
+
+
+## The dark ceiling over the point (NelvarGround): all the cave is dark but the sun of the
+## holes in the roof. A hall's ceiling is its index, a passage's halls.size() + its index;
+## -1 under the sun and within CEILING_INSET of a wall.
+func ceiling_at(point: Vector2) -> int:
+	if wall_depth(point) > -CEILING_INSET or sun_at(point) >= CEILING_SUN:
+		return -1
+	var h := hall_at(point)
+	if h >= 0:
+		return h
+	var passage := int(passage_near(point).x)
+	return halls.size() + passage if passage >= 0 else -1
+
+
+## Firm to drop on (NelvarGround): besides the drops and the things, clear of the walls
+## and the pillars and off melting ice.
+func is_firm_drop(point: Vector2, radius: float) -> bool:
+	return wall_depth(point) < -radius and melt_depth(point) < -radius and super(point, radius)
 
 
 ## Ground a fall brings the player back to: off the lakes and the arches and bridges,
@@ -559,6 +683,7 @@ func path_distance(point: Vector2) -> float:
 		return 0.0
 	if _paths == null:
 		_paths = NelvarCavePaths.new(self)
+		_paths.block(seals, SEAL_THICK)
 	return _paths.distance(path_origin, point)
 
 

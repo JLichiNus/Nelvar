@@ -33,14 +33,14 @@ func _init(from: Vector2i, to: Vector2i) -> void:
 func inside(x: int, y: int) -> bool:
 	return x >= 0 and y >= 0 and x < size.x and y < size.y
 
-func put(x: int, y: int, color: Color, alpha: int = 255, piece: int = -1, lit: float = 0.5) -> void:
+func put(x: int, y: int, color: Color, opacity: int = 255, piece: int = -1, lit: float = 0.5) -> void:
 	if not inside(x, y):
 		return
 	var i := y * size.x + x
 	data[i * 4] = color.r8
 	data[i * 4 + 1] = color.g8
 	data[i * 4 + 2] = color.b8
-	data[i * 4 + 3] = alpha
+	data[i * 4 + 3] = opacity
 	owner[i] = piece
 	level[i] = lit
 

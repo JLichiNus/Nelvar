@@ -116,6 +116,7 @@ func try_wave() -> void:
 	var wave_origin := _player.get_aim_origin() + aim_direction * wave_spawn_distance
 	if _player.sight_mask != 0:
 		wave.set_sight(_player.global_position, _player.sight_mask)
+	wave.cast_from = _player.global_position
 	wave.launch(wave_origin, aim_direction)
 
 
@@ -146,7 +147,7 @@ func _find_compression_target() -> Node2D:
 	var best: Node2D = null
 	for node in get_tree().get_nodes_in_group("enemies"):
 		var enemy := node as Node2D
-		if enemy == null:
+		if enemy == null or (enemy is NelvarEnemy and not (enemy as NelvarEnemy).can_be_held()):
 			continue
 		var range_sq := _player.get_aim_origin().distance_squared_to(enemy.global_position)
 		if range_sq > max_range_sq:

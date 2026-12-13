@@ -1,0 +1,93 @@
+[gd_scene load_steps=14 format=3]
+
+[ext_resource type="Script" path="res://enemies/icicler/icicler.gd" id="1_script"]
+[ext_resource type="Script" path="res://enemies/icicler/icicler_mark.gd" id="2_mark"]
+[ext_resource type="Script" path="res://enemies/icicler/thrust_mark.gd" id="3_thrust_mark"]
+[ext_resource type="Script" path="res://fx/occlusion_outline.gd" id="4_outline"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/icicler_crack.tres" id="5_crack"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/icicler_impact.tres" id="6_impact"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/icicler_rise.tres" id="7_rise"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/icicler_windup.tres" id="8_windup"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/icicler_thrust.tres" id="9_thrust"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/icicler_hurt.tres" id="10_hurt"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/icicler_death.tres" id="11_death"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_icicler"]
+radius = 10.0
+
+[sub_resource type="Gradient" id="Gradient_snow"]
+offsets = PackedFloat32Array(0, 0.1, 0.85, 1)
+colors = PackedColorArray(1, 1, 1, 0, 1, 1, 1, 0.95, 1, 1, 1, 0.85, 1, 1, 1, 0)
+
+[node name="Icicler" type="CharacterBody2D" groups=["enemies"]]
+collision_layer = 0
+collision_mask = 0
+motion_mode = 1
+script = ExtResource("1_script")
+max_health = 75.0
+contact_damage = 0.0
+death_duration = 0.45
+crack_stream = ExtResource("5_crack")
+impact_stream = ExtResource("6_impact")
+rise_stream = ExtResource("7_rise")
+windup_stream = ExtResource("8_windup")
+thrust_stream = ExtResource("9_thrust")
+hurt_stream = ExtResource("10_hurt")
+death_stream = ExtResource("11_death")
+
+[node name="Shadow" type="Node2D" parent="."]
+script = ExtResource("2_mark")
+
+[node name="ThrustMark" type="Node2D" parent="."]
+script = ExtResource("3_thrust_mark")
+
+[node name="Snow" type="CPUParticles2D" parent="."]
+position = Vector2(0, -340)
+emitting = false
+amount = 90
+lifetime = 0.78
+emission_shape = 3
+emission_rect_extents = Vector2(16, 4)
+direction = Vector2(0, 1)
+spread = 5.0
+gravity = Vector2(0, 200)
+initial_velocity_min = 360.0
+initial_velocity_max = 420.0
+color_ramp = SubResource("Gradient_snow")
+
+[node name="Flakes" type="CPUParticles2D" parent="."]
+position = Vector2(0, -420)
+emitting = false
+amount = 3
+lifetime = 2.4
+one_shot = true
+explosiveness = 0.2
+emission_shape = 3
+emission_rect_extents = Vector2(16, 4)
+direction = Vector2(0.1, 1)
+spread = 8.0
+gravity = Vector2(0, 20)
+initial_velocity_min = 140.0
+initial_velocity_max = 170.0
+color_ramp = SubResource("Gradient_snow")
+
+[node name="Visual" type="Node2D" parent="."]
+
+[node name="Body" type="Sprite2D" parent="Visual"]
+
+[node name="Glint" type="Node2D" parent="Visual"]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_icicler")
+
+[node name="OcclusionOutline" type="CanvasGroup" parent="." node_paths=PackedStringArray("sources")]
+script = ExtResource("4_outline")
+sources = [NodePath("../Visual/Body")]
+outline_color = Color(0.85, 0.95, 1, 0.95)
+fill_color = Color(0.86, 0.95, 1, 0.2)
+
+[node name="HurtSound" type="AudioStreamPlayer2D" parent="."]
+volume_db = -5.0
+max_distance = 1600.0
+panning_strength = 0.5
+bus = &"SFX"

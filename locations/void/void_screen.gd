@@ -60,13 +60,13 @@ func flash(color: Color, amount: float, duration: float) -> void:
 	_flash_tween.tween_property(self, "_flash", 0.0, duration).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 
 
-## Slows the game to `scale` for `duration` real seconds.
-func slow_motion(scale: float, duration: float) -> void:
+## Slows the game to `time_scale` for `duration` real seconds.
+func slow_motion(time_scale: float, duration: float) -> void:
 	var now := Time.get_ticks_msec() / 1000.0
 	if now >= _slow_until:
 		_base_time_scale = Engine.time_scale
 	_slow_until = maxf(_slow_until, now + duration)
-	Engine.time_scale = _base_time_scale * scale
+	Engine.time_scale = _base_time_scale * time_scale
 
 
 func _process(delta: float) -> void:

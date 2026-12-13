@@ -11,12 +11,18 @@ extends Node
 ##
 ## NelvarLocation makes one on a map whose catalog entry has `rejection` on.
 ##
+## While the map's mini-boss lives the reality holds on to it: the level stops at the
+## map's rejection_cap() (BOSS_CAP), and the boss's death gives the last BOSS_SHARE at once
+## (boss_defeated()); killed at the cap, the reality tears BOSS_RUPTURE_DELAY after it.
+##
 ## GameFlow and NelvarLocation are not named here (the map is untyped, GameFlow looked up):
 ## a script compiled before the autoloads exist (a test) can then use this class.
 
 signal changed(level: float)
 ## The reality tears: the rifts begin to open.
 signal rupture_started
+## The level reached the map's cap (a living mini-boss holds it): once a map.
+signal capped
 
 ## Intolerance per second on the map, per kill, per mutation received (GDD §1.2).
 const PER_SECOND := 0.14
@@ -30,6 +36,11 @@ const RETRY_TIME := 1.0
 ## From this level on GameFlow makes the next map ahead (foresee()), to be seen through the
 ## Rejection's cracks.
 const FORESEE_LEVEL := 90.0
+## Where the level stops while the map's mini-boss lives, and what its death gives.
+const BOSS_CAP := 90.0
+const BOSS_SHARE := 10.0
+## Killed with the level at the cap: the reality tears this long after its death.
+const BOSS_RUPTURE_DELAY := 2.0
 
 enum Phase { GROWING, RUPTURE, REJECTED }
 
@@ -44,6 +55,9 @@ var rupture_time := 0.0
 var rifts: NelvarRifts
 
 var _retry := 0.0
+## >= 0 while the rupture waits after the mini-boss's death (BOSS_RUPTURE_DELAY).
+var _rupture_in := -1.0
+var _capped_once := false
 
 
 func setup(on_map: Node2D, run_state: NelvarRejectionState) -> void:
@@ -54,7 +68,10 @@ func setup(on_map: Node2D, run_state: NelvarRejectionState) -> void:
 
 func _ready() -> void:
 	name = "Rejection"
-	player.enemy_killed.connect(add.bind(PER_KILL))
+	# A mini-boss's reward of kills does not count here: its share comes on its own.
+	player.enemy_killed.connect(func() -> void:
+		if player.kills_count_rejection:
+			add(PER_KILL))
 	var director := player.get_node_or_null(^"Mutations") as NelvarMutationDirector
 	if director != null:
 		director.mutation_applied.connect(func(_m: NelvarMutation, _s: int, _o: int, _i: bool) -> void:
@@ -70,6 +87,11 @@ func _process(delta: float) -> void:
 		return
 	match phase:
 		Phase.GROWING:
+			if _rupture_in >= 0.0:
+				_rupture_in -= delta
+				if _rupture_in < 0.0:
+					_rupture()
+				return
 			add(PER_SECOND * delta)
 		Phase.RUPTURE:
 			_foresee()
@@ -91,16 +113,57 @@ func add(amount: float) -> void:
 	set_level(state.level + amount)
 
 
-## The level straight to `value` while the reality still holds; FULL tears it.
-func set_level(value: float) -> void:
-	if phase != Phase.GROWING:
+## The level straight to `value` while the reality still holds; FULL tears it. It does
+## not go past the map's cap (a living mini-boss) unless `past_cap` (the console); a level
+## already over the cap is not pulled back.
+func set_level(value: float, past_cap := false) -> void:
+	if phase != Phase.GROWING or _rupture_in >= 0.0:
 		return
+	if not past_cap:
+		value = minf(value, maxf(cap(), state.level))
 	state.level = clampf(value, 0.0, FULL)
 	changed.emit(state.level)
 	if state.level >= FORESEE_LEVEL:
 		_foresee()
 	if state.level >= FULL:
 		_rupture()
+	elif is_capped() and not _capped_once:
+		_capped_once = true
+		capped.emit()
+
+
+## Where the level may go now: the map's cap (rejection_cap(): BOSS_CAP while its
+## mini-boss lives), FULL on a map without one.
+func cap() -> float:
+	if map != null and map.has_method(&"rejection_cap"):
+		return map.call(&"rejection_cap")
+	return FULL
+
+
+## The level stands at a cap below FULL (the mini-boss holds the reality).
+func is_capped() -> bool:
+	var at := cap()
+	return phase == Phase.GROWING and _rupture_in < 0.0 and at < FULL and state.level >= at - 0.001
+
+
+## The map's mini-boss died (the cap is lifted already): BOSS_SHARE more at once. Reaching
+## FULL the reality tears BOSS_RUPTURE_DELAY later (the death is seen first).
+func boss_defeated() -> void:
+	if phase != Phase.GROWING or _rupture_in >= 0.0:
+		return
+	var value := minf(state.level + BOSS_SHARE, FULL)
+	if value < FULL:
+		set_level(value)
+		return
+	state.level = FULL
+	changed.emit(state.level)
+	_foresee()
+	_rupture_in = BOSS_RUPTURE_DELAY
+
+
+## The reality has given in: full, tearing or gone (the objective is done).
+func is_full() -> bool:
+	return phase != Phase.GROWING or _rupture_in >= 0.0 or state.level >= FULL
 
 
 ## The console (/rejection <percent>): the level straight to `value` at any time before
@@ -114,7 +177,8 @@ func force_level(value: float) -> bool:
 			if value >= FULL:
 				return true
 			_heal()
-	set_level(value)
+	_rupture_in = -1.0
+	set_level(value, true)
 	return true
 
 
@@ -126,6 +190,7 @@ func reject_now() -> bool:
 		return false
 	if is_instance_valid(rifts):
 		rupture_time = RUPTURE_TIME
+	_rupture_in = -1.0
 	state.level = FULL
 	changed.emit(state.level)
 	return _reject()
@@ -142,6 +207,7 @@ func rupture_progress() -> float:
 
 
 func _rupture() -> void:
+	_rupture_in = -1.0
 	phase = Phase.RUPTURE
 	rupture_time = 0.0
 	rifts = NelvarRifts.new()
@@ -160,7 +226,8 @@ func _reject() -> bool:
 ## GameFlow makes the next map ahead (once a map: it knows what it has made).
 func _foresee() -> void:
 	var flow := _flow()
-	if flow != null:
+	# Only the map being played (a test's stand-in map is no NelvarLocation).
+	if flow != null and map != null and flow.get(&"location") == map:
 		flow.call(&"foresee", map)
 
 

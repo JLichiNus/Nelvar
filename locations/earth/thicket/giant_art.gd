@@ -58,7 +58,7 @@ class Plan:
 
 
 ## A shelf fungus on the bark: the top half of an ellipse of `axes` round `at`.
-func _shelf(sheet: Sheet, at: Vector2, axes: Vector2, salt: int) -> void:
+func _shelf(sheet: Sheet, at: Vector2, axes: Vector2, _salt: int) -> void:
 	for y in range(-int(axes.y) - 1, int(axes.y) + 2):
 		for x in range(-int(axes.x) - 1, int(axes.x) + 2):
 			var q := Vector2(x, y) / axes

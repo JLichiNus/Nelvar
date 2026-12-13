@@ -1,0 +1,75 @@
+[gd_scene load_steps=18 format=3]
+
+[ext_resource type="Script" path="res://enemies/snowball/snowball.gd" id="1_script"]
+[ext_resource type="Script" path="res://fx/occlusion_outline.gd" id="2_outline"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/snow_roll.tres" id="3_snow_roll"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/snow_aim.tres" id="4_snow_aim"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/icicle_throw.tres" id="5_icicle_throw"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/icicle_break.tres" id="6_icicle_break"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/snow_stab_wind.tres" id="7_snow_stab_wind"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/snow_stab.tres" id="8_snow_stab"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/snow_dodge.tres" id="9_snow_dodge"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/snow_huddle.tres" id="10_snow_huddle"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/clump_form.tres" id="11_clump_form"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/clump_charge.tres" id="12_clump_charge"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/clump_hit.tres" id="13_clump_hit"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/clump_break.tres" id="14_clump_break"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/snow_hurt.tres" id="15_snow_hurt"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/snow_death.tres" id="16_snow_death"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_snowball"]
+radius = 11.0
+
+[node name="Snowball" type="CharacterBody2D" groups=["enemies"]]
+collision_layer = 8
+collision_mask = 129
+motion_mode = 1
+script = ExtResource("1_script")
+roll_stream = ExtResource("3_snow_roll")
+aim_stream = ExtResource("4_snow_aim")
+throw_stream = ExtResource("5_icicle_throw")
+icicle_break_stream = ExtResource("6_icicle_break")
+stab_wind_stream = ExtResource("7_snow_stab_wind")
+stab_stream = ExtResource("8_snow_stab")
+dodge_stream = ExtResource("9_snow_dodge")
+huddle_stream = ExtResource("10_snow_huddle")
+form_stream = ExtResource("11_clump_form")
+charge_stream = ExtResource("12_clump_charge")
+wall_stream = ExtResource("13_clump_hit")
+break_stream = ExtResource("14_clump_break")
+max_health = 60.0
+contact_damage = 0.0
+death_duration = 0.35
+kill_share = 0.3333333
+knockback_scale = 1.2
+hurt_stream = ExtResource("15_snow_hurt")
+death_stream = ExtResource("16_snow_death")
+
+[node name="Shadow" type="Node2D" parent="."]
+
+[node name="Sprite" type="Sprite2D" parent="Shadow"]
+
+[node name="Visual" type="Node2D" parent="."]
+
+[node name="Body" type="Sprite2D" parent="Visual"]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, -4)
+shape = SubResource("CircleShape2D_snowball")
+
+[node name="OcclusionOutline" type="CanvasGroup" parent="." node_paths=PackedStringArray("sources")]
+script = ExtResource("2_outline")
+sources = [NodePath("../Visual/Body")]
+outline_color = Color(0.85, 0.95, 1, 0.95)
+fill_color = Color(0.6, 0.8, 0.95, 0.2)
+
+[node name="AimSound" type="AudioStreamPlayer2D" parent="."]
+max_distance = 1600.0
+panning_strength = 0.5
+bus = &"SFX"
+
+[node name="HurtSound" type="AudioStreamPlayer2D" parent="."]
+volume_db = -6.0
+max_distance = 1600.0
+panning_strength = 0.5
+bus = &"SFX"

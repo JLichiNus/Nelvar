@@ -1,0 +1,56 @@
+[gd_scene load_steps=12 format=3]
+
+[ext_resource type="Script" path="res://enemies/spider/spider.gd" id="1_script"]
+[ext_resource type="Script" path="res://enemies/spider/spider_shadow.gd" id="2_shadow"]
+[ext_resource type="Script" path="res://fx/occlusion_outline.gd" id="3_outline"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/spider_descend.tres" id="4_descend"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/spider_bite.tres" id="5_bite"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/spider_snap.tres" id="6_snap"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/spider_thud.tres" id="7_thud"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/spider_hurt.tres" id="8_hurt"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/spider_death.tres" id="9_death"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_spider"]
+radius = 12.0
+
+[node name="Spider" type="CharacterBody2D" groups=["enemies"]]
+collision_layer = 8
+collision_mask = 0
+motion_mode = 1
+script = ExtResource("1_script")
+max_health = 90.0
+contact_damage = 0.0
+death_duration = 0.8
+descend_stream = ExtResource("4_descend")
+bite_stream = ExtResource("5_bite")
+snap_stream = ExtResource("6_snap")
+thud_stream = ExtResource("7_thud")
+hurt_stream = ExtResource("8_hurt")
+death_stream = ExtResource("9_death")
+
+[node name="Shadow" type="Node2D" parent="."]
+script = ExtResource("2_shadow")
+
+[node name="Silk" type="Node2D" parent="."]
+
+[node name="Visual" type="Node2D" parent="."]
+
+[node name="Body" type="Sprite2D" parent="Visual"]
+
+[node name="Stars" type="Node2D" parent="."]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, -520)
+shape = SubResource("CircleShape2D_spider")
+
+[node name="OcclusionOutline" type="CanvasGroup" parent="." node_paths=PackedStringArray("sources")]
+script = ExtResource("3_outline")
+sources = [NodePath("../Visual/Body")]
+outline_color = Color(0.95, 0.92, 0.85, 0.95)
+fill_color = Color(0.4, 0.3, 0.24, 0.2)
+
+[node name="HurtSound" type="AudioStreamPlayer2D" parent="."]
+volume_db = -5.0
+max_distance = 1600.0
+panning_strength = 0.5
+bus = &"SFX"

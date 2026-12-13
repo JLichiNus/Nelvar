@@ -19,12 +19,17 @@ const EDGE_LAYER := 128
 const DROP_MARGIN := 6.0
 ## fall_at() on firm ground. Any other value is the map's own kind of drop (its Fall).
 const NO_DROP := 0
+## drop_span() probes the segment this often (world units).
+const SPAN_STEP := 8.0
 
 ## Cell of the solid things' index (index_things), world units.
 const _SOLID_CELL := 192.0
 
 ## Where the player appears; the spawner rings round it while there is no player.
 var spawn_position := Vector2.ZERO
+## The map's own maker of hopper landings, or null: the crater's lava splashes
+## (NelvarLavaSplashes: can_add_blot(), add_blot(), cancel_blot()) make a fire hopper's lava.
+var landing_host: Object
 ## Cell -> the solid things whose footprint reaches into it (index_things).
 var _solid_grid := {}
 
@@ -49,6 +54,44 @@ func is_walkable(point: Vector2) -> bool:
 	return fall_at(point) == NO_DROP
 
 
+## The first stretch of drop on the way from `from` to `to`: where it starts and ends,
+## as distances from `from` (fall_at() every SPAN_STEP; one running on to `to` ends there).
+## Vector2(-1, -1): the way crosses none. Moving ground is asked as it is now. A pusher
+## that drags (the Salamander) reads from it how much lava lies between it and the player.
+func drop_span(from: Vector2, to: Vector2) -> Vector2:
+	var length := from.distance_to(to)
+	var steps := maxi(1, ceili(length / SPAN_STEP))
+	var start := -1.0
+	for i in steps + 1:
+		var t := float(i) / steps
+		var dropping := fall_at(from.lerp(to, t)) != NO_DROP
+		if dropping and start < 0.0:
+			start = length * t
+		elif not dropping and start >= 0.0:
+			return Vector2(start, length * t)
+	return Vector2(start, length) if start >= 0.0 else Vector2(-1.0, -1.0)
+
+
+## Firm enough to drop the player on from the air (the Pterodactyl lets go only over it):
+## a body of `radius` at the point stands clear of every drop and of solid things. On
+## open ground that is everywhere off a brink; a map with treacherous ground (the
+## volcano's lava, its sinking stones) answers stricter.
+func is_firm_drop(point: Vector2, radius: float) -> bool:
+	if not is_walkable(point) or hits_solid(point, radius):
+		return false
+	for i in 8:
+		if not is_walkable(point + Vector2.from_angle(TAU * i / 8.0) * radius):
+			return false
+	return true
+
+
+## The dark ceiling over the point (the ice cave's dark halls): its number, or -1 where
+## there is none. An ambusher that lives on a ceiling (the Icicler, NelvarEnemyKind.ceiling)
+## comes only under one and crawls only along its own. Most maps have none.
+func ceiling_at(_point: Vector2) -> int:
+	return -1
+
+
 ## How well the feet hold: 1 on ordinary ground, less on ice, where a push dies down
 ## slower and a landing slides on.
 func grip_at(_point: Vector2) -> float:
@@ -59,6 +102,39 @@ func grip_at(_point: Vector2) -> float:
 ## not measure it (open ground: the straight line will do). A maze measures it, so the
 ## spawner keeps enemies out of the passage behind a wall.
 func path_distance(_point: Vector2) -> float:
+	return -1.0
+
+
+## The nearest point of a brink the player can fall off (an island's shore, a bridge's
+## side) within `reach` of the point, or Vector2.INF when there is none that near (open
+## ground: the arena, a map whose drops kill no one by a push). A pusher comes from the
+## other side, so its push goes toward it.
+func nearest_drop(_point: Vector2, _reach: float) -> Vector2:
+	return Vector2.INF
+
+
+## Spots within `radius` of the point where a small flier may settle (the islands'
+## bushes): their ground points. None on open ground.
+func resting_spots(_point: Vector2, _radius: float) -> PackedVector2Array:
+	return PackedVector2Array()
+
+
+## How deep the point lies in lava a swimmer (the Fire Shark) can swim in, world units:
+## positive in it. -INF: no such lava here (most maps).
+func swim_depth(_point: Vector2) -> float:
+	return -INF
+
+
+## Room for a new swimmer of `radius` (the spawner's question for NelvarEnemyKind.swims).
+func can_swim_at(_point: Vector2, _radius: float) -> bool:
+	return false
+
+
+## How far out in the open sky past the land's edge the point is (the Cloud Ray lives
+## there, NelvarEnemyKind.sky): the distance to the nearest land, at most `reach`; 0 on
+## the land itself. -1: no sky to live in here (most maps; the volcano's summit holds the
+## player at its brink, nothing falls off it).
+func sky_gap(_point: Vector2, _reach: float) -> float:
 	return -1.0
 
 

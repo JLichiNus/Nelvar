@@ -56,7 +56,7 @@ the boss. Development continues after that.
 
 ## Running
 
-Open `project.godot` in **Godot 4.7.2** and press **F5**. No other
+Open `project.godot` in **Godot 4.8** and press **F5**. No other
 dependencies are needed.
 
 ## Documentation

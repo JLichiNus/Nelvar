@@ -503,7 +503,7 @@ func _block(canvas: NelvarSpriteCanvas, rng: RandomNumberGenerator, center: Vect
 
 ## Fills a facet of a block: the ice brighter towards its top, with upright streaks
 ## where the light runs through; the top facet carries a dusting of snow.
-func _facet(canvas: NelvarSpriteCanvas, polygon: PackedVector2Array, level: float, height: float,
+func _facet(canvas: NelvarSpriteCanvas, polygon: PackedVector2Array, level: float, _height: float,
 		salt: int, upper: bool, palette: Array[Color] = ICE) -> void:
 	var low := polygon[0]
 	var high := polygon[0]

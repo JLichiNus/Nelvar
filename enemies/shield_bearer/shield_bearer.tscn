@@ -1,0 +1,72 @@
+[gd_scene load_steps=16 format=3]
+
+[ext_resource type="Script" path="res://enemies/shield_bearer/shield_bearer.gd" id="1_script"]
+[ext_resource type="Script" path="res://fx/occlusion_outline.gd" id="2_outline"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/shield_step.tres" id="3_step"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/shield_clang.tres" id="4_clang"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/shield_raise.tres" id="5_raise"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/shield_slam.tres" id="6_slam"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/spikes_rise.tres" id="7_spikes"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/shield_swing.tres" id="8_swing"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/shield_bash.tres" id="9_bash"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/shield_stagger.tres" id="10_stagger"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/shield_break.tres" id="11_break"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/shield_grow.tres" id="12_grow"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/shield_hurt.tres" id="13_hurt"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/shield_death.tres" id="14_death"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_bearer"]
+radius = 20.0
+
+[node name="ShieldBearer" type="CharacterBody2D" groups=["enemies"]]
+collision_layer = 8
+collision_mask = 129
+motion_mode = 1
+script = ExtResource("1_script")
+step_stream = ExtResource("3_step")
+clang_stream = ExtResource("4_clang")
+raise_stream = ExtResource("5_raise")
+slam_stream = ExtResource("6_slam")
+spikes_stream = ExtResource("7_spikes")
+swing_stream = ExtResource("8_swing")
+bash_stream = ExtResource("9_bash")
+stagger_stream = ExtResource("10_stagger")
+break_stream = ExtResource("11_break")
+grow_stream = ExtResource("12_grow")
+max_health = 175.0
+contact_damage = 0.0
+death_duration = 0.6
+knockback_scale = 0.4
+hurt_stream = ExtResource("13_hurt")
+death_stream = ExtResource("14_death")
+
+[node name="Shadow" type="Node2D" parent="."]
+
+[node name="Sprite" type="Sprite2D" parent="Shadow"]
+
+[node name="Visual" type="Node2D" parent="."]
+
+[node name="Body" type="Sprite2D" parent="Visual"]
+
+[node name="Shield" type="Sprite2D" parent="Visual"]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, -4)
+shape = SubResource("CircleShape2D_bearer")
+
+[node name="OcclusionOutline" type="CanvasGroup" parent="." node_paths=PackedStringArray("sources")]
+script = ExtResource("2_outline")
+sources = [NodePath("../Visual/Body"), NodePath("../Visual/Shield")]
+outline_color = Color(0.7, 0.92, 1, 0.95)
+fill_color = Color(0.3, 0.55, 0.8, 0.2)
+
+[node name="RaiseSound" type="AudioStreamPlayer2D" parent="."]
+max_distance = 1600.0
+panning_strength = 0.5
+bus = &"SFX"
+
+[node name="HurtSound" type="AudioStreamPlayer2D" parent="."]
+volume_db = -5.0
+max_distance = 1600.0
+panning_strength = 0.5
+bus = &"SFX"

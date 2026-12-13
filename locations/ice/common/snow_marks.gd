@@ -2,7 +2,9 @@ class_name NelvarSnowMarks
 extends Node
 ## Marks left in the snow, drifted over with time. The player is a whirlwind without
 ## feet: it leaves a swept furrow, the snow pushed aside and swirled; a hopper leaves a
-## round dent where it lands, snow thrown round it.
+## round dent where it lands, snow thrown round it; a rolling ball (NelvarSnowball, and
+## the bigger clump) leaves a packed band as wide as its tread, the snow squeezed up along
+## both sides and the lumps of the ball pressed across it.
 ##
 ## The marks live in a texture the size of the floor's map, one pixel per art pixel,
 ## drawn by a viewport that is never cleared and only renders when there are new marks.
@@ -22,10 +24,19 @@ const DENT := 3
 const SPRAY := 4
 ## Snow-clock seconds a dug pixel keeps the piled snow of later stamps off it.
 const KEEP_DUG := 20.0
+## A rolling ball's tread: its band is this part of the ball's radius either side, a stamp
+## every ROLL_SPACING of it; this share of the rows across the band are pressed deeper by
+## the lumps of the ball.
+const ROLL_TREAD := 0.55
+const ROLL_SPACING := 0.5
+const ROLL_LUMPS := 0.3
+const ROLL_SALT := 311
 
-## Stamps made so far, and the last ones (world points), for the tests.
+## Stamps made so far, and the last ones (world points), for the tests; a ball's rolling
+## stamps are counted apart.
 var stamps := 0
 var recent := PackedVector2Array()
+var roll_stamps := 0
 
 var _data: NelvarIceData
 var _origin := Vector2i.ZERO
@@ -41,6 +52,8 @@ var _clock := 0.0
 var _last_player := Vector2.INF
 var _travel := 0.0
 var _swirl := 0.0
+## Rolling balls by instance id: [last point, way rolled since the last stamp].
+var _rollers := {}
 
 
 ## `origin` and `size`: the floor map's, art pixels (the map's field).
@@ -126,6 +139,61 @@ func stamp_dent(point: Vector2) -> void:
 			elif r <= 6.0 and NelvarPixelArt.hash01(center.x + dx, center.y + dy, salt) < 0.12:
 				_put(center + Vector2i(dx, dy), SPRAY, 7)
 	_count(point)
+
+
+## The rolling balls' way over the snow: `rollers` — [id, ground point, radius (world
+## units)] of each ball on the ground this frame. A ball not in the list (in the air, in
+## a hop, gone) is forgotten and starts afresh where it comes down.
+func track_rollers(rollers: Array) -> void:
+	var seen := {}
+	for entry: Array in rollers:
+		var id: int = entry[0]
+		var point: Vector2 = entry[1]
+		var radius: float = entry[2]
+		seen[id] = true
+		var last: Array = _rollers.get(id, [])
+		if last.is_empty():
+			_rollers[id] = [point, 0.0]
+			continue
+		var from: Vector2 = last[0]
+		var step := point - from
+		var distance := step.length()
+		if distance > 200.0:
+			_rollers[id] = [point, 0.0]
+			continue
+		var spacing := maxf(radius * ROLL_TREAD * ROLL_SPACING, STEP)
+		var travel: float = last[1] + distance
+		var way := step / maxf(distance, 0.001)
+		while travel >= spacing:
+			travel -= spacing
+			stamp_roll(point - way * travel, way, radius)
+		_rollers[id] = [point, travel]
+	for id: int in _rollers.keys():
+		if not seen.has(id):
+			_rollers.erase(id)
+
+
+## A ball's tread `radius` (world units) rolling along `way`: a packed band, deeper in
+## the middle and across it where a lump of the ball pressed, snow squeezed up beside it.
+func stamp_roll(point: Vector2, way: Vector2, radius: float) -> void:
+	if not _on_snow(point):
+		return
+	var center := Vector2i((point / STEP).floor())
+	var band := maxf(radius * ROLL_TREAD / STEP, 1.5)
+	var reach := ceili(band + 1.0)
+	for dy in range(-reach, reach + 1):
+		for dx in range(-reach, reach + 1):
+			var r := Vector2(dx, dy).length()
+			var pixel := center + Vector2i(dx, dy)
+			if r <= band:
+				var along := int(floor(Vector2(pixel).dot(way)))
+				if NelvarPixelArt.hash01(along, 0, ROLL_SALT) < ROLL_LUMPS:
+					_put(pixel, FURROW, 12)
+				else:
+					_put(pixel, FURROW, 10 if r <= band * 0.5 else 7)
+			elif r <= band + 1.0:
+				_put(pixel, BANK, 9)
+	roll_stamps += 1
 
 
 ## Marks younger than `age` snow-clock seconds within `radius` of the point (tests).

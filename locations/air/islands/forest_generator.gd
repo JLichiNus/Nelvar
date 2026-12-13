@@ -1,6 +1,9 @@
 class_name NelvarForestGenerator
 extends RefCounted
-## Bounded clustered placement with clear hubs, bridge paths and trunk spacing.
+## Bounded clustered placement with clear hubs, bridge paths and trunk spacing; none in the
+## Sky Jelly's clearing.
+
+const LAIR_MARGIN := 20.0
 
 
 func generate(world: NelvarWorldData, config: NelvarForestConfig) -> NelvarForestData:
@@ -52,6 +55,8 @@ func _cluster(island: NelvarWorldData.Island, existing: NelvarForestData,
 		var center := island.center + Vector2.from_angle(rng.randf() * TAU) \
 			* rng.randf_range(0.3, 0.70) * island.radius
 		if center.distance_to(island.center) < config.hub_radius + 24.0:
+			continue
+		if in_lair(center, 0.0, world):
 			continue
 		if in_path(center, 20.0, island, world, config):
 			continue
@@ -126,6 +131,8 @@ func _fits(tree: NelvarForestData.TreeSpec, island: NelvarWorldData.Island,
 		return false
 	if in_path(point, tree.trunk_radius, island, world, config):
 		return false
+	if in_lair(point, tree.trunk_radius, world):
+		return false
 	for other in existing.trees:
 		if not _separated(tree, other, config):
 			return false
@@ -160,6 +167,13 @@ static func in_path(point: Vector2, radius: float, island: NelvarWorldData.Islan
 		if point.distance_to(closest) < config.path_half_width + radius:
 			return true
 	return false
+
+
+## True when a circle of `radius` reaches into the Sky Jelly's clearing (LAIR_MARGIN beyond
+## it): no tree nor rock there, its shadow and furrows stay in sight.
+static func in_lair(point: Vector2, radius: float, world: NelvarWorldData) -> bool:
+	var lair := world.jelly_lair
+	return lair != null and point.distance_to(lair.clearing) < lair.radius + LAIR_MARGIN + radius
 
 
 ## True when the point is on the island and at least `clearance` away from its shore.

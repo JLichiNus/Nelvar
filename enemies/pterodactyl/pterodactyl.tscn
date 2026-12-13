@@ -1,0 +1,56 @@
+[gd_scene load_steps=14 format=3]
+
+[ext_resource type="Script" path="res://enemies/pterodactyl/pterodactyl.gd" id="1_script"]
+[ext_resource type="Script" path="res://enemies/pterodactyl/pterodactyl_shadow.gd" id="2_shadow"]
+[ext_resource type="Script" path="res://fx/occlusion_outline.gd" id="3_outline"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/ptero_flap.tres" id="4_flap"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/ptero_cry.tres" id="5_cry"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/ptero_screech.tres" id="6_screech"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/ptero_swoop.tres" id="7_swoop"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/ptero_bite.tres" id="8_bite"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/ptero_step.tres" id="9_step"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/ptero_hurt.tres" id="10_hurt"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/ptero_death.tres" id="11_death"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_ptero"]
+radius = 14.0
+
+[node name="Pterodactyl" type="CharacterBody2D" groups=["enemies"]]
+collision_layer = 8
+collision_mask = 129
+motion_mode = 1
+script = ExtResource("1_script")
+max_health = 80.0
+contact_damage = 0.0
+death_duration = 0.6
+flap_stream = ExtResource("4_flap")
+cry_stream = ExtResource("5_cry")
+screech_stream = ExtResource("6_screech")
+swoop_stream = ExtResource("7_swoop")
+bite_stream = ExtResource("8_bite")
+step_stream = ExtResource("9_step")
+hurt_stream = ExtResource("10_hurt")
+death_stream = ExtResource("11_death")
+
+[node name="Shadow" type="Node2D" parent="."]
+script = ExtResource("2_shadow")
+
+[node name="Visual" type="Node2D" parent="."]
+
+[node name="Body" type="Sprite2D" parent="Visual"]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, -8)
+shape = SubResource("CircleShape2D_ptero")
+
+[node name="OcclusionOutline" type="CanvasGroup" parent="." node_paths=PackedStringArray("sources")]
+script = ExtResource("3_outline")
+sources = [NodePath("../Visual/Body")]
+outline_color = Color(1, 0.85, 0.7, 0.95)
+fill_color = Color(0.55, 0.42, 0.6, 0.2)
+
+[node name="HurtSound" type="AudioStreamPlayer2D" parent="."]
+volume_db = -5.0
+max_distance = 1600.0
+panning_strength = 0.5
+bus = &"SFX"

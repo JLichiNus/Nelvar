@@ -15,6 +15,10 @@ extends CharacterBody2D
 
 ## Kills any enemy at once: a fall into a drop (water, lava, a crevasse).
 const LETHAL_DAMAGE := 10000.0
+## Let out of a web (snare()), it is not caught by one again for this long: time to walk out.
+const SNARE_GUARD := 3.0
+## The map number from which the late moves open by default (GDD §6.2: maps 3 and 4).
+const LATE_FROM := 3
 
 @export_category("Health")
 @export var max_health: float = 40.0
@@ -25,6 +29,15 @@ const LETHAL_DAMAGE := 10000.0
 @export var hit_flash_color := Color(2.0, 2.0, 2.0)
 @export var hit_flash_duration: float = 0.1
 @export var death_duration: float = 0.2
+## How much of a kill it counts for (the level, the adaptation meter, the Rejection): one
+## of a crowd (an ant) is a share, so crowds do not race the meters.
+@export var kill_share: float = 1.0
+
+@export_category("Asleep")
+## The first hit on it while it sleeps (_asleep()) passes this many times (before its guard)…
+@export var sleeper_scale: float = 2.0
+## …and stuns it this long (its own _on_sleeper_hit() does it; 0: no stun).
+@export var sleeper_stun: float = 0.0
 
 @export_category("Knockback")
 ## The share of a push that moves it: a rooted enemy is only rocked.
@@ -41,6 +54,12 @@ const LETHAL_DAMAGE := 10000.0
 ## What is underfoot (the spawner gives the map's ground); null — no map (the test
 ## arena): open ground everywhere.
 var ground: NelvarGround
+## The map's number in the run, from 1 (the spawner or the map passes it); 0: the player's
+## run counts it (NelvarRunState.map_number_of). Late maps open new moves (is_late()), and a
+## mini-boss's health grows with it.
+var location_number := 0
+## The map number from which its late moves open (GDD §6.2).
+var late_from := LATE_FROM
 var health: float
 ## Отвергнутое (NelvarEnemyMutations, GDD §3.5): what the cards the player passed over made
 ## of it. Its attacks hurt damage_scale times as much (hit_damage()); a concrete enemy
@@ -54,7 +73,14 @@ var tempered := false
 ## max_health as the scene sets it, before the cards.
 var _base_max_health := 0.0
 var _dead := false
+## Held still by anything (compression or a web): the longer of the two. The enemies read
+## this one; _count_hold() counts both down.
 var _hold_left := 0.0
+## R compression's part of the hold, and a web's (NelvarSpiderWeb).
+var _squeeze_left := 0.0
+var _snare_left := 0.0
+## The physics frame it was last let out of a web (SNARE_GUARD counts from it).
+var _unsnared_frame := -1000000
 ## Physics time (seconds) till which the Sculptor's roots hold it (apply_root()).
 var _rooted_until := -INF
 var _knockback_velocity := Vector2.ZERO
@@ -70,6 +96,8 @@ var _player: Node2D
 ## The look's springy squash (scale + _pulse) and how fast it moves; _kick() jolts it.
 var _pulse := Vector2.ZERO
 var _pulse_velocity := Vector2.ZERO
+## The first hit on it asleep has been taken (×sleeper_scale): only once.
+var _sleeper_hit := false
 ## Blinking (_blinking()): time left with the eyes shut, and till the next blink.
 var _blink_left := 0.0
 var _next_blink := 0.0
@@ -144,15 +172,35 @@ func apply_mutations(factors: Dictionary) -> void:
 	pace = float(factors.get(&"speed", 1.0))
 
 
-func take_damage(amount: float) -> void:
+## `from`: where the hit came from (a shot's last point, the player who cast a wave);
+## INF — from every side (a fall, compression), which no guard turns aside. An enemy
+## with a guard of its own (the Shield Bearer's shield) takes the hit in _absorb. The first
+## hit on it asleep (_asleep()) passes ×sleeper_scale, before the guard.
+func take_damage(amount: float, from: Vector2 = Vector2.INF) -> void:
 	if _dead:
+		return
+	var woken := false
+	if not _sleeper_hit and amount > 0.0 and _asleep():
+		_sleeper_hit = true
+		woken = true
+		amount *= sleeper_scale
+	amount = _absorb(amount, from)
+	if amount <= 0.0:
 		return
 	health -= amount
 	_flash()
+	if woken:
+		_on_sleeper_hit()
 	_on_hurt()
 	_play_hurt_sound()
 	if health <= 0.0:
 		_die()
+
+
+## A pointed hit (the player's wind shot) flying along `direction`, from `from`: an enemy
+## that cares where the line goes answers it itself; any other takes it as take_damage().
+func take_shot(amount: float, from: Vector2, _direction: Vector2) -> void:
+	take_damage(amount, from)
 
 
 ## Into a drop the map has found under it.
@@ -160,9 +208,12 @@ func fall() -> void:
 	take_damage(LETHAL_DAMAGE)
 
 
+## Compression holds it against a push; a push tears it out of a web.
 func apply_knockback(force: Vector2) -> void:
-	if _dead or _hold_left > 0.0 or is_rooted():
+	if _dead or _squeeze_left > 0.0 or is_rooted():
 		return
+	if _snare_left > 0.0:
+		free_snare()
 	_knockback_velocity += force * knockback_scale
 	_on_knockback()
 
@@ -173,7 +224,41 @@ func apply_hold(duration: float) -> void:
 		return
 	_on_hold()
 	_knockback_velocity = Vector2.ZERO
-	_hold_left = maxf(_hold_left, duration)
+	_squeeze_left = maxf(_squeeze_left, duration)
+	_hold_left = maxf(_squeeze_left, _snare_left)
+
+
+## Caught in a web for `duration` (a longer one wins): held still like compression, and it
+## breaks off what it was doing. Not again within SNARE_GUARD of being let out.
+func snare(duration: float) -> void:
+	if _dead or duration <= 0.0 or not can_be_snared():
+		return
+	if _snare_left <= 0.0:
+		_on_hold()
+		_knockback_velocity = Vector2.ZERO
+	_snare_left = maxf(_snare_left, duration)
+	_hold_left = maxf(_squeeze_left, _snare_left)
+
+
+## The web is torn (or it was pushed out): let go at once.
+func free_snare() -> void:
+	if _snare_left <= 0.0:
+		return
+	_snare_left = 0.0
+	_hold_left = _squeeze_left
+	_unsnared_frame = Engine.get_physics_frames()
+
+
+func is_snared() -> bool:
+	return _snare_left > 0.0
+
+
+## Not in a web and not just let out of one.
+func can_be_snared() -> bool:
+	if _dead or _snare_left > 0.0:
+		return false
+	var guard := ceili(SNARE_GUARD * Engine.physics_ticks_per_second)
+	return Engine.get_physics_frames() - _unsnared_frame >= guard
 
 
 ## The Sculptor's roots (NelvarRootRow): for `duration` seconds it cannot move — no
@@ -193,10 +278,12 @@ func is_rooted() -> bool:
 	return not _dead and _physics_now() < _rooted_until
 
 
-## The hold ends now (the Frostbound shatters the ice it was frozen in).
+## The hold ends now (the Frostbound shatters the ice it was frozen in): the compression's
+## hold (apply_hold); a web holds on.
 func release_hold() -> void:
-	if _hold_left > 0.0:
-		_hold_left = minf(_hold_left, 0.001)
+	if _squeeze_left > 0.0:
+		_squeeze_left = minf(_squeeze_left, 0.001)
+		_hold_left = maxf(_squeeze_left, _snare_left)
 
 
 func play_spawn_animation(duration: float) -> void:
@@ -209,13 +296,64 @@ func is_dead() -> bool:
 	return _dead
 
 
+## Held by R compression (a web does not count).
 func is_held() -> bool:
-	return _hold_left > 0.0
+	return _squeeze_left > 0.0
 
 
 ## Off the ground (a hopper mid-jump): the hazards on it do not reach it.
 func is_airborne() -> bool:
 	return false
+
+
+## How wide a track it rolls in the snow under it (NelvarSnowMarks): the radius of a
+## rolling ball, world units; 0 leaves none.
+func roll_track() -> float:
+	return 0.0
+
+
+## High overhead (the Sky Jelly up on its gas): blows at arm's length (the Soul Devourer's
+## Flame Swipe, its burning trail) do not reach it; shots, waves and compression do.
+func is_overhead() -> bool:
+	return false
+
+
+## Out of reach (a Fire Shark under the lava): it is off the Enemies layer, and
+## compression neither picks it nor goes on squeezing it.
+func is_hidden() -> bool:
+	return false
+
+
+## R compression may pick it and go on squeezing it: out of reach it may not (a Cloud
+## Ray is caught only on its pass along the edge).
+func can_be_held() -> bool:
+	return not is_hidden()
+
+
+## The map's number in the run, from 1: as the spawner or the map set it, else the
+## player's run's visits (1 outside a run).
+func map_number() -> int:
+	if location_number > 0:
+		return location_number
+	_seek_player()
+	return NelvarRunState.map_number_of(_player)
+
+
+## On a late map (map_number() from late_from on): the moves of the late maps are open.
+func is_late() -> bool:
+	return map_number() >= late_from
+
+
+## How many of the spawner's enemies it stands for (NelvarEnemySpawner counts these, not
+## nodes): a Snowball clump made of three is three.
+func head_count() -> int:
+	return 1
+
+
+## Came at one spot with `group` (itself first; NelvarEnemyKind.group, or several from the
+## console): a kind that keeps together makes its band of them here.
+func gather(_group: Array[NelvarEnemy]) -> void:
+	pass
 
 
 # --- for the enemies ------------------------------------------------------------
@@ -226,14 +364,18 @@ func _settle_knockback(delta: float, grip: float = 1.0) -> void:
 		Vector2.ZERO, knockback_friction * grip * delta)
 
 
-## Counts the hold down, keeping it still; true on the frame it lets go.
+## Counts the hold down (compression and a web), keeping it still; true on the frame it
+## lets go.
 func _count_hold(delta: float) -> bool:
-	_hold_left -= delta
+	_squeeze_left = maxf(_squeeze_left - delta, 0.0)
+	if _snare_left > 0.0:
+		_snare_left -= delta
+		if _snare_left <= 0.0:
+			_snare_left = 0.0
+			_unsnared_frame = Engine.get_physics_frames()
+	_hold_left = maxf(_squeeze_left, _snare_left)
 	_knockback_velocity = Vector2.ZERO
-	if _hold_left > 0.0:
-		return false
-	_hold_left = 0.0
-	return true
+	return _hold_left <= 0.0
 
 
 ## Seconds of physics time: the roots' clock stands still on pause.
@@ -334,7 +476,7 @@ func _die() -> void:
 	_dead = true
 	_break_off()
 	remove_from_group(&"enemies")
-	get_tree().call_group(&"player", &"register_kill")
+	_count_kill()
 	# take_damage comes from a physics signal: the collider is turned off deferred.
 	collision_shape.set_deferred("disabled", true)
 	_knockback_velocity = Vector2.ZERO
@@ -345,9 +487,32 @@ func _die() -> void:
 
 # --- hooks: what a concrete enemy adds ------------------------------------------
 
+## The kill goes to the player (the "player" group): kill_share of one, toward the level,
+## the adaptation meter and the Rejection. A mini-boss gives its reward its own way.
+func _count_kill() -> void:
+	get_tree().call_group(&"player", &"register_kill", kill_share)
+
+
 ## Hit and still alive or not: a jolt of its own (the flash and the cry are done).
 func _on_hurt() -> void:
 	pass
+
+
+## Asleep (a mini-boss in its lair, a Mushroom passing for a puffball): the first hit on it
+## passes ×sleeper_scale.
+func _asleep() -> bool:
+	return false
+
+
+## The first hit on it asleep landed (before _on_hurt): a stun of its own (sleeper_stun).
+func _on_sleeper_hit() -> void:
+	pass
+
+
+## A hit of `amount` from `from` (INF: every side): how much of it reaches the health.
+## A guard takes the rest itself (and shows it); 0 — no flash, no cry.
+func _absorb(amount: float, _from: Vector2) -> float:
+	return amount
 
 
 ## Pushed (the push is already added to _knockback_velocity).

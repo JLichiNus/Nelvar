@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://dhxt623qc1uf3"
+path="res://.godot/imported/body.png-8dd4d5a2beaecce183013fd542667e0f.image"
+
+[deps]
+
+source_file="res://enemies/shield_bearer/art/body.png"
+dest_files=["res://.godot/imported/body.png-8dd4d5a2beaecce183013fd542667e0f.image"]
+
+[params]
+

@@ -6,6 +6,6 @@ extends Area2D
 var boss: Node
 
 
-func take_damage(amount: float) -> void:
+func take_damage(amount: float, _from: Vector2 = Vector2.INF) -> void:
 	if is_instance_valid(boss):
 		boss.take_damage(amount)

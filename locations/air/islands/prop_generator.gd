@@ -2,9 +2,13 @@ class_name NelvarPropGenerator
 extends RefCounted
 ## Scatters rocks and bushes over each island after the forest. Rocks keep hubs, bridge
 ## routes, the spawn area and passages open just like trunks do; bushes gather at the
-## foot of trees and in the open. Nothing is placed where a tree crown would hide it.
+## foot of trees and in the open. Nothing is placed where a tree crown would hide it. No rock
+## lies in the Sky Jelly's clearing, and round it (LAIR_RING) stand at least LAIR_BUSHES
+## bushes for it to sift through.
 
 const ATTEMPTS_PER_PROP := 40
+const LAIR_RING := Vector2(260.0, 420.0)
+const LAIR_BUSHES := 4
 
 
 func generate(world: NelvarWorldData, forest: NelvarForestData,
@@ -21,7 +25,38 @@ func generate(world: NelvarWorldData, forest: NelvarForestData,
 				trees.append(tree)
 		_place_rocks(island, trees, world, forest_config, config, rng, result)
 		_place_bushes(island, trees, world, forest_config, config, rng, result)
+		if world.jelly_lair != null and world.jelly_lair.island_id == island.id:
+			_lair_bushes(island, trees, world, forest_config, config, rng, result)
 	return result
+
+
+## Bushes round the Sky Jelly's clearing, LAIR_BUSHES at least in LAIR_RING of it.
+func _lair_bushes(island: NelvarWorldData.Island, trees: Array[NelvarForestData.TreeSpec],
+		world: NelvarWorldData, forest_config: NelvarForestConfig, config: NelvarPropConfig,
+		rng: RandomNumberGenerator, result: NelvarPropData) -> void:
+	var clearing := world.jelly_lair.clearing
+	var count := lair_bushes(result, clearing)
+	for attempt in LAIR_BUSHES * ATTEMPTS_PER_PROP * 2:
+		if count >= LAIR_BUSHES:
+			return
+		var radius := rng.randf_range(config.bush_radius.x, config.bush_radius.y)
+		var point := clearing + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(LAIR_RING.x, LAIR_RING.y)
+		if not _bush_fits(point, radius, island, trees, world, forest_config, result):
+			continue
+		var bush := _add(result, NelvarPropData.Kind.BUSH, island, point, radius, rng)
+		bush.palette = rng.randi_range(0, 2)
+		bush.accent = rng.randf() < config.blossom_chance
+		count += 1
+
+
+## Bushes in LAIR_RING of the clearing.
+static func lair_bushes(props: NelvarPropData, clearing: Vector2) -> int:
+	var count := 0
+	for prop in props.props:
+		var distance := prop.position.distance_to(clearing)
+		if prop.kind == NelvarPropData.Kind.BUSH and distance >= LAIR_RING.x and distance <= LAIR_RING.y:
+			count += 1
+	return count
 
 
 func _place_rocks(island: NelvarWorldData.Island, trees: Array[NelvarForestData.TreeSpec],
@@ -98,6 +133,8 @@ func _rock_fits(point: Vector2, radius: float, anchor: NelvarPropData.PropSpec,
 	if point.distance_to(world.spawn_position) < forest_config.spawn_radius + radius:
 		return false
 	if NelvarForestGenerator.in_path(point, radius, island, world, forest_config):
+		return false
+	if NelvarForestGenerator.in_lair(point, radius, world):
 		return false
 	for tree in trees:
 		if point.distance_to(tree.position) < tree.trunk_radius + radius + forest_config.passage_width:

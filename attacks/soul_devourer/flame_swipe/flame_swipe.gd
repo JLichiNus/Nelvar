@@ -5,8 +5,9 @@ extends Node2D
 ## Бьёт сразу, в момент взмаха: всех в секторе REACH x ±HALF_ANGLE от груди, каждого раз,
 ## несмертельный удар даёт полдуши. Удар оглушает (apply_hold на STUN: рывок Бегуна, вдох
 ## Свистуна, прыжок Попрыгуна обрываются), но одного врага — не чаще раза в STUN_GAP; в
-## остальное время он лишь отталкивает. Пузыри Свистуна в секторе не лопаются, а летят
-## обратно, подожжённые (deflect). Потом только догорает
+## остальное время он лишь отталкивает. Мини-боссов не оглушает и не отталкивает — только
+## ранит. Пузыри Свистуна в секторе не лопаются, а летят обратно, подожжённые (deflect).
+## Потом только догорает
 ## картинка: лист flame_swipe_sheet.png (tools/gen_devourer_attacks.py), строка — угол
 ## (24 ракурса) и направление замаха, столбец — кадр. Взмахи чередуют направление. На
 ## каждом задетом враге вспыхивают огненные разрезы когтей (swipe_hit.png), за дугой
@@ -74,6 +75,9 @@ func _hit(devourer: NelvarSoulDevourer, damage: float) -> void:
 	for target in NelvarDevourerHits.touched(world, sector, Transform2D(_aim.angle(), global_position)):
 		if not NelvarDevourerHits.seen(world, global_position, target, mask):
 			continue
+		# Высоко над головой (Небесная медуза на газе): когти не достают.
+		if NelvarDevourerHits.is_overhead(target):
+			continue
 		if target.has_method("deflect"):
 			target.call("deflect", _aim, &"fire")
 			continue
@@ -84,7 +88,9 @@ func _hit(devourer: NelvarSoulDevourer, damage: float) -> void:
 			NelvarFlipbook.play(get_parent(), HIT, HIT_FRAMES, at, 0.32, 2, 0 if _sweep > 0 else 1, false, 13)
 			_embers.burst(at, 10 if killed else 6, Vector2(60.0, 200.0), Vector2(0.2, 0.5),
 				(at - global_position).normalized(), 0.8, 0.35)
-		if killed:
+		# Мини-босса взмах только ранит: и толчок для него — что волна (жук от него
+		# кренится, переворачивается, бросает начатое, падает с воздуха).
+		if killed or NelvarDevourerHits.is_mini_boss(target):
 			continue
 		if target.has_method("apply_hold") and _may_stun(target):
 			target.call("apply_hold", STUN)

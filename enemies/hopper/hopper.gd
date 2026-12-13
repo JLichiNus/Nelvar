@@ -3,6 +3,18 @@ extends NelvarEnemy
 ## Прыгун: шар, который прыгает куда попало. Перед прыжком спрашивает землю
 ## (ground.is_safe_landing) о месте приземления и середине прыжка; сцепление
 ## (ground.grip_at) гасит отброс и даёт проскальзывать при приземлении.
+##
+## Прыгун стихии (сцены в earth/, air/, fire/, ice/) несёт landing — что он оставляет при
+## приземлении (NelvarHopperLanding). Не каждый прыжок: раз в cooldown_min..max секунд,
+## только при игроке ближе player_range и пока таких действий меньше max_active. Такой
+## прыжок выбирается в начале замаха, замах длиннее (effect_windup), и всё это время на
+## месте приземления видна отметка; если прыжок прервался, отметка гаснет без действия.
+## Базовый красный прыгун (без landing) появляется только из консоли и в тестах.
+##
+## На поздних картах (is_late()) после приземления он иногда сразу прыгает ещё раз, вдвое
+## короче (double_jump_*): тусклая отметка второго приземления видна с мига первого, а
+## посидеть между прыжками он успевает. За прыжком стихии и второй оставляет свой след.
+## Отталкивание в прыжке и сидя, сжатие и корни второй прыжок отменяют.
 
 
 enum State { IDLE, JUMPING }
@@ -26,6 +38,23 @@ enum State { IDLE, JUMPING }
 ## while it sits.
 @export var jump_damage: float = 10.0
 
+@export_category("Double jump")
+## On a late map: the chance a landing is followed at once by a second jump…
+@export var double_jump_chance: float = 0.4
+## …after sitting this long (touching it then is safe)…
+@export var double_jump_pause: float = 0.25
+## …this share of a jump's usual length.
+@export var double_jump_reach: float = 0.5
+## How bright the second landing's mark is, of the usual (it is warned of from the first).
+@export var double_mark_alpha: float = 0.5
+
+@export_category("Landing")
+## What it leaves where it lands now and then; null — nothing (the base hopper).
+@export var landing: NelvarHopperLanding
+## The windup before a landing jump: longer, so the mark is seen in time.
+@export var effect_windup: float = 0.3
+@export var effect_windup_scale := Vector2(1.35, 0.68)
+
 @export_category("Visual")
 ## Радиус тела в мировых пикселях; рисуется пиксель-артом по сетке pixel_size.
 @export var body_radius: float = 22.0
@@ -46,6 +75,18 @@ var _is_winding_up := false
 var _jump_time := 0.0
 var _jump_velocity := Vector2.ZERO
 var _visual_tween: Tween
+## Seconds until the next landing jump may come (landing only).
+var _landing_cooldown := 0.0
+## The windup or jump going on is a landing jump; its velocity was chosen at the windup.
+var _landing_jump := false
+## This idle has been asked once whether its jump is a landing jump.
+var _landing_asked := false
+var _planned_velocity := Vector2.ZERO
+var _mark: Node2D
+## The second jump of a double is planned (sitting between the two) or going on.
+var _second_jump := false
+## Pushed during this jump: it comes down without a second.
+var _no_second := false
 
 @onready var shadow_sprite: Sprite2D = $Shadow/Sprite
 @onready var body: Sprite2D = $Visual/Body
@@ -58,12 +99,15 @@ func _ready() -> void:
 	body.scale = texel_scale
 	shadow_sprite.texture = _cached_texture("shadow", _paint_shadow)
 	shadow_sprite.scale = texel_scale
+	if landing != null:
+		_landing_cooldown = randf_range(0.0, landing.cooldown_max)
 	_enter_idle()
 
 
 func _physics_process(delta: float) -> void:
 	if is_dead():
 		return
+	_landing_cooldown -= delta
 
 	if _hold_left > 0.0:
 		_update_hold(delta)
@@ -78,6 +122,7 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	_bounce_off_walls()
 	_settle_knockback(delta, _grip())
+	_follow_mark()
 
 
 ## Сцепление с землёй под врагом: 1 — обычная земля; в прыжке трения нет.
@@ -94,6 +139,8 @@ func is_airborne() -> bool:
 
 # Удержание (R-сжатие): враг замирает сплющенным, не прыгает и не отлетает.
 func _on_hold() -> void:
+	_cancel_landing()
+	_cancel_second()
 	if _state == State.JUMPING:
 		_land()
 	# Замах прерывается: после удержания он проиграется заново.
@@ -132,11 +179,17 @@ func _enter_idle() -> void:
 	_state = State.IDLE
 	contact_damage = 0.0
 	_is_winding_up = false
+	_landing_asked = false
+	_second_jump = false
 	_idle_time_left = randf_range(idle_time_min, idle_time_max)
 
 
 func _update_idle(delta: float) -> void:
 	_idle_time_left -= delta
+	if not _is_winding_up and not _landing_asked and _idle_time_left <= effect_windup:
+		_landing_asked = true
+		if _landing_due() and _plan_jump():
+			_begin_landing_windup()
 	if not _is_winding_up and _idle_time_left <= windup_duration:
 		_is_winding_up = true
 		_restart_visual_tween().tween_property(
@@ -149,33 +202,42 @@ func _update_idle(delta: float) -> void:
 		_start_jump()
 
 
-func _start_jump() -> void:
-	# В корнях не прыгнуть: присел — и снова стоит, рвётся из них.
-	if is_rooted():
-		_restart_visual_tween().tween_property(visual, "scale", Vector2.ONE, landing_recovery)
-		_enter_idle()
-		return
+## Chooses where to jump (_planned_velocity), `reach` of the usual length; false when no
+## way is safe.
+func _plan_jump(reach: float = 1.0) -> bool:
 	var direction := Vector2.from_angle(randf() * TAU)
-	var distance := randf_range(jump_distance_min, jump_distance_max)
+	var distance := randf_range(jump_distance_min, jump_distance_max) * reach
 	if ground != null:
 		# Несколько попыток в разные стороны; если опасно везде — пропускаем прыжок.
 		var found := false
 		for attempt in 8:
-			var landing := global_position + direction * distance
+			var landing_point := global_position + direction * distance
 			var middle := global_position + direction * distance * 0.5
-			if ground.is_safe_landing(landing) and ground.is_safe_landing(middle):
+			if ground.is_safe_landing(landing_point) and ground.is_safe_landing(middle):
 				found = true
 				break
 			direction = direction.rotated(TAU / 8.0 * 3.0)
 		if not found:
-			_restart_visual_tween().tween_property(visual, "scale", Vector2.ONE, landing_recovery)
-			_enter_idle()
-			return
+			return false
+	_planned_velocity = direction * distance / maxf(jump_duration, 0.01)
+	return true
+
+
+func _start_jump() -> void:
+	# В корнях не прыгнуть: присел — и снова стоит, рвётся из них.
+	if is_rooted():
+		_cancel_landing()
+		_cancel_second()
+	if is_rooted() or (not _landing_jump and not _second_jump and not _plan_jump()):
+		_restart_visual_tween().tween_property(visual, "scale", Vector2.ONE, landing_recovery)
+		_enter_idle()
+		return
 	_state = State.JUMPING
 	contact_damage = jump_damage
 	_is_winding_up = false
 	_jump_time = 0.0
-	_jump_velocity = direction * distance / maxf(jump_duration, 0.01)
+	_jump_velocity = _planned_velocity
+	_no_second = false
 
 	var tween := _restart_visual_tween()
 	tween.tween_property(visual, "scale", Vector2(0.85, 1.15), 0.08)
@@ -189,10 +251,26 @@ func _update_jump(delta: float) -> void:
 	visual.position.y = -arc * jump_height
 	shadow.scale = Vector2.ONE * lerpf(1.0, jump_shadow_scale, arc)
 	if progress >= 1.0:
-		_land()
+		_land(true)
 
 
-func _land() -> void:
+## `natural`: the jump has run its course (not cut short by compression): a double may follow.
+func _land(natural: bool = false) -> void:
+	var was_second := _second_jump
+	var leaves_trace := _landing_jump
+	if _second_jump and not _landing_jump and is_instance_valid(_mark):
+		(_mark as NelvarHopperMark).fade_out()
+		_mark = null
+	if _landing_jump:
+		_landing_jump = false
+		_landing_cooldown = randf_range(landing.cooldown_min, landing.cooldown_max)
+		if landing.can_land(self):
+			landing.land(self, ground_point())
+			if is_instance_valid(_mark) and landing.follows():
+				_mark.queue_free()
+			_mark = null
+		else:
+			_drop_mark()
 	# На льду приземление проскальзывает: часть скорости прыжка остаётся.
 	if ground != null:
 		var grip := ground.grip_at(global_position)
@@ -209,6 +287,8 @@ func _land() -> void:
 		landing_recovery
 	).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_enter_idle()
+	if natural and not was_second and not _no_second and is_late() and randf() < double_jump_chance:
+		_begin_second_jump(leaves_trace)
 
 
 func _bounce_off_walls() -> void:
@@ -220,7 +300,31 @@ func _bounce_off_walls() -> void:
 			_knockback_velocity = _knockback_velocity.bounce(normal)
 
 
+func _break_off() -> void:
+	_cancel_landing()
+	_cancel_second()
+
+
+## A push in a jump knocks the double out of it; sitting between the two, it calls off the second.
+func _on_knockback() -> void:
+	if _state == State.JUMPING:
+		_no_second = true
+	elif _second_jump:
+		_cancel_second()
+
+
+func _on_root() -> void:
+	_cancel_second()
+
+
+func _exit_tree() -> void:
+	# Freed without dying (the map or the test world goes): the mark goes too.
+	_cancel_landing()
+	_cancel_second()
+
+
 func _on_death() -> void:
+	_cancel_second()
 	_jump_velocity = Vector2.ZERO
 	contact_damage = 0.0
 	var tween := _restart_visual_tween().set_parallel(true)
@@ -232,6 +336,128 @@ func _on_death() -> void:
 	)
 	tween.tween_property(self, "modulate:a", 0.0, death_duration)
 	tween.chain().tween_callback(queue_free)
+
+
+# --- Landing jumps ------------------------------------------------------------
+
+## The point on the ground under the hopper (its shadow): where what it leaves lies.
+func ground_point() -> Vector2:
+	return global_position + shadow.position
+
+
+## A landing jump is due: it has a landing, its cooldown is over, the player is near and
+## there is room for one more.
+func _landing_due() -> bool:
+	if landing == null or _landing_cooldown > 0.0:
+		return false
+	_seek_player()
+	if not _player_alive():
+		return false
+	if _player.global_position.distance_squared_to(global_position) > landing.player_range * landing.player_range:
+		return false
+	return landing.can_place(self)
+
+
+## The windup of a landing jump: longer and deeper, the mark put down at once.
+func _begin_landing_windup() -> void:
+	_landing_jump = true
+	_is_winding_up = true
+	_idle_time_left = effect_windup
+	_restart_visual_tween().tween_property(visual, "scale", effect_windup_scale, effect_windup) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_mark = landing.mark(self, _landing_forecast(), _time_to_land())
+
+
+## Seconds until a landing jump comes down (the windup left and the flight).
+func _time_to_land() -> float:
+	if _state == State.JUMPING:
+		return maxf(jump_duration - _jump_time, 0.0)
+	return maxf(_idle_time_left, 0.0) + jump_duration
+
+
+## Where it will come down on the ground: its jump and what is left of a push.
+func _landing_forecast() -> Vector2:
+	var time := _time_to_land()
+	var jump := _jump_velocity * time if _state == State.JUMPING else _planned_velocity * jump_duration
+	return ground_point() + jump + _push_reach(time)
+
+
+## How far the push it has now still carries it in `time` (dying down at knockback_friction).
+func _push_reach(time: float) -> Vector2:
+	var speed := _knockback_velocity.length()
+	if speed < 0.01:
+		return Vector2.ZERO
+	var friction := maxf(knockback_friction * _grip(), 1.0)
+	var t := minf(time, speed / friction)
+	return _knockback_velocity / speed * (speed * t - 0.5 * friction * t * t)
+
+
+## The mark keeps to where it will land, after a push or a bounce off a wall.
+func _follow_mark() -> void:
+	if not is_instance_valid(_mark) or not (_landing_jump or _second_jump):
+		return
+	if _landing_jump and not landing.follows():
+		return
+	if _mark.has_method("place"):
+		_mark.call("place", _landing_forecast())
+	else:
+		_mark.global_position = _landing_forecast()
+
+
+# --- Double jump (late maps) --------------------------------------------------
+
+## Just down from a jump: sits double_jump_pause and jumps again, double_jump_reach as far,
+## with a dim mark where it will land. After a landing jump (`trace`) the second leaves
+## the trace too, where there is room for one more. No safe way: no second jump.
+func _begin_second_jump(trace: bool) -> void:
+	if is_rooted() or not _plan_jump(double_jump_reach):
+		return
+	_second_jump = true
+	_landing_asked = true
+	_is_winding_up = true
+	_idle_time_left = double_jump_pause
+	var lead := double_jump_pause + jump_duration
+	if trace and landing != null and landing.can_place(self):
+		_landing_jump = true
+		_mark = landing.mark(self, _landing_forecast(), lead)
+	else:
+		_mark = NelvarHopperMark.spawn(get_parent(), _landing_forecast(), NelvarHopperMark.Style.RING,
+			body_radius, light_color, lead)
+	if is_instance_valid(_mark):
+		_mark.modulate.a = double_mark_alpha
+	_restart_visual_tween().tween_property(visual, "scale", windup_scale, double_jump_pause) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+## The second jump of a double is off (compression, a push while it sits, roots, death):
+## its mark goes. One already in the air flies on.
+func _cancel_second() -> void:
+	if not _second_jump or _state == State.JUMPING:
+		return
+	_second_jump = false
+	if _landing_jump:
+		_cancel_landing()
+	elif is_instance_valid(_mark):
+		(_mark as NelvarHopperMark).fade_out()
+		_mark = null
+	# Sits on for a whole idle, not straight into a jump of its own.
+	if _state == State.IDLE:
+		_enter_idle()
+
+
+## The landing jump broke off: the mark fades, nothing comes, the cooldown starts over.
+func _cancel_landing() -> void:
+	if not _landing_jump:
+		return
+	_landing_jump = false
+	_landing_cooldown = randf_range(landing.cooldown_min, landing.cooldown_max)
+	_drop_mark()
+
+
+func _drop_mark() -> void:
+	if landing != null:
+		landing.cancel(self, _mark)
+	_mark = null
 
 
 func _restart_visual_tween() -> Tween:

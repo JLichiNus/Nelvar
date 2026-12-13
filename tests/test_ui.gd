@@ -39,7 +39,7 @@ func _run() -> void:
 	await process_frame
 	await _check_pause_menu(menu)
 	await _check_console(menu)
-	await _check_leaving(menu)
+	_check_leaving(menu)
 	_player.queue_free()
 	await _check_boss_hud()
 	_check_music()
@@ -222,6 +222,13 @@ func _check_boss_hud() -> void:
 	_check(await _until(refilled), "The bar did not fill up again for the phase")
 	boss.emit_signal("phase_changed", 7)
 	_check(hud.fill.color == Color.BLUE, "A phase past the colours does not keep the last one")
+	var scene_edge: Color = hud.edge.border_color
+	var style = load("res://locations/earth/common/boss_hud_style.tres")
+	hud.set_style(style)
+	var styled: bool = hud.edge.border_color == style.edge_color and hud.pips.burn == style.pip_burn \
+		and hud.title_label.get_theme_color(&"font_color") == style.title_color
+	hud.set_style(null)
+	_check(styled and hud.edge.border_color == scene_edge, "set_style() did not recolour the bar or bring the scene's back")
 	boss.free()
 	hud.free()
 

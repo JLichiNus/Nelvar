@@ -79,11 +79,11 @@ func _gui_input(event: InputEvent) -> void:
 		accept_event()
 
 
-func _step(direction: int, wrap: bool) -> void:
+func _step(direction: int, wraps: bool) -> void:
 	if options.is_empty():
 		return
 	var next := index + direction
-	if wrap:
+	if wraps:
 		next = posmod(next, options.size())
 	next = clampi(next, 0, options.size() - 1)
 	if next == index:

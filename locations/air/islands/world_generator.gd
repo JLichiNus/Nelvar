@@ -1,6 +1,7 @@
 class_name NelvarWorldGenerator
 extends RefCounted
-## Bounded deterministic pipeline: layout -> shores -> bridges -> chunks -> borders.
+## Bounded deterministic pipeline: layout -> shores -> bridges -> chunks -> borders -> the
+## Sky Jelly's lair.
 
 const LAYOUT_ATTEMPTS := 16
 const PLACEMENT_SAMPLES := 180
@@ -9,6 +10,11 @@ const GEOMETRY_EPSILON := 0.01
 ## Exposed edge pieces shorter than this are numerical slivers where a bridge meets a
 ## shore; far narrower than any body, so dropping them leaves no gap to slip through.
 const MIN_BORDER_LENGTH := 0.5
+## The Sky Jelly's clearing: no shore nor bridge side this near its middle, looked for on a
+## grid this fine; its island is wanted this far from the start.
+const LAIR_RADIUS := 240.0
+const LAIR_STEP := 40.0
+const LAIR_FAR := 1400.0
 
 
 func generate(config: NelvarWorldConfig, world_seed: int) -> NelvarWorldData:
@@ -37,9 +43,64 @@ func generate(config: NelvarWorldConfig, world_seed: int) -> NelvarWorldData:
 		_build_borders(data, config)
 		data.spawn_position = data.islands[0].center
 		if data.has_clearance(data.spawn_position, config.character_width):
+			_jelly_lair(data, _rng(world_seed, "lair"))
 			return data
 	push_error("Unable to build a connected map for seed %d." % world_seed)
 	return null
+
+
+## The Sky Jelly's lair: a large island other than the start's, one past LAIR_FAR first (the
+## large islands lie near the middle of the map, ~1050–1300 off as a rule, so mostly none is),
+## then the most bridges away from it, then the farthest; on it the point nearest its middle
+## with LAIR_RADIUS of firm ground all round. None fits: no lair, a warning (no mini-boss then).
+func _jelly_lair(data: NelvarWorldData, rng: RandomNumberGenerator) -> void:
+	var start := data.islands[0]
+	var ranked: Array[Array] = []
+	for island in data.islands:
+		if not island.large or island.id == start.id:
+			continue
+		var distance := island.center.distance_to(data.spawn_position)
+		ranked.append([1 if distance >= LAIR_FAR else 0, _hop_distance(start.id, island.id, data), distance, island])
+	ranked.sort_custom(func(a: Array, b: Array) -> bool:
+		if a[0] != b[0]:
+			return a[0] > b[0]
+		if a[1] != b[1]:
+			return a[1] > b[1]
+		return a[2] > b[2])
+	for entry in ranked:
+		var island: NelvarWorldData.Island = entry[3]
+		var clearing := _clearing(data, island)
+		if not clearing.is_finite():
+			continue
+		var lair := NelvarWorldData.JellyLair.new()
+		lair.island_id = island.id
+		lair.clearing = clearing
+		lair.radius = LAIR_RADIUS
+		lair.appearance_seed = int(rng.randi())
+		data.jelly_lair = lair
+		return
+	push_warning("Islands %d: no room for the Sky Jelly's lair, no mini-boss" % data.world_seed)
+
+
+## The point of the island nearest its middle with LAIR_RADIUS of firm ground round it
+## (a grid of LAIR_STEP), or INF.
+func _clearing(data: NelvarWorldData, island: NelvarWorldData.Island) -> Vector2:
+	var best := Vector2.INF
+	var best_distance := INF
+	var from := (island.bounds.position / LAIR_STEP).ceil() * LAIR_STEP
+	var y := from.y
+	while y <= island.bounds.end.y:
+		var x := from.x
+		while x <= island.bounds.end.x:
+			var point := Vector2(x, y)
+			var distance := point.distance_squared_to(island.center)
+			if distance < best_distance and data.island_at(point) == island.id \
+					and data.nearest_border(point, LAIR_RADIUS) == Vector2.INF:
+				best = point
+				best_distance = distance
+			x += LAIR_STEP
+		y += LAIR_STEP
+	return best
 
 
 func _rng(world_seed: int, stage: String) -> RandomNumberGenerator:
