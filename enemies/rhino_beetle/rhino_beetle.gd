@@ -1,15 +1,14 @@
 class_name NelvarRhinoBeetle
 extends NelvarMiniBoss
 ## Жук-носорог: the thicket's mini-boss (GDD §4.17, ENEMIES.md «Мини-боссы»). A great
-## beetle, a quarter of the screen tall, as fast as a running player and vicious: it presses
+## beetle, a quarter of the screen tall, slower than a walking player but vicious: it presses
 ## in close and attacks almost without a pause. Armoured in front: a hit from its front arc
 ## (armor_arc) passes at armor_scale, with a click of chitin and white sparks off its
 ## pronotum. It turns (turn_rate) slower than a player circling it at a run: that player sees its side.
 ##
 ## 1. In its lair (LAIR) it digs at the roots of its giant, moves on to another root and
 ##    digs again; it is heard off the screen (DigSound). The player near and in sight, a
-##    hit begins the fight (NelvarMiniBoss); an ant of a trail squashed (NelvarThicketMain)
-##    calls it only once the player has met it.
+##    hit begins the fight (NelvarMiniBoss). A squashed ant does not call it.
 ## 2. In the fight (FIGHT) it keeps keep_range and picks, in this order: the ram (the player
 ##    close in front), the clods back (the player behind it too long), the flight (phase 2,
 ##    the player far), the toss (the player at range in front). attack_gap between two.
@@ -44,7 +43,7 @@ const STEER_ANGLES: Array[float] = [0.0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3, 1.9, -
 const HURTBOX_LIFT := 18.0
 ## The walk: WALK_FRAMES poses (OPEN_* in the second phase), WALK_FPS a second.
 const WALK_FRAMES := 6
-const WALK_FPS := 12.0
+const WALK_FPS := 8.0
 ## Standing it breathes: IDLE_0..2 and back (OPEN_IDLE_* in the second phase).
 const BREATH: Array[int] = [0, 1, 2, 1]
 const BREATH_FPS := 2.6
@@ -72,75 +71,75 @@ enum Pose { WALK_0, WALK_1, WALK_2, WALK_3, WALK_4, WALK_5, OPEN_0, OPEN_1, OPEN
 @export_category("Armor")
 ## Degrees either side of `facing` the armour covers, and what passes through it.
 @export var armor_arc: float = 60.0
-@export var armor_scale: float = 0.2
+@export var armor_scale: float = 0.35
 @export var flipped_scale: float = 1.5
 
 @export_category("Movement")
-@export var walk_speed: float = 330.0
-@export var walk_speed_2: float = 420.0
-@export var turn_rate: float = 3.0
-@export var turn_rate_2: float = 3.5
-@export var acceleration: float = 1400.0
+@export var walk_speed: float = 220.0
+@export var walk_speed_2: float = 280.0
+@export var turn_rate: float = 2.0
+@export var turn_rate_2: float = 2.33
+@export var acceleration: float = 620.0
 @export var keep_range := Vector2(110.0, 240.0)
 ## A step ahead must be this clear (its body's width) or it goes round.
 @export var step_probe: float = 90.0
 ## No closer to the player in this long (and unhurt): it flies to them.
-@export var unreachable_time: float = 6.0
-@export var attack_gap: float = 0.2
+@export var unreachable_time: float = 9.0
+@export var attack_gap: float = 0.3
 
 @export_category("Toss")
 @export var toss_range := Vector2(220.0, 520.0)
 @export var toss_arc: float = 45.0
-@export var toss_cooldown := Vector2(1.2, 1.8)
-@export var dig_time: float = 0.9
-@export var aim_lock_time: float = 0.3
-@export var toss_flight: float = 0.8
+@export var toss_cooldown := Vector2(1.8, 2.7)
+@export var dig_time: float = 1.35
+@export var aim_lock_time: float = 0.45
+@export var toss_flight: float = 1.2
 @export var toss_height: float = 140.0
 @export var toss_lead: float = 0.3
 @export var pebble_spacing: float = 80.0
 @export var pebbles: int = 5
 @export var pebbles_2: int = 8
 @export var pebble_radius: float = 28.0
-@export var pebble_damage: float = 30.0
+@export var pebble_damage: float = 26.0
 @export var acorn_reach: float = 90.0
 @export var acorn_radius: float = 46.0
-@export var acorn_damage: float = 45.0
-@export var clod_enemy_damage: float = 20.0
-@export var toss_hold: float = 0.5
+@export var acorn_damage: float = 39.0
+@export var clod_enemy_damage: float = 17.0
+@export var toss_hold: float = 0.75
 
 @export_category("Ram")
 @export var ram_range: float = 170.0
 @export var ram_arc: float = 35.0
-@export var ram_cooldown: float = 1.0
-@export var backstep_time: float = 0.35
+@export var ram_cooldown: float = 1.5
+@export var backstep_time: float = 0.53
 @export var backstep_distance: float = 20.0
-@export var ram_lock_time: float = 0.15
+@export var ram_lock_time: float = 0.23
 @export var ram_distance: float = 220.0
-@export var ram_speed: float = 950.0
+@export var ram_speed: float = 633.0
 @export var ram_length: float = 240.0
 @export var ram_width: float = 100.0
 ## The strip stops this short of a trunk.
 @export var ram_gap: float = 6.0
-@export var ram_damage: float = 50.0
-@export var ram_enemy_damage: float = 30.0
+@export var ram_damage: float = 43.0
+@export var ram_enemy_damage: float = 26.0
 @export var ram_enemy_push: float = 420.0
-@export var recover_time: float = 0.35
-@export var stuck_time: float = 1.5
+@export var recover_time: float = 0.53
+@export var stuck_time: float = 2.25
 
 @export_category("Kick")
 ## The player's angle off `facing` counted as behind (degrees), how near, how long.
 @export var behind_angle: float = 130.0
 @export var kick_reach: float = 170.0
-@export var kick_delay: float = 0.35
+@export var kick_delay: float = 0.53
 ## Degrees inside behind_angle a player already behind still counts as behind (it turns).
 @export var behind_hold: float = 30.0
-@export var kick_cooldown: float = 1.2
-@export var kick_windup: float = 0.6
-@export var kick_lock_time: float = 0.2
+@export var kick_cooldown: float = 1.8
+@export var kick_windup: float = 0.9
+@export var kick_lock_time: float = 0.3
 @export var kick_radius: float = 180.0
 @export var kick_half_angle: float = 35.0
-@export var kick_damage: float = 25.0
-@export var kick_enemy_damage: float = 10.0
+@export var kick_damage: float = 22.0
+@export var kick_enemy_damage: float = 9.0
 
 @export_category("Tilt")
 ## Pushes, compression and acorns can tilt it and throw it on its back; off, they cannot,
@@ -151,39 +150,39 @@ enum Pose { WALK_0, WALK_1, WALK_2, WALK_3, WALK_4, WALK_5, OPEN_0, OPEN_1, OPEN
 @export var tilt_per_wave: float = 70.0
 @export var wave_force: float = 550.0
 @export var tilt_full: float = 100.0
-@export var tilt_rest: float = 2.0
-@export var tilt_decay: float = 15.0
+@export var tilt_rest: float = 3.0
+@export var tilt_decay: float = 10.0
 @export var acorn_tilt: float = 40.0
 ## Degrees off `facing` that count as its side.
 @export var side_arc := Vector2(50.0, 130.0)
-@export var flipped_time: float = 2.0
-@export var roll_time: float = 0.6
-@export var steady_time: float = 4.0
+@export var flipped_time: float = 3.0
+@export var roll_time: float = 0.9
+@export var steady_time: float = 6.0
 
 @export_category("Flight")
 @export var flight_range := Vector2(250.0, 650.0)
-@export var flight_cooldown := Vector2(3.5, 5.0)
+@export var flight_cooldown := Vector2(5.25, 7.5)
 ## Since the last flight, before it flies after a player it cannot walk to.
-@export var flight_retry: float = 1.5
-@export var takeoff_time: float = 0.5
-@export var flight_time_max: float = 1.2
-@export var flight_speed: float = 750.0
+@export var flight_retry: float = 2.25
+@export var takeoff_time: float = 0.75
+@export var flight_time_max: float = 1.8
+@export var flight_speed: float = 500.0
 @export var flight_height: float = 90.0
 @export var landing_radius: float = 100.0
-@export var landing_follow: float = 260.0
-@export var landing_lock_time: float = 0.5
-@export var landing_damage: float = 50.0
-@export var landing_enemy_damage: float = 30.0
+@export var landing_follow: float = 173.0
+@export var landing_lock_time: float = 0.75
+@export var landing_damage: float = 43.0
+@export var landing_enemy_damage: float = 26.0
 @export var landing_push: float = 380.0
-@export var landed_time: float = 0.6
+@export var landed_time: float = 0.9
 ## Dropped from the air onto its back: what the fall takes of its health.
 @export var drop_damage: float = 100.0
-@export var roar_time: float = 1.2
+@export var roar_time: float = 1.8
 
 @export_category("Lair")
 ## Digs this long at a root, then walks to another one.
-@export var lair_dig := Vector2(5.0, 9.0)
-@export var lair_walk_speed: float = 40.0
+@export var lair_dig := Vector2(7.5, 13.5)
+@export var lair_walk_speed: float = 27.0
 
 @export_category("Visual")
 @export_range(1, 8, 1) var pixel_size: int = 3
@@ -376,7 +375,7 @@ func _ready() -> void:
 	_stars.dark = mark_dark
 	_stars.position = Vector2(0.0, -30.0 * pixel_size * 0.5)
 	visual.add_child(_stars)
-	_toss_cooldown_left = randf_range(0.8, 1.6)
+	_toss_cooldown_left = randf_range(1.2, 2.4)
 	_enter(State.LAIR, randf_range(lair_dig.x, lair_dig.y))
 	NelvarRhinoBeetleArt.warm(_look)
 	_place_hurtbox()
@@ -600,7 +599,16 @@ func apply_knockback(force: Vector2) -> void:
 	super(force)
 
 
-func _pushed(from: Vector2, strength: float) -> void:
+## The Air Wanderer's wave: as a push, but from the front or behind it breaks off nothing.
+func wind_push(force: Vector2) -> void:
+	if is_dead():
+		return
+	if force.length() > 1.0:
+		_pushed(global_position - force.normalized() * 80.0, force.length(), false)
+	super(force)
+
+
+func _pushed(from: Vector2, strength: float, disrupts := true) -> void:
 	begin_fight()
 	if _state == State.TAKEOFF or _state == State.FLIGHT:
 		_knock_down()
@@ -609,7 +617,7 @@ func _pushed(from: Vector2, strength: float) -> void:
 		return
 	if flippable and _quarter(from) == 1:
 		_add_tilt(minf(tilt_per_wave * strength / maxf(wave_force, 1.0), tilt_per_wave), _tip_from(from))
-	else:
+	elif disrupts:
 		_disrupt()
 
 
@@ -622,7 +630,7 @@ func _on_hold() -> void:
 		return
 	if is_flipped():
 		return
-	var from := _player.global_position if _player_alive() else global_position + facing() * 100.0
+	var from := _hold_from()
 	var side := flippable and _quarter(from) == 1
 	if side and _steady_left <= 0.0:
 		_tilt_side = _tip_from(from)
@@ -633,6 +641,26 @@ func _on_hold() -> void:
 	_cancel_attack()
 	if _state != State.ROAR:
 		_back_to_fight()
+
+
+## The Air Wanderer's compression: it drops it out of the air and from the side throws it on
+## its back, but neither holds it nor breaks off anything else.
+func wind_hold(_duration: float) -> void:
+	if is_dead():
+		return
+	begin_fight()
+	if _state == State.TAKEOFF or _state == State.FLIGHT:
+		_knock_down()
+		return
+	var from := _hold_from()
+	if flippable and _quarter(from) == 1 and not is_flipped() and _steady_left <= 0.0:
+		_tilt_side = _tip_from(from)
+		_flip()
+
+
+## Where compression squeezes it from: the player.
+func _hold_from() -> Vector2:
+	return _player.global_position if _player_alive() else global_position + facing() * 100.0
 
 
 ## An acorn from the oaks struck it (NelvarFalling): from the side it tilts it.
@@ -788,7 +816,7 @@ func _update_lair(delta: float) -> void:
 func _on_fight_begun() -> void:
 	_fade_out(dig_sound, 0.3)
 	_lair_walking = false
-	_gap_left = maxf(_gap_left, 0.4)
+	_gap_left = maxf(_gap_left, 0.6)
 	_no_reach_time = 0.0
 	_best_distance = INF
 	if _state == State.LAIR:
@@ -1211,7 +1239,7 @@ func in_kick_cone(point: Vector2, radius: float) -> bool:
 
 
 func _kick_back() -> void:
-	_enter(State.KICK, 0.3)
+	_enter(State.KICK, 0.45)
 	_kick_cooldown_left = kick_cooldown
 	_kick_mark.strike()
 	NelvarOneShotSound.play(get_parent(), toss_stream, global_position, -3.0, 0.8, 0.0)
@@ -1283,7 +1311,7 @@ func _update_takeoff(delta: float) -> void:
 func _fly() -> void:
 	_flight_from = global_position
 	_land_at = _landing_goal()
-	_flight_time = clampf(_flight_from.distance_to(_land_at) / maxf(flight_speed, 1.0), 0.7, flight_time_max)
+	_flight_time = clampf(_flight_from.distance_to(_land_at) / maxf(flight_speed, 1.0), 1.05, flight_time_max)
 	_enter(State.FLIGHT, _flight_time)
 	_landing_mark.ringed = _flight_attack
 	_landing_mark.aim(_land_at, 0.0, false)

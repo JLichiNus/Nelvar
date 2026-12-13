@@ -9,8 +9,8 @@ extends Node2D
 ## попаданий холод спадает: через DECAY_DELAY — на DECAY в секунду. Последний холод сошёл —
 ## узел уходит.
 ##
-## Единственного холод только замедляет: на полном холоде он идёт вдвое медленнее, но не
-## замерзает; «заморозка» Айсберга держит его на полном холоде.
+## Единственного и мини-боссов холод только замедляет: на полном холоде они идут вдвое
+## медленнее, но не замерзают; «заморозка» Айсберга держит их на полном холоде.
 ##
 ## Видно на самом враге: он синеет с холодом, вокруг него иней; замёрзший — в глыбе льда.
 ## Шкал нет. Время — кадры физики: на паузе холод стоит.
@@ -97,8 +97,9 @@ func frozen_left() -> float:
 	return maxf(_frozen_until - _now(), 0.0)
 
 
+## The Only One or a mini-boss: slowed, never frozen.
 func is_boss() -> bool:
-	return _host is NelvarTheOne
+	return _host is NelvarTheOne or _host is NelvarMiniBoss
 
 
 ## Cold `value` (0..1 of full); full cold freezes it for `freeze_time` seconds. Nothing

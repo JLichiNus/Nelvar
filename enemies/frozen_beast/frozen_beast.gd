@@ -84,6 +84,10 @@ enum Pose { STAND, STAND_1, STAND_2, STAND_3, FROZEN, STIR, BURST, RUN_0, RUN_1,
 	TOSSED, ROAR, DIG_0, DIG_1, HALF, DEATH_0, DEATH_1, DEATH_2 }
 
 @export_category("Body")
+## Its own clock against the world's: every move, wind-up, pause and cooldown of it runs this
+## fast (0.8: all 1.25× slower). The ways it goes stay the same, only slower: speeds, brakes
+## and times all scale together (velocity × tempo at move_and_slide, delta × tempo for the rest).
+@export var tempo: float = 1.0 / 1.25
 @export var body_radius: float = 44.0
 @export var hurtbox_length: float = 168.0
 @export var hurtbox_radius: float = 46.0
@@ -561,10 +565,11 @@ func _exit_tree() -> void:
 	NelvarFrozenBeastArt.stop_warming()
 
 
-func _physics_process(delta: float) -> void:
+func _physics_process(real_delta: float) -> void:
 	if is_dead():
 		return
-	_update_boss(delta)
+	_update_boss(real_delta)
+	var delta := real_delta * tempo
 	_ram_cooldown_left -= delta
 	_swipe_cooldown_left -= delta
 	_dig_cooldown_left -= delta
@@ -574,7 +579,7 @@ func _physics_process(delta: float) -> void:
 	_wary_left -= delta
 	if _hold_left > 0.0:
 		_vel = Vector2.ZERO
-		if _count_hold(delta):
+		if _count_hold(real_delta):
 			_released()
 		_place_hurtbox()
 		return
@@ -641,9 +646,10 @@ func _physics_process(delta: float) -> void:
 	_place_hurtbox()
 
 
-func _process(delta: float) -> void:
+func _process(real_delta: float) -> void:
 	if is_dead():
 		return
+	var delta := real_delta * tempo
 	_anim_time += delta
 	_swipe_pose_left -= delta
 	_update_look(delta)
@@ -901,7 +907,7 @@ func _update_swim(delta: float) -> void:
 	_turn_toward(to.angle(), 2.0, delta)
 	var before := global_position
 	_vel = to.normalized() * swim_speed
-	velocity = _vel
+	velocity = _vel * tempo
 	move_and_slide()
 	_swim_stuck = _swim_stuck + delta if before.distance_to(global_position) < swim_speed * delta * 0.3 else 0.0
 	if _swim_stuck > 2.0:
@@ -954,6 +960,24 @@ func _on_boss_hurt() -> void:
 ## A push: on snow and stone it hardly moves, on ice it slides on (and may crash). It breaks
 ## off its brace (then it is steady a while), not its swipe. Under the floor it tears it out.
 func apply_knockback(force: Vector2) -> void:
+	_push(force, true)
+
+
+## The Air Wanderer's wave: as a push (under the floor it tears it out), but its brace goes on.
+func wind_push(force: Vector2) -> void:
+	_push(force, false)
+
+
+## The Air Wanderer's compression: under the floor it tears it out; else it neither holds it
+## nor breaks anything off.
+func wind_hold(_duration: float) -> void:
+	if is_dead():
+		return
+	begin_fight()
+	_pull_out()
+
+
+func _push(force: Vector2, breaks: bool) -> void:
 	if is_dead():
 		return
 	if _state == State.TUNNEL:
@@ -970,7 +994,7 @@ func apply_knockback(force: Vector2) -> void:
 	if hold < 0.5:
 		_drift_left = drift_time
 	_kick(Vector2(0.04, -0.03))
-	if _state == State.BRACE and _steady_left <= 0.0:
+	if breaks and _state == State.BRACE and _steady_left <= 0.0:
 		_ram_cooldown_left = _ram_pause()
 		_cancel_attack()
 		_steady_left = steady_time
@@ -1165,7 +1189,7 @@ func _burst() -> void:
 		_dust.emit(edge + way * randf_range(0.0, 30.0), way * randf_range(80.0, 260.0) + Vector2(0.0, -60.0),
 			slab_light if i % 3 == 0 else crumb_color, randf_range(0.4, 0.9), 1 + i % 2, 200.0)
 	broke_out.emit()
-	create_tween().tween_property(tint, "modulate", Color.WHITE, burst_time)
+	create_tween().tween_property(tint, "modulate", Color.WHITE, burst_time / tempo)
 
 
 func _update_burst() -> void:
@@ -1285,9 +1309,9 @@ func _move() -> bool:
 		velocity = Vector2.ZERO
 		return false
 	var before := _vel
-	velocity = _vel
+	velocity = _vel * tempo
 	move_and_slide()
-	_vel = velocity
+	_vel = velocity / tempo
 	var armed := _state == State.RAM or _state == State.SKID or _drift_left > 0.0
 	for i in get_slide_collision_count():
 		var hit := get_slide_collision(i)

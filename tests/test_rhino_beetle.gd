@@ -1,6 +1,6 @@
 extends "res://tests/support/enemy_test.gd"
 ## The Rhino Beetle, the thicket's mini-boss: its art (every pose and direction paints, each
-## different), its health growing with the map's number, the armour (×0.2 from the front,
+## different), its health growing with the map's number, the armour (×0.35 from the front,
 ## whole from behind, a shot into its rear lands), the second phase at half health (a roar,
 ## 5 pebbles); the toss (the marks show long before the blow, the player on a locked mark
 ## is hurt, one who stepped off is not; an acorn by its horn goes up as one big clod and
@@ -114,14 +114,14 @@ func _check_art() -> void:
 	_check(empty == 0 and seen.size() == count, "Art: %d empty, %d unique of %d" % [empty, seen.size(), count])
 
 
-## 8000 on the first map, 35% more for each map before it.
+## 2400 on the first map, 15% more for each map before it.
 func _check_health() -> void:
 	_fresh_world()
 	var beetle := RHINO_SCENE.instantiate() as NelvarRhinoBeetle
 	beetle.location_number = 3
 	_world.add_child(beetle)
-	_check(is_equal_approx(beetle.max_health, 13600.0) and is_equal_approx(beetle.health, 13600.0),
-		"Health on the third map: %.0f, not 13600" % beetle.max_health)
+	_check(is_equal_approx(beetle.max_health, 3120.0) and is_equal_approx(beetle.health, 3120.0),
+		"Health on the third map: %.0f, not 3120" % beetle.max_health)
 
 
 func _check_armor() -> void:
@@ -129,7 +129,7 @@ func _check_armor() -> void:
 	var beetle: NelvarRhinoBeetle = made[1]
 	var before := beetle.health
 	beetle.take_damage(100.0, Vector2(300, 0))
-	_check(is_equal_approx(before - beetle.health, 20.0), "A shot into its front took %.0f of 100" % (before - beetle.health))
+	_check(is_equal_approx(before - beetle.health, 35.0), "A shot into its front took %.0f of 100" % (before - beetle.health))
 	before = beetle.health
 	beetle.take_damage(100.0, Vector2(-300, 0))
 	_check(is_equal_approx(before - beetle.health, 100.0), "A shot into its back took %.0f of 100" % (before - beetle.health))

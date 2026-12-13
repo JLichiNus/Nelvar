@@ -36,8 +36,7 @@ const BOSS_HUD_STYLE := preload("res://locations/earth/common/boss_hud_style.tre
 ## The meter stopped at the cap while the Rhino Beetle lives.
 const HINT_CAP := "Чаща держится за своего хозяина"
 ## An ant of a trail squashed underfoot: the enemy ants rage this long (NelvarAnt.enrage_all()),
-## a column of them comes for the player at most once in this long, and the Rhino Beetle
-## leaves its lair for the player.
+## and a column of them comes for the player at most once in this long.
 const ANT_RAGE_TIME := 15.0
 const ANT_RAGE_COLUMN_GAP := 20.0
 const ANT_SCENE := preload("res://enemies/ants/ant.tscn")
@@ -221,13 +220,10 @@ func _beetle() -> void:
 
 
 ## An ant of a trail squashed: the forest takes revenge. Every enemy ant rages and a column
-## of enraged ants comes; the Rhino Beetle comes for the player wherever they are, but only
-## once the player has met it (came to its lair or hit it): before that it keeps digging.
+## of enraged ants comes. The Rhino Beetle does not care.
 func _on_ant_squashed(_at: Vector2) -> void:
 	if visit.preview:
 		return
-	if is_instance_valid(beetle) and beetle.is_inside_tree() and not beetle.is_dead() and beetle.met():
-		beetle.begin_fight()
 	if _rage_column_ready and enemy_spawner != null:
 		for kind in enemy_spawner.enemy_kinds:
 			if kind.scene == ANT_SCENE:

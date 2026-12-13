@@ -870,7 +870,10 @@ from the first map; with every kind held back nothing comes.
   are drawn live (`BubbleView`). `/spawn jelly`.
 - **Огненный гигант** (`enemies/fire_giant/`, `NelvarFireGiant`, the volcano's mini-boss) — a
   circle of 56 on the World and Edges mask (layer 0) and a round hurtbox of 80 lifted
-  `HURTBOX_LIFT`. `heat` (0–`heat_max`) is spent by its attacks (`wave_heat`, `fist_heat`,
+  `HURTBOX_LIFT`. Its attacks run on their own clock: `attack_tempo` (1/1.4) scales the attack
+  cooldowns, `_gap_left` and, in the states of `_attacking()` (windups, holds, the fists
+  stuck), the delta of `_physics_process`, so their marks (`_progress()`) fill 1.4× slower; the
+  walk, the wave's roll, the projectiles and the leap keep real time. `heat` (0–`heat_max`) is spent by its attacks (`wave_heat`, `fist_heat`,
   `throw_heat`) and by damage (`hurt_heat` per `hurt_share` of its health, in
   `_on_boss_hurt`); at 0 it goes `COOLING → COOLED` (×`cooled_scale` in `_absorb`) and
   stands where it is for `cooled_time` (`_cooled_left`, held by the hold), turning to the
@@ -880,17 +883,14 @@ from the first map; with every kind held back nothing comes.
   until it is on firm ground again. States also `HEAP`/`SCOOP`/`WAKE` (the lair;
   `_asleep()` on the heap), `FIGHT` (`_update_fight` picks fists, wave,
   volley, throw, pull, leap), `FISTS_UP → FISTS_STUCK` (`NelvarFistMark`, two circles of
-  `fist_hot_radius` while hot; hot, a row of `fist_combo` blows: `_slam` sets `_fist_again`,
-  `FISTS_STUCK` lasts `fist_recover` and `_fists_again` raises them anew; only the last
-  blow sticks, spends heat and opens cracks),
+  `fist_hot_radius` while hot; one blow: `_slam` sticks the fists for `fist_stuck`, spends
+  heat),
   `VOLLEY_WINDUP → VOLLEY` (`_volley`: a fan of `NelvarGiantShard`, `giant_shard.gd`, plain
   Node2Ds with a fixed `NelvarLandingMark`; landing they hurt and leave blots in the group
   `giant_shards`),
   `WAVE_SETUP → WAVE_WINDUP → WAVE` (it stands so that the drop is behind the player;
   `NelvarWaveMark`, a `NelvarRamMark` with a thread mode; `NelvarPlayer.shove` along it),
-  `THROW_WINDUP → THROW`, `PULL`, `ERUPT` (phase 2: it wades, `_wades()`, and its fists open
-  cracks with `NelvarLavaSplashes.add_crack`, `NelvarCrackMark` before them, and a ring of
-  shock, `_start_ring`/`_update_ring`, drawn by `NelvarShockMark`),
+  `THROW_WINDUP → THROW`, `PULL`, `ERUPT` (phase 2: it wades, `_wades()`),
   `LEAP_CROUCH → LEAP → LEAP_LAND` (after `unreachable_time`, a ringed `NelvarLandingMark`,
   only onto firm ground, `is_firm_drop`). `fall()` never hurts it: off the edge it is put
   on the nearest shore, in lava it wades out. Its walk leaves blots (`_update_steps`, the
@@ -912,7 +912,11 @@ from the first map; with every kind held back nothing comes.
 - **Вмёрзший** (`enemies/frozen_beast/`, `NelvarFrozenBeast`, the ice cave's mini-boss) — a
   circle of 44 on the World and Edges mask (layer 0) and a capsule hurtbox (168 × 46) along
   its 16-way facing; asleep, a circle of `wall_hurtbox_radius` on its face (`lair_edge()`),
-  under the floor one of `mound_radius`. Its own velocity `_vel` changes by the floor's
+  under the floor one of `mound_radius`. It runs on its own clock: `tempo` (1/1.25) scales the
+  delta of `_physics_process` and `_process` (all its timers, cooldowns, animation) and
+  `_vel` at `move_and_slide` (`velocity = _vel * tempo`), so its paths stay as predicted and
+  only take 1.25× longer; compression (`_count_hold`) and the boss bar keep real time.
+  Its own velocity `_vel` changes by the floor's
   grip (`_hold_at`: 0 on ice, 1 on snow and stone, from `grip_at`; `_accel_at`, `_decel_at`,
   `_turn_at`); `_move()` reports a crash into World faster than `crash_speed` while it runs,
   skids or drifts after a push on ice (`_drift_left`) → `STUN` (×`stun_scale`) and a slab

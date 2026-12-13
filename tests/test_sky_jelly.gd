@@ -152,7 +152,7 @@ func _check_health() -> void:
 	var jelly := JELLY_SCENE.instantiate() as NelvarSkyJelly
 	jelly.location_number = 1
 	_world.add_child(jelly)
-	_check(is_equal_approx(jelly.max_health, 4500.0), "Health on the first map: %.0f, not 4500" % jelly.max_health)
+	_check(is_equal_approx(jelly.max_health, 1700.0), "Health on the first map: %.0f, not 1700" % jelly.max_health)
 
 
 func _check_touch() -> void:

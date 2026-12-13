@@ -5,7 +5,7 @@ extends Node2D
 ## (NelvarEnemy.apply_root: не ходят и не делают атак с перемещением, но атакуют с места)
 ## и раз в TICK получают урон. Враг, зашедший в ряд позже, тоже схвачен. Ряд стоит
 ## lifetime секунд и увядает; ряд один: новый заменяет старый (wither()); с картой уходит и он. Единственного корни не держат и не
-## ранят.
+## ранят; мини-босса (он слишком велик для них) не держат и не оплетают, но ранят.
 ##
 ## Корни, задевшие трещину Разлома (GDD §2.4.2), прорастают и вдоль неё (spread()): эти
 ## побеги — часть ряда, держат и ранят так же и увядают вместе с ним.
@@ -186,11 +186,13 @@ func _physics_process(delta: float) -> void:
 		var enemy := node as NelvarEnemy
 		if not covers(enemy.global_position):
 			continue
-		enemy.apply_root(HOLD)
+		var boss := enemy is NelvarMiniBoss
+		if not boss:
+			enemy.apply_root(HOLD)
 		var id := enemy.get_instance_id()
 		seen[id] = true
 		if not _held.has(id):
-			_catch(enemy)
+			_catch(enemy, not boss)
 	# Ушли из ряда, умерли или исчезли — кольца долой.
 	for id: int in _held.keys():
 		var entry: Array = _held[id]
@@ -205,7 +207,11 @@ func _physics_process(delta: float) -> void:
 		_hurt_held()
 
 
-func _catch(enemy: NelvarEnemy) -> void:
+## In the row: hurt every TICK; `gripped` — held, with the rings on its feet.
+func _catch(enemy: NelvarEnemy, gripped: bool) -> void:
+	if not gripped:
+		_held[enemy.get_instance_id()] = [enemy, null, 0.0]
+		return
 	var grip := Sprite2D.new()
 	grip.texture = GRIP
 	grip.hframes = FRAMES
@@ -242,7 +248,7 @@ func _process(delta: float) -> void:
 		var column := mini(int(since / 0.25 * 4.0), 3) if since < 0.25 else loop
 		sprite.frame_coords = Vector2i(column, sprite.frame_coords.y)
 	for entry: Array in _held.values():
-		var grip: Sprite2D = entry[1]
+		var grip := entry[1] as Sprite2D
 		if not is_instance_valid(grip):
 			continue
 		entry[2] += delta

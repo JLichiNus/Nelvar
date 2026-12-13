@@ -980,6 +980,17 @@ func _on_knockback() -> void:
 		_back_to_fight()
 
 
+## The Air Wanderer's wave: it carries it off like any push (carrying, it holds on), but
+## breaks off nothing. Its compression (base wind_hold()) only hurts it: it takes it only
+## deflated, when there is no grab to let go.
+func wind_push(force: Vector2) -> void:
+	if is_dead() or _state == State.CARRY:
+		return
+	begin_fight()
+	super(force)
+	_kick(Vector2(0.05, -0.04))
+
+
 ## Compression (only deflated) holds it where it lies: its attack is broken off, the player let go.
 func _on_hold() -> void:
 	begin_fight()
