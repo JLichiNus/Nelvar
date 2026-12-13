@@ -114,14 +114,14 @@ func _check_art() -> void:
 	_check(empty == 0 and seen.size() == count, "Art: %d empty, %d unique of %d" % [empty, seen.size(), count])
 
 
-## 2600 on the first map, 15% more for each map before it.
+## 2400 on the first map, 15% more for each map before it.
 func _check_health() -> void:
 	_fresh_world()
 	var beetle := RHINO_SCENE.instantiate() as NelvarRhinoBeetle
 	beetle.location_number = 3
 	_world.add_child(beetle)
-	_check(is_equal_approx(beetle.max_health, 3380.0) and is_equal_approx(beetle.health, 3380.0),
-		"Health on the third map: %.0f, not 3380" % beetle.max_health)
+	_check(is_equal_approx(beetle.max_health, 3120.0) and is_equal_approx(beetle.health, 3120.0),
+		"Health on the third map: %.0f, not 3120" % beetle.max_health)
 
 
 func _check_armor() -> void:
