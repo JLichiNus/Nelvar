@@ -188,6 +188,14 @@ func _check_player(player: NelvarPlayer) -> void:
 	_run_ok("cooldowns off")
 	_check(player.no_cooldowns, "cooldowns off")
 	_run_ok("cooldowns on")
+	_run_ok("zoom on")
+	_check(player.free_zoom, "zoom on")
+	for i in 40:
+		player.adjust_zoom(0.8)
+	_check(player.camera.zoom.x < player.zoom_min, "free zoom stops at zoom_min")
+	_run_ok("zoom")
+	_check(not player.free_zoom and is_equal_approx(player.camera.zoom.x, player.zoom_min),
+		"zoom does not toggle or keeps the free zoom")
 	_run_ok("tp 300 200")
 	_check(player.global_position.is_equal_approx(Vector2(300, 200)), "tp to a point")
 	_run_ok("timescale 2")

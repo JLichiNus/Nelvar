@@ -50,8 +50,8 @@ func generate(config: NelvarWorldConfig, world_seed: int) -> NelvarWorldData:
 
 
 ## The Sky Jelly's lair: a large island other than the start's, one past LAIR_FAR first (the
-## large islands lie near the middle of the map, ~1050–1300 off as a rule, so mostly none is),
-## then the most bridges away from it, then the farthest; on it the point nearest its middle
+## large islands lie ~1900–2200 off as a rule, so nearly all are), then the most bridges away
+## from it, then the farthest; on it the point nearest its middle
 ## with LAIR_RADIUS of firm ground all round. None fits: no lair, a warning (no mini-boss then).
 func _jelly_lair(data: NelvarWorldData, rng: RandomNumberGenerator) -> void:
 	var start := data.islands[0]

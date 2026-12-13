@@ -76,7 +76,8 @@ func _check_world(data: NelvarWorldData, config: NelvarWorldConfig) -> void:
 		if island.large:
 			large += 1
 	var small := data.islands.size() - large
-	_check(large >= 2 and large <= 3 and small >= 6 and small <= 7,
+	_check(large >= config.large_count_min and large <= config.large_count_max
+		and small >= config.small_count_min and small <= config.small_count_max,
 		context + "incorrect island counts")
 	var reached := {0: true}
 	for iteration in data.islands.size():

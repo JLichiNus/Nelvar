@@ -88,6 +88,7 @@ func register() -> void:
 	_tree.add(_hp())
 	_tree.add(_god())
 	_tree.add(_cooldowns())
+	_tree.add(_zoom())
 	_tree.add(_level())
 	_tree.add(_spawn())
 	_tree.add(_kill())
@@ -434,6 +435,21 @@ func _cooldowns() -> NelvarConsoleNode:
 		N.literal("off", "без перезарядки").runs(func(_a: Dictionary) -> void: set_free.call(true)),
 		N.literal("on", "обычная перезарядка").runs(func(_a: Dictionary) -> void: set_free.call(false)),
 	])
+
+
+func _zoom() -> NelvarConsoleNode:
+	var set_free := func(on: bool) -> void:
+		var player := _player()
+		if player == null:
+			return
+		player.free_zoom = on
+		_tree.good("Свободный зум %s." % ("включён" if on else "выключен"))
+	return N.literal("zoom", "бесконечное приближение/отдаление: переключить").runs(func(_a: Dictionary) -> void:
+		var player := _player()
+		if player != null:
+			set_free.call(not player.free_zoom)
+	).then(N.literal("on").runs(func(_a: Dictionary) -> void: set_free.call(true)), [
+		N.literal("off").runs(func(_a: Dictionary) -> void: set_free.call(false))])
 
 
 func _level() -> NelvarConsoleNode:

@@ -7,6 +7,11 @@ extends CanvasLayer
 ## The shader runs once per cloud pixel in a small viewport (a cloud pixel spans many
 ## screen pixels); a sprite stretches it over the screen, shifted by the sub-pixel
 ## remainder so the sea moves smoothly instead of in whole-pixel steps.
+##
+## Zoomed far out (the console's /zoom) a cloud pixel gets smaller than a screen pixel:
+## then the viewport keeps one fragment per screen pixel at most and each takes every
+## stride-th cloud pixel (sea_size stays the whole window in cloud pixels, so the shaders'
+## `base_pixel + floor(UV * sea_size)` steps by the stride), on a grid fixed to the sea.
 
 const SEA_SHADER := preload("res://locations/shared/cloud_sea.gdshader")
 
@@ -105,15 +110,19 @@ func _update_view() -> void:
 	var center := top_left + extent * 0.5
 	# Sea coordinates of the screen's top-left corner, in cloud pixels.
 	var corner := (top_left + center * (parallax - 1.0) - _drift) / texel_size
-	var base := corner.floor()
-	var pixels := Vector2i((extent / texel_size).ceil()) + Vector2i(2, 2)
+	var pixel_on_screen := screen.x / extent.x * texel_size
+	# Cloud pixels per fragment: a power of two, so it changes only now and then.
+	var stride := 1
+	while pixel_on_screen * stride < 1.0:
+		stride *= 2
+	var base := (corner / stride).floor() * stride
+	var pixels := Vector2i((extent / texel_size / stride).ceil()) + Vector2i(2, 2)
 	if _viewport.size != pixels:
 		_viewport.size = pixels
 		_sea.size = Vector2(pixels)
-	var pixel_on_screen := screen.x / extent.x * texel_size
-	_sprite.scale = Vector2.ONE * pixel_on_screen
+	_sprite.scale = Vector2.ONE * pixel_on_screen * stride
 	_sprite.position = -(corner - base) * pixel_on_screen
 	_material.set_shader_parameter("base_pixel", base)
-	_material.set_shader_parameter("sea_size", Vector2(pixels))
+	_material.set_shader_parameter("sea_size", Vector2(pixels * stride))
 	_material.set_shader_parameter("breath_time", _time)
 	view_updated.emit(corner - top_left / texel_size + _seed_offset, _time)

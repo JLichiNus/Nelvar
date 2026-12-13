@@ -72,7 +72,7 @@ a scene change began).
   `remove <id|all>`, `list`, `catalog`, `ripen [owner]`, `adapt <amount>`;
 - `/hp add|remove|set <amount>`, `/hp full`, `/hp max <amount>` (base
   maximum); `remove` and `set` pass armor and invulnerability;
-- `/god [on|off]`, `/cooldowns reset|off|on`, `/level set|add <n>`;
+- `/god [on|off]`, `/zoom [on|off]` (wheel zoom with no limits), `/cooldowns reset|off|on`, `/level set|add <n>`;
 - `/spawn <enemy> [count] [tempered]` (at the cursor, on the map's ground; `tempered` — with
   the tempered move, for a kind that has one), `/kill [enemy|boss]` (without an argument every
   enemy but the bosses: the One and a mini-boss), `/spawner on|off`, `/threat [1–4]` (the
@@ -103,7 +103,7 @@ console is open and in which mode, and hints, `/help` and parsing know only
 the commands that fit.
 The mutation director and the player have small console-only methods
 (`grant`, `remove`, `ripen_now`; `set_health`, `set_level`,
-`reset_cooldowns`, `teleport`, `god_mode`, `no_cooldowns`). Tests:
+`reset_cooldowns`, `teleport`, `god_mode`, `no_cooldowns`, `free_zoom`). Tests:
 `tests/test_console.gd`.
 
 ## Player

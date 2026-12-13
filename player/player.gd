@@ -36,6 +36,8 @@ const ABYSS_TINT := Color(0.45, 0.25, 0.85, 0.0)
 const LOW_HEALTH_SHARE := 0.3
 ## Standing still for mutations: slower than this counts as not moving.
 const STILL_SPEED := 12.0
+## The camera's zoom with the console's free zoom (/zoom): far past any map, deep into a pixel.
+const FREE_ZOOM_RANGE := Vector2(0.01, 100.0)
 ## After a shove the player stands firm this long: shoves do not add up (the enemies'
 ## rule 5), a new one in this time does nothing.
 const SHOVE_GUARD := 1.0
@@ -131,6 +133,13 @@ var rejected := false
 var held := false
 ## Console (/cooldowns off): abilities are ready again right after use.
 var no_cooldowns := false
+## Console (/zoom): the wheel zooms with no limits but FREE_ZOOM_RANGE (only to keep the
+## camera sane); off again, the zoom comes back between zoom_min and zoom_max.
+var free_zoom := false:
+	set(value):
+		free_zoom = value
+		if not free_zoom and camera != null and not held:
+			camera.zoom = Vector2.ONE * clampf(camera.zoom.x, zoom_min, zoom_max)
 var aim_direction := Vector2.RIGHT
 ## Grip on the ground: 1 — ordinary ground, less — slippery (the ice maps' lakes).
 ## The map sets it every physics frame; it scales how fast the player speeds up and
@@ -341,7 +350,8 @@ func adjust_zoom(multiplier: float) -> void:
 	# A scene that holds the Wanderer frames it itself.
 	if held:
 		return
-	var value := clampf(camera.zoom.x * multiplier, zoom_min, zoom_max)
+	var limits := FREE_ZOOM_RANGE if free_zoom else Vector2(zoom_min, zoom_max)
+	var value := clampf(camera.zoom.x * multiplier, limits.x, limits.y)
 	camera.zoom = Vector2.ONE * value
 
 
