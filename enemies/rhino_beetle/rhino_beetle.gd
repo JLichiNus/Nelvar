@@ -600,7 +600,16 @@ func apply_knockback(force: Vector2) -> void:
 	super(force)
 
 
-func _pushed(from: Vector2, strength: float) -> void:
+## The Air Wanderer's wave: as a push, but from the front or behind it breaks off nothing.
+func wind_push(force: Vector2) -> void:
+	if is_dead():
+		return
+	if force.length() > 1.0:
+		_pushed(global_position - force.normalized() * 80.0, force.length(), false)
+	super(force)
+
+
+func _pushed(from: Vector2, strength: float, disrupts := true) -> void:
 	begin_fight()
 	if _state == State.TAKEOFF or _state == State.FLIGHT:
 		_knock_down()
@@ -609,7 +618,7 @@ func _pushed(from: Vector2, strength: float) -> void:
 		return
 	if flippable and _quarter(from) == 1:
 		_add_tilt(minf(tilt_per_wave * strength / maxf(wave_force, 1.0), tilt_per_wave), _tip_from(from))
-	else:
+	elif disrupts:
 		_disrupt()
 
 
@@ -622,7 +631,7 @@ func _on_hold() -> void:
 		return
 	if is_flipped():
 		return
-	var from := _player.global_position if _player_alive() else global_position + facing() * 100.0
+	var from := _hold_from()
 	var side := flippable and _quarter(from) == 1
 	if side and _steady_left <= 0.0:
 		_tilt_side = _tip_from(from)
@@ -633,6 +642,26 @@ func _on_hold() -> void:
 	_cancel_attack()
 	if _state != State.ROAR:
 		_back_to_fight()
+
+
+## The Air Wanderer's compression: it drops it out of the air and from the side throws it on
+## its back, but neither holds it nor breaks off anything else.
+func wind_hold(_duration: float) -> void:
+	if is_dead():
+		return
+	begin_fight()
+	if _state == State.TAKEOFF or _state == State.FLIGHT:
+		_knock_down()
+		return
+	var from := _hold_from()
+	if flippable and _quarter(from) == 1 and not is_flipped() and _steady_left <= 0.0:
+		_tilt_side = _tip_from(from)
+		_flip()
+
+
+## Where compression squeezes it from: the player.
+func _hold_from() -> Vector2:
+	return _player.global_position if _player_alive() else global_position + facing() * 100.0
 
 
 ## An acorn from the oaks struck it (NelvarFalling): from the side it tilts it.

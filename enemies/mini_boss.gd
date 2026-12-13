@@ -208,6 +208,29 @@ func apply_hold(duration: float) -> void:
 	super(held)
 
 
+## The mini-boss behind `target`: itself or its hurtbox; null for anyone else.
+static func of(target: Node) -> NelvarMiniBoss:
+	if target is NelvarEnemyHurtbox:
+		return (target as NelvarEnemyHurtbox).enemy as NelvarMiniBoss
+	return target as NelvarMiniBoss
+
+
+## The Air Wanderer's wave (NelvarWindWave), in place of apply_knockback(): it is moved as
+## by any push (knockback_scale), but what it began goes on. A boss that has a trick of its
+## own against the wave (the beetle tilts) adds it in an override.
+func wind_push(force: Vector2) -> void:
+	if is_dead() or _squeeze_left > 0.0:
+		return
+	_knockback_velocity += force * knockback_scale
+
+
+## The Air Wanderer's compression (NelvarWindCompression), in place of apply_hold(): it is
+## hurt (the compression deals that), but neither held nor broken off. A boss that has a
+## trick of its own against it (the beetle is thrown on its back) adds it in an override.
+func wind_hold(_duration: float) -> void:
+	pass
+
+
 func _on_hurt() -> void:
 	health_changed.emit(maxf(health, 0.0), max_health)
 	begin_fight()

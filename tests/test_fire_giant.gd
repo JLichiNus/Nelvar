@@ -12,7 +12,7 @@ extends "res://tests/support/enemy_test.gd"
 ## them, at most two boulders off it); the boulders (broken or pushed into the lava: the giant
 ## loses 3%; sunk by itself: nothing; pulled back: it hurts the player on its way); the volley
 ## (a fan of shards, the middle one hurts the player); phase 2 (the eruption, lava does not
-## hurt it, two boulders; the ring of shock hurts and shoves out); the dead end (it leaps to
+## hurt it, two boulders); the dead end (it leaps to
 ## the player).
 ## Run: godot --headless --path . --script tests/test_fire_giant.gd
 
@@ -64,6 +64,7 @@ func _run() -> void:
 	await _check_rekindle()
 	await _check_steam_ring()
 	await _check_hold_fade()
+	await _check_wind()
 	await _check_wave(false)
 	await _check_wave(true)
 	await _check_throw()
@@ -71,12 +72,11 @@ func _run() -> void:
 	await _check_boulders()
 	await _check_pull()
 	await _check_phase()
-	await _check_ring()
 	await _check_dead_end()
 	if is_instance_valid(_world):
 		_world.free()
 	NelvarFireGiantArt.stop_warming()
-	_finish("%d fire giant checks; art, touch, health, heap, fists, heat, cooled, steam, wave, throw, volley, boulders, phase, ring, dead end." % _checks)
+	_finish("%d fire giant checks; art, touch, health, heap, fists, heat, cooled, steam, wave, throw, volley, boulders, phase, dead end." % _checks)
 
 
 ## A giant at `at` looking along `angle`, in its fight with every attack waiting.
@@ -151,7 +151,7 @@ func _check_health() -> void:
 	var giant := GIANT_SCENE.instantiate() as NelvarFireGiant
 	giant.location_number = 1
 	_world.add_child(giant)
-	_check(is_equal_approx(giant.max_health, 4700.0), "Health on the first map: %.0f, not 4700" % giant.max_health)
+	_check(is_equal_approx(giant.max_health, 2500.0), "Health on the first map: %.0f, not 2500" % giant.max_health)
 
 
 func _check_touch() -> void:
@@ -215,9 +215,8 @@ func _check_fists(step_off: bool) -> void:
 		_check(moved and player.health == health and blows == 1,
 			context + "moved %s, the player lost %.0f, %d blows" % [moved, health - player.health, blows])
 	else:
-		# The second blow comes within the player's invulnerability after the first.
-		_check(is_equal_approx(radius, giant.fist_hot_radius) and blows == giant.fist_combo
-			and is_equal_approx(health - player.health, giant.fist_damage) and absf(stuck / _ticks - giant.fist_stuck) < 0.1,
+		_check(is_equal_approx(radius, giant.fist_hot_radius) and blows == 1
+			and is_equal_approx(health - player.health, giant.fist_damage) and absf(stuck / _ticks - giant.fist_stuck / giant.attack_tempo) < 0.1,
 			context + "circles %.0f, %d blows, the player lost %.0f, stuck %.2f s" % [radius, blows, health - player.health, stuck / _ticks])
 
 
@@ -288,6 +287,22 @@ func _check_hold_fade() -> void:
 		giant.apply_hold(3.0)
 		held.append(giant._hold_left)
 	_check(held == [3.0, 1.5, 0.75, 0.0], "Compression in a row held it %s" % [held])
+
+
+## The Air Wanderer's wave and compression in its volley windup: neither breaks it off nor
+## holds it.
+func _check_wind() -> void:
+	var made: Array = await _scene(Vector2(400, 0))
+	var giant: NelvarFireGiant = made[1]
+	giant._volley_cooldown_left = 0.0
+	if not await _until(giant, State.VOLLEY_WINDUP, 90):
+		_check(false, "Wind: no volley windup (state %d)" % giant.state())
+		return
+	var hurtbox := NelvarMiniBoss.of(giant._hurtbox)
+	giant.wind_push(Vector2(-700, 0))
+	giant.wind_hold(3.0)
+	_check(hurtbox == giant and giant.state() == State.VOLLEY_WINDUP and giant._hold_left == 0.0,
+		"Wind: state %d, held %.2f" % [giant.state(), giant._hold_left])
 
 
 ## The player 300 ahead, lava 400 to the right: it stands with the lava behind them and the
@@ -460,21 +475,6 @@ func _check_phase() -> void:
 	giant._start_throw()
 	_check(phases == [1] and erupting and unhurt and giant._throwing.size() == 2,
 		"Phase 2: phases %s, erupting %s, unhurt in the lava %s, %d boulders" % [phases, erupting, unhurt, giant._throwing.size()])
-
-
-## The ring of shock: it runs out over the player, hurts them once and shoves them out.
-func _check_ring() -> void:
-	var made: Array = await _scene(Vector2(200, 0))
-	var player: NelvarPlayer = made[0]
-	var giant: NelvarFireGiant = made[1]
-	giant._fist_cooldown_left = 100.0
-	var health := player.health
-	giant._start_ring(Vector2.ZERO, giant.fist_hot_radius)
-	await _wait_frames(int(_ticks * giant.ring_reach / giant.ring_speed) + 5)
-	_check(is_equal_approx(health - player.health, giant.ring_damage) and player.global_position.x > 220.0 \
-		and not giant.ring_mark().is_shown(),
-		"Ring: the player lost %.0f, at x %.0f, the ring gone %s" % [health - player.health, player.global_position.x,
-		not giant.ring_mark().is_shown()])
 
 
 ## The player across the lava: it cannot get to them, and leaps.

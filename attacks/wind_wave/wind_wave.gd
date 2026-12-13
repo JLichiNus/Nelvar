@@ -241,5 +241,9 @@ func _hit(target: Node) -> void:
 		# Воздух бьёт о врага и разлетается, его самого сносит дальше.
 		if _air != null and is_instance_valid(_air) and target is Node2D:
 			_air.burst_at((target as Node2D).global_position, HIT_BURST, Vector2(50.0, 130.0), direction * 160.0)
-	if target.has_method("apply_knockback"):
+	# A mini-boss is moved, but its attack is not broken off.
+	var boss := NelvarMiniBoss.of(target)
+	if boss != null:
+		boss.wind_push(direction * knockback_force)
+	elif target.has_method("apply_knockback"):
 		target.call("apply_knockback", direction * knockback_force)
