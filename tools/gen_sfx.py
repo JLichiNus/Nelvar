@@ -1930,12 +1930,46 @@ def soul_lost(variant: int) -> np.ndarray:
 # --- the Rhino Beetle (mini-boss of the thicket) and the mini-bosses' shared sounds ------
 
 def chitin(t: np.ndarray, rng: np.random.Generator, base: float, decay: float) -> np.ndarray:
-    """A dry hollow knock of a beetle's shell: a few woody partials dying fast."""
+    """A dry knock of a beetle's shell: a click of noise through a few broad,
+    damped resonances. No sine partials: those ring like a pot, chitin goes "tok"."""
+    hit = rng.standard_normal(t.size) * np.exp(-t / 0.0012)
     out = np.zeros_like(t)
-    for ratio, gain in [(1.0, 1.0), (1.83, 0.5), (2.9, 0.3)]:
-        f = base * ratio * rng.uniform(0.97, 1.03)
-        out += gain * np.sin(2 * np.pi * f * t + rng.uniform(0, np.pi)) * np.exp(-t * ratio / decay)
-    return out
+    for ratio, gain, q in [(1.0, 1.0, 5.0), (2.37, 0.55, 3.5), (4.1, 0.3, 2.5)]:
+        band = bandpass(hit, base * ratio * rng.uniform(0.95, 1.05), q)
+        out += gain * band / np.max(np.abs(band))
+    return out * np.exp(-t / min(decay, 0.03))
+
+
+def ratchet(t: np.ndarray, rng: np.random.Generator, rate, centre: float, jitter: float = 0.15) -> np.ndarray:
+    """A beetle's stridulation: the file of its belly rubbed on the wing-cases, a
+    train of tiny clicks (`rate` a second, may glide) through a nasal resonance.
+    Fast it squeaks and hisses, slow it creaks."""
+    rate = np.broadcast_to(np.asarray(rate, dtype=float), t.shape)
+    clicks = np.zeros_like(t)
+    at = rng.uniform(0.0, 0.003)
+    while at < t[-1]:
+        n = int(at * RATE)
+        clicks[n] += rng.uniform(0.5, 1.0)
+        at += (1.0 + rng.uniform(-jitter, jitter)) / rate[n]
+    out = bandpass(clicks, centre, 4.0) + 0.6 * bandpass(clicks, centre * 1.62, 3.0)
+    return out / np.max(np.abs(out))
+
+
+def wings(t: np.ndarray, rng: np.random.Generator, freq) -> np.ndarray:
+    """A big beetle's wings: a low wingbeat (`freq`, may glide) that never quite
+    holds its pitch, rich in harmonics, each stroke a puff of air. The wander
+    and the puffs keep it a living buzz and not a hum of wires."""
+    freq = np.asarray(freq, dtype=float) * (1.0 + 0.035 * wander(t, rng, 9.0))
+    phase = np.cumsum(freq) / RATE
+    tone = np.zeros_like(t)
+    for n in range(1, 16):
+        level = (1.0 / n ** 0.9) * (0.7 + 0.3 * wander(t, rng, 4.0))
+        tone += level * np.sin(2 * np.pi * n * phase + rng.uniform(0, 2 * np.pi))
+    tone = svf(tone, 1400.0, 0.7, "low")
+    stroke = np.abs(np.sin(np.pi * phase)) ** 3
+    air = bandpass(pink_noise(t.size, rng), 650.0, 0.7)
+    sound = tone / np.max(np.abs(tone)) * (0.55 + 0.45 * stroke) + 0.55 * air / np.max(np.abs(air)) * stroke
+    return sound / np.max(np.abs(sound))
 
 
 def rhino_step(variant: int) -> np.ndarray:
@@ -1949,13 +1983,14 @@ def rhino_step(variant: int) -> np.ndarray:
 
 
 def rhino_clack(variant: int) -> np.ndarray:
-    """A hit taken by the armour: a sharp click of chitin, glassy and short."""
+    """A hit taken by the armour: a hard dry "tk" of thick chitin and a scrape of the blade glancing off."""
     rng = np.random.default_rng(62000 + variant)
-    t = seconds(0.3)
-    click = bandpass(rng.standard_normal(t.size), 3400 + 300 * variant, 1.4) * np.exp(-t / 0.006)
-    shell = chitin(t, rng, 1100 + 120 * variant, 0.05)
-    sound = 1.2 * click + 0.7 * shell
-    return soft_edges(finish(sound, -3.0), 0.001, 0.04)
+    t = seconds(0.22)
+    shell = chitin(t, rng, 900 + 110 * variant, 0.02)
+    glance = bandpass(rng.standard_normal(t.size), 5200 + 400 * variant, 1.2)
+    glance *= np.exp(-t / 0.018) * (0.3 + 0.7 * np.abs(wander(t, rng, 200.0)))
+    sound = shell + 0.175 * glance / np.max(np.abs(glance))
+    return soft_edges(finish(sound, -3.0, 1.6), 0.0005, 0.03)
 
 
 def rhino_dig(variant: int) -> np.ndarray:
@@ -2025,14 +2060,12 @@ def rhino_thunk(variant: int) -> np.ndarray:
 
 
 def rhino_creak(variant: int) -> np.ndarray:
-    """The tilted shell creaks on its legs: a slow, strained creak of chitin."""
+    """The tilted shell creaks on its legs: slow stick-slip clicks of chitin speeding up."""
     rng = np.random.default_rng(69000 + variant)
     t = seconds(0.5)
-    rate = glide(t, [(0, 30 + 6 * variant), (0.5, 55)])
-    pulses = np.maximum(0, np.sin(2 * np.pi * np.cumsum(rate) / RATE)) ** 8
-    body = bandpass(rng.standard_normal(t.size), 700 + 80 * variant, 4.0)
-    sound = body / np.max(np.abs(body)) * pulses * whoosh_envelope(t, 0.2)
-    return soft_edges(finish(sound, -6.0), 0.01, 0.05)
+    creak = ratchet(t, rng, glide(t, [(0, 28 + 5 * variant), (0.5, 70)]), 1100 + 120 * variant, 0.25)
+    sound = creak * whoosh_envelope(t, 0.25)
+    return soft_edges(finish(sound, -6.0, 1.2), 0.01, 0.05)
 
 
 def rhino_flip(variant: int) -> np.ndarray:
@@ -2047,16 +2080,25 @@ def rhino_flip(variant: int) -> np.ndarray:
 
 
 def rhino_flail(variant: int) -> np.ndarray:
-    """Legs flailing in the air: quick dry rattles of chitin (1.5 s)."""
+    """Legs flailing in the air (1.5 s): dry ticks of leg joints, a scrabble of claws
+    and the squeaks of an upset beetle."""
     rng = np.random.default_rng(71000 + variant)
     t = seconds(1.5)
-    clicks = np.zeros_like(t)
-    for at in np.sort(rng.uniform(0.0, 1.45, 26)):
+    ticks = np.zeros_like(t)
+    for at in np.sort(rng.uniform(0.0, 1.45, 34)):
         n = int(at * RATE)
-        k = np.arange(t.size - n) / RATE
-        clicks[n:] += np.sin(2 * np.pi * rng.uniform(1800, 2600) * k) * np.exp(-k / 0.008) * rng.uniform(0.4, 1.0)
-    sound = clicks * (1.0 - 0.5 * t / t[-1])
-    return soft_edges(finish(sound, -7.0), 0.005, 0.1)
+        k = t[: min(int(0.04 * RATE), t.size - n)]
+        ticks[n:n + k.size] += chitin(k, rng, rng.uniform(1400, 2600), 0.01) * rng.uniform(0.3, 1.0)
+    scrabble = bandpass(rng.standard_normal(t.size), 3800, 1.5) * np.maximum(0, wander(t, rng, 12.0)) ** 2
+    squeak = np.zeros_like(t)
+    for at in [0.15 + 0.1 * variant, 0.75, 1.15 - 0.1 * variant]:
+        n = int(at * RATE)
+        k = t[: int(0.22 * RATE)]
+        burst = ratchet(k, rng, glide(k, [(0, 260), (0.22, 180)]), 2600 + 300 * variant) * whoosh_envelope(k, 0.06)
+        squeak[n:n + k.size] += burst[: t.size - n]
+    sound = (ticks / np.max(np.abs(ticks)) + 0.25 * scrabble / np.max(np.abs(scrabble)) + 0.35 * squeak)
+    sound *= 1.0 - 0.5 * t / t[-1]
+    return soft_edges(finish(sound, -7.0, 1.2), 0.005, 0.1)
 
 
 def rhino_roll(variant: int) -> np.ndarray:
@@ -2070,30 +2112,25 @@ def rhino_roll(variant: int) -> np.ndarray:
 
 
 def rhino_buzz(_variant: int) -> np.ndarray:
-    """Its wings (a loop): a deep, loud, throbbing buzz."""
+    """Its wings (a loop): a deep, loud, fluttering drone of a heavy beetle in flight."""
     rng = np.random.default_rng(73000)
     t = seconds(1.6)
-    wobble = 1.0 + 0.04 * np.sin(2 * np.pi * 3.0 * t)
-    phase = 2 * np.pi * np.cumsum(92.0 * wobble) / RATE
-    tone = np.sign(np.sin(phase)) * 0.6 + np.sin(2 * phase) * 0.3 + np.sin(3 * phase) * 0.2
-    tone = svf(tone, 900, 0.9, "low")
-    air = bandpass(pink_noise(t.size, rng), 400, 0.8)
-    sound = tone / np.max(np.abs(tone)) + 0.4 * air / np.max(np.abs(air))
-    sound *= 0.85 + 0.15 * np.sin(2 * np.pi * 6.0 * t)
-    return seamless(finish(sound, -4.0, 1.4), 0.1)
+    sound = wings(t, rng, 58.0 * (1.0 + 0.03 * np.sin(2 * np.pi * 1.25 * t)))
+    sound *= 0.85 + 0.15 * np.sin(2 * np.pi * 2.5 * t)
+    return seamless(finish(sound, -4.0, 1.3), 0.1)
 
 
 def rhino_roar(variant: int) -> np.ndarray:
-    """The second phase: it rears up, its elytra clap open and shut, a loud buzz swells."""
+    """The second phase: it rears up, its wing-cases clap open, the wings roar up
+    to a drone and a loud angry stridulation rasps over it; the cases clap shut."""
     rng = np.random.default_rng(74000 + variant)
     t = seconds(1.2)
-    phase = 2 * np.pi * np.cumsum(glide(t, [(0, 70), (0.5, 110), (1.2, 80)])) / RATE
-    buzz = np.sign(np.sin(phase)) * 0.5 + np.sin(2 * phase) * 0.3
-    buzz = svf(buzz, 1100, 0.9, "low")
-    buzz /= np.max(np.abs(buzz))
-    claps = chitin(t, rng, 500, 0.06) + np.roll(chitin(t, rng, 470, 0.06), int(0.8 * RATE))
-    sound = buzz * whoosh_envelope(t, 0.5) + 0.7 * claps
-    return soft_edges(finish(sound, -1.0, 1.3), 0.01, 0.1)
+    drone = wings(t, rng, glide(t, [(0, 35), (0.35, 70), (1.2, 55)])) * whoosh_envelope(t, 0.5)
+    rasp = ratchet(t, rng, glide(t, [(0, 120), (0.45, 320), (1.0, 200)]), 2300 + 200 * variant)
+    rasp *= np.sin(np.pi * np.clip((t - 0.1) / 0.9, 0.0, 1.0)) ** 2
+    claps = chitin(t, rng, 600, 0.02) + np.roll(chitin(t, rng, 560, 0.02), int(0.95 * RATE))
+    sound = drone + 0.5 * rasp + 0.8 * claps / np.max(np.abs(claps))
+    return soft_edges(finish(sound, -1.0, 1.3), 0.002, 0.1)
 
 
 def rhino_land(variant: int) -> np.ndarray:
@@ -2107,25 +2144,40 @@ def rhino_land(variant: int) -> np.ndarray:
 
 
 def rhino_hurt(variant: int) -> np.ndarray:
-    """A hit that got through: a dull knock on the shell and a short hiss."""
+    """A hit that got through: a short angry "zh" of the wings. A low buzz
+    (~100 Hz, harmonics) whose every stroke puffs a hiss of air, like a voiced
+    "zh"; it swells in softly (no knock) and dies away. Kept quiet (-10 dB):
+    louder, it reads as a rude noise and not as a beetle."""
     rng = np.random.default_rng(76000 + variant)
-    t = seconds(0.3)
-    knock = chitin(t, rng, 260 + 30 * variant, 0.06)
-    hiss = bandpass(rng.standard_normal(t.size), 4200, 1.5) * whoosh_envelope(t, 0.05)
-    sound = knock + 0.35 * hiss / np.max(np.abs(hiss))
-    return soft_edges(finish(sound, -4.0, 1.2), 0.002, 0.05)
+    t = seconds(0.26 + 0.02 * variant)
+    f0 = 100.0 + 8.0 * variant
+    freq = glide(t, [(0, f0 * 1.1), (t[-1], f0 * 0.9)]) * (1.0 + 0.03 * wander(t, rng, 20.0))
+    phase = np.cumsum(freq) / RATE
+    voice = np.zeros_like(t)
+    for n in range(1, 14):
+        voice += np.sin(2 * np.pi * n * phase + rng.uniform(0, 2 * np.pi)) / n ** 0.8
+    voice = svf(voice, 1200.0, 0.7, "low")
+    stroke = np.abs(np.sin(np.pi * phase)) ** 4
+    noise = rng.standard_normal(t.size)
+    hiss = bandpass(noise, 2100.0 + 150 * variant, 0.9) + 0.5 * bandpass(noise, 3600.0, 1.5)
+    sound = 0.6 * voice / np.max(np.abs(voice)) + 0.8 * hiss / np.max(np.abs(hiss)) * (0.25 + 0.75 * stroke)
+    sound *= np.sin(0.5 * np.pi * np.minimum(t / 0.025, 1.0)) ** 2 * (1.0 - (t / t[-1]) ** 2)
+    return soft_edges(finish(sound, -10.0, 1.3), 0.005, 0.05)
 
 
 def rhino_death(variant: int) -> np.ndarray:
-    """It dies: a long creak of the shell, a last buzz dying away, a crumble."""
+    """It dies: the wings sputter and wind down, weaker and weaker squeaks, the
+    shell knocks down on the ground and crumbles still."""
     rng = np.random.default_rng(77000 + variant)
     t = seconds(2.0)
-    phase = 2 * np.pi * np.cumsum(glide(t, [(0, 110), (1.4, 35)])) / RATE
-    buzz = svf(np.sign(np.sin(phase)), 800, 0.9, "low")
-    buzz = buzz / np.max(np.abs(buzz)) * np.exp(-t / 0.6)
-    creak = bandpass(rng.standard_normal(t.size), 600, 4.0) * np.maximum(0, np.sin(2 * np.pi * 24 * t)) ** 6
-    crumble = svf(pink_noise(t.size, rng), 1500, 0.7, "low") * whoosh_envelope(t, 1.6)
-    sound = buzz + 0.4 * creak / np.max(np.abs(creak)) + 0.5 * crumble / np.max(np.abs(crumble))
+    drone = wings(t, rng, glide(t, [(0, 60), (1.3, 18), (2.0, 12)])) * np.exp(-t / 0.55)
+    drone *= 0.6 + 0.4 * np.maximum(0, wander(t, rng, 6.0))
+    rate = glide(t, [(0, 220), (1.5, 60)])
+    squeaks = ratchet(t, rng, rate, 2200 + 200 * variant) * np.exp(-t / 0.5)
+    squeaks *= np.maximum(0, np.sin(2 * np.pi * 2.2 * t + 1.2)) ** 2
+    thud = boom(t, rng, 0.55, 0.15, 110.0) + 0.6 * np.roll(chitin(t, rng, 420, 0.03), int(0.55 * RATE))
+    crumble = svf(pink_noise(t.size, rng), 1500, 0.7, "low") * whoosh_envelope(t, 1.4)
+    sound = drone + 0.45 * squeaks + 0.7 * thud + 0.35 * crumble / np.max(np.abs(crumble))
     return soft_edges(finish(sound, -2.0, 1.2), 0.01, 0.3)
 
 
