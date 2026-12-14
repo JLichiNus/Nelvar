@@ -50,6 +50,11 @@ func _check_catalog() -> void:
 				_check(line.length() <= 48, "%s: description line too long: %s" % [mutation.id, line])
 		for modifier in mutation.modifiers:
 			_check(NelvarStats.INFO.has(modifier["stat"]), "%s: unknown stat %s" % [mutation.id, modifier["stat"]])
+		# Its tile shows a picture: the ability's icon with a badge, or its own.
+		var tile := NelvarMutationIcon.new()
+		tile.setup(mutation, 1, [0])
+		_check(tile.has_picture(), "%s: its tile has no picture" % mutation.id)
+		tile.free()
 	_check(layers.size() == NelvarMutation.Layer.size(), "Not every layer has mutations")
 	# The same card must not be the best for every version: each version has
 	# at least one mutation it likes most.
