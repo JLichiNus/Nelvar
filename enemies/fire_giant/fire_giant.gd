@@ -568,7 +568,7 @@ func slots_left() -> int:
 
 ## Its boulders off its body (aimed, flying, lying, rolling back).
 func boulders() -> Array[NelvarGiantBoulder]:
-	_boulders.assign(_boulders.filter(func(b: Object) -> bool: return is_instance_valid(b)))
+	_boulders.assign(_boulders.filter(func(b: Variant) -> bool: return is_instance_valid(b)))
 	return _boulders
 
 
@@ -578,7 +578,7 @@ func fist_mark() -> NelvarFistMark:
 
 ## The volley's shards still in the air.
 func shards() -> Array[NelvarGiantShard]:
-	_shards.assign(_shards.filter(func(s: Object) -> bool: return is_instance_valid(s) and not (s as NelvarGiantShard).has_landed()))
+	_shards.assign(_shards.filter(func(s: Variant) -> bool: return is_instance_valid(s) and not (s as NelvarGiantShard).has_landed()))
 	return _shards
 
 
