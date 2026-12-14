@@ -100,10 +100,10 @@ enum Pose { WALK_0, WALK_1, WALK_2, WALK_3, WALK_4, WALK_5, OPEN_0, OPEN_1, OPEN
 @export var pebbles: int = 5
 @export var pebbles_2: int = 8
 @export var pebble_radius: float = 28.0
-@export var pebble_damage: float = 26.0
+@export var pebble_damage: float = 14.0
 @export var acorn_reach: float = 90.0
 @export var acorn_radius: float = 46.0
-@export var acorn_damage: float = 39.0
+@export var acorn_damage: float = 18.0
 @export var clod_enemy_damage: float = 17.0
 @export var toss_hold: float = 0.75
 
@@ -120,7 +120,7 @@ enum Pose { WALK_0, WALK_1, WALK_2, WALK_3, WALK_4, WALK_5, OPEN_0, OPEN_1, OPEN
 @export var ram_width: float = 100.0
 ## The strip stops this short of a trunk.
 @export var ram_gap: float = 6.0
-@export var ram_damage: float = 43.0
+@export var ram_damage: float = 30.0
 @export var ram_enemy_damage: float = 26.0
 @export var ram_enemy_push: float = 420.0
 @export var recover_time: float = 0.53
@@ -138,7 +138,7 @@ enum Pose { WALK_0, WALK_1, WALK_2, WALK_3, WALK_4, WALK_5, OPEN_0, OPEN_1, OPEN
 @export var kick_lock_time: float = 0.3
 @export var kick_radius: float = 180.0
 @export var kick_half_angle: float = 35.0
-@export var kick_damage: float = 22.0
+@export var kick_damage: float = 12.0
 @export var kick_enemy_damage: float = 9.0
 
 @export_category("Tilt")
@@ -171,7 +171,7 @@ enum Pose { WALK_0, WALK_1, WALK_2, WALK_3, WALK_4, WALK_5, OPEN_0, OPEN_1, OPEN
 @export var landing_radius: float = 100.0
 @export var landing_follow: float = 173.0
 @export var landing_lock_time: float = 0.75
-@export var landing_damage: float = 43.0
+@export var landing_damage: float = 26.0
 @export var landing_enemy_damage: float = 26.0
 @export var landing_push: float = 380.0
 @export var landed_time: float = 0.9

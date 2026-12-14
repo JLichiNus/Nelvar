@@ -106,7 +106,7 @@ const WINDUPS: Array[State] = [State.LIFT, State.SQUEEZE, State.HOVER]
 ## How fast it turns after the player (radians a second): a step aside makes it swing wide.
 @export var orb_turn: float = 2.2
 @export var orb_health: float = 15.0
-@export var orb_damage: float = 12.0
+@export var orb_damage: float = 18.0
 @export var orb_radius: float = 12.0
 @export var orb_float: float = 22.0
 
@@ -139,7 +139,7 @@ const WINDUPS: Array[State] = [State.LIFT, State.SQUEEZE, State.HOVER]
 @export var lash_width: float = 44.0
 @export var lash_time: float = 0.15
 @export var lash_rest: float = 0.5
-@export var lash_damage: float = 22.0
+@export var lash_damage: float = 30.0
 @export var lash_enemy_damage: float = 20.0
 
 @export_category("Rain")
@@ -154,10 +154,10 @@ const WINDUPS: Array[State] = [State.LIFT, State.SQUEEZE, State.HOVER]
 @export var far_reach := Vector2(140.0, 380.0)
 @export var drop_radius: float = 34.0
 @export var drop_lock: float = 0.3
-@export var drop_damage: float = 12.0
+@export var drop_damage: float = 14.0
 @export var puddle_life: float = 4.0
-@export var puddle_burn: float = 6.0
-@export var puddle_tick: float = 0.5
+@export var puddle_burn: float = 4.0
+@export var puddle_tick: float = 1.0
 
 @export_category("Grab")
 @export var grab_range: float = 320.0

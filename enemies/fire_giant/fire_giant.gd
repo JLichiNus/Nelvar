@@ -126,7 +126,7 @@ enum Pose { HEAP_0, HEAP_1, RISE_HALF, SCOOP, WAKE_0, WAKE_1, WAKE_2, STAND, STA
 @export var fist_hot_radius: float = 62.0
 @export var fist_reach: float = 120.0
 @export var fist_apart: float = 42.0
-@export var fist_damage: float = 50.0
+@export var fist_damage: float = 30.0
 @export var fist_enemy_damage: float = 30.0
 @export var fist_push: float = 380.0
 @export var fist_stuck: float = 0.7
@@ -147,7 +147,7 @@ enum Pose { HEAP_0, HEAP_1, RISE_HALF, SCOOP, WAKE_0, WAKE_1, WAKE_2, STAND, STA
 @export var wave_width: float = 84.0
 @export var wave_beyond: float = 120.0
 @export var wave_speed: float = 900.0
-@export var wave_damage: float = 25.0
+@export var wave_damage: float = 15.0
 ## The shove's distance and time (NelvarPlayer.shove: the push dies down evenly).
 @export var wave_shove: float = 110.0
 @export var wave_shove_time: float = 0.35
@@ -168,7 +168,7 @@ enum Pose { HEAP_0, HEAP_1, RISE_HALF, SCOOP, WAKE_0, WAKE_1, WAKE_2, STAND, STA
 @export var throw_follow: float = 260.0
 @export var throw_lead: float = 0.5
 @export var throw_apart: float = 140.0
-@export var throw_damage: float = 40.0
+@export var throw_damage: float = 20.0
 @export var throw_enemy_damage: float = 30.0
 ## At most this many boulders off its body at once.
 @export var boulders_out: int = 2
@@ -178,7 +178,7 @@ enum Pose { HEAP_0, HEAP_1, RISE_HALF, SCOOP, WAKE_0, WAKE_1, WAKE_2, STAND, STA
 @export var boulder_rest: float = 4.0
 @export var boulder_thread: float = 0.7
 @export var boulder_roll: float = 520.0
-@export var boulder_damage: float = 30.0
+@export var boulder_damage: float = 12.0
 @export var boulder_crumble: float = 12.0
 
 @export_category("Volley")
@@ -199,7 +199,7 @@ enum Pose { HEAP_0, HEAP_1, RISE_HALF, SCOOP, WAKE_0, WAKE_1, WAKE_2, STAND, STA
 @export var shard_flight: float = 0.8
 @export var shard_height: float = 110.0
 @export var shard_radius: float = 38.0
-@export var shard_damage: float = 15.0
+@export var shard_damage: float = 8.0
 @export var shard_enemy_damage: float = 15.0
 @export var shard_lava_radius: float = 20.0
 @export var shard_lava_warn: float = 0.3

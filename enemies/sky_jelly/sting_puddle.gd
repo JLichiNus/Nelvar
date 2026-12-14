@@ -3,7 +3,8 @@ extends Node2D
 ## A puddle of the Sky Jelly's stinging slime where a drop landed (NelvarSkyJelly): a flat pink
 ## stain with bubbles in it, under everyone. While it lives (life) it burns whoever stands in it
 ## on the ground — the player and the enemies on foot, not the jelly's own torn tentacles —
-## `burn` every `tick`; then it shrinks from its edges and is gone. At most MAX_AT_ONCE lie at
+## `burn` every `tick` (no invulnerability after it: a puddle does not shield the player from
+## the jelly's hits); then it shrinks from its edges and is gone. At most MAX_AT_ONCE lie at
 ## once: a new one sends the oldest away. Pixels on the figure grid, painted once a look.
 
 const TEXEL := NelvarPixelArt.FIGURE_TEXEL
@@ -92,7 +93,7 @@ func _physics_process(delta: float) -> void:
 	_burn_left = tick
 	var player := NelvarHopperLanding.player_on_ground_near(self, global_position, radius + NelvarPlayer.BODY_RADIUS * 0.5)
 	if player != null:
-		player.take_damage(burn, global_position)
+		player.take_damage(burn, global_position, false, true)
 	for enemy in NelvarEnemy.on_ground(get_tree()):
 		if enemy is NelvarJellyTentacle:
 			continue
