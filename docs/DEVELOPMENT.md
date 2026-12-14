@@ -581,6 +581,15 @@ walkable ground around the player, away from trunks and rocks. Weights, caps
 and behaviour are in `GDD.md` §4.
 The spawner counts heads, not nodes (`NelvarEnemy.head_count()`, 1 by default): a
 Snowball clump is three, so breaking it takes nobody over `max_alive` or its kind's cap.
+On a map (`start(ground)`) `max_alive` is the crowd near the player (`near_count()`:
+within `near_distance` and, where `ground.path_distance` measures, `near_walk` on foot);
+everyone on the map is held under `max_alive * total_scale` (`free_room()`). Every
+`RECYCLE_STEP` `recycle()` looks at the spawner's own enemies: one not near and off the
+screen (grown by `recycle_view_margin`) for `recycle_time` in a row is freed without
+`_die()` (no kill, no Rejection share); a mini-boss never is. While fewer than
+`catch_up_share` of the crowd are near, the next spawn comes after `catch_up_interval`
+(`next_interval()`). The kinds' own caps still count the whole map. In the test arena (no
+ground) everyone counts and nothing is recycled.
 The crowd grows with the threat step (below). The spawner passes the step to every enemy it
 puts as the map's number (`NelvarEnemy.location_number`, `NelvarEnemySpawner.map_number()`:
 `threat`, or with none the player's run, `NelvarRunState.map_number_of`); one put otherwise
@@ -1716,10 +1725,15 @@ Playing it (`NelvarCaveMain`; the falls, the thin ice and the holes are the ice 
   geysers' warmth and eruptions, the mist of the cold halls. Both read a coarse light map
   (`NelvarCaveField`: sun, glow, warmth, cold); there is no mini-map — the sun, the steam
   and the glowing crystals are the landmarks.
-- **Melting ice** gives even under a walker: the strain grows to 1 in 1 s on the move,
-  2.5 times faster standing, and eases twice as fast off it; at 0.5 cracks run under the
-  player, at 0.8 the water seeps up, at 1 a hole opens and they fall into the water. A walk
-  does not get across, a run does, the flight passes over. **Open water**, **chasms** and
+- The ice gives only under a **slow** player: slower than 150 px/s
+  (`NelvarIceHazards.SLOW_SPEED`, half a walk), measured from how far they really moved
+  in the frame (`measure_speed()`); a walk (300) or a run (450) is always safe. **Thin
+  ice** cracks after 0.35 s that slow, the crack breaks into a hole after 0.8 s unless the
+  player gets 40 away or speeds up; a crack that held breaks at once only under a slow
+  step. **Melting ice**: the strain grows to 1 in 1 s that slow, 2.5 times faster
+  standing (under 60), and eases twice as fast off it or on the move; at 0.5 cracks run
+  under the player, at 0.8 the water seeps up, at 1 a hole opens and they fall into the
+  water; the flight passes over. **Open water**, **chasms** and
   **crevasses** are falls (0.09 s on the edge, then back on safe ground with 12 HP less).
 - **Geysers** (1–3 per cold hall) go round every 14–22 s: 1.5 s of bubbling, 1.2 s of
   eruption (a column of water and steam, a flash of warm light), the warmth wider for 4 s.
@@ -1755,7 +1769,7 @@ Playing it (`NelvarCaveMain`; the falls, the thin ice and the holes are the ice 
   short (`path_distance`: `NelvarCavePaths`, a grid of 32 searched again when the player moves on), not in
   the next passage behind a wall; hoppers never jump into a drop or onto melting ice,
   and die when blown into one. A hopper landing on thin ice leaves a crack that holds
-  (the player's next step on it breaks it), on such a crack it breaks through; the wind wave and the compression stop at the walls
+  (a slow step of the player on it breaks it), on such a crack it breaks through; the wind wave and the compression stop at the walls
   (`NelvarPlayer.sight_mask`, 0 on every other map).
 
 The floor (`locations/ice/cave/cave_ground.gdshader`) draws the walls' south faces (layers of
@@ -1974,10 +1988,10 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   south face, that the collision, the queries and the shader's field see one
   boundary, the floor and light maps against the queries, repeatable art for
   every kind, creature and crystal, and in the real
-  scene: the walls hold even in flight, melting ice gives under a walker and not
+  scene: the walls hold even in flight, melting ice gives under a creeper and not
   under a runner and at once under a stander, open water and a chasm drop the
   player and bring them back hurt, a run crosses a narrow place of a chasm, thin
-  ice breaks, a hopper's landing on it leaves a crack the next step breaks, an
+  ice breaks, a hopper's landing on it leaves a crack a slow step breaks, an
   icy passage slides, snow takes marks and stone does not,
   hoppers blown into a drop die, the wave stops at a wall, an eruption throws a
   hopper and leaves the player be, and the spawner keeps to short ways on foot.
