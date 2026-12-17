@@ -105,6 +105,20 @@ func fighting() -> bool:
 	return _fighting
 
 
+## Its bar is on screen: the player is in its fight (a Линька waits till it is over).
+func bar_up() -> bool:
+	return _bar_up and not is_dead()
+
+
+## A living mini-boss's bar is on screen in `tree`.
+static func any_bar_up(tree: SceneTree) -> bool:
+	for node in tree.get_nodes_in_group(&"enemies"):
+		var boss := node as NelvarMiniBoss
+		if boss != null and boss.bar_up():
+			return true
+	return false
+
+
 ## The fight begins (the player came or hit it): the title the first time, the bar.
 func begin_fight() -> void:
 	if _fighting or is_dead():

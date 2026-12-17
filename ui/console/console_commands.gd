@@ -93,6 +93,7 @@ func register() -> void:
 	_tree.add(_spawn())
 	_tree.add(_kill())
 	_tree.add(_mini_boss())
+	_tree.add(_shed())
 	_tree.add(_spawner())
 	_tree.add(_threat())
 	_tree.add(_tp())
@@ -623,6 +624,57 @@ func _kill_mini_boss(_a: Dictionary) -> void:
 		return
 	boss.take_damage(KILL_DAMAGE)
 	_tree.good("Мини-босс убит: %s." % boss.display_name)
+
+
+## Линька (GDD §3.6): where the map's is and what it would do now; `here` puts a new one
+## (the circle alone) at the player.
+func _shed() -> NelvarConsoleNode:
+	return N.literal("shed", "Линька карты: где она и можно ли сбросить").runs(func(_a: Dictionary) -> void:
+		var player := _player()
+		if player == null:
+			return
+		var sheds := _sheds()
+		if sheds.is_empty():
+			_tree.error("На этой карте нет Линьки.")
+			return
+		for shed in sheds:
+			var at := shed.global_position
+			_tree.info("Линька: %s, %s — %s от тебя; %s." % [_num(at.x), _num(at.y),
+				_num(roundf(at.distance_to(player.global_position))), _shed_state(shed, player)])
+	).then(N.literal("here", "новая Линька у игрока").runs(func(_a: Dictionary) -> void:
+		var player := _player()
+		if player == null:
+			return
+		var scene := _scene_tree.current_scene
+		var shed := NelvarShed.new()
+		shed.name = "ConsoleShed"
+		shed.map = scene if scene.has_method(&"say") else null
+		(player.owner if player.owner != null else scene).add_child(shed)
+		shed.global_position = player.global_position + Vector2(0.0, shed.radius * 2.0)
+		_tree.good("Линька под игроком: встань в круг.")))
+
+
+func _sheds() -> Array[NelvarShed]:
+	var result: Array[NelvarShed] = []
+	var scene := _scene_tree.current_scene
+	if scene != null:
+		for node in scene.find_children("*", "Node2D", true, false):
+			if node is NelvarShed:
+				result.append(node)
+	return result
+
+
+static func _shed_state(shed: NelvarShed, player: NelvarPlayer) -> String:
+	match shed.state(player):
+		NelvarShed.State.READY:
+			return "можно сбросить"
+		NelvarShed.State.SPENT:
+			return "уже использована"
+		NelvarShed.State.EMPTY:
+			return "сбрасывать нечего"
+		NelvarShed.State.WEAK:
+			return "не хватит сил (здоровья не больше половины)"
+	return "идёт бой с мини-боссом"
 
 
 func _spawner() -> NelvarConsoleNode:

@@ -849,6 +849,15 @@ func take_damage(amount: float, from: Vector2 = Vector2.INF, piercing := false, 
 		_invulnerability_left = stats.value(&"invulnerability")
 
 
+## Health given up, not lost to a wound (Линька, GDD §3.6): no adaptation, no vignette, no
+## invulnerability, past armor and god mode. Never kills: at most all but a sliver goes.
+func pay_health(amount: float) -> void:
+	if _is_dead or amount <= 0.0:
+		return
+	health = maxf(health - amount, minf(health, 1.0))
+	_emit_health()
+
+
 ## Console: health straight to `value` (kept within 0..maximum), past armor,
 ## invulnerability and god mode. A loss counts as damage (the vignette, the
 ## adaptation meter); reaching zero kills.

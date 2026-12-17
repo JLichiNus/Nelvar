@@ -100,6 +100,15 @@ extends Resource
 @export var lair_out: float = 70.0
 @export var lair_arena: float = 320.0
 
+@export_group("Shed")
+## Линька (GDD §3.6): a cicada's cast skin on the bark of an inner giant, its circle on the
+## ground before it this far out from the bark. At least this far from the start and from
+## the lair's spots (nearer only when nothing fits).
+@export var shed_start_distance: float = 1200.0
+@export var shed_lair_distance: float = 800.0
+@export var shed_out: float = 60.0
+@export var shed_radius: float = 40.0
+
 @export_group("Things")
 @export var acorns: Vector2i = Vector2i(20, 35)
 @export var mushroom_groups: Vector2i = Vector2i(6, 12)

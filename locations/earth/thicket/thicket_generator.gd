@@ -21,6 +21,7 @@ func generate(config: NelvarThicketConfig, world_seed: int) -> NelvarThicketData
 	_data = NelvarThicketData.new()
 	_data.world_seed = world_seed
 	_grid.clear()
+	_reach_cache = null
 	_floor(_rng("floor"))
 	_fallen(_rng("fallen"))
 	_ponds(_rng("ponds"))
@@ -36,10 +37,13 @@ func generate(config: NelvarThicketConfig, world_seed: int) -> NelvarThicketData
 	_sleeper_mushrooms(_rng("mushrooms"))
 	_data.index_hazards()
 	_things(_rng("things"))
+	# Last, so the layout before it stays as it was: it clears the few things in its way.
+	_shed(_rng("shed"))
 	_data.finish()
 	var result := _data
 	_data = null
 	_grid.clear()
+	_reach_cache = null
 	return result
 
 

@@ -84,6 +84,8 @@ a scene change began).
   (or one called up) as if in the fight, reward and all, to try the way on without it. `hopper` is the
   red hopper without an element, which no map brings; `hopper_earth`, `hopper_air`,
   `hopper_fire` (lava only in the crater) and `hopper_ice` are the maps' own;
+- `/shed` — where the map's Линька is (GDD §3.6), how far, and whether it would open now;
+  `/shed here` puts a new one (the circle alone, no map look) just below the player;
 - `/tp` (to the cursor) or `/tp <x> <y>`, `/timescale <scale>` (kept until
   `/restart` or a new `/timescale`), `/stats [all]`, `/restart`, `/clear`;
 - `/rejection` — the Rejection now, with its tear (no rifts first); `/rejection

@@ -6,6 +6,9 @@ const MutationText := preload("res://ui/mutations/mutation_text.gd")
 const AdaptationWidget := preload("res://ui/mutations/adaptation_widget.gd")
 const MutationChoice := preload("res://ui/mutations/mutation_choice.gd")
 const MutationFlash := preload("res://ui/mutations/mutation_flash.gd")
+const ShedChoice := preload("res://ui/mutations/shed_choice.gd")
+## The HUD finds itself here for Линька (NelvarShed): open_shed().
+const GROUP := &"mutation_hud"
 const MAX_TOASTS := 3
 const TOAST_DURATION := 4.5
 const TOAST_FADE := 0.6
@@ -20,6 +23,8 @@ const BOSS_BAR_GAP := 24.0
 
 ## The "ripened" notice, gone once the mutation is chosen or seized.
 var _ripe_toast: PanelContainer
+## Линька's choice (built here: after Choice, so its _input comes first too).
+var _shed_choice: ShedChoice
 
 @onready var _flash: MutationFlash = $Flash
 @onready var _adaptation: AdaptationWidget = $Adaptation
@@ -43,8 +48,13 @@ func _ready() -> void:
 		_choice.set_process_input(false)
 		return
 
+	add_to_group(GROUP)
+	_shed_choice = ShedChoice.new()
+	add_child(_shed_choice)
 	_adaptation.bind(director)
 	_choice.bind(director)
+	_shed_choice.bind(director)
+	director.mutation_shed.connect(_show_shed)
 	_strip.call("bind", director)
 	director.mutation_applied.connect(_show_toast.bind(director))
 	director.mutation_applied.connect(_celebrate)
@@ -74,6 +84,25 @@ func _on_pending_changed(pending: bool, director: NelvarMutationDirector) -> voi
 	var key := action_key_name(&"mutate")
 	var rows := _add_toast([MutationText.line("Мутация созрела — %s, чтобы выбрать" % key, color, 24)])
 	_ripe_toast = rows.get_parent() as PanelContainer
+
+
+## Линька (NelvarShed): its choice opens over the paused game. False if it cannot (another
+## choice or the pause is open, nothing to shed).
+func open_shed(shed: NelvarShed, wanderer: NelvarPlayer) -> bool:
+	return _shed_choice != null and _shed_choice.open(shed, wanderer)
+
+
+## True while Линька's choice is open.
+func shedding() -> bool:
+	return _shed_choice != null and _shed_choice.visible
+
+
+# Линька took a stage: a pale flare and a line of what is left.
+func _show_shed(mutation: NelvarMutation, stage: int) -> void:
+	_flash.play(ShedChoice.SHED_COLOR, 0.5)
+	var text := "Линька: %s — осталась стадия %s" % [mutation.title, NelvarMutation.stage_name(stage)] \
+		if stage > 0 else "Линька: %s сброшена" % mutation.title
+	_add_toast([MutationText.line(text, ShedChoice.SHED_COLOR, 24)])
 
 
 func _show_toast(mutation: NelvarMutation, stage: int, holder: int, intercepted: bool,

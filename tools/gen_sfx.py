@@ -516,6 +516,45 @@ def puffball_pop(variant: int) -> np.ndarray:
     return soft_edges(finish(sound, -5.0), 0.002, 0.08)
 
 
+# --- Линька (the cast skin) ----------------------------------------------------
+
+def shed_hum(_variant: int) -> np.ndarray:
+    """Линька, looped (6 s): the dry cast skin whispers on its own, a papery
+    crackle that comes and goes over a faint hollow tone, as if the empty
+    shell still breathed. Quiet and smooth: nothing in it strikes."""
+    rng = np.random.default_rng(91000)
+    t = seconds(6.8)
+    # The hollow inside the shell: two soft tones beating slowly.
+    hollow = np.sin(2 * np.pi * 196.0 * t) + 0.6 * np.sin(2 * np.pi * 197.3 * t + 1.0)
+    hollow *= 0.55 + 0.45 * wander(t, rng, 0.25)
+    # Papery crackle: sparse ticks through a bright band, in slow swells.
+    ticks = (rng.random(t.size) < 0.0016) * rng.standard_normal(t.size)
+    crackle = bandpass(ticks, 3400.0, 1.4)
+    crackle /= np.max(np.abs(crackle))
+    crackle *= np.clip(0.5 + 0.8 * wander(t, rng, 0.4), 0.0, 1.0)
+    rustle = bandpass(pink_noise(t.size, rng), 2200.0 * 1.2 ** wander(t, rng, 0.3), 0.9)
+    rustle /= np.max(np.abs(rustle))
+    rustle *= np.clip(0.3 + 0.5 * wander(t, rng, 0.2), 0.0, 1.0)
+    sound = 0.22 * hollow + 0.6 * crackle + 0.25 * rustle
+    return finish(seamless(sound, 0.8), -6.0)
+
+
+def shed_crack(_variant: int) -> np.ndarray:
+    """The Wanderer sheds: the old skin splits down the back with a dry crack
+    and crumbles, and a soft hollow breath goes out of it."""
+    rng = np.random.default_rng(92000)
+    t = seconds(1.3)
+    split = bandpass(rng.standard_normal(t.size), glide(t, [(0, 2600), (0.25, 1500)]), 1.2)
+    split *= np.exp(-t / 0.05) + 0.4 * (rng.random(t.size) < 0.01) * np.exp(-t / 0.25)
+    crumble_ticks = (rng.random(t.size) < 0.004) * rng.standard_normal(t.size)
+    crumble = bandpass(crumble_ticks, 3800.0, 1.2) * np.clip((t - 0.08) / 0.05, 0, 1) * np.exp(-t / 0.4)
+    breath = bandpass(pink_noise(t.size, rng), glide(t, [(0, 500), (1.3, 220)]), 1.1)
+    breath /= np.max(np.abs(breath))
+    breath *= np.clip(t / 0.15, 0, 1) * np.exp(-t / 0.45)
+    sound = split + 0.6 * crumble / max(np.max(np.abs(crumble)), 1e-6) + 0.35 * breath
+    return soft_edges(finish(sound, -4.0), 0.002, 0.1)
+
+
 # --- the Mushroom (the giant forest) ---------------------------------------------
 
 def mushroom_wake(variant: int) -> np.ndarray:
@@ -3174,6 +3213,9 @@ def frostbound_freeze(variant: int) -> np.ndarray:
 
 # name -> (builder, variants); 0 variants = a single file <name>.wav.
 SOUNDS = {
+    "shed_hum": (shed_hum, 0),
+    "shed_crack": (shed_crack, 0),
+
     "frostbound_slash": (frostbound_slash, 3),
     "frostbound_slash_hit": (frostbound_slash_hit, 3),
     "frostbound_spin": (frostbound_spin, 2),

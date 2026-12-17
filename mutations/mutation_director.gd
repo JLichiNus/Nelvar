@@ -36,6 +36,8 @@ signal pending_changed(pending: bool)
 signal mutation_applied(mutation: NelvarMutation, stage: int, owner: int, intercepted: bool)
 ## A mutation was taken away (console).
 signal mutation_removed(mutation: NelvarMutation)
+## Линька took one stage of `mutation` away; `stage` is what is left (0: it is gone).
+signal mutation_shed(mutation: NelvarMutation, stage: int)
 
 @export_category("Adaptation")
 @export var first_threshold: float = 100.0
@@ -295,6 +297,33 @@ func remove(id: StringName) -> bool:
 	_player.stats.set_source(_source(id), [])
 	mutation_removed.emit(_find(id))
 	return true
+
+
+## Линька (GDD §3.6) may take `id` off: received, and not Отвергнутое (the cards it gave
+## the enemies are theirs for the run).
+func can_shed(id: StringName) -> bool:
+	return state.stages.has(id) and id != &"forsaken" and _player != null
+
+
+## Линька: one stage of `id` comes off, both its sides with it — stage II becomes stage I,
+## stage I is gone and back in the draw. The count of mutations received stays (the
+## player's share does not grow back). The stage left, or -1 if `id` cannot be shed.
+func shed(id: StringName) -> int:
+	if not can_shed(id):
+		return -1
+	var mutation := _find(id)
+	var stage := int(state.stages[id]) - 1
+	if stage <= 0:
+		state.stages.erase(id)
+		state.owners.erase(id)
+		state.order.erase(id)
+		_player.stats.set_source(_source(id), [])
+	else:
+		state.stages[id] = stage
+		(state.owners[id] as Array[int]).resize(stage)
+		_player.stats.set_source(_source(id), mutation.modifiers_at(stage))
+	mutation_shed.emit(mutation, stage)
+	return stage
 
 
 ## Console: the next mutation ripens now, as if the meter filled. `holder`

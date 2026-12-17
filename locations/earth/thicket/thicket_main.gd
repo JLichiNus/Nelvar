@@ -71,6 +71,9 @@ var _held_mushrooms: Array[NelvarMushroom] = []
 var beetle: NelvarRhinoBeetle
 var lair_node: NelvarThicketLair
 var _held_beetle := false
+## Линька (GDD §3.6): its circle and the cicada's cast skin on the bark; null where none fitted.
+var shed: NelvarShed
+var shed_look: NelvarCicadaShell
 ## The clouds of spores the puffballs and the Mushrooms let out (beside `spores`).
 var spore_clouds: NelvarSporeClouds
 ## Falls into the water.
@@ -129,6 +132,7 @@ func _build() -> void:
 	_spiders()
 	_mushrooms()
 	_beetle()
+	_shed()
 	_watch_cap()
 	puffballs.burst.connect(_update_status.unbind(1))
 	enemy_spawner.start(data)
@@ -138,7 +142,8 @@ func _build() -> void:
 		data.world_seed, data.inner_giants().size(), data.giants.size() - data.inner_giants().size(),
 		data.clearings.size(), data.trails.size(), data.ponds.size(), data.lilies.size(),
 		data.rafts.size(), "yes" if data.fallen != null else "no", data.puffballs.size(), data.mushrooms.size(), spiders.size() + _held_spiders.size(),
-		web_nodes.size(), str(data.beetle_lair.spots[0].round()) if data.beetle_lair != null else "none", data.things.size(),
+		web_nodes.size(), (str(data.beetle_lair.spots[0].round()) if data.beetle_lair != null else "none")
+			+ " | shed: " + (str(data.shed.spot.round()) if data.shed != null else "none"), data.things.size(),
 		Time.get_ticks_msec() - started])
 
 
@@ -219,6 +224,26 @@ func _beetle() -> void:
 		actors.add_child(beetle)
 
 
+## Линька: the cicada's cast skin on the bark among the actors, its circle on the floor.
+func _shed() -> void:
+	var spec := data.shed
+	if spec == null:
+		return
+	shed_look = NelvarCicadaShell.new()
+	shed_look.name = "ShedSkin"
+	shed_look.setup(spec.appearance_seed)
+	shed_look.position = actors.to_local(spec.bark)
+	actors.add_child(shed_look)
+	shed = NelvarShed.new()
+	shed.name = "Shed"
+	shed.radius = spec.radius
+	shed.position = spec.spot
+	shed.look = shed_look
+	shed.map = self
+	shed.held = visit.preview
+	add_child(shed)
+
+
 ## An ant of a trail squashed: the forest takes revenge. Every enemy ant rages and a column
 ## of enraged ants comes. The Rhino Beetle does not care.
 func _on_ant_squashed(_at: Vector2) -> void:
@@ -258,6 +283,8 @@ func _let_loose() -> void:
 	if _held_beetle:
 		_held_beetle = false
 		actors.add_child(beetle)
+	if shed != null:
+		shed.release()
 	_watch_cap()
 
 
@@ -318,6 +345,9 @@ func _draw_outlines(on: NelvarDebugOutlines) -> void:
 			on.draw_arc(at, mushroom.wake_radius, 0.0, TAU, 64, Color(1.0, 0.8, 0.3, 0.5), 1.0)
 			on.draw_arc(at, mushroom.puff_reach, 0.0, TAU, 48, Color(0.8, 0.9, 0.3, 0.6), 1.0)
 			on.draw_arc(at, mushroom.volley_range.y, 0.0, TAU, 96, Color(0.9, 0.7, 0.4, 0.35), 1.0)
+	if shed != null:
+		on.draw_arc(shed.global_position, shed.radius, 0.0, TAU, 32, Color.WHEAT, 2.0)
+		on.draw_line(data.shed.bark, shed.global_position, Color.WHEAT, 1.0)
 	walls.draw_outlines(on)
 
 

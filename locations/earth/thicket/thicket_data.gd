@@ -264,6 +264,17 @@ class Lair:
 		return point.distance_to(arena) < arena_radius + margin
 
 
+## Линька (GDD §3.6): a cicada's cast skin clinging to the bark of an inner giant, low on
+## its south side, and the circle before it where the Wanderer sheds.
+class Shed:
+	var giant := 0
+	## Where the skin clings, at the foot of the bark, and the circle's middle out from it.
+	var bark := Vector2.ZERO
+	var spot := Vector2.ZERO
+	var radius := 40.0
+	var appearance_seed := 0
+
+
 class Item extends NelvarEarthData.Thing:
 	## Stands on layer 6 (low obstacles): the flight and the dash pass over it.
 	var low := false
@@ -293,6 +304,8 @@ var mushrooms: Array[Mushroom] = []
 var webs: Array[Web] = []
 ## The Rhino Beetle's lair; null when none fitted.
 var beetle_lair: Lair
+## Линька; null when none fitted.
+var shed: Shed
 ## Small openings in the crowns beside the clearings: (x, y, radius).
 var windows: Array[Vector3] = []
 ## The clearing with the start.

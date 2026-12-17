@@ -6,6 +6,12 @@ extends NelvarThicketWaterStage
 
 ## The lair's spots keep within these angles round their trunk (degrees, 90: straight south).
 const LAIR_SOUTH := Vector2(20.0, 160.0)
+## Линька's skin keeps this far in from a trunk's sides (its half width and a little).
+const SHED_ON_BARK := 56.0
+
+## The floor reached from the start (_reach()), shared by the lair and Линька; the generator
+## drops it at the start and the end of a layout.
+var _reach_cache: _Reach
 
 
 func _hazards(rng: RandomNumberGenerator) -> void:
@@ -242,7 +248,7 @@ func _apart(web: NelvarThicketData.Web, others: Array[NelvarThicketData.Web]) ->
 ## any inner giant far enough from the start will do (`clearing` -1). None fits (rarely): no
 ## lair, and no mini-boss on the map.
 func _lair(rng: RandomNumberGenerator) -> void:
-	var reach := _Reach.new(_data)
+	var reach := _reach()
 	# Nearer clearings only when none far enough has room.
 	for share: float in [1.0, 0.75, 0.5]:
 		var order: Array[int] = []
@@ -343,6 +349,106 @@ func _lair_ground(point: Vector2, giant: NelvarThicketData.Giant) -> bool:
 			return false
 	var fallen := _data.fallen
 	return fallen == null or not (fallen.covers(point, 80.0) or fallen.plate_blocks(point, 80.0))
+
+
+## Линька (NelvarThicketData.Shed): on the south side of a giant, inner or of the ring (as
+## the lair: north of its foot the trunk is drawn over it), the circle shed_out straight
+## below the skin (further, up to 80 more, when the trunk, the floor's edge or a thing of the
+## map is too near) on dry floor
+## reached on foot, away from the start and the lair (shed_start_distance,
+## shed_lair_distance; 3/4 and then half of them when nothing fits), off the webs, the
+## puffballs, the Mushrooms and the fallen giant. Runs after the things: those between the
+## bark and the circle's far rim are cleared. None fits (rarely): no Линька.
+func _shed(rng: RandomNumberGenerator) -> void:
+	var reach := _reach()
+	var lair := _data.beetle_lair
+	var giants := _data.giants.duplicate()
+	for i in range(giants.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var swap: NelvarThicketData.Giant = giants[i]
+		giants[i] = giants[j]
+		giants[j] = swap
+	var radius := _config.shed_radius
+	for share: float in [1.0, 0.75, 0.5]:
+		for giant: NelvarThicketData.Giant in giants:
+			if lair != null and lair.giant == giant.id:
+				continue
+			var start := rng.randf()
+			for k in 8:
+				var angle := deg_to_rad(lerpf(LAIR_SOUTH.x + 5.0, LAIR_SOUTH.y - 5.0, fposmod(start + k * 0.618, 1.0)))
+				var bark := _shed_bark(giant, angle)
+				for extra: float in [0.0, 40.0, 80.0]:
+					# Straight in front of the skin as seen on screen.
+					var spot := bark + Vector2.DOWN * (_config.shed_out + extra)
+					if spot.distance_to(_data.spawn_position) < _config.shed_start_distance * share:
+						continue
+					if lair != null and (lair.spots[0].distance_to(spot) < _config.shed_lair_distance * share
+							or lair.covers(spot, radius)):
+						continue
+					if giant.edge_distance(spot) < radius + 10.0:
+						continue
+					if not _shed_room(spot, bark, radius, giant) or not reach.reaches(spot):
+						continue
+					var shed := NelvarThicketData.Shed.new()
+					shed.giant = giant.id
+					shed.bark = bark
+					shed.spot = spot
+					shed.radius = radius
+					shed.appearance_seed = rng.randi()
+					_data.shed = shed
+					_clear_shed(shed)
+					return
+
+
+## Where the skin clings: the foot of the bark toward `angle` as the trunk's art draws it
+## (the front of the base circle, flared: NelvarTrunkPainter), kept SHED_ON_BARK in from the
+## trunk's sides as seen on screen (the skin is drawn straight up from it).
+func _shed_bark(giant: NelvarThicketData.Giant, angle: float) -> Vector2:
+	var r := giant.radius
+	var across := clampf(cos(angle) * r, -(r - SHED_ON_BARK), r - SHED_ON_BARK)
+	var foot := r * sqrt(maxf(0.0, 1.0 - pow(across / (r * (1.0 + NelvarTrunkPainter.FLARE)), 2.0)))
+	return giant.center + Vector2(across, foot - 4.0)
+
+
+func _shed_room(spot: Vector2, bark: Vector2, radius: float, giant: NelvarThicketData.Giant) -> bool:
+	if _data.valley.signed_distance(spot) < radius + 40.0:
+		return false
+	if _data.pond_depth(spot) > -(radius + 60.0):
+		return false
+	var other := _data.giant_at(spot, radius + _config.passage_width)
+	if other != null and other != giant:
+		return false
+	# No web on the circle nor on the way to the skin.
+	for k in 5:
+		if _data.web_at(spot.lerp(bark, k / 4.0), radius * 0.5 + 30.0) != null:
+			return false
+	for puffball in _data.puffballs:
+		if spot.distance_to(puffball.center) < radius + puffball.radius + 60.0:
+			return false
+	for mushroom in _data.mushrooms:
+		if spot.distance_to(mushroom.center) < radius + mushroom.radius + 120.0:
+			return false
+	var fallen := _data.fallen
+	return fallen == null or not (fallen.covers(spot, radius + 60.0) or fallen.plate_blocks(spot, radius + 60.0))
+
+
+## The things on the way from the bark to the circle's far rim, and round the circle.
+func _clear_shed(shed: NelvarThicketData.Shed) -> void:
+	var kept: Array[NelvarEarthData.Thing] = []
+	for thing in _data.things:
+		var on_way := Geometry2D.get_closest_point_to_segment(thing.position, shed.bark, shed.spot)
+		var gap := (_config.passage_width if thing.solid else 8.0) + thing.spread()
+		if thing.position.distance_to(on_way) >= shed.radius + gap:
+			kept.append(thing)
+	_data.things = kept
+
+
+## The floor reached on foot from the start, flooded once a layout (the things it ignores:
+## they keep passages, and their index is built only at the end).
+func _reach() -> _Reach:
+	if _reach_cache == null:
+		_reach_cache = _Reach.new(_data)
+	return _reach_cache
 
 
 ## The floor reached on foot from the start: a flood over a coarse grid, the water and

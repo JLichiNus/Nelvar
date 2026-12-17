@@ -26,6 +26,7 @@ const TESTS := [
 	["cave", ["--seeds=6"], 300],
 	["thicket", ["--seeds=6"], 300],
 	["mutations", [], 120],
+	["shed", ["--seeds=3"], 120],
 	["locations", [], 120],
 	["console", [], 120],
 	["flow", [], 120],
