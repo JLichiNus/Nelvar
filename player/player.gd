@@ -832,7 +832,9 @@ func recover_at(point: Vector2) -> void:
 ## `from`: world point the hit came from (for the damage vignette); INF if none.
 ## `piercing`: hurts even within the invulnerability after another hit (a fall: the
 ## hit that threw the player off the brink must not spare them the fall).
-func take_damage(amount: float, from: Vector2 = Vector2.INF, piercing := false) -> void:
+## `lingering`: a burn that ticks (a sting puddle): it gives no invulnerability, so it does
+## not shield the player from the next real hit.
+func take_damage(amount: float, from: Vector2 = Vector2.INF, piercing := false, lingering := false) -> void:
 	if _is_dead or god_mode or rejected or held or is_flight_protected() \
 			or (_invulnerability_left > 0.0 and not piercing) or amount <= 0.0:
 		return
@@ -843,7 +845,8 @@ func take_damage(amount: float, from: Vector2 = Vector2.INF, piercing := false) 
 	if health <= 0.0:
 		_die()
 		return
-	_invulnerability_left = stats.value(&"invulnerability")
+	if not lingering:
+		_invulnerability_left = stats.value(&"invulnerability")
 
 
 ## Console: health straight to `value` (kept within 0..maximum), past armor,

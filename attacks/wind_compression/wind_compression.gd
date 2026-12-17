@@ -171,7 +171,11 @@ func _impact() -> void:
 	if not _is_target_alive(_target):
 		_start_fade()
 		return
-	if _target.has_method("apply_hold"):
+	# A mini-boss is only hurt: neither held nor broken off.
+	var boss := NelvarMiniBoss.of(_target)
+	if boss != null:
+		boss.wind_hold(squeeze_duration)
+	elif _target.has_method("apply_hold"):
 		_target.call("apply_hold", squeeze_duration)
 	_ticks_done = 0
 	hold_sound.pitch_scale = hold_pitch_start

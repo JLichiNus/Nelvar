@@ -49,7 +49,7 @@ const DEFEAT_TITLE := "ПОВЕРЖЕН"
 @export var hud_style: NelvarBossHudStyle
 ## Its health on the run's first map; every next map adds health_growth of it.
 @export var base_health: float = 2000.0
-@export var health_growth: float = 0.35
+@export var health_growth: float = 0.15
 ## The share of health each phase starts at, the first 1.0.
 @export var phase_shares := PackedFloat32Array([1.0])
 ## The fight begins with the player this near and in sight.
@@ -103,11 +103,6 @@ func head_count() -> int:
 ## In its fight (out of its lair).
 func fighting() -> bool:
 	return _fighting
-
-
-## Its fight has begun once on this map (the player has come to it or hit it).
-func met() -> bool:
-	return _met
 
 
 ## The fight begins (the player came or hit it): the title the first time, the bar.
@@ -206,6 +201,29 @@ func apply_hold(duration: float) -> void:
 	_holds += 1
 	_hold_memory_until = now + held + hold_memory
 	super(held)
+
+
+## The mini-boss behind `target`: itself or its hurtbox; null for anyone else.
+static func of(target: Node) -> NelvarMiniBoss:
+	if target is NelvarEnemyHurtbox:
+		return (target as NelvarEnemyHurtbox).enemy as NelvarMiniBoss
+	return target as NelvarMiniBoss
+
+
+## The Air Wanderer's wave (NelvarWindWave), in place of apply_knockback(): it is moved as
+## by any push (knockback_scale), but what it began goes on. A boss that has a trick of its
+## own against the wave (the beetle tilts) adds it in an override.
+func wind_push(force: Vector2) -> void:
+	if is_dead() or _squeeze_left > 0.0:
+		return
+	_knockback_velocity += force * knockback_scale
+
+
+## The Air Wanderer's compression (NelvarWindCompression), in place of apply_hold(): it is
+## hurt (the compression deals that), but neither held nor broken off. A boss that has a
+## trick of its own against it (the beetle is thrown on its back) adds it in an override.
+func wind_hold(_duration: float) -> void:
+	pass
 
 
 func _on_hurt() -> void:

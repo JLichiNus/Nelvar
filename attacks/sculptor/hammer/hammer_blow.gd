@@ -6,7 +6,7 @@ extends Node2D
 ## Бьёт сразу, в момент удара (замах — NelvarSculptorAbilities): всех в секторе
 ## reach x ±HALF_ANGLE от точки на земле под Ваятелем, каждого раз. Удар оглушает (apply_hold на STUN: рывок Бегуна,
 ## вдох Свистуна, прыжок Попрыгуна обрываются), но одного врага — не чаще раза в STUN_GAP;
-## в остальное время он лишь отталкивает. Пузыри Свистуна в секторе летят обратно.
+## в остальное время он лишь отталкивает. Мини-босса не оглушает никогда — только толкает. Пузыри Свистуна в секторе летят обратно.
 ##
 ## В точке удара остаётся след в земле (hammer_crack.png, tools/gen_sculptor_attacks.py).
 
@@ -74,8 +74,10 @@ func _hit(sculptor: NelvarSculptor, aim: Vector2, reach: float, damage: float) -
 
 
 # Оглушить можно, если с прошлого оглушения прошло STUN_GAP; время — кадры физики, на
-# паузе оно стоит.
+# паузе оно стоит. Мини-босса — нельзя (и Молотом, и волной Разлома).
 static func _may_stun(target: Node) -> bool:
+	if NelvarDevourerHits.is_mini_boss(target):
+		return false
 	var now := float(Engine.get_physics_frames()) / Engine.physics_ticks_per_second
 	if now < float(target.get_meta(&"hammer_stun_until", -INF)):
 		return false

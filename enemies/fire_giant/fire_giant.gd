@@ -22,8 +22,7 @@ extends NelvarMiniBoss
 ##    back (hot). attack_gap between two.
 ## 4. Fists (FISTS_UP → FISTS_STUCK). Both fists over its head, two circles before it
 ##    (NelvarFistMark) turning with it and locking; the blow; lava comes out between them.
-##    Hot, the circles are bigger (fist_hot_radius) and, the player still near, a second
-##    blow follows at once (fist_combo, a short windup); the last blow sticks in the rock.
+##    Hot, the circles are bigger (fist_hot_radius). The fists stick in the rock.
 ## 4a. Volley (VOLLEY_WINDUP → VOLLEY). It breaks a lump off its shoulder and throws a fan of
 ##    red-hot shards (NelvarGiantShard): the middle one on the player, each with a fixed
 ##    circle; landing they hurt and leave small blots of lava. Five, in phase 2 seven.
@@ -36,9 +35,7 @@ extends NelvarMiniBoss
 ##    way. A boulder broken or pushed into the lava is lost and hurts the giant; every burst
 ##    of steam after cooling bakes a lost one anew.
 ## 7. Phase 2 «Извержение» (half its health): ERUPT, then it wades the lava as shallows, the
-##    last blow of its fists sends three cracks of lava ahead (NelvarLavaSplashes.add_crack)
-##    and a ring of shock running outward (NelvarShockMark), it throws two boulders and
-##    seven shards.
+##    it throws two boulders and seven shards.
 ## 8. Cannot reach the player for unreachable_time: a heavy leap to them (LEAP), no blow.
 ## 9. Lava does not burn it nor drown it (fall()): in phase 1 it walks out to the shore.
 ##
@@ -113,6 +110,10 @@ enum Pose { HEAP_0, HEAP_1, RISE_HALF, SCOOP, WAKE_0, WAKE_1, WAKE_2, STAND, STA
 ## No closer to the player in this long (and unhurt): it leaps to them.
 @export var unreachable_time: float = 15.0
 @export var attack_gap: float = 0.5
+## Its attacks' own clock against the world's (1/1.4: all 1.4× slower): their windups, holds
+## and recoveries (_attacking()), the cooldowns and attack_gap run this fast. Its walk, the
+## wave's roll, the boulders, shards and the leap keep the world's time.
+@export var attack_tempo: float = 1.0 / 1.4
 
 @export_category("Fists")
 @export var fist_range: float = 150.0
@@ -125,18 +126,10 @@ enum Pose { HEAP_0, HEAP_1, RISE_HALF, SCOOP, WAKE_0, WAKE_1, WAKE_2, STAND, STA
 @export var fist_hot_radius: float = 62.0
 @export var fist_reach: float = 120.0
 @export var fist_apart: float = 42.0
-@export var fist_damage: float = 50.0
+@export var fist_damage: float = 30.0
 @export var fist_enemy_damage: float = 30.0
 @export var fist_push: float = 380.0
 @export var fist_stuck: float = 0.7
-## Hot, it strikes fist_combo times in a row while the player is within fist_again_reach:
-## fist_recover with its fists down, then fist_again_windup (locked for the last
-## fist_again_lock) for the next blow. Only the last blow sticks, spends heat, opens cracks.
-@export var fist_combo: int = 2
-@export var fist_again_reach: float = 230.0
-@export var fist_recover: float = 0.25
-@export var fist_again_windup: float = 0.5
-@export var fist_again_lock: float = 0.15
 @export var fist_lava_radius: float = 34.0
 @export var fist_lava_warn: float = 0.9
 
@@ -154,7 +147,7 @@ enum Pose { HEAP_0, HEAP_1, RISE_HALF, SCOOP, WAKE_0, WAKE_1, WAKE_2, STAND, STA
 @export var wave_width: float = 84.0
 @export var wave_beyond: float = 120.0
 @export var wave_speed: float = 900.0
-@export var wave_damage: float = 25.0
+@export var wave_damage: float = 15.0
 ## The shove's distance and time (NelvarPlayer.shove: the push dies down evenly).
 @export var wave_shove: float = 110.0
 @export var wave_shove_time: float = 0.35
@@ -175,7 +168,7 @@ enum Pose { HEAP_0, HEAP_1, RISE_HALF, SCOOP, WAKE_0, WAKE_1, WAKE_2, STAND, STA
 @export var throw_follow: float = 260.0
 @export var throw_lead: float = 0.5
 @export var throw_apart: float = 140.0
-@export var throw_damage: float = 40.0
+@export var throw_damage: float = 20.0
 @export var throw_enemy_damage: float = 30.0
 ## At most this many boulders off its body at once.
 @export var boulders_out: int = 2
@@ -185,7 +178,7 @@ enum Pose { HEAP_0, HEAP_1, RISE_HALF, SCOOP, WAKE_0, WAKE_1, WAKE_2, STAND, STA
 @export var boulder_rest: float = 4.0
 @export var boulder_thread: float = 0.7
 @export var boulder_roll: float = 520.0
-@export var boulder_damage: float = 30.0
+@export var boulder_damage: float = 12.0
 @export var boulder_crumble: float = 12.0
 
 @export_category("Volley")
@@ -206,29 +199,13 @@ enum Pose { HEAP_0, HEAP_1, RISE_HALF, SCOOP, WAKE_0, WAKE_1, WAKE_2, STAND, STA
 @export var shard_flight: float = 0.8
 @export var shard_height: float = 110.0
 @export var shard_radius: float = 38.0
-@export var shard_damage: float = 15.0
+@export var shard_damage: float = 8.0
 @export var shard_enemy_damage: float = 15.0
 @export var shard_lava_radius: float = 20.0
 @export var shard_lava_warn: float = 0.3
 
 @export_category("Eruption")
 @export var erupt_time: float = 1.5
-@export var crack_count: int = 3
-@export var crack_spread: float = 25.0
-@export var crack_length: float = 280.0
-@export var crack_width: float = 26.0
-@export var crack_warn: float = 0.7
-@export var crack_damage: float = 15.0
-## The ring of shock from its fists' last blow (phase 2): it runs out from the fists'
-## circle at ring_speed to ring_reach; on the ground in its band of ring_width the player
-## is hurt and shoved out (once), the enemies hurt and thrown.
-@export var ring_speed: float = 420.0
-@export var ring_reach: float = 320.0
-@export var ring_width: float = 28.0
-@export var ring_damage: float = 15.0
-@export var ring_shove: float = 70.0
-@export var ring_enemy_damage: float = 10.0
-@export var ring_enemy_push: float = 300.0
 
 @export_category("Leap")
 @export var leap_crouch: float = 0.8
@@ -278,7 +255,6 @@ enum Pose { HEAP_0, HEAP_1, RISE_HALF, SCOOP, WAKE_0, WAKE_1, WAKE_2, STAND, STA
 @export var cool_stream: AudioStream
 @export var raise_stream: AudioStream
 @export var slam_stream: AudioStream
-@export var crack_stream: AudioStream
 @export var wave_windup_stream: AudioStream
 @export var wave_stream: AudioStream
 @export var tear_stream: AudioStream
@@ -298,7 +274,7 @@ enum Pose { HEAP_0, HEAP_1, RISE_HALF, SCOOP, WAKE_0, WAKE_1, WAKE_2, STAND, STA
 ## Where it lies in its lair and the way it faces there (into the lava); INF: where it was put.
 var lair_rest := Vector2.INF
 var lair_face := Vector2.RIGHT
-## Who makes its lava (NelvarLavaSplashes: add_blot, add_crack); null: the ground's landing host.
+## Who makes its lava (NelvarLavaSplashes: add_blot); null: the ground's landing host.
 var splashes: Object
 var heat := 100.0
 
@@ -331,17 +307,9 @@ var _erupt_pending := false
 var _best_distance := INF
 var _no_reach_time := 0.0
 var _blocked_time := 0.0
-## Fists: locked, how long before the blow they lock, which blow of the row, another to come.
+## Fists: locked, how long before the blow they lock.
 var _fists_locked := false
 var _fist_lock := 0.25
-var _fist_blow := 0
-var _fist_again := false
-## The ring of shock (phase 2): running, its middle, how far out, whom it hit.
-var _ring_on := false
-var _ring_at := Vector2.ZERO
-var _ring_radius := 0.0
-var _ring_hit_player := false
-var _ring_struck := {}
 ## The volley's shards in the air.
 var _shards: Array[NelvarGiantShard] = []
 ## Wave: where it stands, its way, how long, how far it has rolled, whom it hit.
@@ -359,9 +327,6 @@ var _slots: Array[bool] = []
 var _boulders: Array[NelvarGiantBoulder] = []
 var _throwing: Array[NelvarGiantBoulder] = []
 var _pulling: NelvarGiantBoulder
-## Cracks: their lines, the time left before they open.
-var _cracks: Array[PackedVector2Array] = []
-var _crack_left := 0.0
 ## Leap: from, to, how long, height now.
 var _leap_from := Vector2.ZERO
 var _leap_to := Vector2.ZERO
@@ -383,8 +348,6 @@ var _dust: NelvarRunnerDust
 var _fist_mark: NelvarFistMark
 var _wave_mark: NelvarWaveMark
 var _steam_mark: NelvarSteamMark
-var _crack_mark: NelvarCrackMark
-var _ring_mark: NelvarShockMark
 var _leap_mark: NelvarLandingMark
 var _hurtbox: NelvarEnemyHurtbox
 
@@ -440,16 +403,6 @@ func _ready() -> void:
 	_steam_mark.setup(self)
 	_steam_mark.radius = steam_radius
 	add_child(_steam_mark)
-	_crack_mark = NelvarCrackMark.new()
-	_crack_mark.setup(self)
-	_crack_mark.glow = seam_bright
-	add_child(_crack_mark)
-	_ring_mark = NelvarShockMark.new()
-	_ring_mark.setup(self)
-	_ring_mark.glow = seam_bright
-	_ring_mark.fill = seam_hot
-	_ring_mark.width = ring_width
-	add_child(_ring_mark)
 	_leap_mark = NelvarLandingMark.new()
 	_leap_mark.setup(self)
 	_leap_mark.radius = leap_radius
@@ -499,23 +452,25 @@ func _physics_process(delta: float) -> void:
 	if is_dead():
 		return
 	_update_boss(delta)
-	_fist_cooldown_left -= delta
-	_wave_cooldown_left -= delta
-	_throw_cooldown_left -= delta
-	_volley_cooldown_left -= delta
-	_gap_left -= delta
+	var attack_delta := delta * attack_tempo
+	_fist_cooldown_left -= attack_delta
+	_wave_cooldown_left -= attack_delta
+	_throw_cooldown_left -= attack_delta
+	_volley_cooldown_left -= attack_delta
+	_gap_left -= attack_delta
 	_steady_left -= delta
-	_update_cracks(delta)
-	_update_ring(delta)
 	if _hold_left > 0.0:
 		_move_velocity = Vector2.ZERO
 		if _count_hold(delta) and _erupt_pending:
 			_erupt_pending = false
 			_start_erupt()
 	else:
-		_state_time -= delta
 		if _cooled:
 			_cooled_left -= delta
+		# In an attack its time runs at attack_tempo (the windups' marks follow _progress()).
+		if _attacking():
+			delta = attack_delta
+		_state_time -= delta
 		match _state:
 			State.HEAP:
 				_update_heap(delta)
@@ -534,7 +489,7 @@ func _physics_process(delta: float) -> void:
 				if int(_state_time * 6.0) != int((_state_time + delta) * 6.0):
 					_rubble(_fist_point(), 2, 60.0)
 				if _state_time <= 0.0:
-					_fists_again()
+					_back_to_fight()
 			State.WAVE_SETUP:
 				_update_wave_setup(delta)
 			State.WAVE_WINDUP:
@@ -613,7 +568,7 @@ func slots_left() -> int:
 
 ## Its boulders off its body (aimed, flying, lying, rolling back).
 func boulders() -> Array[NelvarGiantBoulder]:
-	_boulders.assign(_boulders.filter(func(b: Object) -> bool: return is_instance_valid(b)))
+	_boulders.assign(_boulders.filter(func(b: Variant) -> bool: return is_instance_valid(b)))
 	return _boulders
 
 
@@ -623,12 +578,8 @@ func fist_mark() -> NelvarFistMark:
 
 ## The volley's shards still in the air.
 func shards() -> Array[NelvarGiantShard]:
-	_shards.assign(_shards.filter(func(s: Object) -> bool: return is_instance_valid(s) and not (s as NelvarGiantShard).has_landed()))
+	_shards.assign(_shards.filter(func(s: Variant) -> bool: return is_instance_valid(s) and not (s as NelvarGiantShard).has_landed()))
 	return _shards
-
-
-func ring_mark() -> NelvarShockMark:
-	return _ring_mark
 
 
 func wave_mark() -> NelvarWaveMark:
@@ -641,10 +592,6 @@ func steam_mark() -> NelvarSteamMark:
 
 func leap_mark() -> NelvarLandingMark:
 	return _leap_mark
-
-
-func crack_lines() -> Array[PackedVector2Array]:
-	return _cracks
 
 
 func leap_point() -> Vector2:
@@ -661,6 +608,12 @@ func lava_host() -> Object:
 ## The colours it is painted in (its boulders share them).
 func look() -> NelvarFireGiantArt.Look:
 	return _look
+
+
+## A windup, hold or recovery of an attack (attack_tempo); not the wave's roll.
+func _attacking() -> bool:
+	return _state in [State.FISTS_UP, State.FISTS_STUCK, State.WAVE_WINDUP,
+		State.THROW_WINDUP, State.THROW, State.VOLLEY_WINDUP, State.VOLLEY]
 
 
 func _progress() -> float:
@@ -808,11 +761,6 @@ func _on_hold() -> void:
 	begin_fight()
 	match _state:
 		State.FISTS_UP:
-			_fist_cooldown_left = fist_cooldown
-		State.FISTS_STUCK:
-			# Between two blows: the next one is broken off.
-			if not _fist_again:
-				return
 			_fist_cooldown_left = fist_cooldown
 		State.WAVE_SETUP, State.WAVE_WINDUP:
 			_wave_cooldown_left = randf_range(wave_cooldown.x, wave_cooldown.y)
@@ -1014,7 +962,6 @@ func _stagger() -> void:
 ## The marks of what it began go; boulders aimed but not thrown go back on its body.
 func _cancel_attack() -> void:
 	_fist_mark.clear()
-	_fist_again = false
 	if _state != State.WAVE:
 		_wave_mark.clear()
 	_steam_mark.clear()
@@ -1121,32 +1068,16 @@ func _pour() -> void:
 
 # --- fists ------------------------------------------------------------------------
 
+## Both fists over its head for fist_windup, the circles locking for its last
+## fist_lock_time; hot, the circles are bigger.
 func _start_fists() -> void:
-	_fist_blow = 0
-	_fist_again = false
-	_raise_fists(fist_windup, fist_lock_time)
-
-
-## Both fists over its head for `windup`, the circles locking for its last `lock`; hot, the
-## circles are bigger.
-func _raise_fists(windup: float, lock: float) -> void:
-	_enter(State.FISTS_UP, windup)
+	_enter(State.FISTS_UP, fist_windup)
 	_move_velocity = Vector2.ZERO
 	_fists_locked = false
-	_fist_lock = lock
+	_fist_lock = fist_lock_time
 	_fist_mark.radius = fist_hot_radius if is_hot() else fist_radius
-	_sound(raise_stream, -2.0 if _fist_blow == 0 else -4.0, 1.0 if _fist_blow == 0 else 1.12)
+	_sound(raise_stream, -2.0)
 	_fist_mark.aim(_fist_centers(), 0.0, false)
-
-
-## The fists come out of the rock: the next blow of the row, or back to the fight.
-func _fists_again() -> void:
-	if not _fist_again:
-		_back_to_fight()
-		return
-	_fist_again = false
-	_fist_blow += 1
-	_raise_fists(fist_again_windup, fist_again_lock)
 
 
 func _fist_centers() -> PackedVector2Array:
@@ -1171,17 +1102,13 @@ func _update_fists_up(delta: float) -> void:
 		_slam()
 
 
-## The blow: whoever is in a circle is hurt and lava comes out between the fists. Hot, with
-## the player still near, another blow follows at once (fist_combo); the last one sticks in
-## the rock, spends heat and, in phase 2, sends three cracks and a ring of shock.
+## The blow: whoever is in a circle is hurt and lava comes out between the fists; they
+## stick in the rock and it spends heat.
 func _slam() -> void:
 	var centers := _fist_mark.centers()
 	var radius := _fist_mark.radius
-	_fist_again = is_hot() and _fist_blow + 1 < fist_combo and _player_alive() \
-		and _player.global_position.distance_to(global_position) < fist_again_reach
-	_enter(State.FISTS_STUCK, fist_recover if _fist_again else fist_stuck)
-	if not _fist_again:
-		_fist_cooldown_left = fist_cooldown
+	_enter(State.FISTS_STUCK, fist_stuck)
+	_fist_cooldown_left = fist_cooldown
 	_fist_mark.strike()
 	_sound(slam_stream, 0.0)
 	_quake(6.0, 0.3)
@@ -1201,13 +1128,8 @@ func _slam() -> void:
 	var middle := (centers[0] + centers[1]) * 0.5
 	if _lava_depth(middle) <= 0.0:
 		_add_blot(middle, fist_lava_radius, fist_lava_warn, &"", 0)
-	if _fist_again:
-		return
 	if is_hot():
 		_spend_heat(fist_heat)
-	if phase >= 1:
-		_start_cracks(middle)
-		_start_ring(middle, radius)
 
 
 # --- wave -------------------------------------------------------------------------
@@ -1504,108 +1426,6 @@ func _start_erupt() -> void:
 	_sparks(global_position + Vector2(0.0, -100.0), 16, 160.0)
 
 
-## Three cracks fan out from the blow toward the player: dots first, then lava.
-func _start_cracks(from: Vector2) -> void:
-	var toward := facing()
-	if _player_alive() and _player.global_position.distance_to(from) > 1.0:
-		toward = (_player.global_position - from).normalized()
-	_cracks.clear()
-	for i in crack_count:
-		var off := 0.0 if crack_count < 2 else lerpf(-crack_spread, crack_spread, float(i) / (crack_count - 1))
-		var way := toward.rotated(deg_to_rad(off))
-		var end := from
-		var d := 12.0
-		while d <= crack_length:
-			var at := from + way * d
-			if ground != null and (not ground.is_walkable(at) or _lava_depth(at) > 0.0):
-				break
-			end = at
-			d += 12.0
-		if end.distance_to(from) > 30.0:
-			_cracks.append(PackedVector2Array([from, end]))
-	if _cracks.is_empty():
-		return
-	_crack_left = crack_warn
-	_crack_mark.aim(_cracks, 0.0)
-	var host := lava_host()
-	if host != null and host.has_method(&"add_crack"):
-		for line in _cracks:
-			host.call(&"add_crack", line[0], line[1], crack_width, crack_warn, self, crack_damage)
-
-
-func _update_cracks(delta: float) -> void:
-	if _cracks.is_empty():
-		return
-	_crack_left -= delta
-	_crack_mark.aim(_cracks, 1.0 - _crack_left / maxf(crack_warn, 0.01))
-	if _crack_left > 0.0:
-		return
-	_crack_mark.clear()
-	_sound(crack_stream, -2.0)
-	for line in _cracks:
-		_sparks(line[0].lerp(line[1], 0.5), 4, 100.0)
-	# On the map the lava's host strikes as it opens; elsewhere it is done here.
-	var host := lava_host()
-	if host == null or not host.has_method(&"add_crack"):
-		var player := _player as NelvarPlayer
-		if player != null and _player_alive() and not player.is_airborne() and not player.is_falling() \
-				and _on_crack(player.global_position, NelvarPlayer.BODY_RADIUS):
-			player.take_damage(crack_damage, global_position)
-		for enemy in NelvarEnemy.on_ground(get_tree()):
-			if enemy != self and not (enemy is NelvarGiantBoulder) and _on_crack(enemy.global_position, 12.0):
-				enemy.take_damage(crack_damage, global_position)
-	_cracks.clear()
-
-
-func _on_crack(point: Vector2, reach: float) -> bool:
-	for line in _cracks:
-		if Geometry2D.get_closest_point_to_segment(point, line[0], line[1]).distance_to(point) < crack_width * 0.5 + reach:
-			return true
-	return false
-
-
-## The ring of shock: it runs out from the fists' circle.
-func _start_ring(at: Vector2, from_radius: float) -> void:
-	_ring_on = true
-	_ring_at = at
-	_ring_radius = from_radius
-	_ring_hit_player = false
-	_ring_struck.clear()
-	_ring_mark.aim(_ring_at, _ring_radius, 1.0)
-
-
-func _update_ring(delta: float) -> void:
-	if not _ring_on:
-		return
-	_ring_radius += ring_speed * delta
-	if _ring_radius >= ring_reach:
-		_ring_on = false
-		_ring_mark.clear()
-		return
-	_ring_mark.aim(_ring_at, _ring_radius, 1.0 - pow(_ring_radius / maxf(ring_reach, 1.0), 3.0))
-	for i in 2:
-		_rubble(_ring_at + Vector2.from_angle(randf() * TAU) * _ring_radius, 1, 60.0)
-	if randf() < delta * 40.0:
-		_sparks(_ring_at + Vector2.from_angle(randf() * TAU) * _ring_radius, 1, 80.0)
-	var player := _player as NelvarPlayer
-	if not _ring_hit_player and player != null and _player_alive() and not player.is_airborne() \
-			and not player.is_falling() and _on_ring(player.global_position, NelvarPlayer.BODY_RADIUS):
-		_ring_hit_player = true
-		player.take_damage(ring_damage, _ring_at)
-		player.shove(_away(_ring_at, player.global_position) * 2.0 * ring_shove / 0.25, 0.25)
-	for enemy in _enemies_near(_ring_at, _ring_radius + ring_width):
-		if _ring_struck.has(enemy.get_instance_id()) or not _on_ring(enemy.global_position, 12.0):
-			continue
-		_ring_struck[enemy.get_instance_id()] = true
-		enemy.take_damage(ring_enemy_damage, _ring_at)
-		enemy.apply_knockback(_away(_ring_at, enemy.global_position) * ring_enemy_push)
-
-
-## A body of `reach` at the point is in the ring's band.
-func _on_ring(point: Vector2, reach: float) -> bool:
-	return absf(point.distance_to(_ring_at) - _ring_radius) < ring_width * 0.5 + reach
-
-
 # --- leap --------------------------------------------------------------------------
 
 func _start_leap() -> void:
@@ -1884,10 +1704,6 @@ func _break_off() -> void:
 	_cancel_attack()
 	_wave_mark.clear()
 	_leap_mark.clear()
-	_crack_mark.clear()
-	_cracks.clear()
-	_ring_on = false
-	_ring_mark.clear()
 	for boulder in boulders():
 		boulder.crumble()
 	_fade_out(rumble_sound, 0.6)

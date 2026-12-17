@@ -5,7 +5,7 @@ extends "res://tests/support/nelvar_test.gd"
 ## wide enough, the wall over every south face, the walls' one boundary (collision,
 ## queries, shader field), the floor's maps against the queries, the art, the start
 ## setting, and the real scene: the walls hold even in flight, melting ice gives under a
-## walker and not under a runner, a stander goes through at once; thin ice, open water and
+## creeper and not under a runner, a stander goes through at once; thin ice, open water and
 ## chasms drop the player and bring them back hurt; an icy passage slides; snow takes marks
 ## and stone does not; hoppers blown into a drop die; the wave stops at a wall; an eruption
 ## throws a hopper and leaves the player be; the spawner keeps to short ways on foot; the
@@ -545,8 +545,8 @@ func _by_wall(data: NelvarCaveData) -> Array:
 	return []
 
 
-## Melting ice: a walk across breaks it and drops the player in; a run gets across whole;
-## standing on it breaks it within half a second.
+## Melting ice: a creep across (slower than SLOW_SPEED) breaks it and drops the player in;
+## a run gets across whole; standing on it breaks it within half a second.
 func _check_melting(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> void:
 	var lane := _melt_lane(data)
 	_check(not lane.is_empty(), "No clear way across melting ice")
@@ -565,9 +565,9 @@ func _check_melting(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> v
 	await _place(player, start)
 	breaks = game.breaks
 	var plunges: int = game.plunges
-	await _push(player, direction, 1.0, false, 200, func() -> bool:
+	await _push(player, direction, 0.65, false, 300, func() -> bool:  # past the 0.5 deadzone: ~90 px/s
 		return game.plunges > plunges or (player.global_position - end).dot(direction) > 0.0)
-	_check(game.breaks > breaks and game.plunges > plunges, "A walker got across the melting ice")
+	_check(game.breaks > breaks and game.plunges > plunges, "A creeper got across the melting ice")
 	await _fast_wait(game.FALL_TIME + 0.6)
 	_check(not player.is_falling() and data.lake_depth(player.global_position) < 0.0,
 		"The player did not come back off the melting ice")
@@ -583,8 +583,7 @@ func _check_melting(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> v
 	data.holes.clear()
 
 
-## A straight way over a melting lake short enough to run (over 0.95 s at a run, more
-## than 1 s at a walk): [start, direction, end, a point on the ice].
+## A straight way over a melting lake: [start, direction, end, a point on the ice].
 func _melt_lane(data: NelvarCaveData) -> Array:
 	for l in data.lakes.size():
 		if data.pools[l] != Pool.MELT:
@@ -659,7 +658,7 @@ func _check_falls(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> voi
 		data.holes.clear()
 
 
-## A hopper landing on thin ice leaves a crack that holds; the player's step breaks it.
+## A hopper landing on thin ice leaves a crack that holds; a slow step of the player breaks it.
 func _check_thin_landing(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> void:
 	var patch: NelvarRadial = null
 	for l in data.lakes.size():

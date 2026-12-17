@@ -1,18 +1,19 @@
 extends "res://tests/support/enemy_test.gd"
 ## The Rhino Beetle, the thicket's mini-boss: its art (every pose and direction paints, each
-## different), its health growing with the map's number, the armour (×0.2 from the front,
+## different), its health growing with the map's number, the armour (×0.35 from the front,
 ## whole from behind, a shot into its rear lands), the second phase at half health (a roar,
 ## 5 pebbles); the toss (the marks show long before the blow, the player on a locked mark
 ## is hurt, one who stepped off is not; an acorn by its horn goes up as one big clod and
 ## lies down again); the ram (a 0.5 s step back with its strip, the player hurt and not
 ## shoved, a sidestep spares them, a trunk sticks its horn); the kick (behind 0.8 s: hurt,
 ## at its side: not); it cannot be turned over (side pushes and side compression leave it
-## on its feet); the flight (the circle locks, the player inside is hurt, one who left is
+## on its feet); the Frostbound's slash does not break off its ram; the flight (the circle locks, the player inside is hurt, one who left is
 ## not, compression drops it onto its feet); the dead end (it flies out); the reward (10 kills, a mutation
 ## ripe, none of it to the Rejection); the cap; touching it is safe.
 ## Run: godot --headless --path . --script tests/test_rhino_beetle.gd
 
 const RHINO_SCENE := preload("res://enemies/rhino_beetle/rhino_beetle.tscn")
+const FROSTBOUND_SCENE := preload("res://player/frostbound/frostbound.tscn")
 const State := NelvarRhinoBeetle.State
 ## Physics frames a second: timings are counted in frames.
 var _ticks := float(Engine.physics_ticks_per_second)
@@ -45,6 +46,7 @@ func _run() -> void:
 	await _check_kick(true)
 	await _check_kick(false)
 	await _check_tilt()
+	await _check_frost_slash()
 	await _check_flight(false)
 	await _check_flight(true)
 	await _check_flight_hold()
@@ -114,14 +116,14 @@ func _check_art() -> void:
 	_check(empty == 0 and seen.size() == count, "Art: %d empty, %d unique of %d" % [empty, seen.size(), count])
 
 
-## 8000 on the first map, 35% more for each map before it.
+## 2400 on the first map, 15% more for each map before it.
 func _check_health() -> void:
 	_fresh_world()
 	var beetle := RHINO_SCENE.instantiate() as NelvarRhinoBeetle
 	beetle.location_number = 3
 	_world.add_child(beetle)
-	_check(is_equal_approx(beetle.max_health, 13600.0) and is_equal_approx(beetle.health, 13600.0),
-		"Health on the third map: %.0f, not 13600" % beetle.max_health)
+	_check(is_equal_approx(beetle.max_health, 3120.0) and is_equal_approx(beetle.health, 3120.0),
+		"Health on the third map: %.0f, not 3120" % beetle.max_health)
 
 
 func _check_armor() -> void:
@@ -129,7 +131,7 @@ func _check_armor() -> void:
 	var beetle: NelvarRhinoBeetle = made[1]
 	var before := beetle.health
 	beetle.take_damage(100.0, Vector2(300, 0))
-	_check(is_equal_approx(before - beetle.health, 20.0), "A shot into its front took %.0f of 100" % (before - beetle.health))
+	_check(is_equal_approx(before - beetle.health, 35.0), "A shot into its front took %.0f of 100" % (before - beetle.health))
 	before = beetle.health
 	beetle.take_damage(100.0, Vector2(-300, 0))
 	_check(is_equal_approx(before - beetle.health, 100.0), "A shot into its back took %.0f of 100" % (before - beetle.health))
@@ -291,6 +293,28 @@ func _check_tilt() -> void:
 	beetle.apply_hold(1.0)
 	_check(not beetle.is_flipped() and beetle.tilt == 0.0,
 		"Side pushes and compression: flipped %s, tilt %.0f" % [beetle.is_flipped(), beetle.tilt])
+
+
+## The Frostbound's slash on it as it steps back to ram: hurt, but the ram goes on.
+func _check_frost_slash() -> void:
+	var made: Array = await _scene(Vector2(150, 0))
+	var beetle: NelvarRhinoBeetle = made[1]
+	beetle._ram_cooldown_left = 0.0
+	if not await _until(beetle, State.BACKSTEP, 30):
+		_check(false, "Frost slash: it never stepped back (state %d)" % beetle.state())
+		return
+	var frostbound := FROSTBOUND_SCENE.instantiate() as NelvarFrostbound
+	frostbound.position = Vector2(-3000, 3000)
+	_world.add_child(frostbound)
+	frostbound.set_process(false)
+	frostbound.set_physics_process(false)
+	var health := beetle.health
+	var arc := NelvarBladeArc.new()
+	_world.add_child(arc)
+	arc.strike(frostbound, Vector2(120, 0), 0.0, Vector2.LEFT, 1, 150.0, deg_to_rad(65.0), 50.0, 0.0, 140.0)
+	await _wait_frames(1)
+	_check(beetle.health < health and beetle.state() == State.BACKSTEP,
+		"Frost slash: lost %.0f, state %d (backstep %d)" % [health - beetle.health, beetle.state(), State.BACKSTEP])
 
 
 ## In phase 2 it flies onto the player 400 away. `leave`: they walk out of the circle once

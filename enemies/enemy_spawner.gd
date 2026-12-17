@@ -40,6 +40,25 @@ var _held_ground: NelvarGround
 @export var max_path_ratio: float = 1.6
 @export var max_path_distance: float = 1700.0
 
+@export_category("Crowd round the player")
+## On a map max_alive counts only the enemies near the player: no further than this in a
+## straight line and, in a maze (ground.path_distance), than near_walk on foot. The ones
+## left behind wait to be recycled and hold no place in the crowd.
+@export var near_distance: float = 1500.0
+@export var near_walk: float = 2200.0
+## All the enemies on a map at once, near or not: max_alive times this.
+@export var total_scale: float = 2.0
+## One of the spawner's own enemies that has stayed away from the player (not near) and
+## off the screen this long leaves quietly: no kill, no Rejection share; its place goes to
+## a new one by the player. 0 — never.
+@export var recycle_time: float = 7.0
+## The screen grown by this on each side still counts as seen.
+@export var recycle_view_margin: float = 160.0
+## Fewer near than this share of the crowd: the next spawn comes after catch_up_interval,
+## not the threat step's interval, till the crowd is back.
+@export_range(0.0, 1.0) var catch_up_share: float = 0.5
+@export var catch_up_interval: float = 0.5
+
 @export_category("Visual")
 @export var appear_duration: float = 0.3
 
@@ -52,6 +71,12 @@ var _spawn_time_left := 0.0
 var _ground: NelvarGround
 ## enemy_scene as a kind, when enemy_kinds is empty.
 var _single_kind: NelvarEnemyKind
+## How long each of the spawner's own enemies has been away and unseen (recycle_time).
+var _away_time := {}
+var _recycle_left := 0.0
+
+## How often the enemies away are looked at (seconds).
+const RECYCLE_STEP := 0.5
 
 
 func _init() -> void:
@@ -75,7 +100,7 @@ func start(ground: NelvarGround = null) -> void:
 	_ground = ground
 	for _i in _initial_count():
 		_try_spawn()
-	_spawn_time_left = current_interval()
+	_spawn_time_left = next_interval()
 	set_process(true)
 
 
@@ -121,15 +146,89 @@ func release() -> void:
 
 
 func _process(delta: float) -> void:
+	_recycle_left -= delta
+	if _recycle_left <= 0.0:
+		_recycle_left = RECYCLE_STEP
+		recycle(RECYCLE_STEP)
 	_spawn_time_left -= delta
 	if _spawn_time_left > 0.0:
 		return
-	_spawn_time_left = current_interval()
 	_try_spawn()
+	_spawn_time_left = next_interval()
+
+
+## Seconds to the next spawn: catch_up_interval while the crowd round the player is thin
+## (catch_up_share), else the threat step's interval.
+func next_interval() -> float:
+	var interval := current_interval()
+	var crowd := current_max_alive() * limit_scale
+	if crowd > 0.0 and near_count() < crowd * catch_up_share:
+		return minf(catch_up_interval, interval)
+	return interval
+
+
+## Room for new enemies: the crowd near the player below max_alive (by limit_scale) and
+## everyone on the map below its total. Without a map (the test arena) everyone is near.
+func free_room() -> int:
+	var crowd := roundi(current_max_alive() * limit_scale)
+	if _ground == null:
+		return crowd - _alive_count()
+	var total := roundi(current_max_alive() * total_scale)
+	return mini(crowd - near_count(), total - _alive_count())
+
+
+## Enemies near the player (near_distance, near_walk), by head_count(); without a map,
+## all of them.
+func near_count() -> int:
+	if _ground == null or not is_instance_valid(player):
+		return _alive_count()
+	var count := 0
+	for enemy in get_tree().get_nodes_in_group("enemies"):
+		if _is_near(enemy as Node2D):
+			count += _heads(enemy)
+	return count
+
+
+func _is_near(enemy: Node2D) -> bool:
+	if enemy == null:
+		return true
+	var point := enemy.global_position
+	if point.distance_squared_to(player.global_position) > near_distance * near_distance:
+		return false
+	var walk := _ground.path_distance(point)
+	return walk < 0.0 or walk <= near_walk
+
+
+## The spawner's own enemies that are not near the player and off the screen add `delta`
+## to their time away; past recycle_time they leave quietly (no kill: _die() is not
+## called). A near or seen one starts again from 0. Only on a map.
+func recycle(delta: float) -> void:
+	if _ground == null or recycle_time <= 0.0 or not is_instance_valid(player):
+		_away_time.clear()
+		return
+	var viewport := get_viewport()
+	var view := (viewport.get_canvas_transform().affine_inverse() * viewport.get_visible_rect()) \
+		.grow(recycle_view_margin)
+	var away := {}
+	for child in get_children():
+		var enemy := child as NelvarEnemy
+		# A mini-boss is never recycled (the console puts one here).
+		if enemy == null or enemy is NelvarMiniBoss or enemy.is_dead() \
+				or not enemy.is_in_group(&"enemies"):
+			continue
+		if _is_near(enemy) or view.has_point(enemy.global_position):
+			continue
+		var time: float = _away_time.get(enemy, 0.0) + delta
+		if time < recycle_time:
+			away[enemy] = time
+			continue
+		enemy.remove_from_group(&"enemies")
+		enemy.queue_free()
+	_away_time = away
 
 
 func _try_spawn() -> void:
-	var room := roundi(current_max_alive() * limit_scale) - _alive_count()
+	var room := free_room()
 	if room <= 0:
 		return
 	var kind := _pick_kind(room)

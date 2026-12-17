@@ -581,6 +581,15 @@ walkable ground around the player, away from trunks and rocks. Weights, caps
 and behaviour are in `GDD.md` §4.
 The spawner counts heads, not nodes (`NelvarEnemy.head_count()`, 1 by default): a
 Snowball clump is three, so breaking it takes nobody over `max_alive` or its kind's cap.
+On a map (`start(ground)`) `max_alive` is the crowd near the player (`near_count()`:
+within `near_distance` and, where `ground.path_distance` measures, `near_walk` on foot);
+everyone on the map is held under `max_alive * total_scale` (`free_room()`). Every
+`RECYCLE_STEP` `recycle()` looks at the spawner's own enemies: one not near and off the
+screen (grown by `recycle_view_margin`) for `recycle_time` in a row is freed without
+`_die()` (no kill, no Rejection share); a mini-boss never is. While fewer than
+`catch_up_share` of the crowd are near, the next spawn comes after `catch_up_interval`
+(`next_interval()`). The kinds' own caps still count the whole map. In the test arena (no
+ground) everyone counts and nothing is recycled.
 The crowd grows with the threat step (below). The spawner passes the step to every enemy it
 puts as the map's number (`NelvarEnemy.location_number`, `NelvarEnemySpawner.map_number()`:
 `threat`, or with none the player's run, `NelvarRunState.map_number_of`); one put otherwise
@@ -870,7 +879,10 @@ from the first map; with every kind held back nothing comes.
   are drawn live (`BubbleView`). `/spawn jelly`.
 - **Огненный гигант** (`enemies/fire_giant/`, `NelvarFireGiant`, the volcano's mini-boss) — a
   circle of 56 on the World and Edges mask (layer 0) and a round hurtbox of 80 lifted
-  `HURTBOX_LIFT`. `heat` (0–`heat_max`) is spent by its attacks (`wave_heat`, `fist_heat`,
+  `HURTBOX_LIFT`. Its attacks run on their own clock: `attack_tempo` (1/1.4) scales the attack
+  cooldowns, `_gap_left` and, in the states of `_attacking()` (windups, holds, the fists
+  stuck), the delta of `_physics_process`, so their marks (`_progress()`) fill 1.4× slower; the
+  walk, the wave's roll, the projectiles and the leap keep real time. `heat` (0–`heat_max`) is spent by its attacks (`wave_heat`, `fist_heat`,
   `throw_heat`) and by damage (`hurt_heat` per `hurt_share` of its health, in
   `_on_boss_hurt`); at 0 it goes `COOLING → COOLED` (×`cooled_scale` in `_absorb`) and
   stands where it is for `cooled_time` (`_cooled_left`, held by the hold), turning to the
@@ -880,17 +892,14 @@ from the first map; with every kind held back nothing comes.
   until it is on firm ground again. States also `HEAP`/`SCOOP`/`WAKE` (the lair;
   `_asleep()` on the heap), `FIGHT` (`_update_fight` picks fists, wave,
   volley, throw, pull, leap), `FISTS_UP → FISTS_STUCK` (`NelvarFistMark`, two circles of
-  `fist_hot_radius` while hot; hot, a row of `fist_combo` blows: `_slam` sets `_fist_again`,
-  `FISTS_STUCK` lasts `fist_recover` and `_fists_again` raises them anew; only the last
-  blow sticks, spends heat and opens cracks),
+  `fist_hot_radius` while hot; one blow: `_slam` sticks the fists for `fist_stuck`, spends
+  heat),
   `VOLLEY_WINDUP → VOLLEY` (`_volley`: a fan of `NelvarGiantShard`, `giant_shard.gd`, plain
   Node2Ds with a fixed `NelvarLandingMark`; landing they hurt and leave blots in the group
   `giant_shards`),
   `WAVE_SETUP → WAVE_WINDUP → WAVE` (it stands so that the drop is behind the player;
   `NelvarWaveMark`, a `NelvarRamMark` with a thread mode; `NelvarPlayer.shove` along it),
-  `THROW_WINDUP → THROW`, `PULL`, `ERUPT` (phase 2: it wades, `_wades()`, and its fists open
-  cracks with `NelvarLavaSplashes.add_crack`, `NelvarCrackMark` before them, and a ring of
-  shock, `_start_ring`/`_update_ring`, drawn by `NelvarShockMark`),
+  `THROW_WINDUP → THROW`, `PULL`, `ERUPT` (phase 2: it wades, `_wades()`),
   `LEAP_CROUCH → LEAP → LEAP_LAND` (after `unreachable_time`, a ringed `NelvarLandingMark`,
   only onto firm ground, `is_firm_drop`). `fall()` never hurts it: off the edge it is put
   on the nearest shore, in lava it wades out. Its walk leaves blots (`_update_steps`, the
@@ -912,7 +921,11 @@ from the first map; with every kind held back nothing comes.
 - **Вмёрзший** (`enemies/frozen_beast/`, `NelvarFrozenBeast`, the ice cave's mini-boss) — a
   circle of 44 on the World and Edges mask (layer 0) and a capsule hurtbox (168 × 46) along
   its 16-way facing; asleep, a circle of `wall_hurtbox_radius` on its face (`lair_edge()`),
-  under the floor one of `mound_radius`. Its own velocity `_vel` changes by the floor's
+  under the floor one of `mound_radius`. It runs on its own clock: `tempo` (1/1.25) scales the
+  delta of `_physics_process` and `_process` (all its timers, cooldowns, animation) and
+  `_vel` at `move_and_slide` (`velocity = _vel * tempo`), so its paths stay as predicted and
+  only take 1.25× longer; compression (`_count_hold`) and the boss bar keep real time.
+  Its own velocity `_vel` changes by the floor's
   grip (`_hold_at`: 0 on ice, 1 on snow and stone, from `grip_at`; `_accel_at`, `_decel_at`,
   `_turn_at`); `_move()` reports a crash into World faster than `crash_speed` while it runs,
   skids or drifts after a push on ice (`_drift_left`) → `STUN` (×`stun_scale`) and a slab
@@ -1712,10 +1725,15 @@ Playing it (`NelvarCaveMain`; the falls, the thin ice and the holes are the ice 
   geysers' warmth and eruptions, the mist of the cold halls. Both read a coarse light map
   (`NelvarCaveField`: sun, glow, warmth, cold); there is no mini-map — the sun, the steam
   and the glowing crystals are the landmarks.
-- **Melting ice** gives even under a walker: the strain grows to 1 in 1 s on the move,
-  2.5 times faster standing, and eases twice as fast off it; at 0.5 cracks run under the
-  player, at 0.8 the water seeps up, at 1 a hole opens and they fall into the water. A walk
-  does not get across, a run does, the flight passes over. **Open water**, **chasms** and
+- The ice gives only under a **slow** player: slower than 150 px/s
+  (`NelvarIceHazards.SLOW_SPEED`, half a walk), measured from how far they really moved
+  in the frame (`measure_speed()`); a walk (300) or a run (450) is always safe. **Thin
+  ice** cracks after 0.35 s that slow, the crack breaks into a hole after 0.8 s unless the
+  player gets 40 away or speeds up; a crack that held breaks at once only under a slow
+  step. **Melting ice**: the strain grows to 1 in 1 s that slow, 2.5 times faster
+  standing (under 60), and eases twice as fast off it or on the move; at 0.5 cracks run
+  under the player, at 0.8 the water seeps up, at 1 a hole opens and they fall into the
+  water; the flight passes over. **Open water**, **chasms** and
   **crevasses** are falls (0.09 s on the edge, then back on safe ground with 12 HP less).
 - **Geysers** (1–3 per cold hall) go round every 14–22 s: 1.5 s of bubbling, 1.2 s of
   eruption (a column of water and steam, a flash of warm light), the warmth wider for 4 s.
@@ -1751,7 +1769,7 @@ Playing it (`NelvarCaveMain`; the falls, the thin ice and the holes are the ice 
   short (`path_distance`: `NelvarCavePaths`, a grid of 32 searched again when the player moves on), not in
   the next passage behind a wall; hoppers never jump into a drop or onto melting ice,
   and die when blown into one. A hopper landing on thin ice leaves a crack that holds
-  (the player's next step on it breaks it), on such a crack it breaks through; the wind wave and the compression stop at the walls
+  (a slow step of the player on it breaks it), on such a crack it breaks through; the wind wave and the compression stop at the walls
   (`NelvarPlayer.sight_mask`, 0 on every other map).
 
 The floor (`locations/ice/cave/cave_ground.gdshader`) draws the walls' south faces (layers of
@@ -1970,10 +1988,10 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   south face, that the collision, the queries and the shader's field see one
   boundary, the floor and light maps against the queries, repeatable art for
   every kind, creature and crystal, and in the real
-  scene: the walls hold even in flight, melting ice gives under a walker and not
+  scene: the walls hold even in flight, melting ice gives under a creeper and not
   under a runner and at once under a stander, open water and a chasm drop the
   player and bring them back hurt, a run crosses a narrow place of a chasm, thin
-  ice breaks, a hopper's landing on it leaves a crack the next step breaks, an
+  ice breaks, a hopper's landing on it leaves a crack a slow step breaks, an
   icy passage slides, snow takes marks and stone does not,
   hoppers blown into a drop die, the wave stops at a wall, an eruption throws a
   hopper and leaves the player be, and the spawner keeps to short ways on foot.

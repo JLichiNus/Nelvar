@@ -4,12 +4,13 @@ extends RefCounted
 ## (NelvarCaveMain). A step over a fall — a crevasse, an open hole or open water, the
 ## cave's chasms — holds for a moment (COYOTE_TIME: narrow ones are crossed at a run,
 ## wide ones by flight), then the player drops and comes back where they last stood
-## safely, hurt; the first fall of each kind says what to do. Thin ice holds a running
-## player, not a standing one: standing a moment in one spot cracks it, the crack breaks
-## into a hole of open water unless the player gets away, and the hole freezes over
-## again. Hoppers blown into a fall die; a hopper landing on snow leaves a dent, on thin
-## ice a crack that holds (the player's next step on it breaks it), and on a crack that
-## held it breaks through and drowns.
+## safely, hurt; the first fall of each kind says what to do. Thin ice holds a walking
+## or running player, not a standing or creeping one (slower than SLOW_SPEED): a moment
+## that slow cracks it, the crack breaks into a hole of open water unless the player gets
+## away or speeds up, and the hole freezes over again. Hoppers blown into a fall die; a
+## hopper landing on snow leaves a dent, on thin ice a crack that holds (it breaks at once
+## under the player only if they are slow on it), and on a crack that held it breaks
+## through and drowns.
 ##
 ## The map's data (NelvarIceData or a map built on it) says what lies where:
 ## fall_kind(point, margin), is_safe_spot(point), ice_at(point), grip_at(point).
@@ -21,9 +22,12 @@ const FALL_DAMAGE := 12.0
 const CREVASSE_TINT := Color(0.16, 0.26, 0.62, 0.0)
 const WATER_TINT := Color(0.2, 0.72, 0.78, 0.0)
 const CHASM_TINT := Color(0.06, 0.1, 0.3, 0.0)
-## Thin ice: standing this long within CRACK_REACH of a spot cracks it; the crack
-## breaks after CRACK_TIME unless the player gets further than CRACK_REACH from it
-## (then it holds for CRACK_LINGER, and a step on it breaks it at once).
+## Slower than this (pixels a second, measured from how far the player really moved)
+## counts as standing or creeping: only then does the ice give. A walk is 300, a run 450.
+const SLOW_SPEED := 150.0
+## Thin ice: being slow on it this long cracks it; the crack breaks after CRACK_TIME
+## unless the player gets further than CRACK_REACH from it or speeds up (then it holds
+## for CRACK_LINGER, and a slow step on it breaks it at once).
 const HOLD_TIME := 0.35
 const CRACK_TIME := 0.8
 const CRACK_REACH := 40.0
@@ -34,7 +38,7 @@ const FREEZE_TIME := 25.0
 const MAX_CRACKS := 8
 const MAX_HOLES := 16
 const HINT_WIDE := "Слишком широко. Разбегись (Ctrl) или взлети (Shift)"
-const HINT_THIN := "Тонкий лёд: по нему можно бежать, стоять нельзя"
+const HINT_THIN := "Тонкий лёд: иди или беги, не стой и не замедляйся"
 
 
 ## A crack spreading under the player on thin ice, or one that held.
@@ -71,8 +75,11 @@ var hints := {Fall.CREVASSE: HINT_WIDE, Fall.WATER: HINT_THIN}
 ## Shown after the next fall instead of the usual hint (the cave's melting ice says why).
 var next_hint := ""
 
-var _stand_anchor := Vector2.INF
-var _stand_time := 0.0
+## How fast the player really moved this physics frame (measure_speed()).
+var speed := INF
+
+var _last_point := Vector2.INF
+var _slow_time := 0.0
 ## Enemies in the air last frame (a hopper's landing leaves a dent).
 var _airborne_enemies := {}
 
@@ -86,8 +93,21 @@ func _init(map_data: NelvarIceData, the_player: NelvarPlayer, the_host: NelvarLo
 	guard.safe_position = data.spawn_position
 
 
+## How fast the player really moved since the last physics frame. Call it first, before
+## update_cracks() and step(); a jump (a teleport, the way back after a fall) counts as fast.
+func measure_speed(delta: float) -> void:
+	var point := player.global_position
+	speed = point.distance_to(_last_point) / delta if _last_point.is_finite() and delta > 0.0 else INF
+	_last_point = point
+
+
+## Standing or creeping (slower than SLOW_SPEED) on the ground: the ice gives only then.
+func is_slow() -> bool:
+	return speed < SLOW_SPEED and not player.is_airborne() and not guard.falling
+
+
 ## The player's ground this physics frame: falls, thin ice, the safe spot. Call it after
-## update_holes(), update_cracks() and enemies().
+## measure_speed(), update_holes(), update_cracks() and enemies().
 func step(delta: float) -> void:
 	if guard.is_down():
 		return
@@ -96,7 +116,7 @@ func step(delta: float) -> void:
 		# The flight passes over everything and leaves the ice alone.
 		player.traction = 1.0
 		guard.update(delta, true, false)
-		_stand_anchor = Vector2.INF
+		_slow_time = 0.0
 		return
 	var surface := data.ice_at(point)
 	player.traction = NelvarIceData.grip_of(surface)
@@ -121,40 +141,36 @@ func fall(kind: int) -> void:
 	next_hint = ""
 	fell.emit(kind)
 	if await guard.fall(tint, FALL_DAMAGE, hint):
-		_stand_anchor = Vector2.INF
+		_slow_time = 0.0
 
 
-## Thin ice holds a running player, not a standing one: standing a moment in one spot
-## cracks it; a crack that held breaks at once under the next step.
+## Thin ice holds a walking or running player, not a slow one: a moment that slow cracks
+## it; a crack that held breaks at once under a slow step, a quick one passes over it.
 func _thin_ice(point: Vector2, surface: int, delta: float) -> void:
-	if surface != NelvarIceData.Surface.THIN:
-		_stand_anchor = Vector2.INF
+	if surface != NelvarIceData.Surface.THIN or not is_slow():
+		_slow_time = 0.0
 		return
 	for crack in cracks:
 		if crack.held and point.distance_to(crack.center) < CRACK_REACH * 0.8:
 			_break(crack)
 			return
-	if not _stand_anchor.is_finite() or point.distance_to(_stand_anchor) > CRACK_REACH:
-		_stand_anchor = point
-		_stand_time = 0.0
-		return
-	_stand_time += delta
-	if _stand_time < HOLD_TIME:
+	_slow_time += delta
+	if _slow_time < HOLD_TIME:
 		return
 	for crack in cracks:
-		if crack.center.distance_to(_stand_anchor) < CRACK_REACH:
+		if crack.center.distance_to(point) < CRACK_REACH:
 			return
 	if cracks.size() >= MAX_CRACKS:
 		cracks.remove_at(0)
 	var crack := Crack.new()
-	crack.center = _stand_anchor
+	crack.center = point
 	cracks.append(crack)
 	cracks_made += 1
-	_stand_time = -INF
+	_slow_time = 0.0
 
 
-## Spreading cracks break under a player who stays, or hold once they get away (or take
-## off); held ones fade.
+## Spreading cracks break under a player who stays slow on them, or hold once they get
+## away, speed up or take off; held ones fade.
 func update_cracks(delta: float) -> void:
 	for crack in cracks.duplicate():
 		if crack.held:
@@ -164,7 +180,7 @@ func update_cracks(delta: float) -> void:
 			continue
 		crack.age += delta
 		var away := player.global_position.distance_to(crack.center) > CRACK_REACH
-		if away or player.is_airborne() or player.is_falling():
+		if away or not is_slow() or player.is_falling():
 			crack.held = true
 			continue
 		if crack.age >= CRACK_TIME:

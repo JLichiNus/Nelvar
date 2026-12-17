@@ -617,12 +617,12 @@ func _check_ants(game: Node, player: NelvarPlayer) -> void:
 		await process_frame
 		player.global_position = ants.ant_position(column, index)
 	_check(column.alive[index] == 0 and ants.splats.size() > splats, "The player stood on an ant and it was not squashed")
-	# The forest takes revenge: an enraged column comes; the beetle, not met yet, stays in its lair.
+	# The forest takes revenge: an enraged column comes; the beetle stays in its lair.
 	var beetle: NelvarRhinoBeetle = game.beetle
 	var angry := get_nodes_in_group("enemies").filter(func(enemy: Node) -> bool:
 		return enemy is NelvarAnt and (enemy as NelvarAnt).is_enraged())
 	_check((beetle == null or not beetle.fighting()) and not angry.is_empty(),
-		"A squashed ant before the beetle was met: the beetle fighting %s, %d enraged ants" % [beetle != null and beetle.fighting(), angry.size()])
+		"A squashed ant: the beetle fighting %s, %d enraged ants" % [beetle != null and beetle.fighting(), angry.size()])
 	for ant: Node in angry:
 		ant.queue_free()
 
