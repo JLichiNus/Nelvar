@@ -1,7 +1,7 @@
 extends "res://tests/support/nelvar_test.gd"
 ## Speed measurements (not a test, not in run_all): load time of every map, then the cost
 ## of a frame — the map at rest, the air islands with many enemies, the fight with the
-## Only One phase by phase. For before/after comparisons of .plans/optimization#2.md.
+## Only One phase by phase. For before/after comparisons of an optimization.
 ##
 ## Run (fixed 60 physics steps a frame, nothing throttles the loop, so a frame's wall time
 ## is its whole CPU cost; headless has no GPU, its cost is not here):
