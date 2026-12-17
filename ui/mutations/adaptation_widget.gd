@@ -1,9 +1,11 @@
 extends Control
-## Shows adaptation, the owner queue and the time to interception.
+## Shows adaptation, the owner queue and the time to interception. The meter is a living
+## gauge in the player's version's colour (NelvarHudGauge, as the HP bar): it brightens in
+## pulses while a mutation waits to be chosen and turns red when it is about to be seized.
 
 const ART_PIXEL := 3.0
-## 3x the 11 px bitmap font, so a font pixel matches an art pixel.
-const FONT_SIZE := 33
+## The caption at 2x, as the intolerance meter's under it.
+const FONT_SIZE := NelvarHudStyle.SMALL
 const EDGE := Color(0.05, 0.06, 0.08, 0.88)
 const BACK := Color(0.05, 0.06, 0.08, 0.72)
 const URGENT := Color(1.0, 0.49, 0.48)
@@ -13,6 +15,21 @@ var _director: NelvarMutationDirector
 var _owners: Array[int] = []
 var _progress := 0.0
 var _pulse := 0.0
+var _gauge: NelvarHudGauge
+
+
+func _ready() -> void:
+	_gauge = NelvarHudGauge.new()
+	_gauge.name = "Meter"
+	_gauge.show_behind_parent = true
+	add_child(_gauge)
+	resized.connect(_fit_gauge)
+	_fit_gauge()
+
+
+func _fit_gauge() -> void:
+	# No bare glass inside the frame: the meter is only three art pixels tall inside.
+	_gauge.fit(_meter_rect(), 0)
 
 
 func bind(director: NelvarMutationDirector) -> void:
@@ -26,14 +43,8 @@ func bind(director: NelvarMutationDirector) -> void:
 
 
 func _update_adaptation(value: float, threshold: float) -> void:
-	var progress := clampf(value / threshold, 0.0, 1.0) if threshold > 0.0 else 0.0
-	# The meter grows every frame by a fraction of a pixel: redrawn only when
-	# its filled part gains one.
-	var inner := _meter_rect().grow(-ART_PIXEL).size.x
-	var grown := _fill_width(inner, progress) != _fill_width(inner, _progress)
-	_progress = progress
-	if grown:
-		queue_redraw()
+	_progress = clampf(value / threshold, 0.0, 1.0) if threshold > 0.0 else 0.0
+	_gauge.level = _progress
 
 
 func _update_queue() -> void:
@@ -44,6 +55,9 @@ func _update_queue() -> void:
 func _update_pending(pending: bool) -> void:
 	_pulse = 0.0
 	set_process(pending)
+	if not pending:
+		_gauge.glow = 0.0
+		_gauge.base_color = NelvarMutation.version_color(_director.player_version)
 	queue_redraw()
 
 
@@ -65,7 +79,9 @@ func _draw() -> void:
 	if urgent:
 		accent = URGENT
 
-	_draw_bar(_meter_rect(), _progress, NelvarMutation.version_color(own))
+	# The meter itself is the gauge (behind this drawing): its colour and pulse.
+	_gauge.base_color = accent if pending else NelvarMutation.version_color(own)
+	_gauge.glow = (1.0 - cos(_pulse)) * 0.5 * (0.6 if urgent else 0.4) if pending else 0.0
 
 	var owners := _owners.duplicate()
 	# The director has already popped the waiting turn from upcoming_owners().
@@ -73,7 +89,7 @@ func _draw() -> void:
 		owners.push_front(own)
 
 	# The key from the InputMap, as the toast has it: the two must not disagree after a rebind.
-	var title := "%s — мутация" % NelvarMutationHud.action_key_name(&"mutate") if pending else "Адаптация"
+	var title := "%s — мутация" % NelvarInputLabels.key_name(&"mutate", "mutate") if pending else "Адаптация"
 	# Sigils stop one art pixel short of the title's dark outline.
 	var sigil_limit := _text_x(title) - ART_PIXEL * 2.0
 	var x := 18.0
@@ -95,14 +111,13 @@ func _draw() -> void:
 		if urgent:
 			_draw_text("перехватят через %d с" % ceili(time_left), 9.0, URGENT)
 	else:
-		_draw_text(title, 42.0, Color.WHITE)
+		_draw_text(title, 42.0, NelvarHudStyle.CAPTION)
 
 
+## The small bar of the time left to choose, boxed as the meter is.
 func _draw_bar(rect: Rect2, ratio: float, fill: Color) -> void:
-	draw_rect(rect.grow(ART_PIXEL), EDGE)
-	draw_rect(rect.grow(-ART_PIXEL / 2.0), Color.WHITE, false, ART_PIXEL)
+	NelvarHudStyle.draw_box(self, rect, NelvarHudStyle.FRAME, BACK)
 	var inner := rect.grow(-ART_PIXEL)
-	draw_rect(inner, BACK)
 	var width := _fill_width(inner.size.x, ratio)
 	if width > 0.0:
 		draw_rect(Rect2(inner.position, Vector2(width, inner.size.y)), fill)
@@ -133,11 +148,8 @@ func _draw_sigil(center: Vector2, holder: int, color: Color, first: bool) -> voi
 
 func _draw_text(value: String, baseline: float, color: Color) -> void:
 	var font := get_theme_font("font", "Label")
-	var origin := Vector2(_text_x(value), baseline)
-	for offset in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
-		draw_string(font, origin + offset * ART_PIXEL, value, HORIZONTAL_ALIGNMENT_LEFT,
-			-1.0, FONT_SIZE, EDGE)
-	draw_string(font, origin, value, HORIZONTAL_ALIGNMENT_LEFT, -1.0, FONT_SIZE, color)
+	NelvarHudStyle.draw_text(self, font, Vector2(_text_x(value), baseline), value, FONT_SIZE, color,
+		HORIZONTAL_ALIGNMENT_LEFT, -1.0, EDGE)
 
 
 ## Left edge of a right-aligned line; a line wider than the widget starts at

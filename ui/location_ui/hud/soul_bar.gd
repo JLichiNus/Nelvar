@@ -1,6 +1,6 @@
 class_name NelvarSoulBar
 extends Control
-## The Soul Devourer's souls (GDD §2.3.4) beside the HP bar: the same frame, height and
+## The Soul Devourer's souls (GDD §2.3.4) over the HP bar: as wide, lower, the same frame and
 ## glass, cells of crimson soul-fire behind it (soul_bar.gdshader) — at most MAX_CELLS of
 ## them, so a cell holds one soul or several (the fifty souls take two each) and lights up
 ## in part for a part of that; no number. The last lit cell gutters while souls burn
@@ -9,11 +9,12 @@ extends Control
 
 const SHADER := preload("res://ui/location_ui/hud/soul_bar.gdshader")
 const ART_PIXEL := 3.0
-## A cell's width and the seam after it, in art pixels.
-const CELL := 4
-## Height in art pixels: the HP bar's.
-const HEIGHT := 14
-## More cells than this do not fit beside the HP bar: a cell takes more souls instead.
+## A cell's width (the seam after it is one more), in art pixels: 25 cells are as wide as
+## the HP bar (103 art pixels).
+const CELL := 3
+## Height in art pixels: about half the HP bar's.
+const HEIGHT := 8
+## More cells than this do not fit over the HP bar: a cell takes more souls instead.
 const MAX_CELLS := 25
 ## Seconds a flare takes to die down.
 const FLARE_TIME := 0.35
@@ -72,6 +73,11 @@ func _on_souls_changed(souls: float, maximum: float) -> void:
 		_flare = 1.0
 	_souls = souls
 	_update()
+
+
+func _draw() -> void:
+	# The dark edge round the frame, as every HUD box has it (the glass draws the rest).
+	NelvarHudStyle.draw_edge(self, Rect2(Vector2.ZERO, size))
 
 
 func _process(delta: float) -> void:

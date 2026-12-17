@@ -17,8 +17,10 @@ shader = ExtResource("7")
 [node name="Void" type="Node2D"]
 script = ExtResource("1")
 definition = ExtResource("definition")
-controls = "WASD / стрелки — ходьба   ·   Ctrl — разбег через широкую щель   ·   Shift — перелёт через пропасть
-ЛКМ — снаряд   ·   ПКМ — волна   ·   Колесо — масштаб   ·   F12 — скрыть панель   ·   Esc — пауза"
+controls = "Бег — разбег через широкую щель"
+wanderer_controls = {
+&"air": "Полёт — перелёт через пропасть"
+}
 message_hold = 3.6
 
 [node name="Sky" type="CanvasLayer" parent="."]

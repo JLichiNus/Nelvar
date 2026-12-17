@@ -49,9 +49,9 @@ max_alive = 2
 script = ExtResource("1")
 config = ExtResource("2")
 definition = ExtResource("definition")
-controls = "WASD / стрелки — ходьба   ·   Ctrl — бег   ·   Shift — полёт (над лавой и обрывом)
-ЛКМ — снаряд   ·   ПКМ — волна   ·   R — сжатие (наведи на врага)   ·   E — мутация
-Колесо — масштаб   ·   F3 — коллизии   ·   F12 — скрыть панель   ·   Esc — пауза"
+wanderer_controls = {
+&"air": "Полёт — над лавой и обрывом"
+}
 
 [node name="Below" type="CanvasLayer" parent="."]
 layer = -2

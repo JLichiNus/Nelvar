@@ -195,7 +195,7 @@ the run as it. `/restart` keeps the run's. A map opened on its own (F6, a test) 
 script extending it with a scene of its own, without Air's `Attacks`, `Sounds` and flight
 timers (those fields stay null); it overrides the kit hooks: `_ready_abilities()`,
 `_use_abilities()`, `_update_sounds()`, `_ability_stat_bases()`, `abilities()` (the HUD's
-ability bar shows Air's icons only for Air's list and hides otherwise),
+ability bar: an icon per id in `NelvarAbilityBar.ICONS`, hidden if one has none),
 `ability_cooldown_left()`, `is_ability_active()`, `reset_cooldowns()`. Its `Body` extends
 `NelvarWandererBody` (`player/wanderer_body.gd`: facing, lift, fall, death pose, `sprites()`
 for effects that copy the silhouette); its `Mutations` node sets `player_version` to its
@@ -255,8 +255,8 @@ drawn at its chest (`chest_lift()`); marks on the ground go right before the map
 (`lay_on_ground()`). Sparks, ash and soul motes are `NelvarCinders` (`fx/cinders.gd`): texel
 squares drawn by one node, freed when the last goes out; one-shot sheets (the swipe's cuts,
 the dash's ignition, Exodus' flash and soul bursts) are `NelvarFlipbook` (`fx/flipbook.gd`).
-The souls' HUD is `NelvarSoulBar` beside the HP bar: twenty cells of soul-fire drawn by
-`soul_bar.gdshader` in art pixels, like the intolerance capsule.
+The souls' HUD is `NelvarSoulBar` over the HP bar, as wide: cells of soul-fire drawn by
+`soul_bar.gdshader` in art pixels, like the intolerance meter.
 
 The Sculptor (`player/sculptor/`, GDD §2.4) is the Earth version's Wanderer, built the same way.
 Its art is a 3D model too (`tools/gen_sculptor_sprites.py`: an earth elemental with no legs —
@@ -486,17 +486,22 @@ boss's reward kills come with `NelvarPlayer.kills_count_rejection` off, so they 
 (`foresee` takes a `NelvarLocation`), so a test can drive the class with a stand-in map.
 
 The meter is `NelvarIntoleranceBar` (`ui/location_ui/hud/intolerance_bar.gd` and its
-shader), added by `NelvarLocationUI.show_rejection()` in the top right corner, under the
-frames-per-second counter when that is on; one stripe under it per reality left. The
-received mutations' tiles sit in the top left corner, under the info panel when that is
-shown. Left of the meter `NelvarObjectives` (`ui/location_ui/hud/objectives.gd`, made by
+shader), added by `NelvarLocationUI.show_rejection()` in the bottom right corner, a lying
+bar under the caption «Отторжение» with a square per reality left; it lifts the adaptation
+meter over itself (`NelvarMutationHud.set_adaptation_bottom()`). The HUD's bottom row: the
+HP bar, the souls over it and the level line over them on the left
+(`NelvarLocationUI._stack_left()`), the ability bar in the middle, the adaptation and the
+intolerance meters on the right, the two columns as wide. The received mutations' tiles
+are a column two wide down the left edge, under the info panel when that is shown, ending
+over the bottom row in «+N» when they do not fit (`mutation_strip.gd`, `capacity()`). In
+the top right corner, under the frames-per-second counter when that is on, `NelvarObjectives` (`ui/location_ui/hud/objectives.gd`, made by
 `NelvarLocationUI.show_objectives()`) lists what is left to do to leave the map:
 `NelvarLocation.objectives()` gives `{id, text, done}` lines (`rejection`, and `mini_boss`
 on a map with one, named after its first fight), refreshed on `objectives_changed` and the
 Rejection's signals; a line done is ticked, struck through, flashes and chimes
-(`objective_done.wav`). On a screen too narrow for it beside the boss bar it stands below
-the bar. The boss bar (`NelvarBossHud`, `boss_hud.tscn`) is part of every map's interface
-(`NelvarLocationUI.boss_hud`), hidden until a mini-boss tracks it.
+(`objective_done.wav`). The boss bar (`NelvarBossHud`, `boss_hud.tscn`) is part of every map's interface
+(`NelvarLocationUI.boss_hud`), hidden until a mini-boss tracks it; while it is up the
+mutations' toasts stand under it (`NelvarMutationHud.follow_boss_bar()`).
 
 ### A map on its own
 
@@ -530,7 +535,15 @@ that still hold its `[dev]` section lose it on the next save. A new map: its fol
 with its scene and its `.tres`, a line in the catalog.
 
 The scene's root points to its entry (`definition`) and sets `controls` (the info
-panel's keys line) and `message_hold`; the `Interface` instance may set
+panel's notes on the map for any Wanderer: what running does there), `wanderer_controls`
+(notes for one Wanderer, by id: Air's flight over the lava) and `message_hold`. The keys
+themselves are not the map's: `NelvarLocationUI.controls_text()` writes the moving keys,
+the run's Wanderer's four abilities (its `NelvarWandererInfo`), the map's notes
+(`NelvarLocation.controls_for()`) and the view's keys. Every key the interface writes —
+the info panel, the ability bar under its squares, the adaptation meter, the Wanderer
+choice — is the InputMap's (`NelvarInputLabels`, `ui/input_labels.gd`); an ability's
+action is its `NelvarAbilityInfo.action`, and the four abilities of every Wanderer sit on
+`NelvarInputLabels.ABILITY_ACTIONS` in the order of the ability bar. The `Interface` instance may set
 `message_fade` and `message_low` (the line low and large, under a boss bar). The base class takes its visit (see «The run»;
 `world_seed` is the visit's seed), puts the player at the visit's entry
 (`enter_player()`, from the map's `_entry_point(entry)`; the map takes its safe point
@@ -570,7 +583,10 @@ the autoloads `GameFlow`, `GameSettings` (also F11 and F12), `GameMusic`; the re
 in `core/realities/`; `NelvarViewRect`, the world on screen), `fx/` (the occlusion outline,
 wind streaks, the wind projectile's trail, `NelvarPixelBurst`), `ui/` (`settings/` is the
 settings panel and its widgets, shared by the main and pause menus; `location_ui/hud/`
-the HUD widgets; `NelvarButtonSounds`), `player/`, `enemies/`, `attacks/`
+the HUD widgets, with the look they share — `NelvarHudStyle` (`hud_style.gd`: square boxes
+with a dark edge and a white frame, text at 2x or 3x edged dark) and `NelvarHudGauge`
+(`hud_gauge.gd` and `hud_gauge.gdshader`: the living gauge of the HP bar and the adaptation
+meter); `NelvarInputLabels`; `NelvarButtonSounds`), `player/`, `enemies/`, `attacks/`
 (`NelvarWindSheet`: the sheets' rows and mirrors), `mutations/`.
 
 ## Enemies
@@ -1118,7 +1134,7 @@ Three audio buses (`default_bus_layout.tres`): **Master**, **Music** and
 **SFX**. Every music player sends to Music and every sound to SFX; their
 volumes are set in Settings → «Аудио» (main menu and pause menu alike) and
 saved in `user://settings.cfg` (`GameSettings`). The settings panel is split
-into tabs: «Экран», «Интерфейс», «Аудио».
+into tabs: «Экран», «Интерфейс», «Аудио», «Игра».
 
 ### Music
 

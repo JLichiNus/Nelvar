@@ -12,27 +12,28 @@ const TOAST_FADE := 0.6
 ## A new toast pops in this much larger and brighter, then settles.
 const TOAST_POP_SCALE := 1.18
 const TOAST_POP_TIME := 0.35
-## The tiles' row ends this far left of where a boss's bar begins (NelvarBossHud).
-const BOSS_BAR_GAP := 24.0
+## The toasts stand this far under a boss's bar while it is up (follow_boss_bar()).
+const TOASTS_UNDER_BAR := 12.0
 
 ## Player whose Mutations child this HUD displays.
 @export var player: NelvarPlayer
 
 ## The "ripened" notice, gone once the mutation is chosen or seized.
 var _ripe_toast: PanelContainer
+## A boss's bar at the top centre the toasts keep under (follow_boss_bar()); null if none.
+var _boss_bar: Control
 
 @onready var _flash: MutationFlash = $Flash
 @onready var _adaptation: AdaptationWidget = $Adaptation
 @onready var _choice: MutationChoice = $Choice
 @onready var _toasts: VBoxContainer = $Toasts
-@onready var _strip: HFlowContainer = $Strip
-## Where the row ends on a wide enough screen (the scene's own).
-@onready var _strip_right := _strip.offset_right
+@onready var _strip: GridContainer = $Strip
+## Where the toasts start from the top with no boss's bar up (the scene's own).
+@onready var _toasts_top := _toasts.offset_top
 
 
 func _ready() -> void:
-	_fit_strip()
-	get_viewport().size_changed.connect(_fit_strip)
+	get_viewport().size_changed.connect(Callable(_strip, &"relayout"))
 	var director: NelvarMutationDirector
 	if player != null:
 		director = player.get_node_or_null("Mutations") as NelvarMutationDirector
@@ -71,8 +72,8 @@ func _on_pending_changed(pending: bool, director: NelvarMutationDirector) -> voi
 	if is_instance_valid(player):
 		NelvarMutationBurst.spawn(player, color, false)
 	_flash.play(color, 0.6)
-	var key := action_key_name(&"mutate")
-	var rows := _add_toast([MutationText.line("Мутация созрела — %s, чтобы выбрать" % key, color, 24)])
+	var key := NelvarInputLabels.key_name(&"mutate", "mutate")
+	var rows := _add_toast([MutationText.line("Мутация созрела — %s, чтобы выбрать" % key, color)])
 	_ripe_toast = rows.get_parent() as PanelContainer
 
 
@@ -90,7 +91,7 @@ func _show_toast(mutation: NelvarMutation, stage: int, holder: int, intercepted:
 	else:
 		header = "%s выбирает за тебя: %s" % [version, title]
 
-	var header_line := MutationText.line(header, NelvarMutation.version_color(holder), 24)
+	var header_line := MutationText.line(header, NelvarMutation.version_color(holder))
 	var rows := _add_toast([header_line])
 	MutationText.add_effects(rows, mutation, stage)
 
@@ -128,28 +129,37 @@ func _add_toast(lines: Array[Label]) -> VBoxContainer:
 	return rows
 
 
-## The key bound to `action` (the first one), as the player sees it.
-static func action_key_name(action: StringName) -> String:
-	for event in InputMap.action_get_events(action):
-		var key := event as InputEventKey
-		if key != null:
-			var code := key.physical_keycode if key.keycode == KEY_NONE else key.keycode
-			return OS.get_keycode_string(code)
-	return String(action)
+## The toasts keep under `bar` (NelvarBossHud.bar, also at the top centre) while it is
+## shown, so a mutation in a boss fight never covers the boss's phases.
+func follow_boss_bar(bar: Control) -> void:
+	_boss_bar = bar
+	bar.visibility_changed.connect(_place_toasts)
+	bar.resized.connect(_place_toasts)
+	_place_toasts()
 
 
-## The tiles' row starts `top` screen pixels from the top (under the info panel, F12).
+func _place_toasts() -> void:
+	var top := _toasts_top
+	if is_instance_valid(_boss_bar) and _boss_bar.visible:
+		top = maxf(top, _boss_bar.get_global_rect().end.y + TOASTS_UNDER_BAR)
+	_toasts.offset_bottom += top - _toasts.offset_top
+	_toasts.offset_top = top
+
+
+## The adaptation meter's bottom sits `bottom` screen pixels from the screen's bottom: over
+## the intolerance meter on a map with the Rejection (NelvarLocationUI.show_rejection()).
+func set_adaptation_bottom(bottom: float) -> void:
+	var height := _adaptation.offset_bottom - _adaptation.offset_top
+	_adaptation.offset_bottom = -bottom
+	_adaptation.offset_top = -bottom - height
+
+
+## The tiles' column starts `top` screen pixels from the top (under the info panel, F12).
 func set_strip_top(top: float) -> void:
 	var height := _strip.offset_bottom - _strip.offset_top
 	_strip.offset_top = top
 	_strip.offset_bottom = top + height
-
-
-## The tiles' row wraps before a boss's bar at the top centre, so they never meet; kept
-## so with no boss as well, the row does not reflow when one appears.
-func _fit_strip() -> void:
-	var centre := get_viewport().get_visible_rect().size.x / 2.0
-	_strip.offset_right = minf(_strip_right, centre - NelvarBossHud.HALF_WIDTH - BOSS_BAR_GAP)
+	_strip.call(&"relayout")
 
 
 func _remove_toast(toast: PanelContainer) -> void:

@@ -291,6 +291,21 @@ func _check_hud() -> void:
 	# The "ripened" notice gives way to the one about the chosen mutation.
 	_check(toasts.get_child_count() == 1, "No notice after the mutation, or the ripened one stays")
 	_check(hud.get_node("Flash").visible, "The screen edges do not flare on a mutation")
+	# A boss's bar at the top centre: the toasts keep under it while it is up.
+	var toast_box := toasts as Control
+	var home := toast_box.offset_top
+	var boss_bar := Control.new()
+	boss_bar.position = Vector2(400.0, 28.0)
+	boss_bar.size = Vector2(520.0, 92.0)
+	boss_bar.hide()
+	hud.add_child(boss_bar)
+	hud.follow_boss_bar(boss_bar)
+	_check(toast_box.offset_top == home, "The toasts moved for a hidden boss's bar")
+	boss_bar.show()
+	_check(toast_box.offset_top >= boss_bar.get_global_rect().end.y,
+		"The toasts overlap the boss's bar (%s, the bar ends at %s)" % [toast_box.offset_top, boss_bar.get_global_rect().end.y])
+	boss_bar.hide()
+	_check(toast_box.offset_top == home, "The toasts did not go back once the boss's bar was gone")
 	await process_frame
 	var strip: Node = hud.get_node("Strip")
 	var icons := strip.get_children().filter(func(c: Node) -> bool: return c is NelvarMutationIcon)
@@ -317,6 +332,25 @@ func _check_hud() -> void:
 		slot.grab_focus()
 		_check(inventory.shown_slot() == slot, "Focusing an inventory tile shows no description")
 	inventory.queue_free()
+	# More mutations than the column holds: the last cell says how many more. The column
+	# starts low enough for three rows only.
+	var screen_height := root.get_visible_rect().size.y
+	hud.set_strip_top(screen_height - 162.0 - 3.0 * (NelvarMutationIcon.SIDE + 9.0))
+	var room: int = strip.call("capacity")
+	_check(room == 6, "Three rows of the column hold %d tiles, not 6" % room)
+	var given := 1
+	for mutation: NelvarMutation in director.catalog():
+		if given > room:
+			break
+		if director.grant(mutation.id, 1):
+			given += 1
+	await process_frame
+	var tiles := strip.get_children().filter(func(c: Node) -> bool: return c is NelvarMutationIcon)
+	var more := strip.get_node_or_null(^"More")
+	_check(given > room and more != null and tiles.size() == room - 1,
+		"The column does not end in «+N» when full (%d tiles, room for %d, %d owned)" % [tiles.size(), room, given])
+	_check((strip as Control).get_global_rect().end.y <= root.get_visible_rect().size.y - 150.0,
+		"The column of mutations runs into the bottom row")
 	hud.queue_free()
 	player.queue_free()
 	await process_frame

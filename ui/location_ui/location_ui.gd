@@ -5,15 +5,25 @@ extends Node
 ## map with the Rejection), the mutations (NelvarMutationHud), the pause menu, the
 ## reality's cursor, the info panel (seed, status, controls; F12) and the messages.
 ##
-## NelvarLocation sets `player`, `reality` and `controls` in its _enter_tree, before any of
-## the widgets below are ready, so they all bind to the location's own player.
+## NelvarLocation sets `player`, `reality`, `wanderer` and `controls` in its _enter_tree,
+## before any of the widgets below are ready, so they all bind to the location's own player.
 
 ## A pause between two lines of one say().
 const LINE_GAP := 0.4
-## Where the message line sits when it is low (message_low): above the health bar.
-const LOW_MESSAGE_TOP := -132.0
-const LOW_MESSAGE_BOTTOM := -84.0
+## Where the message line sits when it is low (message_low): above the ability bar and its keys.
+const LOW_MESSAGE_TOP := -156.0
+const LOW_MESSAGE_BOTTOM := -108.0
 const LOW_MESSAGE_SIZE := 33
+
+## Between the souls and the level line over them.
+const SOUL_GAP := 9.0
+## Between the intolerance meter's caption and the adaptation meter over it.
+const ADAPTATION_GAP := 15.0
+
+## The info panel's keys every Wanderer shares; the abilities' line goes between them.
+const MOVE_CONTROLS := "WASD / стрелки — ходьба   ·   %s — бег   ·   %s — мутация"
+const VIEW_CONTROLS := "Колесо — масштаб   ·   F3 — отладка   ·   %s — скрыть панель   ·   Esc — пауза"
+const CONTROLS_SEPARATOR := "   ·   "
 
 ## Where the mutations' tiles start from the top, and their space under the info panel.
 const MUTATIONS_TOP := 27.0
@@ -27,7 +37,9 @@ const MUTATIONS_GAP := 12.0
 
 var player: NelvarPlayer
 var reality: NelvarMenuElement
-## The info panel's controls line: what this map's keys do.
+## The Wanderer the run plays (NelvarWanderers): its abilities' keys on the info panel.
+var wanderer: StringName
+## The map's own notes on the info panel (NelvarLocation.controls_for()), under the keys.
 var controls := ""
 
 var _message_tween: Tween
@@ -57,7 +69,10 @@ func _ready() -> void:
 	info_panel.visibility_changed.connect(_place_mutations)
 	info_panel.resized.connect(_place_mutations)
 	_place_mutations.call_deferred()
-	controls_label.text = controls
+	_stack_left()
+	if boss_hud != null:
+		(get_node(^"MutationHud") as NelvarMutationHud).follow_boss_bar(boss_hud.bar)
+	controls_label.text = controls_text()
 	message.modulate.a = 0.0
 	if message_low:
 		message.anchor_top = 1.0
@@ -70,6 +85,17 @@ func _ready() -> void:
 		seed_label.add_theme_color_override(&"font_color", reality.hud_color)
 		message.add_theme_color_override(&"font_color", reality.message_color)
 		message.add_theme_color_override(&"font_outline_color", reality.message_outline)
+
+
+## The bottom left column, bottom up: the HP bar, the souls (a Wanderer with them), the
+## level line. Without souls the level line sits right over the HP bar.
+func _stack_left() -> void:
+	var souls := $HUD/SoulBar as Control
+	var level := $HUD/LevelLine as Control
+	if souls.visible:
+		var rise := souls.size.y + SOUL_GAP
+		level.offset_top -= rise
+		level.offset_bottom -= rise
 
 
 ## Lines over the game, one after another, the first after `delay` seconds: each fades
@@ -94,6 +120,24 @@ func say(lines: Array[String], hold: float, delay := 0.0) -> void:
 		_message_tween.tween_property(message, "modulate:a", 0.0, message_fade)
 
 
+## The info panel's keys: moving, the Wanderer's four abilities, the map's notes, the view.
+## Every key is the InputMap's (NelvarInputLabels).
+func controls_text() -> String:
+	var lines := PackedStringArray()
+	lines.append(MOVE_CONTROLS % [NelvarInputLabels.key_name(&"toggle_run", "Ctrl"),
+		NelvarInputLabels.key_name(&"mutate", "E")])
+	var info := NelvarWanderers.info(wanderer)
+	if info != null:
+		var keys := PackedStringArray()
+		for ability in info.abilities:
+			keys.append("%s — %s" % [ability.key_label(), ability.title.to_lower()])
+		lines.append(CONTROLS_SEPARATOR.join(keys))
+	if not controls.is_empty():
+		lines.append(controls)
+	lines.append(VIEW_CONTROLS % NelvarInputLabels.key_name(&"toggle_info_panel", "F12"))
+	return "\n".join(lines)
+
+
 func _place_mutations() -> void:
 	var hud := get_node(^"MutationHud") as NelvarMutationHud
 	if not is_instance_valid(hud) or not hud.is_node_ready():
@@ -104,7 +148,8 @@ func _place_mutations() -> void:
 	hud.set_strip_top(top)
 
 
-## The reality's intolerance in the top right corner; nothing if `rejection` is null (the
+## The reality's intolerance in the bottom right corner, under the adaptation meter; nothing
+## if `rejection` is null (the
 ## Void). `state`: the run's part of it, which the meter also reads its stripes from.
 func show_rejection(rejection: NelvarRejection, state: NelvarRejectionState) -> void:
 	if rejection == null:
@@ -113,6 +158,9 @@ func show_rejection(rejection: NelvarRejection, state: NelvarRejectionState) -> 
 	bar.name = "IntoleranceBar"
 	bar.bind(rejection, state)
 	$HUD.add_child(bar)
+	# The adaptation meter stands over it, the bottom right column.
+	(get_node(^"MutationHud") as NelvarMutationHud).set_adaptation_bottom(
+		NelvarIntoleranceBar.height_on_screen() + ADAPTATION_GAP)
 
 
 ## What is left to do to leave `map` (its objectives()), in the bottom right corner over

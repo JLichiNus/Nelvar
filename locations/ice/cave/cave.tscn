@@ -52,9 +52,10 @@ ceiling = true
 script = ExtResource("1")
 config = ExtResource("2")
 definition = ExtResource("definition")
-controls = "WASD / стрелки — ходьба   ·   Ctrl — бег (узкие провалы, подтаявший лёд)   ·   Shift — полёт (не сквозь стены)
-ЛКМ — снаряд   ·   ПКМ — волна   ·   R — сжатие (наведи на врага)   ·   E — мутация
-Колесо — масштаб   ·   F3 — коллизии   ·   F12 — скрыть панель   ·   Esc — пауза"
+controls = "Бег — через узкие провалы и подтаявший лёд"
+wanderer_controls = {
+&"air": "Полёт — не сквозь стены"
+}
 message_hold = 2.8
 
 [node name="Abyss" type="CanvasLayer" parent="."]
