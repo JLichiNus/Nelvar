@@ -1679,8 +1679,10 @@ BG_EMBER = [(14, 5, 8), (34, 9, 12), (62, 16, 16), (100, 30, 20), (146, 56, 26),
 BG_SOUL = [(12, 3, 9), (30, 6, 16), (56, 9, 24), (90, 14, 32), (132, 26, 42), (180, 52, 58)]
 
 
-def _icon_tile(pixels, name, dark=(), outline=ICON_OUTLINE, bg=BG_AIR, center=(12.0, 12.0), seed=0):
-    """pixels — рисунок {(x, y): rgb}, как для _icon_save; center — откуда светит фон."""
+def _icon_tile(pixels, name, dark=(), outline=ICON_OUTLINE, bg=BG_AIR, center=(12.0, 12.0), seed=0,
+               prefix="ability"):
+    """pixels — рисунок {(x, y): rgb}, как для _icon_save; center — откуда светит фон;
+    файл — <prefix>_<name>.png."""
     size = ICON_SIZE
     art = dict(pixels)
     edge = {(x + dx, y + dy) for x, y in art for dx, dy in EIGHT} - set(art)
@@ -1741,7 +1743,7 @@ def _icon_tile(pixels, name, dark=(), outline=ICON_OUTLINE, bg=BG_AIR, center=(1
     for x, y in dark:
         if (x, y) in art:
             p[x, y] = outline + (255,)
-    save_scaled(img, f"ability_{name}.png", ICON_SCALE)
+    save_scaled(img, f"{prefix}_{name}.png", ICON_SCALE)
 
 
 def _bez(pts, t):
@@ -2400,16 +2402,485 @@ def make_ability_icons(earth_only=False, ice_only=False):
     print("ability icons saved")
 
 
+
+# --- Иконки мутаций тела и правил ----------------------------------------------
+# Мутации способностей показывают иконку своей способности; у мутаций тела и правил —
+# свои рисунки на таких же плитках. Тело — на лиловом фоне плоти, правила — на
+# сланцевом: так слой виден сразу, и обе не спутать с иконками способностей.
+BG_BODY = [(14, 8, 18), (30, 14, 34), (50, 22, 54), (76, 34, 78), (108, 52, 104), (150, 80, 136)]
+BG_RULE = [(8, 10, 14), (18, 20, 30), (30, 32, 48), (46, 48, 70), (68, 70, 98), (100, 100, 134)]
+MUT_OUTLINE = (24, 10, 26)
+FLESH = [(110, 44, 58), (170, 78, 86), (222, 128, 120), (246, 184, 164), (255, 232, 218)]
+BLOOD = [(74, 8, 22), (134, 16, 32), (196, 32, 44), (242, 92, 82), (255, 184, 170)]
+LEAF = [(34, 74, 34), (62, 118, 46), (104, 166, 62), (166, 214, 98), (220, 246, 160)]
+VIOLET = [(70, 40, 120), (118, 76, 180), (170, 128, 230), (214, 190, 255), (246, 238, 255)]
+BONE = [(120, 108, 96), (182, 170, 150), (230, 222, 204), (255, 250, 236)]
+CLAY = [(66, 36, 34), (112, 64, 52), (164, 104, 78), (210, 152, 112), (240, 200, 160)]
+
+
+def _fill(px, inside, paint):
+    """Каждая клетка, у которой inside(x, y) (центр клетки), красится в paint(x, y)."""
+    for y in range(ICON_SIZE):
+        for x in range(ICON_SIZE):
+            fx, fy = x + 0.5, y + 0.5
+            if inside(fx, fy):
+                c = paint(fx, fy)
+                if c is not None:
+                    px[(x, y)] = c
+
+
+def _shade(colors, level):
+    """level 0..1 — от тёмного к светлому цвету палитры."""
+    return colors[min(max(int(level * len(colors)), 0), len(colors) - 1)]
+
+
+def _heart(fx, fy, cx, cy, size):
+    """Внутри ли сердце с центром (cx, cy) и полушириной size."""
+    x = (fx - cx) / size
+    y = (cy - fy) / size + 0.15
+    return (x * x + y * y - 1.0) ** 3 - x * x * y ** 3 <= 0.0
+
+
+def _along(px, pts, half, paint, steps=160):
+    """Полоса вдоль кривой Безье полушириной half(t); paint(t, s) — s от -1 (слева
+    по ходу) до 1 (справа)."""
+    samples = [_bez(pts, i / steps) for i in range(steps + 1)]
+    for y in range(ICON_SIZE):
+        for x in range(ICON_SIZE):
+            fx, fy = x + 0.5, y + 0.5
+            best = None
+            for i, (sx, sy) in enumerate(samples):
+                d = math.hypot(fx - sx, fy - sy)
+                if best is None or d < best[0]:
+                    best = (d, i)
+            d, i = best
+            t = i / steps
+            r = half(t)
+            if r <= 0.0 or d > r:
+                continue
+            a = samples[max(i - 1, 0)]
+            b = samples[min(i + 1, steps)]
+            side = (b[0] - a[0]) * (fy - a[1]) - (b[1] - a[1]) * (fx - a[0])
+            c = paint(t, math.copysign(d / r, side))
+            if c is not None:
+                px[(x, y)] = c
+
+
+def mut_light_body():
+    """Лёгкое тело: перо наискось, опахало светлее с одной стороны, с парой расщепов."""
+    px = {}
+    pts = [(4.0, 22.0), (9.0, 13.0), (20.5, 2.0)]
+    warm = [(150, 140, 150), (204, 198, 206), (238, 234, 240), (255, 255, 255)]
+
+    def vane(t, s):
+        if t < 0.2:
+            return None
+        # Расщепы опахала: узкие щели поперёк.
+        if (s > 0 and 0.52 < t < 0.56) or (s < 0 and 0.38 < t < 0.42):
+            return None
+        return _shade(warm, 0.75 + 0.25 * (1 - abs(s))) if s < 0 else _shade(warm, 0.3 + 0.3 * (1 - abs(s)))
+
+    _along(px, pts, lambda t: 0.0 if t < 0.2 else 5.0 * math.sin(math.pi * min((t - 0.2) / 0.8, 1.0)) ** 0.6 + 0.3,
+           vane)
+    _thin(px, [(3, 23), (8.5, 13.5), (20, 2.5)], [(0.25, warm[1]), (1, warm[3])])
+    return px, ()
+
+
+def mut_stone_skin():
+    """Каменная кожа: щит из каменных пластин, швы между ними — тёмные."""
+    px, dark = {}, set()
+    seeds = [(8, 6), (16, 6), (5, 12), (12, 11), (19, 12), (9, 17), (15, 17)]
+    shield = [(3.5, 2.5), (20.5, 2.5), (20.5, 12.0), (12.0, 22.5), (3.5, 12.0)]
+    mask = {}
+    _earth_poly(mask, shield, 1)
+    for (x, y) in mask:
+        fx, fy = x + 0.5, y + 0.5
+        d = sorted((math.hypot(fx - sx, fy - sy), i) for i, (sx, sy) in enumerate(seeds))
+        if d[1][0] - d[0][0] < 1.0:
+            px[(x, y)] = STONE
+            dark.add((x, y))
+            continue
+        sx, sy = seeds[d[0][1]]
+        light = ((sx - fx) + (sy - fy)) / 6.0
+        px[(x, y)] = LIGHT_STONE if light > 0.35 else STONE if light > -0.45 else DARK_STONE
+    return px, dark
+
+
+def mut_fury():
+    """Ярость: налитый кровью глаз с вертикальным зрачком под сдвинутой бровью."""
+    px = {}
+    sclera = [(150, 110, 110), (210, 180, 174), (240, 226, 216)]
+
+    def eye(fx, fy):
+        x = (fx - 12.0) / 10.5
+        return abs(fy - 13.5) <= 6.2 * max(1.0 - x * x, 0.0) ** 0.9
+
+    _fill(px, eye, lambda fx, fy: _shade(sclera, 0.95 - abs(fy - 12.5) / 7.0))
+    # Прожилки к радужке.
+    for pts in (((2.5, 13.0), (6.0, 12.0), (8.0, 14.0)), ((21.0, 13.5), (18.0, 15.5), (16.5, 13.0)),
+                ((5.0, 16.0), (7.0, 16.5))):
+        _thin(px, list(pts), [(1, BLOOD[2])], steps=40)
+    _fill(px, lambda fx, fy: math.hypot(fx - 12.0, fy - 13.5) <= 4.6,
+          lambda fx, fy: _shade([BLOOD[1], BLOOD[2], BLOOD[3], (255, 170, 90)],
+                                1.0 - math.hypot(fx - 12.0, fy - 14.5) / 4.6))
+    _fill(px, lambda fx, fy: abs(fx - 12.0) <= 0.9 - abs(fy - 13.5) * 0.08 and abs(fy - 13.5) <= 3.6,
+          lambda fx, fy: (30, 6, 14))
+    px[(10, 11)] = (255, 240, 220)
+    # Бровь: тяжёлый клин, вниз к переносице.
+    _stroke(px, [(2.0, 3.5), (12.0, 5.0), (21.0, 8.0)], 3.4, 1.6, [(1, BLOOD[1])], steps=60)
+    _thin(px, [(2, 3), (12, 4), (20, 7)], [(1, BLOOD[2])])
+    return px, ()
+
+
+def mut_swelling():
+    """Разбухание: налитое сердце, вокруг — дуги, будто оно раздаётся вширь."""
+    px = {}
+    pink = [(120, 22, 44), (186, 44, 66), (232, 88, 98), (255, 150, 150), (255, 224, 220)]
+    _fill(px, lambda fx, fy: _heart(fx, fy, 12.0, 12.5, 8.6),
+          lambda fx, fy: _shade(pink, 0.95 - math.hypot(fx - 8.0, fy - 8.0) / 13.0))
+    for x, y in ((7, 6), (8, 6), (6, 7)):
+        px[(x, y)] = pink[4]
+    # Дуги роста по углам.
+    for a0 in (200, 290):
+        rad = [math.radians(a0 + i * 12) for i in range(5)]
+        for i in range(4):
+            a, b = rad[i], rad[i + 1]
+            _thin(px, [(12 + 11.3 * math.cos(a), 12.5 + 11.3 * math.sin(a)),
+                       (12 + 11.3 * math.cos(b), 12.5 + 11.3 * math.sin(b))], [(1, pink[3])], steps=12)
+    return px, ()
+
+
+def mut_short_breath():
+    """Частое дыхание: два лёгких на трахее, бронхи ветвятся внутри, у трахеи — выдох."""
+    px = {}
+    lung = [(120, 30, 52), (178, 58, 76), (226, 104, 112), (250, 160, 160)]
+    for cx, flip in ((7.0, -1), (17.0, 1)):
+        def lobe(fx, fy, cx=cx, flip=flip):
+            # Внутренний край прямой, вверху лёгкое сужается к верхушке.
+            if (fx - 12.0) * flip < 1.6:
+                return False
+            x, y = (fx - cx) / 5.0, (fy - 14.0) / 8.4
+            return x * x + y * y <= 1.0 and not (fy < 9.0 and (fx - 12.0) * flip < 1.6 + (9.0 - fy) * 0.9)
+
+        _fill(px, lobe, lambda fx, fy, cx=cx: _shade(lung, 0.95 - math.hypot(fx - cx + 1.5, fy - 9.5) / 11.0))
+    _stroke(px, [(12.0, 0.5), (12.0, 10.0)], 2.4, 2.4, [(1, BONE[2])], steps=20)
+    for y in (2, 4, 6, 8):
+        px[(11, y)] = BONE[1]
+        px[(12, y)] = BONE[1]
+    for flip in (-1, 1):
+        _thin(px, [(12, 10), (12 + 3 * flip, 12), (12 + 5 * flip, 16)], [(1, BONE[2])], steps=30)
+        _thin(px, [(12 + 3 * flip, 12), (12 + 3 * flip, 18)], [(1, BONE[1])], steps=20)
+        _thin(px, [(12 + 4 * flip, 14), (12 + 7 * flip, 13)], [(1, BONE[1])], steps=20)
+    return px, ()
+
+
+def mut_hunger():
+    """Голод: раскрытая пасть, клыки сверху и снизу, с клыка тянется слюна."""
+    px = {}
+    _stroke(px, [(1.5, 5.5), (12.0, 2.5), (22.5, 5.5)], 3.4, 3.4, [(1, BLOOD[2])], steps=60)
+    _stroke(px, [(1.5, 18.5), (12.0, 21.5), (22.5, 18.5)], 3.4, 3.4, [(1, BLOOD[2])], steps=60)
+    _thin(px, [(2, 4), (12, 1), (22, 4)], [(1, BLOOD[3])])
+    teeth = [(4.0, 6.0, 1.6, 3.0), (8.5, 4.6, 2.0, 7.5), (12.0, 4.2, 1.6, 3.5), (15.5, 4.6, 2.0, 7.5),
+             (20.0, 6.0, 1.6, 3.0)]
+    for x, y, w, h in teeth:
+        _earth_poly(px, [(x - w, y), (x + w, y), (x, y + h)], BONE[2])
+        _earth_poly(px, [(x - w, y), (x, y), (x, y + h)], BONE[3])
+    for x, y, w, h in ((5.5, 18.0, 1.6, 3.5), (10.0, 19.4, 1.8, 6.0), (14.0, 19.4, 1.8, 6.0), (18.5, 18.0, 1.6, 3.5)):
+        _earth_poly(px, [(x - w, y), (x + w, y), (x, y - h)], BONE[1])
+        _earth_poly(px, [(x - w, y), (x, y), (x, y - h)], BONE[2])
+    for y in (12, 13):
+        px[(8, y)] = (200, 214, 230)
+    px[(8, 14)] = (240, 248, 255)
+    return px, ()
+
+
+def mut_overgrowth():
+    """Нарост: из бугра плоти пробивается росток с двумя листьями."""
+    px = {}
+    _fill(px, lambda fx, fy: fy >= 16.0 and ((fx - 12.0) / 10.0) ** 2 + ((fy - 23.0) / 7.0) ** 2 <= 1.0,
+          lambda fx, fy: _shade(FLESH, 0.85 - math.hypot(fx - 9.0, fy - 17.0) / 12.0))
+    _stroke(px, [(12.0, 18.0), (11.0, 11.0), (14.0, 4.0)], 1.8, 1.4, [(1, LEAF[2])], steps=60)
+
+    def leaf(t, s):
+        return _shade(LEAF, 0.85 - 0.4 * t) if s < 0 else _shade(LEAF, 0.5 - 0.3 * t)
+
+    _along(px, [(11.5, 12.0), (6.0, 7.5), (2.5, 8.5)], lambda t: 2.8 * math.sin(math.pi * t) ** 0.8, leaf)
+    _along(px, [(12.8, 8.0), (17.0, 3.5), (21.5, 4.0)], lambda t: 2.4 * math.sin(math.pi * t) ** 0.8, leaf)
+    _thin(px, [(10, 11), (6, 8), (3, 8)], [(1, LEAF[1])])
+    _thin(px, [(13, 7), (17, 4), (21, 4)], [(1, LEAF[1])])
+    for x, y in ((7, 18), (16, 19)):
+        px[(x, y)] = FLESH[4]
+    return px, ()
+
+
+def mut_thick_blood():
+    """Густая кровь: тяжёлая тёмная капля с бликом, под ней — вторая."""
+    px = {}
+
+    def drop(fx, fy, cx, cy, r, tip):
+        if fy >= cy:
+            return math.hypot(fx - cx, fy - cy) <= r
+        s = (cy - fy) / (cy - tip)
+        return s <= 1.0 and abs(fx - cx) <= r * math.sqrt(max(1.0 - s, 0.0)) * (1.0 - s * 0.35)
+
+    _fill(px, lambda fx, fy: drop(fx, fy, 10.0, 14.0, 7.0, 1.5),
+          lambda fx, fy: _shade(BLOOD, 0.85 - math.hypot(fx - 7.5, fy - 11.5) / 10.0))
+    _fill(px, lambda fx, fy: drop(fx, fy, 20.0, 20.5, 2.2, 15.5),
+          lambda fx, fy: _shade(BLOOD, 0.75 - math.hypot(fx - 19.0, fy - 19.5) / 4.0))
+    for x, y in ((7, 10), (6, 11), (6, 12), (6, 13), (7, 9)):
+        px[(x, y)] = BLOOD[4]
+    return px, ()
+
+
+def mut_restlessness():
+    """Беспокойство: скрученная спираль ДНК — мутации приходят быстрее."""
+    px = {}
+    for y in range(2, 23):
+        phase = (y - 2) / 21.0 * math.tau * 1.25
+        a = 12.0 + 6.5 * math.sin(phase)
+        b = 12.0 - 6.5 * math.sin(phase)
+        front = math.cos(phase) > 0
+        if y % 3 == 0:
+            for x in range(int(min(a, b)) + 1, int(max(a, b))):
+                px[(x, y)] = VIOLET[1]
+        for pos, near in ((a, front), (b, not front)):
+            c = VIOLET[4] if near else VIOLET[2]
+            for x in (int(pos), int(pos) + (1 if near else 0)):
+                px[(x, y)] = c
+    return px, ()
+
+
+def mut_hollow_vortex():
+    """Полый вихрь: воронка из витков ветра, пустая внутри."""
+    px = {}
+    for i, (cy, rx, ry) in enumerate(((4.0, 10.0, 2.6), (8.5, 8.0, 2.2), (12.5, 6.2, 1.9), (16.2, 4.4, 1.6),
+                                      (19.5, 2.8, 1.3))):
+        cx = 12.0 + (i - 2) * 0.7
+
+        def ring(fx, fy, cx=cx, cy=cy, rx=rx, ry=ry):
+            d = math.hypot((fx - cx) / rx, (fy - cy) / ry)
+            return 0.62 <= d <= 1.0 + 0.35 / ry
+
+        _fill(px, ring, lambda fx, fy, cy=cy: ICON_WHITE if fy < cy - 0.4 else ICON_LIGHT if fy < cy + 0.6
+              else ICON_MID)
+    for p in ((13, 22), (14, 23)):
+        px[p] = ICON_MID
+    return px, ()
+
+
+def mut_rooting():
+    """Укоренение: столб-нога вросла в землю, корни расходятся вглубь."""
+    px = {}
+    _earth_poly(px, [(0, 14), (24, 14), (24, 24), (0, 24)], (58, 44, 34))
+    _thin(px, [(0, 14), (23, 14)], [(1, MOSS)])
+    for pts in (((11.5, 14.0), (7.0, 17.0), (2.0, 22.0)), ((12.5, 14.0), (17.0, 17.5), (22.0, 21.0)),
+                ((12.0, 14.0), (11.0, 19.0), (12.5, 23.5)), ((10.0, 15.0), (5.0, 16.0), (1.0, 17.0)),
+                ((14.0, 15.0), (19.0, 15.5), (23.0, 16.5))):
+        _stroke(px, list(pts), 2.2, 0.8, [(0.5, WOOD), (1, (146, 104, 62))], steps=50)
+    _earth_poly(px, [(8.5, 2.0), (15.5, 2.0), (16.5, 14.5), (7.5, 14.5)], WOOD)
+    _earth_poly(px, [(8.5, 2.0), (11.0, 2.0), (10.5, 14.5), (7.5, 14.5)], (190, 145, 87))
+    for y in (5, 9, 12):
+        px[(13, y)] = (80, 54, 34)
+        px[(14, y - 1)] = (80, 54, 34)
+    return px, ()
+
+
+def mut_storm_core():
+    """Штормовое ядро: шар бури, сквозь него бьёт молния, по краю — искры."""
+    px = {}
+    _fill(px, lambda fx, fy: math.hypot(fx - 12.0, fy - 12.0) <= 7.5,
+          lambda fx, fy: _shade([ICON_DEEP, ICON_MID, ICON_LIGHT], 0.9 - math.hypot(fx - 10.0, fy - 10.0) / 9.0))
+    bolt = [(14.0, 0.5), (8.5, 11.5), (13.0, 11.0), (9.0, 23.5), (17.0, 9.5), (12.5, 10.0), (17.0, 0.5)]
+    _earth_poly(px, bolt, (255, 236, 140))
+    _thin(px, [(14, 2), (10, 10)], [(1, (255, 255, 230))])
+    for x, y in ((3, 5), (21, 6), (2, 18), (21, 19)):
+        px[(x, y)] = (255, 236, 140)
+    return px, ()
+
+
+def mut_last_breath():
+    """Последний вздох: почти пустое сердце, на донышке — раскалённый остаток."""
+    px = {}
+
+    def band(fx, fy):
+        return _heart(fx, fy, 12.0, 12.5, 9.0) and not _heart(fx, fy, 12.0, 12.6, 7.2)
+
+    _fill(px, band, lambda fx, fy: BLOOD[1] if fx > 12.5 else BLOOD[2])
+    _fill(px, lambda fx, fy: fy >= 16.0 and _heart(fx, fy, 12.0, 12.6, 7.2),
+          lambda fx, fy: (255, 210, 120) if fy < 17.0 else BLOOD[3])
+    # Трещина сверху вниз.
+    for x, y in ((12, 4), (11, 5), (12, 6), (13, 7)):
+        px.pop((x, y), None)
+    for x, y, c in ((9, 13, (255, 160, 90)), (14, 11, BLOOD[3]), (12, 9, (255, 210, 120))):
+        px[(x, y)] = c
+    return px, [(x, y) for x, y in ((12, 4), (11, 5), (12, 6), (13, 7))]
+
+
+def _soul(px, cx, base_y, radius, tip_y, heat_scale=1.0, bend=2.4):
+    for y in range(ICON_SIZE):
+        for x in range(ICON_SIZE):
+            fx, fy = x + 0.5, y + 0.5
+            if fy >= base_y:
+                inside = math.hypot(fx - cx, fy - base_y) <= radius
+            else:
+                s = (base_y - fy) / (base_y - tip_y)
+                axis = cx + bend * math.sin(s * math.pi * 0.85) - 1.0 * s
+                inside = s <= 1.0 and abs(fx - axis) <= radius * (1.0 - s) ** 1.25
+            if inside:
+                heat = math.hypot((fx - cx) / radius, (fy - base_y - 1.0) / (radius * 1.3)) / heat_scale
+                px[(x, y)] = SOUL[5] if heat < 0.4 else SOUL[4] if heat < 0.7 else SOUL[3] if heat < 1.0 \
+                    else SOUL[2]
+
+
+def mut_greed():
+    """Алчность: одна душа разгорелась ярко, две рядом уже гаснут дымом."""
+    px = {}
+    _soul(px, 6.0, 18.0, 3.4, 10.0, 0.55, bend=1.4)
+    _soul(px, 18.5, 18.0, 3.4, 11.0, 0.55, bend=-1.4)
+    for x, y in ((5, 8), (6, 6), (5, 4), (19, 9), (18, 7), (19, 5)):
+        px[(x, y)] = (96, 80, 96)
+    _soul(px, 12.0, 15.0, 5.6, 1.0)
+    return px, ()
+
+
+def mut_fragile_vessel():
+    """Хрупкий сосуд: глиняный кувшин в трещине, сквозь неё светит душа, две уже вылетели."""
+    px, dark = {}, set()
+
+    def jar(fx, fy):
+        if 3.0 <= fy <= 5.0:
+            return abs(fx - 12.0) <= 4.6
+        if 5.0 < fy <= 9.0:
+            return abs(fx - 12.0) <= 2.6 + max(0.0, fy - 7.5) * 1.2
+        if 9.0 < fy <= 22.0:
+            return abs(fx - 12.0) <= 7.2 * math.sin(math.pi * (fy - 6.5) / 17.0) ** 0.7
+        return False
+
+    _fill(px, jar, lambda fx, fy: CLAY[4] if fy <= 4.0 else CLAY[3] if fy <= 5.0
+          else _shade(CLAY, 0.95 - math.hypot(fx - 9.0, fy - 12.0) / 10.0))
+    _thin(px, [(8, 5), (16, 5)], [(1, CLAY[1])])
+    crack = [(13, 8), (12, 11), (14, 13), (12, 15), (13, 18), (11, 20)]
+    for i in range(len(crack) - 1):
+        _thin(px, [crack[i], crack[i + 1]], [(1, SOUL[4])], steps=12)
+    for x, y in ((14, 11), (11, 13), (13, 15), (12, 17)):
+        if (x, y) in px:
+            dark.add((x, y))
+    for cx, cy in ((19, 4), (3, 8)):
+        for dx, dy, c in ((0, 0, SOUL[5]), (1, 0, SOUL[4]), (0, 1, SOUL[3]), (1, 1, SOUL[3])):
+            px[(cx + dx, cy + dy)] = c
+    return px, dark
+
+
+def mut_blood_price():
+    """Кровавая цена: песочные часы, в которых сыплется кровь."""
+    px = {}
+    for y0 in (1.5, 20.0):
+        _earth_poly(px, [(3.5, y0), (20.5, y0), (20.5, y0 + 2.5), (3.5, y0 + 2.5)], WOOD)
+        _thin(px, [(4, int(y0)), (20, int(y0))], [(1, (190, 145, 87))])
+    glass = (150, 160, 190)
+
+    def bulb(fx, fy):
+        if not 4.0 <= fy <= 20.0:
+            return False
+        half = 1.0 + 6.5 * (abs(fy - 12.0) / 8.0) ** 0.8
+        return abs(fx - 12.0) <= half
+
+    _fill(px, lambda fx, fy: bulb(fx, fy) and not bulb(fx - 1.0, fy) or bulb(fx, fy) and not bulb(fx + 1.0, fy),
+          lambda fx, fy: glass)
+    _fill(px, lambda fx, fy: bulb(fx, fy) and bulb(fx - 1.0, fy) and bulb(fx + 1.0, fy) and 6.5 <= fy <= 10.0,
+          lambda fx, fy: BLOOD[3] if fy < 7.5 else BLOOD[2])
+    _fill(px, lambda fx, fy: bulb(fx, fy) and bulb(fx - 1.0, fy) and bulb(fx + 1.0, fy)
+          and fy >= 16.5 - max(0.0, 2.5 - abs(fx - 12.0)) * 0.8,
+          lambda fx, fy: BLOOD[2] if fy < 18.0 else BLOOD[1])
+    for y in range(11, 17):
+        px[(11 + (y % 2 == 0), y)] = BLOOD[3]
+    return px, ()
+
+
+def mut_forsaken():
+    """Отвергнутое: три карты — средняя светится, две крайние перечёркнуты и тускнеют."""
+    px, dark = {}, set()
+
+    def card(cx, cy, angle, hu, hv, colors, cross=False):
+        a = math.radians(angle)
+        ca, sa = math.cos(a), math.sin(a)
+
+        def uv(fx, fy):
+            return (fx - cx) * ca + (fy - cy) * sa, -(fx - cx) * sa + (fy - cy) * ca
+
+        def inside(fx, fy):
+            u, v = uv(fx, fy)
+            return abs(u) <= hu and abs(v) <= hv
+
+        def paint(fx, fy):
+            u, v = uv(fx, fy)
+            return colors[2] if abs(u) > hu - 1.0 or abs(v) > hv - 1.0 else colors[0] if u + v > 1.0 else colors[1]
+
+        _fill(px, inside, paint)
+        if cross:
+            for y in range(ICON_SIZE):
+                for x in range(ICON_SIZE):
+                    u, v = uv(x + 0.5, y + 0.5)
+                    if abs(u) <= hu - 1.5 and abs(v) <= hv - 1.5 and abs(abs(u) * hv / hu - abs(v)) < 0.8:
+                        dark.add((x, y))
+
+    grey = [(60, 60, 78), (80, 80, 102), (124, 124, 150)]
+    card(4.6, 13.0, -14, 3.0, 5.0, grey, cross=True)
+    card(19.4, 13.0, 14, 3.0, 5.0, grey, cross=True)
+    back = set(px)
+    card(12.0, 12.0, 0, 3.6, 6.0, [VIOLET[1], VIOLET[2], VIOLET[4]])
+    front = {p for p in px if px[p] in (VIOLET[1], VIOLET[2], VIOLET[4])}
+    # Тёмный шов вокруг средней карты отделяет её от крайних.
+    seam = {(x + dx, y + dy) for x, y in front for dx, dy in EIGHT} - front
+    dark = {p for p in dark if p not in front} | {p for p in seam if p in back}
+    for x, y in ((12, 9), (11, 10), (12, 10), (13, 10), (12, 11), (12, 12), (11, 13), (13, 13)):
+        px[(x, y)] = VIOLET[4]
+    return px, dark
+
+
+MUTATION_ICONS = (
+    ("light_body", mut_light_body, BG_BODY, (12.0, 12.0)),
+    ("stone_skin", mut_stone_skin, BG_BODY, (12.0, 11.0)),
+    ("fury", mut_fury, BG_BODY, (12.0, 13.0)),
+    ("swelling", mut_swelling, BG_BODY, (12.0, 12.0)),
+    ("short_breath", mut_short_breath, BG_BODY, (12.0, 12.0)),
+    ("hunger", mut_hunger, BG_BODY, (12.0, 12.0)),
+    ("overgrowth", mut_overgrowth, BG_BODY, (12.0, 12.0)),
+    ("thick_blood", mut_thick_blood, BG_BODY, (11.0, 13.0)),
+    ("restlessness", mut_restlessness, BG_BODY, (12.0, 12.0)),
+    ("hollow_vortex", mut_hollow_vortex, BG_RULE, (12.0, 10.0)),
+    ("rooting", mut_rooting, BG_RULE, (12.0, 10.0)),
+    ("storm_core", mut_storm_core, BG_RULE, (12.0, 12.0)),
+    ("last_breath", mut_last_breath, BG_RULE, (12.0, 13.0)),
+    ("greed", mut_greed, BG_RULE, (12.0, 13.0)),
+    ("fragile_vessel", mut_fragile_vessel, BG_RULE, (12.0, 13.0)),
+    ("blood_price", mut_blood_price, BG_RULE, (12.0, 12.0)),
+    ("forsaken", mut_forsaken, BG_RULE, (12.0, 12.0)),
+)
+
+
+def make_mutation_icons(only=None):
+    for seed, (name, draw, bg, center) in enumerate(MUTATION_ICONS):
+        if only and name not in only:
+            continue
+        pixels, dark = draw()
+        _icon_tile(pixels, name, dark, MUT_OUTLINE, bg, center, 100 + seed, prefix="mutation")
+    print("mutation icons saved")
+
+
 if __name__ == "__main__":
     import sys
     if sys.argv[1:] == ["--earth-icons"]:
         make_ability_icons(earth_only=True)
     elif sys.argv[1:] == ["--ice-icons"]:
         make_ability_icons(ice_only=True)
+    elif sys.argv[1:2] == ["--mutation-icons"]:
+        make_mutation_icons(set(sys.argv[2:]))
     elif not sys.argv[1:]:
         make_font()
         make_ui()
         make_element_ui()
         make_ability_icons()
+        make_mutation_icons()
     else:
-        raise SystemExit("Usage: python3 tools/gen_ui.py [--earth-icons]")
+        raise SystemExit("Usage: python3 tools/gen_ui.py [--earth-icons | --ice-icons | --mutation-icons [name...]]")

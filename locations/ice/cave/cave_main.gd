@@ -11,9 +11,10 @@ extends NelvarLocation
 ## water and the low things). The ice's hazards hold here (NelvarIceHazards): a step
 ## over a crevasse, a chasm or open water holds for a moment, then the player falls and
 ## comes back where they last stood safely, hurt; thin ice of the frozen lakes cracks under
-## a standing player. Melting ice gives even under a walker: the strain grows while they
-## are on it (faster standing), cracks run at half, the water seeps up at 0.8, and at 1 it
-## breaks into a hole under them; a run gets across, a walk does not. Lake ice and the icy
+## a standing or creeping player. Melting ice too gives only under a slow player
+## (NelvarIceHazards.SLOW_SPEED): the strain grows while they creep on it (faster
+## standing), cracks run at half, the water seeps up at 0.8, and at 1 it breaks into a
+## hole under them; a walk or a run gets across. Lake ice and the icy
 ## passages are slippery. Geysers erupt every 14–22 s: the warmth widens for a while and
 ## the blast throws hoppers back from the mouth; the player is never hurt or thrown, so a
 ## geyser is a good place to fight. Hoppers blown into a drop or the water die, never jump
@@ -41,12 +42,13 @@ const MAX_CRACKS := NelvarIceHazards.MAX_CRACKS
 const MAX_HOLES := NelvarIceHazards.MAX_HOLES
 ## Snow-clock seconds a mark in the snow lasts (no blizzards here: the clock runs at 1).
 const MARK_LIFE := 90.0
-## Melting ice: the strain reaches 1 in this long on the move, STAND_RATE times faster
-## standing still; off the ice it eases twice as fast as it grew.
+## Melting ice: the strain reaches 1 in this long creeping (slower than
+## NelvarIceHazards.SLOW_SPEED), STAND_RATE times faster standing still (slower than
+## STILL_SPEED); off the ice or faster it eases twice as fast as it grew.
 const STRAIN_TIME := 1.0
 const STAND_RATE := 2.5
 const STILL_SPEED := 60.0
-const HINT_MELT := "Подтаявший лёд: не задерживайся на нём даже на ходу"
+const HINT_MELT := "Подтаявший лёд: не стой и не замедляйся на нём"
 const HINT_CHASM := "Пропасть. Ищи ледяную арку, разбегись (Ctrl) или взлети (Shift)"
 const HINT_OPEN := "Открытая вода не держит. Обойди или перелети (Shift)"
 const BEAST_SCENE := preload("res://enemies/frozen_beast/frozen_beast.tscn")
@@ -692,6 +694,7 @@ func _physics_process(delta: float) -> void:
 	clock += delta
 	snow_clock += delta
 	data.path_origin = player.global_position
+	hazards.measure_speed(delta)
 	hazards.update_holes(delta)
 	hazards.update_cracks(delta)
 	hazards.enemies()
@@ -718,17 +721,17 @@ func _open_water_hint() -> void:
 		_hinted.erase(HINT_OPEN)
 
 
-## Melting ice gives under the player: the strain grows while they are on it (faster
-## standing still) and eases off it; at 1 a hole opens under them.
+## Melting ice gives under a slow player: the strain grows while they creep on it (faster
+## standing still) and eases off it or on the move; at 1 a hole opens under them.
 func _melting(delta: float) -> void:
 	if hazards.falling or player.is_falling() or player.health <= 0.0:
 		strain = 0.0
 		return
 	var point := player.global_position
-	if player.is_airborne() or data.ice_at(point) != Surface.MELT:
+	if not hazards.is_slow() or data.ice_at(point) != Surface.MELT:
 		strain = maxf(0.0, strain - delta / STRAIN_TIME * 2.0)
 		return
-	var still := player.velocity.length() < STILL_SPEED
+	var still := hazards.speed < STILL_SPEED
 	strain += delta / STRAIN_TIME * (STAND_RATE if still else 1.0)
 	if strain >= 1.0:
 		strain = 0.0

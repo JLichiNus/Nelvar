@@ -154,7 +154,7 @@ enum Pose { STAND, STAND_1, STAND_2, STAND_3, FROZEN, STIR, BURST, RUN_0, RUN_1,
 @export var ram_beyond: float = 60.0
 @export var ram_max: float = 650.0
 @export var tail_max: float = 900.0
-@export var ram_damage: float = 50.0
+@export var ram_damage: float = 30.0
 ## In the skid it hurts while faster than this.
 @export var skid_hurt_speed: float = 250.0
 @export var ram_enemy_damage: float = 30.0
@@ -172,7 +172,7 @@ enum Pose { STAND, STAND_1, STAND_2, STAND_3, FROZEN, STIR, BURST, RUN_0, RUN_1,
 @export var swipe_left := Vector2(-80.0, 10.0)
 @export var swipe_right := Vector2(-10.0, 80.0)
 @export var swipe_again: float = 0.35
-@export var swipe_damage: float = 35.0
+@export var swipe_damage: float = 20.0
 @export var swipe_enemy_damage: float = 30.0
 @export var swipe_enemy_push: float = 450.0
 @export var lower_time: float = 0.6
@@ -181,7 +181,7 @@ enum Pose { STAND, STAND_1, STAND_2, STAND_3, FROZEN, STIR, BURST, RUN_0, RUN_1,
 @export var shed_time: float = 1.4
 @export var shed_warn: float = 1.0
 @export var shed_rays: int = 4
-@export var shed_damage: float = 25.0
+@export var shed_damage: float = 15.0
 @export var shed_reach: float = 260.0
 
 @export_category("Dig")
@@ -196,11 +196,11 @@ enum Pose { STAND, STAND_1, STAND_2, STAND_3, FROZEN, STIR, BURST, RUN_0, RUN_1,
 @export var surface_time: float = 0.7
 @export var ring_grow: float = 0.45
 @export var ring_radius: float = 100.0
-@export var emerge_damage: float = 45.0
+@export var emerge_damage: float = 24.0
 @export var emerge_enemy_damage: float = 30.0
 @export var emerge_push: float = 450.0
 @export var emerge_rays: int = 10
-@export var emerge_spike_damage: float = 25.0
+@export var emerge_spike_damage: float = 15.0
 @export var emerge_spike_reach: float = 240.0
 @export var half_time: float = 1.0
 @export var pulled_stun: float = 1.5
@@ -220,7 +220,7 @@ enum Pose { STAND, STAND_1, STAND_2, STAND_3, FROZEN, STIR, BURST, RUN_0, RUN_1,
 @export var burst_length: float = 320.0
 @export var burst_half: float = 35.0
 @export var burst_rays: int = 7
-@export var burst_damage: float = 25.0
+@export var burst_damage: float = 15.0
 
 @export_category("Visual")
 @export_range(1, 8, 1) var pixel_size: int = 3

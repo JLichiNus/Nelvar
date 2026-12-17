@@ -12,6 +12,8 @@ const TOAST_FADE := 0.6
 ## A new toast pops in this much larger and brighter, then settles.
 const TOAST_POP_SCALE := 1.18
 const TOAST_POP_TIME := 0.35
+## The tiles' row ends this far left of where a boss's bar begins (NelvarBossHud).
+const BOSS_BAR_GAP := 24.0
 
 ## Player whose Mutations child this HUD displays.
 @export var player: NelvarPlayer
@@ -24,9 +26,13 @@ var _ripe_toast: PanelContainer
 @onready var _choice: MutationChoice = $Choice
 @onready var _toasts: VBoxContainer = $Toasts
 @onready var _strip: HFlowContainer = $Strip
+## Where the row ends on a wide enough screen (the scene's own).
+@onready var _strip_right := _strip.offset_right
 
 
 func _ready() -> void:
+	_fit_strip()
+	get_viewport().size_changed.connect(_fit_strip)
 	var director: NelvarMutationDirector
 	if player != null:
 		director = player.get_node_or_null("Mutations") as NelvarMutationDirector
@@ -137,6 +143,13 @@ func set_strip_top(top: float) -> void:
 	var height := _strip.offset_bottom - _strip.offset_top
 	_strip.offset_top = top
 	_strip.offset_bottom = top + height
+
+
+## The tiles' row wraps before a boss's bar at the top centre, so they never meet; kept
+## so with no boss as well, the row does not reflow when one appears.
+func _fit_strip() -> void:
+	var centre := get_viewport().get_visible_rect().size.x / 2.0
+	_strip.offset_right = minf(_strip_right, centre - NelvarBossHud.HALF_WIDTH - BOSS_BAR_GAP)
 
 
 func _remove_toast(toast: PanelContainer) -> void:

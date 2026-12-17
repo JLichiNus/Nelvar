@@ -5,8 +5,9 @@ extends Node2D
 ##
 ## Бьёт сразу, в момент удара: всех в секторе reach × ±half_angle от точки на земле под
 ## Застывшим (half_angle = PI — круг), каждого раз, с правилом Стужи (NelvarFrostboundHits:
-## холод, Раскол). Живых отталкивает: удар клинком — вдоль замаха, разрез — от себя. Пузыри
-## Свистуна в дуге летят обратно (deflect). На каждом задетом вспыхивает разрез (blade_hit.png).
+## холод, Раскол). Живых отталкивает: удар клинком — вдоль замаха, разрез — от себя;
+## мини-боссов только ранит (толчок сорвал бы их атаку). Пузыри Свистуна в дуге летят
+## обратно (deflect). На каждом задетом вспыхивает разрез (blade_hit.png).
 ## Потом доигрывает картинка на высоте груди (tools/gen_frostbound_attacks.py): удар —
 ## blade_slash_sheet.png, строка — угол (24 ракурса) и направление замаха, столбец — кадр;
 ## разрез — blade_spin_sheet.png, серп обходит полный круг. Серп масштабируется под дальность
@@ -98,7 +99,10 @@ func _hit(frostbound: NelvarFrostbound, aim: Vector2, sweep: int, reach: float, 
 				false, 13)
 			NelvarFrostboundHits.chips(world, at + Vector2(0.0, -16.0), 8 if killed else 5, Vector2(60.0, 200.0),
 				away, 0.9)
-		if not killed and is_instance_valid(target) and target.has_method("apply_knockback"):
+		# Мини-босса клинок только ранит: толчок бросил бы начатую им атаку (жук), как и
+		# взмах Пожирателя, он его не толкает.
+		if not killed and is_instance_valid(target) and NelvarMiniBoss.of(target) == null \
+				and target.has_method("apply_knockback"):
 			target.call("apply_knockback", away * knockback)
 	if landed and is_instance_valid(frostbound):
 		frostbound.voice.slash_hit.play()

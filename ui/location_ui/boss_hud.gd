@@ -17,6 +17,10 @@ extends CanvasLayer
 ## Its colours are those of the scene (the Void's) until set_style() gives others (a map's
 ## own, NelvarMiniBoss.hud_style).
 
+## Half the bar's width; it hangs from the top centre of the screen. The mutations' row
+## stops short of it (NelvarMutationHud).
+const HALF_WIDTH := 260.0
+
 ## The bar's colour in each phase (the boss's own, set on the instance).
 @export var phase_colors: Array[Color] = []
 
@@ -54,6 +58,8 @@ var _scene_style: NelvarBossHudStyle
 
 
 func _ready() -> void:
+	bar.offset_left = -HALF_WIDTH
+	bar.offset_right = HALF_WIDTH
 	_edge_color = edge.border_color
 	_scene_style = _read_style()
 
