@@ -5,3 +5,6 @@
 # Python
 __pycache__/
 *.pyc
+
+# VS Code: per-machine settings (paths etc.)
+.vscode/settings.json
