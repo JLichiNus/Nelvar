@@ -1873,6 +1873,7 @@ folder: it has a `.gdignore`). Install their dependencies with
 | script | writes |
 |---|---|
 | `gen_ui.py` | the pixel font `assets/fonts/nelvar_pixel.*`, its coloured variants `nelvar_<element>.*` (no longer used by the interface), frames, toggles, cursors and ability icons in `assets/textures/ui/` |
+| `icon_art.py` | not run by itself: the second-generation skill icons' renderer for `gen_ui.py` (a large glyph drawn as vectors at 8x and reduced to 24x24 art pixels, volume, dark outline, glow on a dark tile); `gen_ui.py --art-icons [name...]` rewrites only the icons drawn with it (all Wanderers' skill icons; the Devourer's Swipe keeps its old drawing on the new tile; `--earth-icons` and `--ice-icons` rewrite only the Sculptor's or the Frostbound's) |
 | `gen_menu_backgrounds.py` | the menu backgrounds `assets/textures/menu/bg_<element>.png` and their effect masks `bg_<element>_fx.png` (R glints, G glow, B sway) |
 | `gen_menu_logo.py` | the logo `assets/textures/menu/logo.png` and its glowing layer `logo_accent.png` |
 | `gen_vortex_sprites.py` | the Air Wanderer's sheets from its 3D model, two layers: `player/sprites/vortex_<animation>.png` (the vortex: idle, move and fly each way relative to the facing) and `torso_<animation>.png` (idle, move, fly and the attacks), a row per view, a column per frame, and their `SpriteFrames` `player_vortex_frames.tres`, `player_torso_frames.tres` (uids kept); `--preview FILE` also writes both layers together in six views enlarged, `--preview-only FILE` only that |

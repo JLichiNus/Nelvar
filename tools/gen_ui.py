@@ -16,7 +16,10 @@
 import math
 from pathlib import Path
 
+import numpy as np
 from PIL import Image, ImageDraw
+
+import icon_art
 
 ROOT = Path(__file__).resolve().parent.parent
 FONT_DIR = ROOT / "assets" / "fonts"
@@ -1796,132 +1799,6 @@ def _thin(px, pts, colors, steps=400):
                 break
 
 
-def icon_primary():
-    """ЛКМ: шар сжатого воздуха летит вверх-вправо, за ним хвост кометы."""
-    px = {}
-    cx, cy, r = 15.5, 7.5, 5.0
-    # хвост: капля между двумя кривыми, у основания шириной с шар
-    left = [(10.6, 6.6), (7.8, 11.0), (9.8, 16.5), (6.0, 23.5)]
-    right = [(17.0, 12.6), (11.2, 15.0), (11.6, 19.0), (6.0, 23.5)]
-    steps = 120
-    for i in range(steps + 1):
-        t = i / steps
-        a, b = _bez(left, t), _bez(right, t)
-        for j in range(41):
-            s = j / 40
-            x, y = a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s
-            k = t + 0.35 * abs(s - 0.5)
-            px[(int(x), int(y))] = ICON_LIGHT if k < 0.32 else ICON_MID if k < 0.7 else ICON_DEEP
-    _thin(px, [(11, 12), (9, 15), (10, 18), (7, 22)], [(0.45, ICON_WHITE), (1, ICON_LIGHT)])
-    # отдельные струйки по бокам
-    _thin(px, [(5, 8), (1, 12), (6, 16), (2, 21)], [(0.5, ICON_LIGHT), (1, ICON_MID)])
-    _thin(px, [(18, 15), (21, 17), (17, 21)], [(0.6, ICON_LIGHT), (1, ICON_MID)])
-    # шар, отделённый от хвоста тёмным кольцом
-    ring = []
-    for y in range(ICON_SIZE):
-        for x in range(ICON_SIZE):
-            dx, dy = x + 0.5 - cx, y + 0.5 - cy
-            d = math.hypot(dx, dy)
-            if d <= r:
-                light = dx + dy
-                if d > r - 1.1 and light > 1.5:
-                    c = ICON_MID
-                elif abs(d - 3.1) < 0.55 and dx > 0.3 and dy > 0.3:
-                    c = ICON_WHITE  # внутренняя дуга-завиток
-                else:
-                    c = ICON_LIGHT
-                px[(x, y)] = c
-            elif d <= r + 1.0:
-                ring.append((x, y))
-    for p in ((13, 5), (13, 4), (14, 4)):
-        px[p] = ICON_WHITE
-    return px, ring
-
-
-def _arc(px, ox, oy, radius, a0, a1, w0, wm, colors):
-    """Дуга окружности вокруг (ox, oy) от угла a0 до a1 (градусы), толще в середине."""
-    n = 8
-    pts = []
-    for i in range(n + 1):
-        a = math.radians(a0 + (a1 - a0) * i / n)
-        pts.append((ox + math.cos(a) * radius, oy + math.sin(a) * radius))
-    for i in range(n):
-        wa = w0 + (wm - w0) * math.sin(math.pi * i / n)
-        wb = w0 + (wm - w0) * math.sin(math.pi * (i + 1) / n)
-        _stroke(px, [pts[i], pts[i + 1]], wa, wb, colors, steps=30)
-
-
-def icon_wave():
-    """ПКМ: фронт волны расходится из угла, порывы толкают его наружу."""
-    px = {}
-    _arc(px, 2.0, 22.5, 20.0, -86, -4, 1.0, 3.4, [(1, ICON_WHITE)])
-    _arc(px, 2.0, 22.5, 14.5, -82, -8, 1.0, 2.2, [(1, ICON_LIGHT)])
-    # порывы, толкающие фронт (ровные штрихи под 45°)
-    for (x0, y0, n, c) in ((2, 15, 4, ICON_MID), (4, 20, 5, ICON_LIGHT)):
-        for i in range(n):
-            px[(x0 + i, y0 - i)] = c
-            px[(x0 + i + 1, y0 - i)] = c
-    return px, ()
-
-
-def icon_flight():
-    """Shift: рывок — стрела из воздушных потоков с линиями скорости."""
-    px = {}
-    poly = [(2, 7), (14, 10), (15.5, 8), (23, 12), (15.5, 16), (14, 14), (2, 17), (7.5, 12)]
-
-    def inside(x, y):
-        c = False
-        for (ax, ay), (bx, by) in zip(poly, poly[1:] + poly[:1]):
-            if (ay > y) != (by > y) and x < ax + (y - ay) * (bx - ax) / (by - ay):
-                c = not c
-        return c
-
-    for y in range(ICON_SIZE):
-        for x in range(ICON_SIZE):
-            if inside(x + 0.5, y + 0.5):
-                fx = x + 0.5
-                px[(x, y)] = ICON_WHITE if fx > 17 else ICON_LIGHT if fx > 10 else ICON_MID
-    # поток вдоль стрелы
-    _thin(px, [(6, 12), (21, 12)], [(0.35, ICON_DEEP), (0.6, ICON_LIGHT), (1, ICON_WHITE)])
-    # линии скорости
-    _thin(px, [(5, 3), (15, 4)], [(0.3, ICON_MID), (1, ICON_LIGHT)])
-    _thin(px, [(2, 21), (13, 20)], [(0.3, ICON_MID), (1, ICON_LIGHT)])
-    _thin(px, [(17, 3), (21, 7)], [(1, ICON_MID)])
-    _thin(px, [(17, 21), (21, 17)], [(1, ICON_MID)])
-    return px, ()
-
-
-def icon_compression():
-    """R: враг в кольце сжатого ветра, четыре стрелки давят его к центру."""
-    px = {}
-    enemy = [(52, 34, 70), (86, 58, 108), (128, 96, 150)]
-    for y in range(ICON_SIZE):
-        for x in range(ICON_SIZE):
-            fx, fy = x + 0.5 - 12.0, y + 0.5 - 12.0
-            d = math.hypot(fx, fy)
-            if d <= 3.6:
-                px[(x, y)] = enemy[2] if fx + fy < -2.5 else enemy[1] if fx + fy < 1.5 else enemy[0]
-            elif 5.0 <= d <= 7.2:
-                # Кольцо — виток спирали: светлее там, где ветер ближе к нам.
-                a = math.atan2(fy, fx)
-                band = (a / math.tau * 3.0 + (d - 5.0) / 2.2 * 0.5) % 1.0
-                px[(x, y)] = ICON_WHITE if band < 0.35 else ICON_LIGHT if band < 0.7 else ICON_MID
-    # Глаза врага: он сжат и щурится.
-    for p in ((10, 11), (13, 11)):
-        px[p] = (230, 220, 240)
-    # Стрелки с четырёх углов к центру: остриё у кольца, древко из угла.
-    for sx, sy in ((1, 1), (-1, 1), (1, -1), (-1, -1)):
-        # Остриё: по диагонали в 6 клетках от центра (12, 12) в сторону угла.
-        tx = 12 + (-sx) * 6 - (1 if sx > 0 else 0)
-        ty = 12 + (-sy) * 6 - (1 if sy > 0 else 0)
-        for i in range(6):
-            px[(tx - sx * i, ty - sy * i)] = ICON_LIGHT if i < 3 else ICON_MID
-        for i in range(1, 4):
-            px[(tx - sx * i, ty)] = ICON_WHITE
-            px[(tx, ty - sy * i)] = ICON_WHITE
-    return px, ()
-
-
 # Иконки Пожирателя душ: в духе иконок Вихря — крупные силуэты, раскалённая ось,
 # тёплая обводка; огонь, у Исхода — души.
 FIRE = [(130, 32, 26), (206, 72, 30), (248, 136, 44), (255, 204, 96), (255, 244, 204)]
@@ -1978,136 +1855,343 @@ def icon_swipe():
     return px, ()
 
 
-def icon_brand():
-    """ПКМ: печать на земле, из неё бьёт столб пламени."""
-    px = {}
-
-    def ring(front):
-        for y in range(ICON_SIZE):
-            for x in range(ICON_SIZE):
-                d = math.hypot((x + 0.5 - 12.0) / 11.0, (y + 0.5 - 18.5) / 4.6)
-                if 0.8 <= d <= 1.06 and ((y + 0.5 >= 18.5) == front):
-                    px[(x, y)] = FIRE[3] if front and d < 0.93 else FIRE[2] if d < 0.93 else FIRE[1]
-
-    ring(False)
-    # Руны на кольце.
-    for a in range(0, 360, 60):
-        t = math.radians(a + 30)
-        x, y = round(12.0 + 8.0 * math.cos(t) - 0.5), round(18.5 + 3.4 * math.sin(t) - 0.5)
-        px[(x, y)] = FIRE[3]
-
-    def tongue(t, q):
-        heat = (1.0 - q) * 0.85 + (1.0 - t) * 0.45
-        return FIRE[4] if heat > 1.05 else FIRE[3] if heat > 0.75 else FIRE[2] if heat > 0.42 else FIRE[1]
-
-    _blade(px, [(8.5, 19.5), (6.0, 13.0), (8.0, 8.0), (6.0, 4.0)], 4.0, tongue, profile=0.35)
-    _blade(px, [(15.5, 19.5), (18.5, 14.0), (16.5, 9.0), (18.5, 5.5)], 4.0, tongue, profile=0.35)
-    _blade(px, [(12.0, 21.0), (14.5, 12.0), (10.0, 6.0), (12.5, -0.5)], 6.5, tongue, profile=0.35)
-    ring(True)
-    return px, ()
+# Иконки второго поколения (tools/icon_art.py): крупный символ на тёмной плитке —
+# по одной переделываются старые. Палитра воздуха: фон темнее старого, рисунок от
+# глубокого синего до белого, камень — холодный серо-синий.
+AIR_ART = icon_art.Palette(
+    outline=(10, 20, 40),
+    bg=[(5, 10, 22), (9, 19, 40), (14, 32, 64), (21, 50, 92), (33, 76, 128), (52, 108, 164), (82, 146, 200)],
+    glyph=[(38, 88, 146), (58, 124, 186), (96, 168, 222), (150, 210, 242), (208, 240, 255), (255, 255, 255)],
+    rock=[(22, 32, 50), (36, 50, 74), (56, 74, 102), (86, 108, 138), (132, 156, 184)])
 
 
-def icon_dash():
-    """Shift: две огненные стрелки рывка, за ними тянется пепел."""
-    px = {}
-    for x0, colors in ((5.0, (FIRE[1], FIRE[2], FIRE[2])), (12.0, (FIRE[2], FIRE[3], FIRE[4]))):
-        for a, b in (((x0, 3.5), (x0 + 7.5, 12.0)), ((x0 + 7.5, 12.0), (x0, 20.5))):
-            _stroke(px, [a, b], 4.0, 4.0, [(1, colors[1])], steps=40)
-        _thin(px, [(x0 + 0.5, 4.5), (x0 + 6.8, 12.0)], [(1, colors[2])])
-        _thin(px, [(x0 + 6.8, 12.0), (x0 + 0.5, 19.5)], [(1, colors[2])])
-    # Хвост: искры и пепел позади.
-    for y, x1 in ((7, 3), (12, 5), (17, 3)):
-        for x in range(0, x1):
-            px[(x, y)] = FIRE[0] if x < x1 - 2 else FIRE[1]
-    _embers(px, [(3, 4, 1), (1, 9, 0), (4, 15, 2), (2, 21, 1), (6, 22, 0)])
-    return px, ()
+def art_weightless():
+    """Пассивка Вихря, Невесомость: путь срывается в пропасть между двумя уступами,
+    и ветер выносит его стрелой обратно на край."""
+    a = icon_art.Art(center=(15.0, 9.0), sparks=3)
+    a.poly([(6.5, 15.0), (17.5, 12.0), (17.5, 24.0), (6.5, 24.0)], 0.0, icon_art.BACK)
+    a.poly([(0.0, 16.0), (6.0, 16.0), (7.0, 18.0), (6.2, 24.0), (0.0, 24.0)],
+           lambda X, Y: np.where(Y < 17.4, 0.75, 0.25), icon_art.STONE)
+    a.poly([(18.0, 13.0), (24.0, 13.0), (24.0, 24.0), (17.0, 24.0), (16.6, 16.0)],
+           lambda X, Y: np.where(Y < 14.4, 0.75, 0.25), icon_art.STONE)
+    path = [(4.4, 2.0), (6.2, 24.0), (14.0, 23.5), (18.4, 9.0)]
+    a.stroke(path, 1.2, 3.2, lambda t: np.clip(0.3 + 0.8 * t, 0, 1))
+    a.arrowhead(icon_art.bez(path, 1.0), icon_art.bez_dir(path, 1.0), 5.0, 3.8)
+    return a
 
 
-def icon_exodus():
-    """R: души разом вылетают из груди копьями во все стороны."""
-    px = {}
-
-    def spear(t, q):
-        if t > 0.6:
-            return SOUL[5] if q < 0.45 else SOUL[4]
-        return SOUL[4] if t > 0.35 and q < 0.5 else SOUL[3] if t > 0.2 else SOUL[2]
-
-    for k in range(8):
-        a = math.radians(-90 + 45 * k)
-        reach, width = (12.0, 4.4) if k % 2 == 0 else (9.4, 3.4)
-        ox, oy = math.cos(a), math.sin(a)
-        _blade(px, [(12.0 + ox * 3.4, 12.0 + oy * 3.4), (12.0 + ox * reach, 12.0 + oy * reach)],
-               width, spear, profile=0.8, peak=0.72)
-    for y in range(9, 16):
-        for x in range(9, 16):
-            d = math.hypot(x + 0.5 - 12.0, y + 0.5 - 12.0)
-            if d < 2.0:
-                px[(x, y)] = SOUL[5]
-    return px, ()
+def art_primary():
+    """ЛКМ Вихря, Снаряд ветра: с кулака срываются кольца порыва, каждое крупнее и ярче."""
+    a = icon_art.Art(center=(15.0, 9.0), sparks=3)
+    for (x, y, rx, w, v) in ((5.0, 19.0, 2.6, 1.0, 0.35), (9.6, 14.4, 4.0, 1.4, 0.6), (15.6, 8.4, 6.2, 2.2, 1.0)):
+        a.arc(x, y, rx, rx * 0.42, 180, 360, w * 0.8, w * 0.8, v * 0.55, rot=-45)
+        a.arc(x, y, rx, rx * 0.42, 0, 180, w, w, v, rot=-45)
+    a.stroke([(2.0, 22.0), (14.0, 10.0)], 0.4, 1.0, icon_art.fade(0.2, 0.4))
+    return a
 
 
-def icon_souls():
-    """Пассивка Пожирателя: багровое пламя души — круглое снизу, кончик изгибается,
-    сердце раскалено; рядом кружат искры других душ."""
-    px = {}
-    base_x, base_y, radius, tip_y = 11.5, 16.0, 6.2, 1.5
-    for y in range(ICON_SIZE):
-        for x in range(ICON_SIZE):
-            fx, fy = x + 0.5, y + 0.5
-            if fy >= base_y:
-                inside = math.hypot(fx - base_x, (fy - base_y) * 1.05) <= radius
-                axis = base_x
-            else:
-                s = (base_y - fy) / (base_y - tip_y)  # 0 у основания, 1 на кончике
-                axis = base_x + 3.2 * math.sin(s * math.pi * 0.85) - 1.2 * s
-                inside = s <= 1.0 and abs(fx - axis) <= radius * (1.0 - s) ** 1.25
-            if not inside:
-                continue
-            heat = math.hypot((fx - base_x) / 4.2, (fy - 17.5) / 5.5)
-            px[(x, y)] = SOUL[5] if heat < 0.42 else SOUL[4] if heat < 0.75 else SOUL[3] if heat < 1.15 \
-                else SOUL[2] if heat < 1.7 else SOUL[1]
-    for sx, sy in ((2, 7), (20, 9), (19, 19)):
-        for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)):
-            px[(sx + dx, sy + dy)] = SOUL[4] if (dx, dy) == (0, 0) else SOUL[3]
-    return px, ()
+def art_wave():
+    """ПКМ Вихря, Волна ветра: огромный серп через всю плитку, за ним — два отзвука."""
+    a = icon_art.Art(center=(10.0, 14.0), sparks=3)
+    a.crescent((2.0, 22.0), 20.5, (-0.6, 24.4), 18.0, lambda X, Y: np.clip(0.75 + (X - Y) / 60, 0, 1))
+    a.arc(2.0, 22.0, 13.0, 13.0, 280, 350, 1.0, 1.6, 0.5)
+    a.arc(2.0, 22.0, 7.4, 7.4, 285, 345, 0.8, 1.2, 0.35)
+    return a
 
 
-def icon_weightless():
-    """Пассивка Вихря, Невесомость: шар ветра мягко опускается на подушку из завитков
-    воздуха; над ним — редкий след падения."""
-    px = {}
-    # Подушка: три завитка вплотную, средний выше и светлее.
-    for cx, cy, r, c in ((6.0, 19.5, 3.6, ICON_MID), (18.0, 19.5, 3.6, ICON_MID), (12.0, 18.0, 4.2, ICON_LIGHT)):
-        for y in range(ICON_SIZE):
-            for x in range(ICON_SIZE):
-                dx, dy = x + 0.5 - cx, y + 0.5 - cy
-                d = math.hypot(dx, dy)
-                if d <= r and dy > -r * 0.55:
-                    px[(x, y)] = ICON_DEEP if dy > r * 0.45 else c
-    _thin(px, [(3, 21), (7, 18), (11, 21)], [(0.5, ICON_LIGHT), (1, ICON_WHITE)])
-    _thin(px, [(13, 21), (17, 18), (21, 21)], [(0.5, ICON_LIGHT), (1, ICON_WHITE)])
-    # След падения: пунктир сверху к шару.
-    for y in (1, 2, 4, 5):
-        px[(12, y)] = ICON_MID
-        px[(11, y)] = ICON_DEEP
-    # Шар, отделённый тёмным кольцом.
-    cx, cy, r = 12.0, 10.5, 4.0
-    ring = []
-    for y in range(ICON_SIZE):
-        for x in range(ICON_SIZE):
-            dx, dy = x + 0.5 - cx, y + 0.5 - cy
-            d = math.hypot(dx, dy)
-            if d <= r:
-                if d > r - 1.1 and dx + dy > 1.5:
-                    c = ICON_MID
-                elif abs(d - 2.4) < 0.55 and dx < -0.3 and dy < -0.3:
-                    c = ICON_WHITE  # завиток внутри шара
-                else:
-                    c = ICON_LIGHT
-                px[(x, y)] = c
-            elif d <= r + 1.0:
-                ring.append((x, y))
-    return px, ring
+def art_flight():
+    """Shift Вихря, Полёт: эмблема из двух крыльев ветра и стрелы вверх."""
+    a = icon_art.Art(center=(12.0, 11.0), sparks=2)
+    for side in (1, -1):
+        for ex, ey, v in ((10.6, 4.6, 0.95), (11.0, 9.2, 0.72), (9.4, 13.2, 0.5)):
+            a.stroke([(12 + side * 1.6, 16.0), (12 + side * (ex * 0.55), ey + 4.0), (12 + side * ex, ey)],
+                     2.6, 0.6, icon_art.fade(v, v * 0.85))
+    a.poly([(12.0, 1.6), (15.0, 6.0), (13.2, 6.0), (13.2, 19.0), (10.8, 19.0), (10.8, 6.0), (9.0, 6.0)],
+           lambda X, Y: np.clip(1.05 - Y / 40, 0, 1))
+    return a
+
+
+def art_compression():
+    """R Вихря, Сжатие: воронка сверху — четыре рукава ветра закручиваются в тёмный центр."""
+    a = icon_art.Art(center=(12.0, 12.0), sparks=2)
+    for k in range(4):
+        pts = []
+        for i in range(200):
+            t = i / 199
+            ang = k * math.pi / 2 + t * math.pi * 1.3
+            r = 11.0 * (1 - t) + 2.2
+            pts.append((12 + math.cos(ang) * r, 12 + math.sin(ang) * r))
+        a.trail(pts, 0.6, 2.4, icon_art.fade(0.3, 0.95))
+    a.circle(12.0, 12.0, 2.2, 0.0, icon_art.BACK)
+    return a
+
+
+# Огонь Пожирателя: тлеющий фон, раскалённый рисунок, обугленный камень.
+EMBER_ART = icon_art.Palette(
+    outline=(30, 7, 9),
+    bg=[(10, 3, 5), (22, 6, 8), (40, 10, 12), (64, 16, 14), (98, 28, 18), (140, 48, 24), (190, 80, 34)],
+    glyph=[(120, 28, 20), (186, 52, 26), (232, 96, 34), (255, 150, 48), (255, 208, 100), (255, 246, 200)],
+    rock=[(26, 16, 16), (44, 28, 24), (68, 44, 36), (100, 66, 50), (146, 100, 72)])
+# Души Пожирателя: багровый фон, рисунок от тёмной крови до бледно-розового.
+SOUL_ART = icon_art.Palette(
+    outline=(28, 4, 12),
+    bg=[(9, 2, 7), (22, 4, 13), (42, 7, 22), (68, 11, 32), (102, 18, 40), (142, 30, 50), (186, 52, 62)],
+    glyph=[(110, 12, 30), (168, 20, 38), (220, 40, 46), (250, 86, 70), (255, 150, 120), (255, 220, 204)],
+    rock=[(26, 16, 16), (44, 28, 24), (68, 44, 36), (100, 66, 50), (146, 100, 72)])
+
+
+def art_brand():
+    """ПКМ Пожирателя, Клеймо: из кольца печати на земле рвутся три языка огня."""
+    a = icon_art.Art(center=(12.0, 13.0), sparks=3)
+    a.ellipse(12.0, 19.0, 10.6, 3.6, 0.0, icon_art.BACK)
+    a.ring(12.0, 19.0, 10.6, 3.6, 1.2, 0.85)
+    a.flame(7.0, 19.4, 4.6, 11.0, lean=-1.6, v=0.8)
+    a.flame(17.0, 19.4, 4.6, 11.0, lean=1.6, v=0.8)
+    a.flame(12.0, 19.6, 6.0, 17.0, v=1.05)
+    return a
+
+
+def art_dash():
+    """Shift Пожирателя, Рывок сквозь пепел: огненная стрела вправо, позади горит след."""
+    a = icon_art.Art(center=(15.0, 13.0), sparks=3)
+    a.stroke([(1.0, 15.0), (20.0, 12.4)], 1.0, 4.4, icon_art.fade(0.3, 1.0))
+    a.arrowhead((19.0, 12.5), (1.0, -0.13), 4.6, 3.8, 1.0)
+    for x, h in ((4.0, 5.0), (8.6, 7.0), (13.0, 5.4)):
+        a.flame(x, 16.6, 3.0, h, lean=-1.0, v=0.7)
+    return a
+
+
+def art_exodus():
+    """R Пожирателя, Исход: тёмная грудь в раскалённых трещинах, из трещин бьют лучи душ."""
+    a = icon_art.Art(center=(12.0, 12.0), sparks=0)
+    a.rays(12.0, 12.0, 8, 7.6, 12.6, 1.8, 0.4, v=0.8)
+    a.circle(12.0, 12.0, 7.0, 0.0, icon_art.BACK)
+    for ang in (-60, 30, 120, 200):
+        r = math.radians(ang)
+        a.stroke([(12.0, 12.0), (12 + math.cos(r) * 3.0, 12 + math.sin(r) * 3.0 + 1),
+                  (12 + math.cos(r) * 7.0, 12 + math.sin(r) * 7.0)], 1.4, 0.8, 1.0)
+    a.circle(12.0, 12.0, 2.0, 1.0)
+    return a
+
+
+def art_souls():
+    """Пассивка Пожирателя, Души: пять огоньков кружат по эллипсу вокруг тёмного сердца."""
+    a = icon_art.Art(center=(12.0, 12.0), sparks=0)
+    a.circle(12.0, 12.0, 4.0, lambda X, Y: np.clip(0.55 - np.hypot(X - 11, Y - 11) / 20, 0, 1), icon_art.STONE)
+    a.circle(12.0, 12.0, 1.6, 0.8)
+    for i in range(5):
+        ang = math.radians(i * 72 - 90)
+        a.flame(12 + math.cos(ang) * 8.6, 12 + math.sin(ang) * 6.6 + 1.6, 3.0, 4.8, v=0.95)
+    return a
+
+
+# Лёд Застывшего: кобальтовая ночь, рисунок от глубокого кобальта до белого, тёмный сланец.
+ICE_ART = icon_art.Palette(
+    outline=(10, 12, 38),
+    bg=[(6, 7, 22), (11, 14, 40), (18, 24, 66), (28, 38, 100), (42, 60, 146), (66, 94, 190), (110, 140, 224)],
+    glyph=[(34, 64, 160), (52, 104, 212), (100, 154, 238), (164, 198, 252), (214, 230, 255), (255, 255, 255)],
+    rock=[(20, 22, 40), (34, 38, 64), (54, 60, 94), (84, 92, 132), (126, 136, 178)])
+
+
+def art_swipe():
+    """ЛКМ Пожирателя, Взмах пламени: прежний рисунок (три следа когтей) на новом фоне."""
+    pixels, dark = icon_swipe()
+    return icon_art.PixelArt(pixels, dark, center=(12.0, 12.0), sparks=3)
+
+
+def art_chill():
+    """Пассивка Застывшего, Стужа: из угла расползаются ветвистые узоры инея."""
+    a = icon_art.Art(center=(8.0, 16.0), sparks=2)
+
+    def fern(x, y, ang, ln, depth, v):
+        if depth == 0 or ln < 1.6:
+            return
+        r = math.radians(ang)
+        ex, ey = x + math.cos(r) * ln, y + math.sin(r) * ln
+        a.stroke([(x, y), (ex, ey)], 0.6 + depth * 0.45, 0.5 + depth * 0.25, v)
+        for k in (0.4, 0.75):
+            px, py = x + (ex - x) * k, y + (ey - y) * k
+            fern(px, py, ang - 50, ln * 0.42, depth - 1, v * 0.85)
+            fern(px, py, ang + 50, ln * 0.42, depth - 1, v * 0.85)
+        fern(ex, ey, ang, ln * 0.5, depth - 1, v * 0.9)
+
+    for ang, ln in ((-78, 15.0), (-45, 19.0), (-12, 15.0)):
+        fern(2.0, 22.0, ang, ln, 2, 1.0)
+    return a
+
+
+def art_slash():
+    """ЛКМ Застывшего, Удар клинком: огромный ледяной серп наискось, кромка — бритва."""
+    a = icon_art.Art(center=(10.0, 14.0), sparks=3)
+    a.crescent((2.0, 22.0), 20.0, (-1.2, 25.0), 17.4, lambda X, Y: np.clip(0.7 + (X - Y) / 60, 0, 1))
+    a.arc(2.0, 22.0, 19.6, 19.6, 275, 355, 0.6, 0.6, 1.0)
+    for (x, y, tx, ty) in ((8.0, 14.0, 6.0, 11.0), (12.0, 18.0, 10.4, 15.0)):
+        a.shard(x, y, tx, ty, 1.8, 0.6)
+    return a
+
+
+def art_spin():
+    """ПКМ Застывшего, Круговой разрез: два полумесяца сомкнулись в круг — полный оборот."""
+    a = icon_art.Art(center=(12.0, 12.0), sparks=2)
+    a.crescent((12.0, 12.0), 10.6, (13.6, 10.4), 8.4, lambda X, Y: np.clip(0.95 - (X - 1) / 50, 0, 1))
+    a.crescent((12.0, 12.0), 6.0, (10.6, 13.4), 4.6, 0.7)
+    return a
+
+
+def art_slide():
+    """Shift Застывшего, Скольжение: вдоль пути из земли рвутся кристаллы, ближние выше."""
+    a = icon_art.Art(center=(12.0, 12.0), sparks=2)
+    for (x, y, h, w, v) in ((19.0, 9.6, 4.4, 2.8, 0.6), (15.0, 12.6, 6.6, 3.6, 0.75),
+                            (10.0, 16.4, 9.0, 4.4, 0.9), (4.6, 21.0, 12.0, 5.2, 1.0)):
+        a.shard(x, y, x + 0.6, y - h, w, v)
+    a.stroke([(2.0, 23.0), (22.0, 8.0)], 1.0, 0.4, 0.35)
+    return a
+
+
+def art_tomb():
+    """R Застывшего, Ледяная гробница: веер стужи 110° к курсору, по нему лучи инея,
+    на кромке — кристаллы."""
+    a = icon_art.Art(center=(10.0, 14.0), sparks=0)
+    cx, cy = 3.0, 21.0
+    pts = [(cx, cy)]
+    for i in range(41):
+        ang = math.radians(-45 - 55 + 110 * i / 40)
+        pts.append((cx + math.cos(ang) * 17.0, cy + math.sin(ang) * 17.0))
+    a.poly(pts, lambda X, Y: np.clip(np.hypot(X - cx, Y - cy) / 40, 0, 1))
+    for k in range(4):
+        ang = math.radians(-45 - 42 + 84 * k / 3)
+        a.stroke([(cx + math.cos(ang) * 3.0, cy + math.sin(ang) * 3.0),
+                  (cx + math.cos(ang) * 15.0, cy + math.sin(ang) * 15.0)], 0.5, 1.2, icon_art.fade(0.3, 0.75))
+    for k in range(5):
+        ang = math.radians(-45 - 50 + 100 * k / 4)
+        x, y = cx + math.cos(ang) * 16.0, cy + math.sin(ang) * 16.0
+        a.shard(x, y, x + math.cos(ang) * 5.4, y + math.sin(ang) * 5.4, 3.0, 1.0)
+    return a
+
+
+# Земля Ваятеля: мшистая тьма, тёплый камень, зелёно-золотой свет в щелях.
+EARTH_ART = icon_art.Palette(
+    outline=(26, 19, 13),
+    bg=[(8, 9, 6), (16, 19, 11), (28, 33, 18), (44, 51, 26), (64, 72, 36), (92, 100, 50), (132, 138, 72)],
+    glyph=[(84, 110, 34), (126, 150, 40), (176, 190, 56), (220, 222, 96), (246, 240, 160), (255, 252, 222)],
+    rock=[(44, 36, 30), (72, 62, 50), (110, 96, 78), (160, 142, 116), (214, 200, 170)])
+
+
+def _rock_tone(v):
+    """Тон камня ровно по ступеням палитры: промежуточный даёт шахматку."""
+    return round(min(max(v, 0.0), 1.0) * 4) / 4
+
+
+def _rock_spike(a, bx, by, tx, ty, w, v=1.0):
+    """Каменный шип: основание в (bx, by), остриё в (tx, ty); светлая и теневая грань."""
+    dx, dy = tx - bx, ty - by
+    ln = math.hypot(dx, dy) or 1.0
+    nx, ny = -dy / ln, dx / ln
+    left = (bx + nx * w / 2, by + ny * w / 2)
+    right = (bx - nx * w / 2, by - ny * w / 2)
+    mid = (bx + dx * 0.22, by + dy * 0.22)
+    lit, dim = (left, right) if nx <= 0 else (right, left)
+    a.poly([lit, (tx, ty), mid, (bx, by)], _rock_tone(v), icon_art.STONE)
+    a.poly([dim, (tx, ty), mid, (bx, by)], _rock_tone(v * 0.5), icon_art.STONE)
+
+
+def _glow_crack(a, pts, w=1.4, v=1.0, jag=0.9, seed=0):
+    """Светящаяся трещина: ломаная по точкам, изломы задаёт seed."""
+    path = []
+    rnd = np.random.default_rng(seed)
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        n = max(2, int(math.hypot(x1 - x0, y1 - y0) / 2.4))
+        for i in range(n):
+            t = i / n
+            path.append((x0 + (x1 - x0) * t + rnd.uniform(-jag, jag), y0 + (y1 - y0) * t + rnd.uniform(-jag, jag)))
+    path.append(pts[-1])
+    for p, q in zip(path, path[1:]):
+        a.stroke([p, q], w, w, v, steps=40)
+
+
+def art_fault():
+    """Пассивка Ваятеля, Разлом: две трещины сходятся, в узле — вспышка взрыва сети."""
+    a = icon_art.Art(center=(12.0, 12.0), sparks=0)
+    _glow_crack(a, [(1.0, 4.0), (12.0, 12.0), (23.0, 20.0)], 1.6, 0.85, seed=20)
+    _glow_crack(a, [(2.0, 21.0), (12.0, 12.0), (22.0, 3.0)], 1.6, 0.85, seed=21)
+    pts = []
+    for i in range(16):
+        ang = math.radians(i * 22.5)
+        r = 6.6 if i % 4 == 0 else (3.6 if i % 2 == 0 else 2.2)
+        pts.append((12 + math.cos(ang) * r, 12 + math.sin(ang) * r))
+    a.poly(pts, lambda X, Y: np.clip(1.05 - np.hypot(X - 12, Y - 12) / 12, 0, 1))
+    return a
+
+
+def art_hammer():
+    """ЛКМ Ваятеля, Молот: от точки удара веером ±80° расходятся волны."""
+    a = icon_art.Art(center=(12.0, 16.0), sparks=0)
+    for r, w, v in ((6.0, 1.6, 0.6), (11.0, 2.2, 0.8), (16.6, 3.0, 1.0)):
+        a.arc(12.0, 22.0, r, r, -170, -10, w, w, v)
+    a.circle(12.0, 22.0, 2.6, 1.0)
+    return a
+
+
+def art_spikes():
+    """ПКМ Ваятеля, Гряда шипов: шипы бегут к курсору по трещине, ближние выше."""
+    a = icon_art.Art(center=(12.0, 12.0), sparks=0)
+    for (x, y, h, w) in ((20.0, 9.0, 4.4, 2.8), (16.0, 12.4, 7.0, 3.8), (11.0, 16.4, 10.0, 4.8), (5.0, 21.4, 13.4, 6.0)):
+        _rock_spike(a, x, y, x + 0.6, y - h, w)
+    _glow_crack(a, [(2.0, 23.0), (22.0, 8.0)], 1.0, 0.8, jag=0.3, seed=70)
+    return a
+
+
+def art_roots():
+    """Shift Ваятеля, Корни: к курсору из земли тянется ряд изогнутых корней со светящейся жилой."""
+    a = icon_art.Art(center=(12.0, 12.0), sparks=0)
+    for (x, y, h, s) in ((19.0, 9.4, 5.0, 0.7), (14.4, 13.0, 7.4, 0.85), (9.0, 17.0, 10.0, 1.0), (3.6, 21.4, 12.0, 1.1)):
+        pts = [(x, y), (x - 2.4 * s, y - h * 0.5), (x + 1.6 * s, y - h)]
+        a.stroke(pts, 2.8 * s, 0.6, icon_art.fade(0.5, 0.3), icon_art.STONE)
+        a.stroke(pts, max(0.5, 2.8 * s * 0.3), 0.4, icon_art.fade(0.9, 0.5))
+    return a
+
+
+def art_palisade():
+    """R Ваятеля, Частокол: из точки под Ваятелем веером рвутся шипы."""
+    a = icon_art.Art(center=(12.0, 16.0), sparks=0)
+    a.ellipse(12.0, 21.0, 9.0, 2.2, 1.0)
+    for (ang, ln, w) in ((-160, 8.0, 3.4), (-20, 8.0, 3.4), (-130, 13.0, 4.4), (-50, 13.0, 4.4), (-90, 19.0, 6.0)):
+        r = math.radians(ang)
+        _rock_spike(a, 12.0, 21.0, 12 + math.cos(r) * ln, 21 + math.sin(r) * ln, w, 1.0 if ang == -90 else 0.75)
+    return a
+
+
+# (имя, рисунок, палитра, сид искр фона) — файл ability_<имя>.png.
+ART_ICONS = (
+    ("weightless", art_weightless, AIR_ART, 0),
+    ("primary", art_primary, AIR_ART, 3),
+    ("wave", art_wave, AIR_ART, 1),
+    ("flight", art_flight, AIR_ART, 9),
+    ("compression", art_compression, AIR_ART, 7),
+    ("brand", art_brand, EMBER_ART, 6),
+    ("dash", art_dash, EMBER_ART, 1),
+    ("exodus", art_exodus, SOUL_ART, 10),
+    ("souls", art_souls, SOUL_ART, 7),
+    ("swipe", art_swipe, EMBER_ART, 4),
+    ("chill", art_chill, ICE_ART, 5),
+    ("slash", art_slash, ICE_ART, 8),
+    ("spin", art_spin, ICE_ART, 9),
+    ("slide", art_slide, ICE_ART, 1),
+    ("tomb", art_tomb, ICE_ART, 1),
+    ("fault", art_fault, EARTH_ART, 6),
+    ("hammer", art_hammer, EARTH_ART, 12),
+    ("spikes", art_spikes, EARTH_ART, 1),
+    ("roots", art_roots, EARTH_ART, 2),
+    ("palisade", art_palisade, EARTH_ART, 2),
+)
+
+
+def make_art_icons(names=()):
+    for name, draw, palette, seed in ART_ICONS:
+        if names and name not in names:
+            continue
+        save_scaled(icon_art.render(draw(), palette, seed), f"ability_{name}.png", ICON_SCALE)
+    print("art icons saved")
 
 
 
@@ -2130,273 +2214,39 @@ def _earth_poly(px, points, color):
                 px[(x, y)] = color
 
 
-HAMMER_ICON = [
-    "........................",
-    "..l.....SSSS..DDDD....l.",
-    "..l.....SLSS..DSDD....l.",
-    ".l......WwWW..WwWW.....l",
-    ".l......SLSS..DSDD.....l",
-    ".......SLLSSS.DSSDDD....",
-    ".....SLLLLLLL#SSSSSDD...",
-    "....SLL#######g######D..",
-    "....LLSSSSSSS#SSDDDDDD..",
-    "....LSSSSSSSSGSDDDDDDD..",
-    "....LSSSSSSSSgSDDDDDDD..",
-    "....SSSSSSSSSGDDDDDDDD..",
-    "....SS#SS#SSS#DD#DD#DD..",
-    "....SS#SS#SSS#DD#DD#DD..",
-    "....SS#SS#SS##DD#DD#DD..",
-    ".....S.SS.SS..DD.DD.D...",
-    "........................",
-    "..L...................L.",
-    ".L....L.....L.....L....L",
-    "........................",
-    "...cccccccc....cccccc...",
-    "........................",
-    "........................",
-    "........................",
-]
-HAMMER_COLORS = {
-    "L": LIGHT_STONE, "S": STONE, "D": (122, 106, 90), "W": WOOD, "w": (190, 145, 87),
-    "G": (170, 222, 92), "g": (236, 255, 170), "M": MOSS, "c": (122, 106, 90), "l": (190, 172, 142),
-}
-
-
-def icon_hammer():
-    """ЛКМ Ваятеля: два каменных кулака, сцепленные бок о бок, бьют вниз костяшками;
-    сверху — предплечья в корневых обмотках и след взмаха, большие пальцы сцеплены
-    поверх, в шве между кулаками — свет воли; внизу — трещина в земле и осколки."""
-    px, dark = {}, set()
-    for y, row in enumerate(HAMMER_ICON):
-        for x, ch in enumerate(row):
-            if ch == "#":
-                px[(x, y)] = STONE
-                dark.add((x, y))
-            elif ch in HAMMER_COLORS:
-                px[(x, y)] = HAMMER_COLORS[ch]
-    return px, dark
-
-
-def icon_spikes():
-    px = {}
-    _stroke(px, [(2, 20), (11, 17), (21, 13)], 3, 3, [(1, DARK_STONE)], steps=40)
-    for x, y, w, h in [(4, 19, 2, 4), (9, 17, 3, 7), (15, 15, 3, 10), (20, 13, 3, 12)]:
-        _earth_poly(px, [(x-w, y), (x, y-h), (x+w, y)], STONE)
-        _earth_poly(px, [(x, y-h), (x, y-1), (x-w+1, y-1)], LIGHT_STONE)
-    for x, y in [(3, 22), (8, 20), (13, 19), (19, 16)]:
-        px[(x, y)] = (190, 172, 142)
-    return px, ()
-
-
-def icon_roots():
-    px = {}
-    _stroke(px, [(3, 21), (10, 18), (17, 21), (21, 19)], 3, 2, [(1, DARK_STONE)], steps=50)
-    _stroke(px, [(7, 20), (2, 13), (5, 5), (12, 5), (20, 5), (20, 15), (13, 16), (10, 16), (9, 13)], 4, 2, [(1, WOOD)], steps=180)
-    _thin(px, [(6, 17), (3, 10), (8, 5), (14, 6)], [(1, (190, 145, 87))])
-    _stroke(px, [(16, 20), (18, 16), (21, 14), (22, 11)], 3, 1, [(1, (146, 104, 62))], steps=50)
-    px[(5, 20)] = MOSS
-    px[(18, 20)] = MOSS
-    return px, ()
-
-
-def icon_palisade():
-    px = {}
-    _earth_poly(px, [(2, 18), (4, 8), (9, 19)], DARK_STONE)
-    _earth_poly(px, [(15, 19), (20, 7), (22, 18)], STONE)
-    _earth_poly(px, [(5, 20), (8, 5), (12, 18)], STONE)
-    _earth_poly(px, [(9, 20), (13, 1), (17, 20)], DARK_STONE)
-    _earth_poly(px, [(10, 19), (13, 2), (13, 18)], LIGHT_STONE)
-    _earth_poly(px, [(13, 2), (16, 19), (13, 18)], STONE)
-    _earth_poly(px, [(3, 20), (6, 18), (9, 20), (12, 19), (15, 20), (19, 18), (22, 20), (20, 22), (4, 22)], (160, 142, 116))
-    for pt in [(2, 16), (5, 15), (19, 15), (22, 17), (7, 22), (17, 22)]:
-        px[pt] = LIGHT_STONE
-    return px, ()
-
-
-FAULT_ICON = [
-    "........................",
-    "........................",
-    "........................",
-    "...........L............",
-    "..........LS......L.....",
-    "..........LSD....LS.....",
-    "....L....LLSD....LSD....",
-    "...LS....LSSD...LLSD....",
-    "...LSD...LSSD...LSSD....",
-    "..LLSD..LLSSDD..LSSDD...",
-    "..LSSD..LSSSDD.LLSSDD...",
-    "EEEEEEEEEEEEEEEEEEEEEEEE",
-    "EEEggEEEEEEEEEEEEEEEEEEE",
-    "EEEE#gEEEEEEEEEEEEEEEEEE",
-    "EEEEE#gGEEEEEEEEEgEEEEEE",
-    "EEEEEEE#gEEEEEEEgG#EEEEE",
-    "EEEEEEEEE#ggGEEgG#EEEEEE",
-    "EEEEEEEEEEEE#gGg#EEEEEEE",
-    "EEEEEEEEEEEEE##EEEEEEEEE",
-    "EEEEEEEEEEEEEEEEEEEEEEEE",
-    "eeeeeeeeeeeeeeeeeeeeeeee",
-    "........................",
-    "........................",
-    "........................",
-]
-FAULT_COLORS = {
-    "L": LIGHT_STONE, "S": STONE, "D": DARK_STONE, "E": (112, 96, 80), "e": (82, 70, 60),
-    "G": (170, 222, 92), "g": (236, 255, 170),
-}
-
-
-def icon_fault():
-    """Пассивка Ваятеля: светящаяся трещина в земле, вдоль неё вырываются шипы."""
-    px, dark = {}, set()
-    for y, row in enumerate(FAULT_ICON):
-        for x, ch in enumerate(row):
-            if ch == "#":
-                px[(x, y)] = (112, 96, 80)
-                dark.add((x, y))
-            elif ch in FAULT_COLORS:
-                px[(x, y)] = FAULT_COLORS[ch]
-    for pt in ((1, 13), (22, 12), (8, 19), (20, 18)):
-        dark.add(pt)
-    return px, dark
-
-
-# Лёд: кобальтовые грани и бело-фиолетовые блики Застывшего.
+# Лёд Застывшего: его иконки нарисованы заново (make_art_icons, ICE_ART); старый фон
+# остался только в списке make_ability_icons.
 ICE_OUTLINE = (12, 16, 46)
 BG_ICE = [(10, 12, 34), (19, 24, 66), (29, 40, 104), (42, 62, 153),
           (69, 101, 194), (123, 155, 229)]
-ICE_DARK, ICE_SHADE, ICE_BLUE, ICE_LIGHT, ICE_GLINT = (
-    (22, 32, 92), (30, 58, 150), (44, 96, 206), (96, 150, 236), (196, 214, 255))
 
 
-def _ice_shard(px, heel, left, tip, right, ridge):
-    """Клинок с освещённым ребром и двумя синими плоскостями."""
-    _earth_poly(px, [heel, left, tip, right], ICE_SHADE)
-    _earth_poly(px, [heel, left, tip, ridge], ICE_BLUE)
-    _earth_poly(px, [left, tip, ridge], ICE_LIGHT)
-    _thin(px, [(tip[0] + 0.2, tip[1] + 0.2), (ridge[0] + 0.2, ridge[1] + 0.2)],
-          [(0.33, ICE_GLINT), (1, ICE_LIGHT)], steps=32)
-
-
-def icon_chill():
-    """Стужа: снежинка над глыбой с трещиной."""
-    px, dark = {}, {}
-    _earth_poly(px, [(3, 18), (7, 14), (16, 14), (21, 17), (18, 21), (7, 21)], ICE_SHADE)
-    _earth_poly(px, [(3, 18), (7, 14), (16, 14), (21, 17), (9, 19)], ICE_BLUE)
-    _earth_poly(px, [(3, 18), (7, 14), (11, 15), (8, 17)], ICE_LIGHT)
-    _thin(dark, [(13, 14), (12, 16), (13, 17)], [(1, ICE_DARK)], steps=24)
-    _thin(dark, [(13, 17), (10, 18), (9, 21)], [(1, ICE_DARK)], steps=24)
-    _thin(dark, [(13, 17), (16, 18), (18, 17)], [(1, ICE_DARK)], steps=24)
-    # Шесть лучей с развилками на концах.
-    branching = (
-        ((11, 2), (9, 3), (13, 3)), ((16, 5), (14, 4), (16, 7)),
-        ((16, 10), (16, 8), (14, 11)), ((11, 13), (9, 11), (13, 11)),
-        ((6, 10), (6, 8), (8, 11)), ((6, 5), (6, 7), (8, 4)),
-    )
-    for tip, a, b in branching:
-        for start, end in (((11, 7), tip), (tip, a), (tip, b)):
-            _thin(px, [start, end], [(1, ICE_LIGHT)], steps=28)
-        px[tip] = ICE_GLINT
-    px[(11, 7)] = (226, 232, 255)
-    return px, dark
-
-
-def _crescent(px, center, radius, start, end, thickness, colors, taper=True):
-    """Ледяной серп: кольцевая дуга от угла start до end (градусы, по часовой от «вправо»),
-    толще всего посередине; colors — от внешней кромки внутрь."""
-    cx, cy = center
-    for y in range(ICON_SIZE):
-        for x in range(ICON_SIZE):
-            dx, dy = x + 0.5 - cx, y + 0.5 - cy
-            r = math.hypot(dx, dy)
-            angle = math.degrees(math.atan2(dy, dx)) % 360
-            span = (end - start) % 360
-            u = ((angle - start) % 360) / span if span else 0
-            if u > 1:
-                continue
-            thick = thickness * (math.sin(math.pi * u) ** 0.6 if taper else 0.4 + 0.6 * u)
-            if radius - thick <= r <= radius:
-                share = (radius - r) / max(thick, 0.01)
-                px[(x, y)] = colors[min(int(share * len(colors)), len(colors) - 1)]
-
-
-def icon_slash():
-    """Удар клинком: ледяной серп наискось, на его конце — клинок."""
-    px = {}
-    _crescent(px, (4.0, 20.0), 18.0, 275, 15, 5.0, [ICE_GLINT, ICE_LIGHT, ICE_LIGHT, ICE_BLUE])
-    _ice_shard(px, (15, 9), (18, 5), (23, 1), (19, 8), (19, 6))
-    for pt, color in (((2, 4), ICE_LIGHT), ((22, 17), ICE_LIGHT), ((20, 21), ICE_BLUE)):
-        px[pt] = color
-    return px, ()
-
-
-def icon_spin():
-    """Круговой разрез: серп кольцом вокруг ядра-кристалла, по краю — два клинка."""
-    px = {}
-    _crescent(px, (12.0, 12.0), 11.5, 200, 170, 4.5, [ICE_GLINT, ICE_LIGHT, ICE_BLUE], taper=False)
-    _ice_shard(px, (12, 16), (10, 11), (12, 6), (14, 11), (12, 11))
-    _ice_shard(px, (3, 5), (5, 3), (9, 1), (6, 6), (6, 4))
-    _ice_shard(px, (21, 19), (19, 21), (15, 23), (18, 18), (18, 20))
-    return px, ()
-
-
-def icon_slide():
-    """Скольжение: клинок-элементаль несётся вправо, позади из земли встают кристаллы."""
-    px = {}
-    for row, (x0, x1) in ((7, (1, 9)), (10, (0, 11)), (13, (2, 9))):
-        _thin(px, [(x0, row), (x1, row)], [(0.5, ICE_SHADE), (1, ICE_BLUE)], steps=24)
-    _ice_shard(px, (11, 10), (14, 5), (23, 9), (14, 14), (15, 8))
-    for x, h in ((2, 5), (6, 7), (10, 6), (14, 8), (18, 5)):
-        _ice_shard(px, (x, 22), (x - 1, 22 - h // 2), (x + 1, 22 - h), (x + 3, 22 - h // 2), (x + 1, 21 - h // 2))
-    px[(20, 8)] = ICE_GLINT
-    return px, ()
-
-
-def icon_tomb():
-    """Ледяная гробница: три луча стужи веером от острия, на их пути — враг, вмёрзший в глыбу."""
-    px, dark = {}, {}
-    for angle, length in ((-78, 13), (-45, 11), (-12, 13)):
-        rad = math.radians(angle)
-        end = (3 + length * math.cos(rad), 20 + length * math.sin(rad))
-        _stroke(px, [(3, 20), end], 0.6, 2.2, [(0.5, ICE_BLUE), (1, ICE_LIGHT)], steps=60)
-    _earth_poly(px, [(12, 5), (20, 4), (22, 14), (14, 16)], ICE_SHADE)
-    _earth_poly(px, [(12, 5), (20, 4), (21, 9), (13, 10)], ICE_LIGHT)
-    _earth_poly(px, [(13, 10), (21, 9), (22, 14), (14, 16)], ICE_BLUE)
-    _earth_poly(dark, [(15, 8), (18, 7), (19, 13), (16, 14)], ICE_DARK)
-    px[(16, 9)] = ICE_GLINT
-    px[(18, 9)] = ICE_GLINT
-    px[(13, 6)] = ICE_GLINT
-    _ice_shard(px, (1, 22), (2, 18), (6, 15), (5, 20), (3, 19))
-    return px, dark
-
-
-def make_ability_icons(earth_only=False, ice_only=False):
+def make_ability_icons():
     # (имя, рисунок, обводка, фон, откуда светит фон)
     for seed, (name, draw, outline, bg, center) in enumerate((
-            ("primary", icon_primary, ICON_OUTLINE, BG_AIR, (15.0, 8.0)),
-            ("wave", icon_wave, ICON_OUTLINE, BG_AIR, (8.0, 16.0)),
-            ("flight", icon_flight, ICON_OUTLINE, BG_AIR, (16.0, 12.0)),
-            ("compression", icon_compression, ICON_OUTLINE, BG_AIR, (12.0, 12.0)),
+            ("primary", None, ICON_OUTLINE, BG_AIR, (15.0, 8.0)),
+            ("wave", None, ICON_OUTLINE, BG_AIR, (8.0, 16.0)),
+            ("flight", None, ICON_OUTLINE, BG_AIR, (16.0, 12.0)),
+            ("compression", None, ICON_OUTLINE, BG_AIR, (12.0, 12.0)),
             ("swipe", icon_swipe, DEVOURER_OUTLINE, BG_EMBER, (12.0, 12.0)),
-            ("brand", icon_brand, DEVOURER_OUTLINE, BG_EMBER, (12.0, 17.0)),
-            ("dash", icon_dash, DEVOURER_OUTLINE, BG_EMBER, (16.0, 12.0)),
-            ("exodus", icon_exodus, DEVOURER_OUTLINE, BG_SOUL, (12.0, 12.0)),
-            ("souls", icon_souls, DEVOURER_OUTLINE, BG_SOUL, (11.5, 16.0)),
+            ("brand", None, DEVOURER_OUTLINE, BG_EMBER, (12.0, 17.0)),
+            ("dash", None, DEVOURER_OUTLINE, BG_EMBER, (16.0, 12.0)),
+            ("exodus", None, DEVOURER_OUTLINE, BG_SOUL, (12.0, 12.0)),
+            ("souls", None, DEVOURER_OUTLINE, BG_SOUL, (11.5, 16.0)),
             # Новые иконки — в конец: номер в списке задаёт искры фона остальных.
-            ("weightless", icon_weightless, ICON_OUTLINE, BG_AIR, (12.0, 9.0)),
-            ("hammer", icon_hammer, EARTH_OUTLINE, BG_EARTH, (12.0, 12.0)),
-            ("spikes", icon_spikes, EARTH_OUTLINE, BG_EARTH, (12.0, 15.0)),
-            ("roots", icon_roots, EARTH_OUTLINE, BG_EARTH, (12.0, 13.0)),
-            ("palisade", icon_palisade, EARTH_OUTLINE, BG_EARTH, (12.0, 14.0)),
-            ("fault", icon_fault, EARTH_OUTLINE, BG_EARTH, (12.0, 15.0)),
-            ("chill", icon_chill, ICE_OUTLINE, BG_ICE, (11.0, 10.0)),
-            ("slash", icon_slash, ICE_OUTLINE, BG_ICE, (12.0, 12.0)),
-            ("spin", icon_spin, ICE_OUTLINE, BG_ICE, (12.0, 12.0)),
-            ("slide", icon_slide, ICE_OUTLINE, BG_ICE, (16.0, 12.0)),
-            ("tomb", icon_tomb, ICE_OUTLINE, BG_ICE, (10.0, 14.0)))):
-        if earth_only and name not in {"hammer", "spikes", "roots", "palisade", "fault"}:
-            continue
-        if ice_only and name not in {"chill", "slash", "spin", "slide", "tomb"}:
-            continue
+            ("weightless", None, ICON_OUTLINE, BG_AIR, (12.0, 9.0)),  # make_art_icons
+            ("hammer", None, EARTH_OUTLINE, BG_EARTH, (12.0, 12.0)),
+            ("spikes", None, EARTH_OUTLINE, BG_EARTH, (12.0, 15.0)),
+            ("roots", None, EARTH_OUTLINE, BG_EARTH, (12.0, 13.0)),
+            ("palisade", None, EARTH_OUTLINE, BG_EARTH, (12.0, 14.0)),
+            ("fault", None, EARTH_OUTLINE, BG_EARTH, (12.0, 15.0)),
+            ("chill", None, ICE_OUTLINE, BG_ICE, (11.0, 10.0)),
+            ("slash", None, ICE_OUTLINE, BG_ICE, (12.0, 12.0)),
+            ("spin", None, ICE_OUTLINE, BG_ICE, (12.0, 12.0)),
+            ("slide", None, ICE_OUTLINE, BG_ICE, (16.0, 12.0)),
+            ("tomb", None, ICE_OUTLINE, BG_ICE, (10.0, 14.0)))):
+        if any(name == art[0] for art in ART_ICONS):
+            continue  # нарисована заново: make_art_icons
         pixels, dark = draw()
         _icon_tile(pixels, name, dark, outline, bg, center, seed)
     print("ability icons saved")
@@ -2871,16 +2721,20 @@ def make_mutation_icons(only=None):
 if __name__ == "__main__":
     import sys
     if sys.argv[1:] == ["--earth-icons"]:
-        make_ability_icons(earth_only=True)
+        make_art_icons({"hammer", "spikes", "roots", "palisade", "fault"})
     elif sys.argv[1:] == ["--ice-icons"]:
-        make_ability_icons(ice_only=True)
+        make_art_icons({"chill", "slash", "spin", "slide", "tomb"})
     elif sys.argv[1:2] == ["--mutation-icons"]:
         make_mutation_icons(set(sys.argv[2:]))
+    elif sys.argv[1:2] == ["--art-icons"]:
+        make_art_icons(set(sys.argv[2:]))
     elif not sys.argv[1:]:
         make_font()
         make_ui()
         make_element_ui()
         make_ability_icons()
+        make_art_icons()
         make_mutation_icons()
     else:
-        raise SystemExit("Usage: python3 tools/gen_ui.py [--earth-icons | --ice-icons | --mutation-icons [name...]]")
+        raise SystemExit("Usage: python3 tools/gen_ui.py [--earth-icons | --ice-icons | --mutation-icons [name...]"
+                         " | --art-icons [name...]]")
