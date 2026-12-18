@@ -8,7 +8,7 @@ extends NelvarCaveThingStage
 ## their snow, the icy passages and the start; chasms with ice arches, crevasses with
 ## snow bridges, geysers, the lakes (frozen, melting, open water), the Frozen Beast's lair
 ## in a face of the biggest cold hall, the creatures frozen into the lakes and the walls
-## and floating on the water, and everything standing on the floor.
+## and floating on the water, everything standing on the floor, and Линька.
 ##
 ## Every stage draws from its own seeded generator. After each chasm, crevasse and
 ## melting or open lake the floor is searched from the start: what would cut a hall off
@@ -55,6 +55,8 @@ func generate(config: NelvarCaveConfig, world_seed: int) -> NelvarCaveData:
 	_floaters(_rng("floaters"))
 	_things(_rng("things"))
 	_embedded(_rng("embedded"))
+	# Last, so the layout before it stays as it was: it clears the few things in its way.
+	_shed(_rng("shed"))
 	_data.finish()
 	var result := _data
 	_data = null

@@ -102,6 +102,15 @@ extends Resource
 @export var bones: Vector2i = Vector2i(6, 10)
 @export var statues: Vector2i = Vector2i(1, 2)
 
+@export_group("Shed")
+## Линька (GDD §3.6): a hide frozen into an ice flow at the foot of a south face, its circle
+## on the floor before it this far out from the face. At least this far from the start and
+## from where the Frozen Beast lands (nearer only when nothing fits).
+@export var shed_start_distance: float = 1200.0
+@export var shed_lair_distance: float = 800.0
+@export var shed_out: float = 84.0
+@export var shed_radius: float = 40.0
+
 
 func validation_error() -> String:
 	if size.x < 2400.0 or size.y < 2000.0:

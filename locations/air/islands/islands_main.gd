@@ -41,6 +41,9 @@ var guard: NelvarFallGuard
 var jelly: NelvarSkyJelly
 var lair_node: NelvarJellyLair
 var _held_jelly := false
+## Линька (GDD §3.6): its circle and the cloud ray's cast skin; null where none fitted.
+var shed: NelvarShed
+var shed_look: NelvarRaySkin
 ## Hints said once on this map.
 var _hinted := {}
 ## Falls through the clouds this run.
@@ -80,7 +83,9 @@ static func _generate(world_settings: NelvarWorldConfig, forest_settings: Nelvar
 	if world == null:
 		return null
 	var forest := NelvarForestGenerator.new().generate(world, forest_settings)
-	return [world, forest, NelvarPropGenerator.new().generate(world, forest, forest_settings, prop_settings)]
+	var props := NelvarPropGenerator.new().generate(world, forest, forest_settings, prop_settings)
+	NelvarPropGenerator.place_shed(world, forest, props)
+	return [world, forest, props]
 
 
 func _build() -> void:
@@ -115,6 +120,7 @@ func _build() -> void:
 	guard.safe_position = enter_player()
 	var ground := NelvarIslandsGround.new(world_data, forest_data, prop_data)
 	_jelly(ground)
+	_shed()
 	_watch_cap()
 	enemy_spawner.start(ground)
 	show_seed()
@@ -128,10 +134,11 @@ func _build() -> void:
 		large, world_data.islands.size() - large, world_data.bridges.size(), tree_nodes.size(),
 		rocks, bushes]
 	var lair := world_data.jelly_lair
-	print("Nelvar seed: %d | islands: %d | bridges: %d | chunks: %d | trees: %d | groves: %d | rocks: %d | bushes: %d | jelly's lair: %s" % [
+	print("Nelvar seed: %d | islands: %d | bridges: %d | chunks: %d | trees: %d | groves: %d | rocks: %d | bushes: %d | jelly's lair: %s | shed: %s" % [
 		world_data.world_seed, world_data.islands.size(), world_data.bridges.size(),
 		world_data.leaves.size(), tree_nodes.size(), forest_data.clusters.size(), rocks, bushes,
-		str(lair.clearing.round()) if lair != null else "none"])
+		str(lair.clearing.round()) if lair != null else "none",
+		str(world_data.shed.spot.round()) if world_data.shed != null else "none"])
 
 
 ## The Sky Jelly grazing over its clearing, its furrows on the grass round it; the map's
@@ -165,6 +172,27 @@ func _jelly(ground: NelvarIslandsGround) -> void:
 		actors.add_child(jelly)
 
 
+## Линька: the cloud ray's cast skin flat on the grass (under everything standing, like the
+## jelly's furrows), its circle before it.
+func _shed() -> void:
+	var spec := world_data.shed
+	if spec == null:
+		return
+	shed_look = NelvarRaySkin.new()
+	shed_look.name = "ShedSkin"
+	shed_look.setup(spec.appearance_seed)
+	shed_look.position = spec.skin
+	add_child(shed_look)
+	shed = NelvarShed.new()
+	shed.name = "Shed"
+	shed.radius = spec.radius
+	shed.position = spec.spot
+	shed.look = shed_look
+	shed.map = self
+	shed.held = visit.preview
+	add_child(shed)
+
+
 ## The meter stops at the cap: the map says why (once).
 func _watch_cap() -> void:
 	if rejection != null and has_mini_boss and not rejection.capped.is_connected(_on_capped):
@@ -181,6 +209,8 @@ func _let_loose() -> void:
 	if _held_jelly:
 		_held_jelly = false
 		actors.add_child(jelly)
+	if shed != null:
+		shed.release()
 	_watch_cap()
 
 

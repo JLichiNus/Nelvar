@@ -30,6 +30,99 @@ func generate(world: NelvarWorldData, forest: NelvarForestData,
 	return result
 
 
+## Линька (GDD §3.6): at least this far from the start and from the Sky Jelly's clearing
+## (3/4 and then half of it when nothing fits); its circle; the cast skin's half width and
+## height (it lies north of its front edge) and the gap between it and the circle.
+const SHED_START := 1200.0
+const SHED_LAIR := 800.0
+const SHED_RADIUS := 40.0
+const SHED_SKIN := Vector2(72.0, 96.0)
+const SHED_GAP := 12.0
+const SHED_TRIES := 48
+
+
+## Линька (NelvarWorldData.Shed): a cloud ray's cast skin on firm ground, its circle straight
+## south of it, both clear of the shores, the bridges' sides, trunks, crowns, rocks and bushes,
+## away from the start and the Sky Jelly's clearing. Islands other than the start's and the
+## lair's first. Runs after the props and draws from its own stream: the layout before it
+## stays as it was. Every island is reached on foot over the bridges. None fits (rarely): no
+## Линька.
+static func place_shed(world: NelvarWorldData, forest: NelvarForestData, props: NelvarPropData) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = ("%d:shed" % world.world_seed).hash()
+	var lair := world.jelly_lair
+	var start := world.island_at(world.spawn_position)
+	var order := world.islands.duplicate()
+	for i in range(order.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var swap: NelvarWorldData.Island = order[i]
+		order[i] = order[j]
+		order[j] = swap
+	var preferred: Array[NelvarWorldData.Island] = []
+	var others: Array[NelvarWorldData.Island] = []
+	for island: NelvarWorldData.Island in order:
+		if island.id == start or lair != null and island.id == lair.island_id:
+			others.append(island)
+		else:
+			preferred.append(island)
+	for share: float in [1.0, 0.75, 0.5]:
+		for group: Array[NelvarWorldData.Island] in [preferred, others]:
+			for island in group:
+				for attempt in SHED_TRIES:
+					var spot := island.center + Vector2.from_angle(rng.randf() * TAU) \
+						* sqrt(rng.randf()) * island.radius * 0.8
+					if not _shed_fits(spot, island, share, world, forest, props):
+						continue
+					var shed := NelvarWorldData.Shed.new()
+					shed.island_id = island.id
+					shed.spot = spot
+					shed.radius = SHED_RADIUS
+					shed.skin = shed_skin(spot, SHED_RADIUS)
+					shed.appearance_seed = int(rng.randi())
+					world.shed = shed
+					return
+
+
+## The skin's front edge for a circle at `spot`.
+static func shed_skin(spot: Vector2, radius: float) -> Vector2:
+	return spot + Vector2.UP * (radius + SHED_GAP)
+
+
+static func _shed_fits(spot: Vector2, island: NelvarWorldData.Island, share: float,
+		world: NelvarWorldData, forest: NelvarForestData, props: NelvarPropData) -> bool:
+	var radius := SHED_RADIUS
+	if spot.distance_to(world.spawn_position) < SHED_START * share:
+		return false
+	var lair := world.jelly_lair
+	if lair != null and spot.distance_to(lair.clearing) < maxf(SHED_LAIR * share, lair.radius + radius + SHED_SKIN.y * 2.0):
+		return false
+	if world.island_at(spot) != island.id or world.nearest_border(spot, radius + 48.0) != Vector2.INF:
+		return false
+	var skin := shed_skin(spot, radius)
+	var middle := skin + Vector2.UP * SHED_SKIN.y * 0.5
+	var reach := SHED_SKIN.length() * 0.5
+	if world.island_at(middle) != island.id or world.nearest_border(middle, reach + 24.0) != Vector2.INF:
+		return false
+	for tree in forest.trees:
+		if tree.position.distance_to(middle) > 600.0:
+			continue
+		var gap := tree.trunk_radius + 48.0
+		if spot.distance_to(tree.position) < radius + gap or middle.distance_to(tree.position) < reach + gap:
+			return false
+		# No crown over the skin nor the circle.
+		var crown := tree.position + tree.canopy_center()
+		var axes := tree.canopy_axes() * 1.15
+		for point: Vector2 in [spot, middle, skin + Vector2(-SHED_SKIN.x, -SHED_SKIN.y * 0.5),
+				skin + Vector2(SHED_SKIN.x, -SHED_SKIN.y * 0.5), skin + Vector2.UP * SHED_SKIN.y]:
+			if ((point - crown) / axes).length_squared() < 1.0:
+				return false
+	for prop in props.props:
+		var gap := prop.radius + (48.0 if prop.is_solid() else 16.0)
+		if spot.distance_to(prop.position) < radius + gap or middle.distance_to(prop.position) < reach + gap:
+			return false
+	return true
+
+
 ## Bushes round the Sky Jelly's clearing, LAIR_BUSHES at least in LAIR_RING of it.
 func _lair_bushes(island: NelvarWorldData.Island, trees: Array[NelvarForestData.TreeSpec],
 		world: NelvarWorldData, forest_config: NelvarForestConfig, config: NelvarPropConfig,

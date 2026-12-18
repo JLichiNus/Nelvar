@@ -249,6 +249,16 @@ class Lair:
 		return point.distance_to(arena) < arena_radius + margin or point.distance_to(rest) < 90.0 + margin
 
 
+## Линька (GDD §3.6): an empty stone husk in cooled ash on the rim, and the circle before it
+## (on screen: below) where the Wanderer sheds.
+class Shed:
+	## The husk's foot (its origin) and the circle's middle out from it.
+	var husk := Vector2.ZERO
+	var spot := Vector2.ZERO
+	var radius := 40.0
+	var appearance_seed := 0
+
+
 ## The summit's outer edge (the same object as `basin`) and the crater lake (`lakes[0]`).
 var summit: Profile
 var lake: NelvarRadial
@@ -260,6 +270,8 @@ var geysers: Array[Geyser] = []
 var boils: Array[Vector3] = []
 ## The Fire Giant's lair; null when none fitted.
 var giant_lair: Lair
+## Линька; null when none fitted.
+var shed: Shed
 ## Floes of magma crust.
 var floes: Array[Isle] = []
 ## Floes by cell (index_floes).

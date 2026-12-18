@@ -2,8 +2,9 @@ extends "res://tests/support/nelvar_test.gd"
 ## Линька (GDD §3.6): one stage comes off (II → I, I → gone, both sides), the count of
 ## mutations stays, Отвергнутое stays; standing in the circle opens the paused choice, a tile
 ## taken costs exactly half the maximum health and gives no adaptation; at half health or
-## less, or a second time, nothing opens; Esc pays nothing. The giant forest puts one far
-## from the start and the lair, reached on foot, with nothing solid in its circle.
+## less, or a second time, nothing opens; Esc pays nothing. Each of the four maps (forest,
+## islands, volcano, cave) puts one far from the start and the lair, reached on foot, with
+## nothing solid in its circle.
 ## Run: godot --headless --path . --script tests/test_shed.gd -- --seeds=3
 
 const PLAYER_SCENE := preload("res://player/player.tscn")
@@ -19,8 +20,12 @@ func _initialize() -> void:
 func _run() -> void:
 	await _check_director()
 	await _check_circle()
-	_check_thicket(maxi(1, arg_int("seeds", 3)))
-	_finish("%d checks; Линька sheds one stage, costs half the health, opens once, and the forest places it" % _checks)
+	var seeds := maxi(1, arg_int("seeds", 3))
+	_check_thicket(seeds)
+	_check_islands(seeds)
+	_check_crater(seeds)
+	_check_cave(seeds)
+	_finish("%d checks; Линька sheds one stage, costs half the health, opens once, and every map places it" % _checks)
 
 
 func _check_director() -> void:
@@ -138,6 +143,112 @@ func _check_thicket(count: int) -> void:
 			wrong.append("%d" % data.world_seed)
 	_check(placed == count, "The forest has no Линька on %d of %d seeds" % [count - placed, count])
 	_check(wrong.is_empty(), "Линька misplaced on seeds %s" % ", ".join(wrong))
+
+
+## The islands put one far from the start and the Sky Jelly's clearing, on firm ground, with
+## no rock nor trunk in its circle and no crown over it.
+func _check_islands(count: int) -> void:
+	var config: NelvarWorldConfig = load("res://locations/air/islands/world_config.tres")
+	var forest_config: NelvarForestConfig = load("res://locations/air/islands/forest_config.tres")
+	var prop_config: NelvarPropConfig = load("res://locations/air/islands/prop_config.tres")
+	var placed := 0
+	var wrong: Array[String] = []
+	for index in count:
+		var world := NelvarWorldGenerator.new().generate(config, 20261127 + index * 7919)
+		if world == null:
+			continue
+		var forest := NelvarForestGenerator.new().generate(world, forest_config)
+		var props := NelvarPropGenerator.new().generate(world, forest, forest_config, prop_config)
+		NelvarPropGenerator.place_shed(world, forest, props)
+		var shed := world.shed
+		if shed == null:
+			continue
+		placed += 1
+		var lair := world.jelly_lair
+		var near := shed.spot.distance_to(world.spawn_position) < NelvarPropGenerator.SHED_START * 0.5 \
+			or lair != null and shed.spot.distance_to(lair.clearing) < maxf(NelvarPropGenerator.SHED_LAIR * 0.5, lair.radius + shed.radius)
+		var blocked := not world.is_firm(shed.spot, shed.radius) or world.island_at(shed.skin) != shed.island_id \
+			or not forest.has_clearance(shed.spot, shed.radius) or not props.has_clearance(shed.spot, shed.radius)
+		if near or blocked:
+			wrong.append("%d" % world.world_seed)
+	_check(placed == count, "The islands have no Линька on %d of %d seeds" % [count - placed, count])
+	_check(wrong.is_empty(), "Линька misplaced on the islands, seeds %s" % ", ".join(wrong))
+
+
+## The volcano puts Линька on the rim: far from the start and the giant, on rock well away
+## from the lava and the edge, out of the lair, nothing solid in its circle nor on the husk.
+func _check_crater(count: int) -> void:
+	var config := NelvarCraterConfig.new()
+	var generator := NelvarCraterGenerator.new()
+	var placed := 0
+	var wrong: Array[String] = []
+	for index in count:
+		var data := generator.generate(config, 20261127 + index * 7919)
+		if data == null or data.shed == null:
+			continue
+		placed += 1
+		var shed := data.shed
+		var lair := data.giant_lair
+		var near := shed.spot.distance_to(data.spawn_position) < config.shed_start_distance * 0.5 \
+			or lair != null and (shed.spot.distance_to(lair.rest) < config.shed_lair_distance * 0.5 or lair.covers(shed.spot, shed.radius))
+		if near or not data.is_open_ground(shed.spot, shed.radius) or not data.is_open_ground(shed.husk, 20.0) \
+				or data.lava_depth(shed.spot) > -(shed.radius + 100.0) or data.hits_solid(shed.spot, shed.radius) \
+				or data.hits_solid(shed.husk, 20.0) or data.geyser_at(shed.spot, shed.radius) != null:
+			wrong.append("%d" % data.world_seed)
+	_check(placed == count, "The volcano has no Линька on %d of %d seeds" % [count - placed, count])
+	_check(wrong.is_empty(), "Линька misplaced on the volcano on seeds %s" % ", ".join(wrong))
+
+
+## The ice cave puts its Линька far from the start and from where the Frozen Beast lands,
+## the hide at the foot of a south face, the circle on open floor walked to from the start,
+## nothing solid in it.
+func _check_cave(count: int) -> void:
+	var config := NelvarCaveConfig.new()
+	var generator := NelvarCaveGenerator.new()
+	var placed := 0
+	var wrong: Array[String] = []
+	for index in count:
+		var data := generator.generate(config, 20261127 + index * 7919)
+		if data == null or data.shed == null:
+			continue
+		placed += 1
+		var shed := data.shed
+		var lair := data.beast_lair
+		var near := shed.spot.distance_to(data.spawn_position) < config.shed_start_distance * 0.5 \
+			or lair != null and (shed.spot.distance_to(lair.rest) < config.shed_lair_distance * 0.5 or lair.covers(shed.spot, shed.radius))
+		var on_face := data.wall_depth(shed.base + Vector2(0.0, -16.0)) > 0.0 and data.wall_depth(shed.base + Vector2(0.0, 16.0)) < 0.0
+		if near or not on_face or not data.has_clearance(shed.spot, shed.radius) or data.lake_depth(shed.spot) > -shed.radius \
+				or not _cave_walked_to(data, shed.spot):
+			wrong.append("%d" % data.world_seed)
+	_check(placed == count, "The ice cave has no Линька on %d of %d seeds" % [count - placed, count])
+	_check(wrong.is_empty(), "Линька misplaced in the ice cave on seeds %s" % ", ".join(wrong))
+
+
+## Whether `target` can be walked to from the start over the cave's floor (a flood over a
+## grid of 24; melting ice, the drops and the water closed).
+func _cave_walked_to(data: NelvarCaveData, target: Vector2) -> bool:
+	var cell := 24.0
+	var goal := Vector2i((target / cell).floor())
+	var start := Vector2i((data.spawn_position / cell).floor())
+	var seen := {start: true}
+	var queue: Array[Vector2i] = [start]
+	var i := 0
+	while i < queue.size():
+		var at := queue[i]
+		i += 1
+		if at == goal:
+			return true
+		for step: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var next := at + step
+			if seen.has(next):
+				continue
+			var point := (Vector2(next) + Vector2(0.5, 0.5)) * cell
+			if not data.bounds.has_point(point) or not data.has_clearance(point, NelvarPlayer.BODY_RADIUS) \
+					or data.melt_depth(point) > 0.0:
+				continue
+			seen[next] = true
+			queue.append(next)
+	return false
 
 
 func _frames(count: int) -> void:

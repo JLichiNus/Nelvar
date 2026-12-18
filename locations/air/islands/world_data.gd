@@ -42,6 +42,17 @@ class JellyLair:
 	var appearance_seed: int
 
 
+## Линька (GDD §3.6, NelvarPropGenerator.place_shed()): a cloud ray's cast skin lying over a
+## few stones, and the circle before it (south) where the Wanderer sheds.
+class Shed:
+	var island_id: int
+	## The skin's front edge, middle (it lies north of it), and the circle's middle.
+	var skin: Vector2
+	var spot: Vector2
+	var radius := 40.0
+	var appearance_seed: int
+
+
 class Chunk:
 	var rect: Rect2
 	var depth: int
@@ -74,6 +85,8 @@ var bounds: Rect2
 var spawn_position: Vector2
 ## The Sky Jelly's lair, or null where none fitted (no mini-boss on the map then).
 var jelly_lair: JellyLair
+## Линька; null where none fitted. Placed after the trees and the props.
+var shed: Shed
 
 
 ## The island the point is on (its id), or -1 on a bridge or over the sky.

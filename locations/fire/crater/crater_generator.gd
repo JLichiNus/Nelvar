@@ -6,7 +6,7 @@ extends NelvarCraterThingStage
 ## open lava (some of the stones sink now and then and come up again), roads of cooled
 ## lava (a ring along the rim, spurs to the capes and terraces), the Fire Giant's lair on a
 ## far cape, geysers, fumaroles under
-## smoke banks, and the rocks, snags and few plants of the top.
+## smoke banks, the rocks, snags and few plants of the top, and Линька's husk.
 ##
 ## Every stage draws from its own seeded generator, so changing one leaves the others.
 ## The stages live in a chain of layers under this one (NelvarCraterLayout,
@@ -40,6 +40,8 @@ func generate(config: NelvarCraterConfig, world_seed: int) -> NelvarCraterData:
 	_crystals(_rng("crystals"))
 	_snags(_rng("snags"))
 	_plants(_rng("plants"))
+	# Last, so the layout before it stays as it was: it clears the few things in its way.
+	_shed(_rng("shed"))
 	_data.finish()
 	for i in _data.floes.size():
 		_data.floes[i].id = i

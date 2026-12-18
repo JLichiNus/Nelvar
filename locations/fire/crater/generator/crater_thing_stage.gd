@@ -16,6 +16,10 @@ const HEIGHT := Vector2(150.0, 200.0)
 const LAIR_DISTANCE := 1400.0
 const LAIR_BODY := 56.0
 const LAIR_RIM := 400.0
+## Линька: lava this far at least from the circle and the husk (a splash's tongue,
+## NelvarLavaSplashes.REACH, stops short of it); the husk's half width with its drift of ash.
+const SHED_LAVA := 150.0
+const SHED_HUSK := 52.0
 
 
 # --- The Fire Giant's lair ------------------------------------------------------------
@@ -332,3 +336,67 @@ func _scatter(rng: RandomNumberGenerator, kind: Kind, count: int, radius_range: 
 		plant.appearance_seed = rng.randi()
 		_add(plant)
 		placed += 1
+
+
+# --- Линька ---------------------------------------------------------------------------
+
+## Линька (NelvarCraterData.Shed): an empty stone husk on the rim, off the roads, its circle
+## shed_out straight below it (as seen on screen), both on the rock away from the lava (the
+## splashes reach no further than SHED_LAVA), the summit's edge, the geysers and the fumarole
+## fields; away from the start and from where the Fire Giant lies (shed_start_distance,
+## shed_lair_distance; 3/4 and then half of them when nothing fits). Never on a cape nor a
+## floe: the rim is one ring the ring road runs round, so the place is reached on foot. Runs
+## after the things: those on the husk and between it and the circle's far rim are cleared.
+## None fits (rarely): no Линька.
+func _shed(rng: RandomNumberGenerator) -> void:
+	var radius := _config.shed_radius
+	for share: float in [1.0, 0.75, 0.5]:
+		for attempt in 240:
+			var husk := _rim_point(rng.randf() * TAU, rng.randf_range(0.25, 0.75))
+			var spot := husk + Vector2.DOWN * _config.shed_out
+			if spot.distance_to(_data.spawn_position) < _config.shed_start_distance * share:
+				continue
+			var lair := _data.giant_lair
+			if lair != null and (spot.distance_to(lair.rest) < _config.shed_lair_distance * share
+					or lair.covers(spot, radius) or lair.covers(husk, SHED_HUSK)):
+				continue
+			if not _shed_room(spot, radius) or not _shed_room(husk, SHED_HUSK):
+				continue
+			var shed := NelvarCraterData.Shed.new()
+			shed.husk = husk
+			shed.spot = spot
+			shed.radius = radius
+			shed.appearance_seed = rng.randi()
+			_data.shed = shed
+			_clear_shed(shed)
+			return
+
+
+func _shed_room(point: Vector2, radius: float) -> bool:
+	if _data.rim_depth(point) < radius + 30.0 or _data.lava_depth(point) > -(radius + SHED_LAVA):
+		return false
+	if _data.flow_clearance(point) < radius + 8.0:
+		return false
+	for geyser in _data.geysers:
+		if point.distance_to(geyser.position) < geyser.radius + radius + 80.0:
+			return false
+	for bank in _data.smoke_banks:
+		if point.distance_to(Vector2(bank.x, bank.y)) < bank.z + radius + 40.0:
+			return false
+	return true
+
+
+## The things on the husk, on the way from it to the circle's far rim, and the trees whose
+## crowns would hide either.
+func _clear_shed(shed: NelvarCraterData.Shed) -> void:
+	var kept: Array[NelvarFireData.Thing] = []
+	var top := shed.husk + Vector2(0.0, -SHED_HUSK)
+	for thing in _data.things:
+		var on_way := Geometry2D.get_closest_point_to_segment(thing.position, top, shed.spot)
+		var gap := (_config.passage_width if thing.solid else 8.0) + thing.spread()
+		if thing.position.distance_to(on_way) < maxf(shed.radius, SHED_HUSK) + gap:
+			continue
+		if thing.crown_hides(top, SHED_HUSK) or thing.crown_hides(shed.spot, shed.radius):
+			continue
+		kept.append(thing)
+	_data.things = kept

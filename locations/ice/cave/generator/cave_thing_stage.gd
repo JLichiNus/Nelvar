@@ -468,3 +468,124 @@ func _embedded(rng: RandomNumberGenerator) -> void:
 		thing.size = Vector2(radius, 0.0)
 		_add(thing)
 		placed.append(at)
+
+
+# --- Линька ------------------------------------------------------------------------------------
+
+## Points tried on each hall's north side.
+const SHED_TRIES := 16
+## The flow's half width on the face (NelvarFrozenHide.HALF_WIDTH), and how far it bulges
+## onto the floor (its front, the look's origin).
+const SHED_HALF := 76.0
+const SHED_FRONT := 12.0
+
+
+## Линька (NelvarCaveData.Shed): a hide in an ice flow at the foot of a south face of a hall
+## (not the Frozen Beast's), the circle shed_out straight below the face (further, up to 80
+## more, when the floor is too narrow there) on open floor reached on foot, off the drops,
+## the lakes and the geysers' mouths, away from the start and from where the beast lands
+## (shed_start_distance, shed_lair_distance; 3/4 and then half of them when nothing fits).
+## Runs last: the things in the flow's way and between it and the circle are cleared. None
+## fits (rarely): no Линька.
+func _shed(rng: RandomNumberGenerator) -> void:
+	var order: Array[int] = []
+	for h in _data.halls.size():
+		if _data.beast_lair == null or _data.beast_lair.hall != h:
+			order.append(h)
+	for i in range(order.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var swap := order[i]
+		order[i] = order[j]
+		order[j] = swap
+	var radius := _config.shed_radius
+	for share: float in [1.0, 0.75, 0.5]:
+		for h in order:
+			var shape := _data.halls[h].shape
+			var start := rng.randf()
+			for k in SHED_TRIES:
+				# Along the north side of the hall, then straight up to the face.
+				var angle := -PI * fposmod(start + k * 0.618, 1.0)
+				var base := _face_above(shape.point_at(angle, 40.0))
+				if not base.is_finite() or not _shed_face(base):
+					continue
+				for extra: float in [0.0, 40.0, 80.0]:
+					var spot := base + Vector2.DOWN * (_config.shed_out + extra)
+					if spot.distance_to(_data.spawn_position) < _config.shed_start_distance * share:
+						continue
+					var lair := _data.beast_lair
+					if lair != null and (lair.rest.distance_to(spot) < _config.shed_lair_distance * share
+							or lair.covers(spot, radius)):
+						continue
+					if not _shed_floor(base, spot, radius) or not _reach.reaches(spot):
+						continue
+					var shed := NelvarCaveData.Shed.new()
+					shed.hall = h
+					shed.base = base
+					shed.spot = spot
+					shed.radius = radius
+					shed.appearance_seed = rng.randi()
+					_data.shed = shed
+					_clear_shed(shed)
+					return
+	push_warning("Ice cave %d: no place for Линька" % _data.world_seed)
+
+
+
+## The foot of the face straight above `point` (on the floor): INF when there is none within
+## 240 or the point is in the ice.
+func _face_above(point: Vector2) -> Vector2:
+	if _data.wall_depth(point) > -10.0:
+		return Vector2.INF
+	return _face_along(point, Vector2.UP, 240.0)
+
+
+## A south face wide and tall enough for the flow, with floor before its whole width.
+func _shed_face(base: Vector2) -> bool:
+	var face := _face_normal(base)
+	if face.y < 0.8:
+		return false
+	for k in range(2, 14):
+		if _data.wall_depth(base + Vector2(0.0, -4.0 * k)) <= 0.0:
+			return false
+	for side: float in [-1.0, 1.0]:
+		if _data.wall_depth(base + Vector2(side * SHED_HALF, -16.0)) <= 0.0:
+			return false
+		if _data.wall_depth(base + Vector2(side * SHED_HALF, SHED_FRONT + 8.0)) > -6.0:
+			return false
+	return true
+
+
+## Open floor under the circle and on the way to it from the flow: no drop, lake, geyser's
+## mouth nor ice of the walls.
+func _shed_floor(base: Vector2, spot: Vector2, radius: float) -> bool:
+	if _data.wall_depth(spot) > -(radius + 16.0) or not _clear_of_hazards(spot, radius + 30.0):
+		return false
+	if _data.lake_depth(spot) > -(radius + 24.0) or _data.melt_depth(spot) > -(radius + 24.0):
+		return false
+	for k in 5:
+		var on_way := (base + Vector2.DOWN * SHED_FRONT).lerp(spot, k / 4.0)
+		if not _data.is_open_ground(on_way, 12.0) or _data.lake_depth(on_way) > -12.0 \
+				or not _clear_of_hazards(on_way, 16.0):
+			return false
+	for geyser in _data.geysers:
+		if spot.distance_to(geyser.position) < geyser.mouth + radius + 120.0:
+			return false
+	return true
+
+
+## The things on the flow's foot, on the way from it to the circle's far rim and round the
+## circle, and the pines whose crowns would hide them.
+func _clear_shed(shed: NelvarCaveData.Shed) -> void:
+	var foot := shed.base + Vector2.DOWN * SHED_FRONT
+	var kept: Array[NelvarIceData.Thing] = []
+	for thing in _data.things:
+		var on_way := Geometry2D.get_closest_point_to_segment(thing.position, foot, shed.spot)
+		var gap := (_config.passage_width if thing.solid else 8.0) + thing.spread()
+		var on_foot := Geometry2D.get_closest_point_to_segment(thing.position,
+			foot + Vector2.LEFT * SHED_HALF, foot + Vector2.RIGHT * SHED_HALF)
+		if thing.position.distance_to(on_way) < shed.radius + gap \
+				or thing.position.distance_to(on_foot) < thing.spread() + 12.0 \
+				or thing.crown_hides(shed.spot, shed.radius * 0.5) or thing.crown_hides(foot + Vector2.UP * 40.0, SHED_HALF * 0.5):
+			continue
+		kept.append(thing)
+	_data.things = kept

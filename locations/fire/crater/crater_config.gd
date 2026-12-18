@@ -80,6 +80,15 @@ extends Resource
 @export var geyser_period: Vector2 = Vector2(10.0, 16.0)
 @export var geyser_spacing: float = 250.0
 
+@export_group("Shed")
+## Линька (GDD §3.6): an empty stone husk in a drift of cooled ash on the rim, its circle on
+## the ground before it (on screen: below) this far out from the husk's foot. At least this far
+## from the start and from where the Fire Giant lies (nearer only when nothing fits).
+@export var shed_start_distance: float = 1200.0
+@export var shed_lair_distance: float = 800.0
+@export var shed_out: float = 70.0
+@export var shed_radius: float = 40.0
+
 @export_group("Things")
 ## Roads of cooled lava: the ring along the rim and spurs to the capes and terraces.
 @export var flow_half_width: Vector2 = Vector2(14.0, 20.0)

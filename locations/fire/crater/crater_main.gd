@@ -94,6 +94,9 @@ var _fresh_timer := 0.0
 var giant: NelvarFireGiant
 var lair_node: NelvarCraterLair
 var _held_giant := false
+## Линька (GDD §3.6): its circle and the empty stone husk in the ash; null where none fitted.
+var shed: NelvarShed
+var shed_look: NelvarStoneHusk
 var _hinted := {}
 
 @onready var below: NelvarCloudSea = $Below
@@ -147,14 +150,16 @@ func _build() -> void:
 		_geyser_thrown.append({})
 	splashes.struck.connect(_on_splash)
 	_giant()
+	_shed()
 	_watch_cap()
 	enemy_spawner.start(data)
 	show_seed()
 	_update_status()
-	print("Nelvar volcano seed: %d | floes: %d (%d sink) | capes: %d | geysers: %d | boils: %d | giant's lair: %s | things: %d | %d ms" % [
+	print("Nelvar volcano seed: %d | floes: %d (%d sink) | capes: %d | geysers: %d | boils: %d | giant's lair: %s | shed: %s | things: %d | %d ms" % [
 		data.world_seed, data.floes.size(), data.floes.filter(func(floe: NelvarCraterData.Isle) -> bool: return floe.sinks()).size(),
 		data.capes.size(), data.geysers.size(), data.boils.size(),
-		str(data.giant_lair.rest.round()) if data.giant_lair != null else "none", data.things.size(), Time.get_ticks_msec() - started])
+		str(data.giant_lair.rest.round()) if data.giant_lair != null else "none",
+		str(data.shed.spot.round()) if data.shed != null else "none", data.things.size(), Time.get_ticks_msec() - started])
 
 
 func _exit_tree() -> void:
@@ -191,6 +196,26 @@ func _giant() -> void:
 		actors.add_child(giant)
 
 
+## Линька: the empty stone husk among the actors, its circle on the rock before it.
+func _shed() -> void:
+	var spec := data.shed
+	if spec == null:
+		return
+	shed_look = NelvarStoneHusk.new()
+	shed_look.name = "ShedHusk"
+	shed_look.setup(spec.appearance_seed)
+	shed_look.position = actors.to_local(spec.husk)
+	actors.add_child(shed_look)
+	shed = NelvarShed.new()
+	shed.name = "Shed"
+	shed.radius = spec.radius
+	shed.position = spec.spot
+	shed.look = shed_look
+	shed.map = self
+	shed.held = visit.preview
+	add_child(shed)
+
+
 ## The meter stops at the cap: the map says why (once).
 func _watch_cap() -> void:
 	if rejection != null and has_mini_boss and not rejection.capped.is_connected(_on_capped):
@@ -207,6 +232,8 @@ func _let_loose() -> void:
 	if _held_giant:
 		_held_giant = false
 		actors.add_child(giant)
+	if shed != null:
+		shed.release()
 	_watch_cap()
 
 
@@ -266,6 +293,9 @@ func _draw_outlines(on: NelvarDebugOutlines) -> void:
 			outline.append(origin + splash.direction * cos(angle) * splash.reach
 				+ splash.direction.orthogonal() * sin(angle) * splash.width * 0.5)
 		on.draw_polyline(outline, Color.RED, 2.0)
+	if shed != null:
+		on.draw_arc(shed.global_position, shed.radius, 0.0, TAU, 32, Color.WHEAT, 2.0)
+		on.draw_line(data.shed.husk, shed.global_position, Color.WHEAT, 1.0)
 
 
 ## The ground map, then the things and the floes' masks within READY_REACH of the start, on

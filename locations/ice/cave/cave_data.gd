@@ -227,6 +227,18 @@ class BeastLair:
 			or rel.length() < radius + 40.0
 
 
+## Линька (GDD §3.6): a hide frozen into an ice flow at the foot of a south face, and the
+## circle on the floor before it where the Wanderer sheds.
+class Shed:
+	var hall := -1
+	## Where the face meets the floor (the flow bulges out of it, NelvarFrozenHide), and the
+	## circle's middle straight below it.
+	var base := Vector2.ZERO
+	var spot := Vector2.ZERO
+	var radius := 40.0
+	var appearance_seed := 0
+
+
 ## The cave's rectangle; solid ice all round.
 var bounds := Rect2()
 var halls: Array[Hall] = []
@@ -238,6 +250,8 @@ var chasms: Array[Chasm] = []
 var floaters: Array[Floater] = []
 ## The Frozen Beast's lair; null where none fitted (no mini-boss on the map).
 var beast_lair: BeastLair
+## Линька; null where none fitted.
+var shed: Shed
 ## Per lake: its kind (Pool) and, for open water, the band of melting ice round it.
 var pools := PackedInt32Array()
 var rims := PackedFloat32Array()
