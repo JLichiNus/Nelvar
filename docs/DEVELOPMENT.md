@@ -525,7 +525,7 @@ HUD of its own.
 
 Every map has an entry in the catalog: a `NelvarLocationDef` in its folder
 (`core/location_def.gd`) with its id, reality (one of `core/realities/*.tres`:
-accent and font for the pause menu, cursor, HUD colours; its id picks the music
+accent for the pause menu, cursor, HUD colours; its id picks the music
 playlist), title (the info panel's, before the seed), scene, whether «Играть» may
 start there at random. `locations/catalog.tres`
 (`NelvarLocationCatalog`, reached through `NelvarLocations.catalog()`) lists them all; the main menu asks it where «Играть» opens
@@ -1872,7 +1872,7 @@ folder: it has a `.gdignore`). Install their dependencies with
 
 | script | writes |
 |---|---|
-| `gen_ui.py` | the pixel font `assets/fonts/nelvar_pixel.*`, its coloured variants for the menu buttons `nelvar_<element>.*`, frames, toggles, cursors and ability icons in `assets/textures/ui/` |
+| `gen_ui.py` | the pixel font `assets/fonts/nelvar_pixel.*`, its coloured variants `nelvar_<element>.*` (no longer used by the interface), frames, toggles, cursors and ability icons in `assets/textures/ui/` |
 | `gen_menu_backgrounds.py` | the menu backgrounds `assets/textures/menu/bg_<element>.png` and their effect masks `bg_<element>_fx.png` (R glints, G glow, B sway) |
 | `gen_menu_logo.py` | the logo `assets/textures/menu/logo.png` and its glowing layer `logo_accent.png` |
 | `gen_vortex_sprites.py` | the Air Wanderer's sheets from its 3D model, two layers: `player/sprites/vortex_<animation>.png` (the vortex: idle, move and fly each way relative to the facing) and `torso_<animation>.png` (idle, move, fly and the attacks), a row per view, a column per frame, and their `SpriteFrames` `player_vortex_frames.tres`, `player_torso_frames.tres` (uids kept); `--preview FILE` also writes both layers together in six views enlarged, `--preview-only FILE` only that |

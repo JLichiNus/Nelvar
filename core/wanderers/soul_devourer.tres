@@ -14,7 +14,7 @@ script = ExtResource("2")
 id = &"souls"
 title = "Души"
 icon = ExtResource("8")
-description = "Каждый убитый враг даёт душу: +1 здоровья и +0.5% урона, до 50 душ. Удар по вам сжигает душу."
+description = "Каждый убитый враг даёт душу: +1 здоровья и +0.5% урона, до 50 душ. Удар по тебе сжигает душу."
 
 [sub_resource type="Resource" id="Ability_swipe"]
 script = ExtResource("2")
@@ -23,7 +23,7 @@ title = "Взмах пламени"
 action = &"attack_primary"
 key = "ЛКМ"
 icon = ExtResource("4")
-description = "Рассекает пламенем всё перед собой — 250% урона. Сбивает атаки врагов. Зажмите, чтобы бить без остановки."
+description = "Рассекает пламенем всё перед собой — 250% урона. Сбивает атаки врагов. Зажми, чтобы бить без остановки."
 
 [sub_resource type="Resource" id="Ability_brand"]
 script = ExtResource("2")
@@ -41,7 +41,7 @@ title = "Рывок сквозь пепел"
 action = &"speed_boost"
 key = "Shift"
 icon = ExtResource("6")
-description = "Короткий рывок, во время которого вас не задеть, — 150% урона на пути. Позади остаётся горящий след."
+description = "Короткий рывок, во время которого тебя не задеть, — 150% урона на пути. Позади остаётся горящий след."
 
 [sub_resource type="Resource" id="Ability_exodus"]
 script = ExtResource("2")
@@ -50,7 +50,7 @@ title = "Исход"
 action = &"special_compression"
 key = "R"
 icon = ExtResource("7")
-description = "Выпускает накопленные души лучами во все стороны — 300% урона каждым, до 30 лучей. На замахе вы уязвимы."
+description = "Выпускает накопленные души лучами во все стороны — 300% урона каждым, до 30 лучей. На замахе ты уязвим."
 
 [resource]
 script = ExtResource("1")

@@ -41,7 +41,7 @@ title = "Скольжение"
 action = &"speed_boost"
 key = "Shift"
 icon = ExtResource("6")
-description = "Неуязвимым скользит туда, куда идёте. Вдоль пути из земли вырываются кристаллы: 250% и заморозка на 2 с."
+description = "Неуязвимым скользит туда, куда идёшь. Вдоль пути из земли вырываются кристаллы: 250% и заморозка на 2 с."
 
 [sub_resource type="Resource" id="Ability_tomb"]
 script = ExtResource("2")

@@ -4,7 +4,7 @@ extends Control
 ## shows it in place of the map. The last frame of the run stays behind it, broken into big
 ## pixels and drained (summary_backdrop.gdshader).
 ##
-## At the top, one word in the font of the reality the run ended in («Отторгнут»; a won run
+## At the top, one word in the colour of the reality the run ended in («Отторгнут»; a won run
 ## «Пустота обрела форму» in the Void's colour) and the run's time under it. In the middle,
 ## the route: a gem for every map passed through, in order (NelvarRouteShard), the one the
 ## run ended on cracked; a grey «?» for every reality not reached and the Void last. Under
@@ -39,7 +39,6 @@ const CARD_OFFSET := 12.0
 const DEFEAT_TITLE := "Отторгнут"
 const VICTORY_TITLE := "Пустота обрела форму"
 const VOID_REALITY := preload("res://core/realities/void.tres")
-const PIXEL_FONT := preload("res://assets/fonts/nelvar_pixel.fnt")
 const BACKDROP_SHADER := preload("res://ui/run_summary/summary_backdrop.gdshader")
 const HOVER_SOUND := preload("res://assets/audio/sfx/ui_hover.wav")
 const CLICK_SOUND := preload("res://assets/audio/sfx/ui_click.wav")
@@ -236,7 +235,7 @@ func _build_top() -> void:
 	_title.text = VICTORY_TITLE if won else DEFEAT_TITLE
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title.add_theme_font_size_override("font_size", TITLE_SIZE)
-	_set_reality_font(_title, _reality)
+	_set_reality_color(_title, _reality)
 	column.add_child(_title)
 
 	_time = Label.new()
@@ -314,7 +313,7 @@ func _add_stop(look: NelvarRouteShard.Look, reality: NelvarMenuElement, fallback
 	var name_label := Label.new()
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	# The realities' fonts and the plain one differ in height: the row keeps one line.
+	# The row keeps one line's height whatever the font.
 	name_label.custom_minimum_size.y = NAME_HEIGHT
 	name_label.add_theme_font_size_override("font_size", TEXT_SIZE)
 	if look == NelvarRouteShard.Look.UNKNOWN:
@@ -325,7 +324,7 @@ func _add_stop(look: NelvarRouteShard.Look, reality: NelvarMenuElement, fallback
 		name_label.add_theme_color_override("font_color", reality.accent.darkened(0.55))
 	else:
 		name_label.text = reality.title if reality != null else fallback
-		_set_reality_font(name_label, reality)
+		_set_reality_color(name_label, reality)
 	stop.add_child(name_label)
 
 	if visit_index < 0:
@@ -460,21 +459,12 @@ func _build_card() -> void:
 
 # --- Look --------------------------------------------------------------------------
 
-## The reality's own pixel font (its colours baked in); the Void has none: the plain pixel
-## font in its colour.
-func _set_reality_font(label: Label, reality: NelvarMenuElement) -> void:
-	if reality != null and reality.font != null:
-		label.add_theme_font_override("font", reality.font)
-		if reality.text_material != null:
-			label.material = reality.text_material
-		label.add_theme_color_override("font_color", Color.WHITE)
-	else:
-		label.add_theme_font_override("font", PIXEL_FONT)
-		label.add_theme_color_override("font_color", reality.accent if reality != null else Color.WHITE)
+## The plain pixel font in the reality's colour (white with no reality).
+func _set_reality_color(label: Label, reality: NelvarMenuElement) -> void:
+	label.add_theme_color_override("font_color", reality.accent if reality != null else Color.WHITE)
 
 
-## As in the pause menu: the theme's button plate, lit in the accent when focused, and the
-## ending reality's font.
+## As in the pause menu: the theme's button plate, lit in the accent when focused.
 func _style_buttons() -> void:
 	_idle_style = again_button.get_theme_stylebox("normal")
 	var hover: StyleBox = again_button.get_theme_stylebox("hover").duplicate()
@@ -485,10 +475,7 @@ func _style_buttons() -> void:
 	if pressed is StyleBoxTexture:
 		(pressed as StyleBoxTexture).modulate_color = _accent.darkened(0.2)
 	_pressed_style = pressed
-	var font: Font = _reality.font if _reality != null else null
 	for button in [menu_button, again_button]:
-		if font != null:
-			button.add_theme_font_override("font", font)
 		button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 		button.add_theme_stylebox_override("pressed", _pressed_style)
 		button.add_theme_stylebox_override("hover_pressed", _pressed_style)

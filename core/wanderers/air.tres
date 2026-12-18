@@ -14,7 +14,7 @@ script = ExtResource("2")
 id = &"weightless"
 title = "Невесомость"
 icon = ExtResource("8")
-description = "Падения не ранят: сорвавшись в пропасть, воду или лаву, вы возвращаетесь на твёрдую землю без потери здоровья."
+description = "Падения не ранят: сорвавшись в пропасть, воду или лаву, ты возвращаешься на твёрдую землю без потери здоровья."
 
 [sub_resource type="Resource" id="Ability_primary"]
 script = ExtResource("2")
@@ -23,7 +23,7 @@ title = "Снаряд ветра"
 action = &"attack_primary"
 key = "ЛКМ"
 icon = ExtResource("4")
-description = "Стреляет сгустком ветра в сторону курсора — 170% урона. Зажмите, чтобы стрелять без остановки."
+description = "Стреляет сгустком ветра в сторону курсора — 170% урона. Зажми, чтобы стрелять без остановки."
 
 [sub_resource type="Resource" id="Ability_wave"]
 script = ExtResource("2")
@@ -41,7 +41,7 @@ title = "Полёт"
 action = &"speed_boost"
 key = "Shift"
 icon = ExtResource("6")
-description = "Ускоряется в полтора раза на 3 секунды и поднимается в воздух — пока длится ускорение, враги не могут вас задеть."
+description = "Ускоряется в полтора раза на 3 секунды и поднимается в воздух — пока длится ускорение, враги не могут тебя задеть."
 
 [sub_resource type="Resource" id="Ability_compression"]
 script = ExtResource("2")

@@ -23,7 +23,7 @@ title = "Молот"
 action = &"attack_primary"
 key = "ЛКМ"
 icon = ExtResource("4")
-description = "Тяжёлый удар сцепленными кулаками перед собой — 600% урона. Оглушает врагов. Зажмите, чтобы бить без остановки."
+description = "Тяжёлый удар сцепленными кулаками перед собой — 600% урона. Оглушает врагов. Зажми, чтобы бить без остановки."
 
 [sub_resource type="Resource" id="Ability_spikes"]
 script = ExtResource("2")
@@ -50,7 +50,7 @@ title = "Частокол"
 action = &"special_compression"
 key = "R"
 icon = ExtResource("7")
-description = "Вы встаёте в стойку, и под каждым врагом вокруг вырывается огромный шип — 1500% урона. В стойке вы уязвимы."
+description = "Ты встаёшь в стойку, и под каждым врагом вокруг вырывается огромный шип — 1500% урона. В стойке ты уязвим."
 
 [resource]
 script = ExtResource("1")

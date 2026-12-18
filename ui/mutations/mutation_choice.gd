@@ -12,10 +12,20 @@ const TILE_FONT_SIZE := 33
 const CARD_SIDE := 99.0
 const SHORTCUTS := [KEY_1, KEY_2, KEY_3]
 const KEYPAD_SHORTCUTS := [KEY_KP_1, KEY_KP_2, KEY_KP_3]
+## The cards come up in the middle of the screen, where the Wanderer and the cursor are,
+## and the fight's clicks (the left button is the attack) would land on them: a click in
+## this long after the choice opens chooses nothing, nor does a button held down since
+## before it opened, until it is let go. The cards fade in over the same time.
+const CLICK_GUARD_MS := 500
+const GUARDED_BUTTONS := [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]
 
 var _director: NelvarMutationDirector
 var _buttons: Array[Button] = []
 var _descriptions: Array[Control] = []
+var _opened_ms := 0
+## Mouse buttons held since before the choice opened, not let go yet.
+var _held: Array[int] = []
+var _fade: Tween
 
 @onready var _cards: HBoxContainer = %Cards
 @onready var _details: MarginContainer = %Details
@@ -32,6 +42,10 @@ func _input(event: InputEvent) -> void:
 
 	var mutate := event.is_action_pressed("mutate")
 	if visible:
+		var click := event as InputEventMouseButton
+		if click != null and _guarded(click):
+			get_viewport().set_input_as_handled()
+			return
 		if mutate or event.is_action_pressed("ui_cancel"):
 			get_viewport().set_input_as_handled()
 			_close()
@@ -65,9 +79,34 @@ func _open() -> void:
 		_add_card(offers[index], index)
 
 	get_tree().paused = true
+	_opened_ms = Time.get_ticks_msec()
+	_held.clear()
+	for button: int in GUARDED_BUTTONS:
+		if Input.is_mouse_button_pressed(button):
+			_held.append(button)
 	show()
+	_fade_in()
 	_buttons[0].grab_focus()
 	_show_description(0)
+
+
+## Whether `click` is kept from the cards (CLICK_GUARD_MS).
+func _guarded(click: InputEventMouseButton) -> bool:
+	if _held.has(click.button_index):
+		if not click.pressed:
+			_held.erase(click.button_index)
+		return true
+	return click.pressed and Time.get_ticks_msec() - _opened_ms < CLICK_GUARD_MS
+
+
+## The cards fade in while clicks are kept from them: until they are fully there, a click
+## does nothing, and the look says so.
+func _fade_in() -> void:
+	if _fade != null:
+		_fade.kill()
+	_cards.modulate.a = 0.0
+	_fade = create_tween().set_ignore_time_scale(true)
+	_fade.tween_property(_cards, "modulate:a", 1.0, CLICK_GUARD_MS / 1000.0)
 
 
 func _close() -> void:

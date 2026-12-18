@@ -9,7 +9,7 @@ extends CanvasLayer
 ## Esc during that fade opens the pause again.
 ##
 ## Styled after the scene's reality (`reality`): its accent on the rule and
-## on the highlighted button, its font on the header and the buttons. The
+## on the highlighted button; the text is in the theme's plain pixel font. The
 ## buttons sound and light up like the main menu's (the mouse takes focus).
 ## «В главное меню» and «Выйти из игры» ask once more, since the run is
 ## lost: the first press turns the button into a question, the second one
@@ -217,7 +217,7 @@ func _on_window_focus_changed(focused: bool) -> void:
 
 # --- Look ------------------------------------------------------------------
 
-## The reality's accent and font on the dialog, as in the main menu.
+## The reality's accent on the dialog, as in the main menu.
 func _apply_reality() -> void:
 	var accent := reality.accent if reality != null else Color.WHITE
 	settings_panel.accent = accent
@@ -229,16 +229,10 @@ func _apply_reality() -> void:
 	var pressed := resume_button.get_theme_stylebox("pressed").duplicate() as StyleBoxTexture
 	pressed.modulate_color = accent.darkened(0.2)
 	_pressed_style = pressed
-	var font: Font = reality.font if reality != null else null
-	if font != null:
-		header.add_theme_font_override("font", font)
-		header.material = reality.text_material
 	header.add_theme_color_override("font_color", Color.WHITE)
 	header.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
 	var widest := 0.0
 	for button in _dialog_buttons():
-		if font != null:
-			button.add_theme_font_override("font", font)
 		# The highlight below is drawn for mouse and keyboard alike.
 		button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 		button.add_theme_stylebox_override("pressed", _pressed_style)

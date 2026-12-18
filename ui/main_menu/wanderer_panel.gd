@@ -7,7 +7,7 @@ extends NelvarMorphPanel
 ##
 ## Left, one slot per reality in the menu's order — a reality with no Wanderer yet is an
 ## empty dim frame. In the middle the chosen Wanderer itself, turning to the cursor. Right,
-## its card: the name in its reality's lettering over the style of play in a line or two,
+## its card: the name in its reality's colour over the style of play in a line or two,
 ## health, armour and speed in numbers (read from the Wanderer's scene, never written
 ## twice), its passive (if it has one) set apart from its four abilities — pointed at or
 ## focused, an ability's description shows in the hint frame.
@@ -52,8 +52,8 @@ var chosen := StringName()
 
 ## Wanderer id -> its slot.
 var _slots: Dictionary = {}
-## Slot -> the label drawing its name (a label of its own, so a reality's text material
-## does not touch the frame).
+## Slot -> the label drawing its name (a label of its own, so the text can slide one art
+## pixel without moving the frame).
 var _slot_labels: Dictionary = {}
 ## Per reality: the slot's frame when chosen, as the menu's highlighted buttons.
 var _chosen_styles: Dictionary = {}
@@ -182,12 +182,10 @@ func _make_slot(reality: NelvarMenuElement, group: ButtonGroup) -> Button:
 	slot.add_theme_font_size_override("font_size", SLOT_FONT_SIZE)
 	var id := NelvarWanderers.of_reality(reality.id)
 	var label := Label.new()
-	label.add_theme_font_override("font", reality.font)
 	label.add_theme_font_size_override("font_size", SLOT_FONT_SIZE)
 	label.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.material = reality.text_material
 	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	label.offset_left = TEXT_INSET
 	slot.add_child(label)
@@ -263,10 +261,8 @@ func _make_passive_rule() -> ColorRect:
 func _show_card(info: NelvarWandererInfo) -> void:
 	var reality := info.reality
 	name_label.text = info.title
-	name_label.add_theme_font_override("font", reality.font)
-	name_label.add_theme_color_override("font_color", Color.WHITE)
+	name_label.add_theme_color_override("font_color", reality.accent)
 	name_label.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
-	name_label.material = reality.text_material
 	style_label.text = info.style
 	var values := stats_of(info.id)
 	_stat_values[0].text = "%d" % roundi(values.x)

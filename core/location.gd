@@ -35,7 +35,7 @@ const ZOOM_STEP := 1.15
 ## Below FULL the reality holds while the mini-boss lives (NelvarRejection.BOSS_CAP).
 const BOSS_CAP := NelvarRejection.BOSS_CAP
 ## The meter's first line and the mini-boss's (objectives()).
-const OBJECTIVE_REJECTION := "Отторжение до 100%"
+const OBJECTIVE_REJECTION := "Достигнуть Отторжения"
 const OBJECTIVE_BOSS := "Убить мини-босса"
 const OBJECTIVE_BOSS_NAMED := "Убить %s"
 

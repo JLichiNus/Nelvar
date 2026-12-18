@@ -55,8 +55,8 @@ var _accent_tween: Tween
 var _particle_tween: Tween
 var _button_elements: Dictionary = {}
 var _button_tweens: Dictionary = {}
-## Button -> Label drawing its text (separate node so a reality can put a shader
-## on the text alone, without touching the button frame).
+## Button -> Label drawing its text (a separate node, so the text can slide one art
+## pixel without moving the button frame).
 var _button_labels: Dictionary = {}
 ## Per reality: highlighted and pressed button styles tinted with its accent.
 var _highlight_styles: Dictionary = {}
@@ -123,7 +123,7 @@ func _ready() -> void:
 		pressed.modulate_color = element.accent.darkened(0.2)
 		_pressed_styles[element] = pressed
 	for button: Button in _button_elements:
-		_button_labels[button] = _make_button_label(button, _button_elements[button])
+		_button_labels[button] = _make_button_label(button)
 		# The highlight below is drawn for mouse and keyboard alike.
 		button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 		_set_button_highlight(button, false)
@@ -330,18 +330,17 @@ func _set_button_highlight(button: Button, highlighted: bool) -> void:
 	label.offset_left = TEXT_INSET + (TEXT_SLIDE if highlighted else 0.0)
 
 
-## Moves the button's text into a Label in the reality's stylized pixel font,
-## with the reality's optional text material (e.g. wind for air).
-func _make_button_label(button: Button, element: NelvarMenuElement) -> Label:
+## Moves the button's text into a Label of its own, so the highlighted text can slide
+## without moving the frame. The plain pixel font of the theme, as everywhere: the
+## buttons are read, not admired.
+func _make_button_label(button: Button) -> Label:
 	var label := Label.new()
 	label.text = button.text
-	label.add_theme_font_override("font", element.font)
 	label.add_theme_font_size_override("font_size", button.get_theme_font_size("font_size"))
-	# The stylized fonts have their own outline; no extra shadow.
+	# Like the theme's buttons: no shadow under the text.
 	label.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.material = element.text_material
 	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	label.offset_left = TEXT_INSET
 	button.text = ""

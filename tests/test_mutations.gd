@@ -273,13 +273,22 @@ func _check_hud() -> void:
 	_check(toasts.get_child_count() == 1, "No notice when the mutation ripened")
 	_check(player.get_children().any(func(c: Node) -> bool: return c is NelvarMutationBurst),
 		"No burst around the player when the mutation ripened")
+	var warning: Control = hud.get_node("Warning")
+	await process_frame
+	_check(warning.call("strength") > 0.0, "The screen edges do not warn of the ripened mutation")
 	_press_action(&"mutate")
 	await process_frame
 	var choice: Control = hud.get_node("Choice")
 	_check(choice.visible and paused, "E did not open the paused choice")
+	await process_frame
+	_check(not warning.visible, "The mutation warning stays over the paused choice")
 	_check(choice.call("shown_card") == 0, "The choice opens without the first card's description")
 	var cards: Node = choice.get_node("%Cards")
 	_check(cards.get_child_count() > 1, "HUD test: the choice offers a single card")
+	# A click right after it opens (the fight's attack, landing mid-screen) chooses nothing.
+	_click(cards.get_child(0).get_child(0))
+	await process_frame
+	_check(choice.visible and director.has_pending(), "A click right after the choice opened chose a card")
 	if cards.get_child_count() > 1:
 		var second: Button = cards.get_child(1).get_child(0)
 		second.mouse_entered.emit()
@@ -288,6 +297,7 @@ func _check_hud() -> void:
 	await process_frame
 	_check(not choice.visible and not paused, "Choosing did not close the panel and unpause")
 	_check(director.mutation_count == 1 and not director.has_pending(), "Key 2 did not choose")
+	_check(not warning.visible, "The mutation warning stays after the choice")
 	# The "ripened" notice gives way to the one about the chosen mutation.
 	_check(toasts.get_child_count() == 1, "No notice after the mutation, or the ripened one stays")
 	_check(hud.get_node("Flash").visible, "The screen edges do not flare on a mutation")
@@ -543,6 +553,25 @@ func _press_action(action: StringName) -> void:
 	event.action = action
 	event.pressed = true
 	root.push_input(event)
+
+
+## A left click, pressed and let go, in the middle of `target`.
+func _click(target: Control) -> void:
+	# Events come in window pixels: the stretched UI is scaled to the (headless) window.
+	var at := root.get_final_transform() * target.get_global_rect().get_center()
+	var motion := InputEventMouseMotion.new()
+	motion.position = at
+	motion.global_position = at
+	Input.parse_input_event(motion)
+	for pressed: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
+		event.pressed = pressed
+		event.position = at
+		event.global_position = at
+		Input.parse_input_event(event)
+	Input.flush_buffered_events()
 
 
 func _press_key(keycode: Key) -> void:

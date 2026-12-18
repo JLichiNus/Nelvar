@@ -6,6 +6,7 @@ const MutationText := preload("res://ui/mutations/mutation_text.gd")
 const AdaptationWidget := preload("res://ui/mutations/adaptation_widget.gd")
 const MutationChoice := preload("res://ui/mutations/mutation_choice.gd")
 const MutationFlash := preload("res://ui/mutations/mutation_flash.gd")
+const MutationWarning := preload("res://ui/mutations/mutation_warning.gd")
 const MAX_TOASTS := 3
 const TOAST_DURATION := 4.5
 const TOAST_FADE := 0.6
@@ -22,6 +23,8 @@ const TOASTS_UNDER_BAR := 12.0
 var _ripe_toast: PanelContainer
 ## A boss's bar at the top centre the toasts keep under (follow_boss_bar()); null if none.
 var _boss_bar: Control
+## The screen edges beating turquoise while a mutation waits to be chosen.
+var _warning: MutationWarning
 
 @onready var _flash: MutationFlash = $Flash
 @onready var _adaptation: AdaptationWidget = $Adaptation
@@ -44,6 +47,12 @@ func _ready() -> void:
 		_choice.set_process_input(false)
 		return
 
+	_warning = MutationWarning.new()
+	_warning.name = "Warning"
+	add_child(_warning)
+	# Under the flare and everything else of the HUD.
+	move_child(_warning, _flash.get_index())
+	_warning.bind(director)
 	_adaptation.bind(director)
 	_choice.bind(director)
 	_strip.call("bind", director)
@@ -61,8 +70,9 @@ func _celebrate(_mutation: NelvarMutation, _stage: int, holder: int, intercepted
 	_flash.play(color, 1.0, 2 if intercepted else 1)
 
 
-# The player's mutation ripened: a softer flare and a notice, so the choice
-# is not missed and left to be seized.
+# The player's mutation ripened: a burst around the player and a notice; the screen
+# edges beat turquoise until it is chosen (MutationWarning), so the choice is not
+# missed and left to be seized.
 func _on_pending_changed(pending: bool, director: NelvarMutationDirector) -> void:
 	if not pending:
 		if is_instance_valid(_ripe_toast):
@@ -71,7 +81,6 @@ func _on_pending_changed(pending: bool, director: NelvarMutationDirector) -> voi
 	var color := NelvarMutation.version_color(director.player_version)
 	if is_instance_valid(player):
 		NelvarMutationBurst.spawn(player, color, false)
-	_flash.play(color, 0.6)
 	var key := NelvarInputLabels.key_name(&"mutate", "mutate")
 	var rows := _add_toast([MutationText.line("Мутация созрела — %s, чтобы выбрать" % key, color)])
 	_ripe_toast = rows.get_parent() as PanelContainer

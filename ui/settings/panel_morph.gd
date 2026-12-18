@@ -233,22 +233,19 @@ func _copy_title_style() -> void:
 		_title.text = button_label.text
 		_title.add_theme_font_override("font", button_label.get_theme_font("font"))
 		_title.add_theme_font_size_override("font_size", button_label.get_theme_font_size("font_size"))
-		_title.material = button_label.material
 	else:
 		_title.text = button.text
 		_title.add_theme_font_override("font", button.get_theme_font("font"))
 		_title.add_theme_font_size_override("font_size", button.get_theme_font_size("font_size"))
 	_title.add_theme_color_override("font_color", Color.WHITE)
 	_title.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
-	# The header wears the button's lettering (the main menu's stylized ice
-	# font, the pause menu's plain one), so the flying text lands on an exact
-	# copy of itself and is swapped for it with no change of font.
+	# The header wears the button's lettering, so the flying text lands on an
+	# exact copy of itself and is swapped for it with no change of font.
 	var header := panel.header
 	header.add_theme_font_override("font", _title.get_theme_font("font"))
 	header.add_theme_font_size_override("font_size", _title.get_theme_font_size("font_size"))
 	header.add_theme_color_override("font_color", Color.WHITE)
 	header.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
-	header.material = _title.material
 
 
 ## Hides the button without moving it out of its container. self_modulate:
