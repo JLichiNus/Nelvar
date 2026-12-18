@@ -84,6 +84,8 @@ extends Resource
 ## Линька (GDD §3.6): an empty stone husk in a drift of cooled ash on the rim, its circle on
 ## the ground before it (on screen: below) this far out from the husk's foot. At least this far
 ## from the start and from where the Fire Giant lies (nearer only when nothing fits).
+## Share of maps that get a Линька at all (about one in six).
+@export_range(0.0, 1.0) var shed_chance: float = 0.175
 @export var shed_start_distance: float = 1200.0
 @export var shed_lair_distance: float = 800.0
 @export var shed_out: float = 70.0

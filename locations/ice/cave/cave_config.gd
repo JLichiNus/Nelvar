@@ -106,6 +106,8 @@ extends Resource
 ## Линька (GDD §3.6): a hide frozen into an ice flow at the foot of a south face, its circle
 ## on the floor before it this far out from the face. At least this far from the start and
 ## from where the Frozen Beast lands (nearer only when nothing fits).
+## Share of maps that get a Линька at all (about one in six).
+@export_range(0.0, 1.0) var shed_chance: float = 0.175
 @export var shed_start_distance: float = 1200.0
 @export var shed_lair_distance: float = 800.0
 @export var shed_out: float = 84.0

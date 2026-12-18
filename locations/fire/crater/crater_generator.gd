@@ -40,8 +40,10 @@ func generate(config: NelvarCraterConfig, world_seed: int) -> NelvarCraterData:
 	_crystals(_rng("crystals"))
 	_snags(_rng("snags"))
 	_plants(_rng("plants"))
-	# Last, so the layout before it stays as it was: it clears the few things in its way.
-	_shed(_rng("shed"))
+	# Last, so the layout before it stays as it was: it clears the few things in its way. On
+	# about one map in six (shed_chance), rolled on a stream of its own.
+	if _rng("shed_chance").randf() < _config.shed_chance:
+		_shed(_rng("shed"))
 	_data.finish()
 	for i in _data.floes.size():
 		_data.floes[i].id = i

@@ -37,8 +37,10 @@ func generate(config: NelvarThicketConfig, world_seed: int) -> NelvarThicketData
 	_sleeper_mushrooms(_rng("mushrooms"))
 	_data.index_hazards()
 	_things(_rng("things"))
-	# Last, so the layout before it stays as it was: it clears the few things in its way.
-	_shed(_rng("shed"))
+	# Last, so the layout before it stays as it was: it clears the few things in its way. On
+	# about one map in six (shed_chance), rolled on a stream of its own.
+	if _rng("shed_chance").randf() < _config.shed_chance:
+		_shed(_rng("shed"))
 	_data.finish()
 	var result := _data
 	_data = null

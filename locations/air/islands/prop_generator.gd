@@ -33,6 +33,8 @@ func generate(world: NelvarWorldData, forest: NelvarForestData,
 ## Линька (GDD §3.6): at least this far from the start and from the Sky Jelly's clearing
 ## (3/4 and then half of it when nothing fits); its circle; the cast skin's half width and
 ## height (it lies north of its front edge) and the gap between it and the circle.
+## Share of maps that get a Линька at all (about one in six).
+const SHED_CHANCE := 0.175
 const SHED_START := 1200.0
 const SHED_LAIR := 800.0
 const SHED_RADIUS := 40.0
@@ -46,8 +48,13 @@ const SHED_TRIES := 48
 ## away from the start and the Sky Jelly's clearing. Islands other than the start's and the
 ## lair's first. Runs after the props and draws from its own stream: the layout before it
 ## stays as it was. Every island is reached on foot over the bridges. None fits (rarely): no
-## Линька.
-static func place_shed(world: NelvarWorldData, forest: NelvarForestData, props: NelvarPropData) -> void:
+## Линька. Only on about one map in six (`chance`), rolled on a stream of its own.
+static func place_shed(world: NelvarWorldData, forest: NelvarForestData, props: NelvarPropData,
+		chance: float = SHED_CHANCE) -> void:
+	var roll := RandomNumberGenerator.new()
+	roll.seed = ("%d:shed_chance" % world.world_seed).hash()
+	if roll.randf() >= chance:
+		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = ("%d:shed" % world.world_seed).hash()
 	var lair := world.jelly_lair

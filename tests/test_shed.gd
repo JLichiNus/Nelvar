@@ -4,7 +4,7 @@ extends "res://tests/support/nelvar_test.gd"
 ## taken costs exactly half the maximum health and gives no adaptation; at half health or
 ## less, or a second time, nothing opens; Esc pays nothing. Each of the four maps (forest,
 ## islands, volcano, cave) puts one far from the start and the lair, reached on foot, with
-## nothing solid in its circle.
+## nothing solid in its circle; on about one map in six (shed_chance).
 ## Run: godot --headless --path . --script tests/test_shed.gd -- --seeds=3
 
 const PLAYER_SCENE := preload("res://player/player.tscn")
@@ -25,6 +25,7 @@ func _run() -> void:
 	_check_islands(seeds)
 	_check_crater(seeds)
 	_check_cave(seeds)
+	_check_chance()
 	_finish("%d checks; Линька sheds one stage, costs half the health, opens once, and every map places it" % _checks)
 
 
@@ -126,6 +127,7 @@ func _put_shed(player: NelvarPlayer) -> NelvarShed:
 
 func _check_thicket(count: int) -> void:
 	var config := NelvarThicketConfig.new()
+	config.shed_chance = 1.0
 	var generator := NelvarThicketGenerator.new()
 	var placed := 0
 	var wrong: Array[String] = []
@@ -159,7 +161,7 @@ func _check_islands(count: int) -> void:
 			continue
 		var forest := NelvarForestGenerator.new().generate(world, forest_config)
 		var props := NelvarPropGenerator.new().generate(world, forest, forest_config, prop_config)
-		NelvarPropGenerator.place_shed(world, forest, props)
+		NelvarPropGenerator.place_shed(world, forest, props, 1.0)
 		var shed := world.shed
 		if shed == null:
 			continue
@@ -179,6 +181,7 @@ func _check_islands(count: int) -> void:
 ## from the lava and the edge, out of the lair, nothing solid in its circle nor on the husk.
 func _check_crater(count: int) -> void:
 	var config := NelvarCraterConfig.new()
+	config.shed_chance = 1.0
 	var generator := NelvarCraterGenerator.new()
 	var placed := 0
 	var wrong: Array[String] = []
@@ -204,6 +207,7 @@ func _check_crater(count: int) -> void:
 ## nothing solid in it.
 func _check_cave(count: int) -> void:
 	var config := NelvarCaveConfig.new()
+	config.shed_chance = 1.0
 	var generator := NelvarCaveGenerator.new()
 	var placed := 0
 	var wrong: Array[String] = []
@@ -249,6 +253,19 @@ func _cave_walked_to(data: NelvarCaveData, target: Vector2) -> bool:
 			seen[next] = true
 			queue.append(next)
 	return false
+
+
+## Линька is on 15–20% of the maps, the same on all four: never where the chance is 0 (the
+## placement checks above set it to 1).
+func _check_chance() -> void:
+	var config := NelvarCraterConfig.new()
+	var chances: Array[float] = [config.shed_chance, NelvarThicketConfig.new().shed_chance,
+		NelvarCaveConfig.new().shed_chance, NelvarPropGenerator.SHED_CHANCE]
+	_check(chances.all(func(chance: float) -> bool: return is_equal_approx(chance, chances[0]))
+		and chances[0] >= 0.15 and chances[0] <= 0.2, "Линька's chances are not 15–20%% on every map: %s" % [chances])
+	config.shed_chance = 0.0
+	var data := NelvarCraterGenerator.new().generate(config, 20261127)
+	_check(data != null and data.shed == null, "Линька came with a chance of 0")
 
 
 func _frames(count: int) -> void:

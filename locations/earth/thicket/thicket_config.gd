@@ -104,6 +104,8 @@ extends Resource
 ## Линька (GDD §3.6): a cicada's cast skin on the bark of an inner giant, its circle on the
 ## ground before it this far out from the bark. At least this far from the start and from
 ## the lair's spots (nearer only when nothing fits).
+## Share of maps that get a Линька at all (about one in six).
+@export_range(0.0, 1.0) var shed_chance: float = 0.175
 @export var shed_start_distance: float = 1200.0
 @export var shed_lair_distance: float = 800.0
 @export var shed_out: float = 60.0
