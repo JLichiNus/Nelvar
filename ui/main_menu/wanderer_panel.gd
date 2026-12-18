@@ -308,6 +308,9 @@ func _preview(id: StringName) -> NelvarWandererBody:
 		part.visible = part == body
 		pivot.add_child(part)
 	player.free()
+	# The stage draws its own shadow under every Wanderer.
+	if body is NelvarSheetBody:
+		body.hide_baked_shadow()
 	body.visible = false
 	_previews[id] = body
 	return body
@@ -323,15 +326,21 @@ func _place_pivot() -> void:
 	pivot.position = Vector2(stage.size.x / 2.0, stage.size.y * FEET).snappedf(ART_PIXEL)
 
 
+## A pixel ellipse, one image pixel per texel of the Wanderer, its edges on the same
+## grid as the body's sprites (centred, even sizes).
 func _add_shadow() -> void:
-	var points := PackedVector2Array()
-	for i in 16:
-		var angle := TAU * i / 16.0
-		# The bodies are drawn at 3x in their scenes.
-		points.append(Vector2(cos(angle) * SHADOW_RADIUS.x, sin(angle) * SHADOW_RADIUS.y) * 3.0)
-	var shadow := Polygon2D.new()
-	shadow.polygon = points
-	shadow.color = SHADOW_COLOR
+	var size := Vector2i(SHADOW_RADIUS * 2.0)
+	var image := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
+	for y in size.y:
+		for x in size.x:
+			var cell := (Vector2(x, y) + Vector2(0.5, 0.5) - SHADOW_RADIUS) / SHADOW_RADIUS
+			if cell.length_squared() <= 1.0:
+				image.set_pixel(x, y, SHADOW_COLOR)
+	var shadow := Sprite2D.new()
+	shadow.texture = ImageTexture.create_from_image(image)
+	shadow.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	# The bodies are drawn at 3x in their scenes.
+	shadow.scale = Vector2(3.0, 3.0)
 	pivot.add_child(shadow)
 
 
