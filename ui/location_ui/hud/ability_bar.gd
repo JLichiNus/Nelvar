@@ -2,7 +2,7 @@ class_name NelvarAbilityBar
 extends Control
 ## The player's four abilities as squares in a row, boxed like every HUD widget
 ## (NelvarHudStyle: dark edge, white frame, glass), each with
-## its key under it (NelvarInputLabels, as on the Wanderer choice's NelvarAbilitySlot).
+## its key over it (NelvarInputLabels).
 ## An ability on cooldown darkens and shows the whole seconds left in the
 ## middle; one in use (flight in the air) is dark without a number.
 
@@ -34,10 +34,9 @@ const ICON_SIZE := 24.0 * ICON_SCALE
 const SQUARE := ICON_SIZE + ART_PIXEL * 4.0
 const GAP := 12.0
 const FONT_SIZE := NelvarHudStyle.BIG
-## The key under a square: 2x the 11 px bitmap font, as on NelvarAbilitySlot.
+## The key over a square: 2x the 11 px bitmap font, as on NelvarAbilitySlot.
 const KEY_FONT_SIZE := NelvarHudStyle.SMALL
-const KEY_GAP := 6.0
-## The key row's height under the squares (KEY_GAP and the 2x font's line).
+## The key row's height over the squares (the 2x font's line and the gap to the squares).
 const KEY_ROW := 24.0
 const KEY_COLOR := Color(0.78, 0.78, 0.78)
 
@@ -97,7 +96,7 @@ func _state(ability: StringName) -> int:
 func _draw() -> void:
 	var font := get_theme_font("font", "Label")
 	for i in _abilities.size():
-		var rect := Rect2(Vector2((SQUARE + GAP) * i, 0.0), Vector2(SQUARE, SQUARE))
+		var rect := Rect2(Vector2((SQUARE + GAP) * i, KEY_ROW), Vector2(SQUARE, SQUARE))
 		NelvarHudStyle.draw_box(self, rect, frame_color, back_color)
 		var state := _shown[i]
 		var icon_rect := rect.grow(-ART_PIXEL * 2.0)
@@ -114,10 +113,10 @@ func _draw() -> void:
 		_draw_key(font, rect, _keys[i])
 
 
-## The ability's key under its square, edged dark so it reads over snow and clouds.
+## The ability's key over its square, edged dark so it reads over snow and clouds.
 func _draw_key(font: Font, square: Rect2, key: String) -> void:
 	if key.is_empty():
 		return
-	var origin := Vector2(square.position.x, square.end.y + KEY_GAP + font.get_ascent(KEY_FONT_SIZE))
+	var origin := Vector2(square.position.x, font.get_ascent(KEY_FONT_SIZE))
 	NelvarHudStyle.draw_text(self, font, origin, key, KEY_FONT_SIZE, KEY_COLOR, HORIZONTAL_ALIGNMENT_CENTER,
 		SQUARE)

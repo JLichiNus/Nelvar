@@ -1,8 +1,8 @@
 class_name NelvarObjectives
 extends Control
 ## What is left to do to leave the map (GDD §7.1), a short list in the top right corner
-## (clear of the boss bar at the top centre; under the frames-per-second counter when that is
-## on), no header: a line per objective of the map (NelvarLocation.objectives(): the meter to
+## (clear of the boss bar at the top centre; the frames-per-second counter, when it is on, moves
+## under it: DisplayOverlay.place_counter()), no header: a line per objective of the map (NelvarLocation.objectives(): the meter to
 ## the full, the mini-boss's death). A done line gets its tick, is struck through and dims,
 ## after a short flash and a chime. Boxed like every HUD widget (NelvarHudStyle: dark edge,
 ## white frame) on a see-through glass, so it stays up through the titles and the rupture;
@@ -19,11 +19,11 @@ const PADDING := Vector2(18.0, 12.0)
 ## The box's side, and the gap between it and the text.
 const BOX := 12.0
 const BOX_GAP := 9.0
-## The list's distance from the screen's right and top edges; from the top with the
-## frames-per-second counter on (DisplayOverlay), under it.
+## The list's distance from the screen's right and top edges, and the frames-per-second
+## counter's under it.
 const RIGHT := 24.0
-const TOP := 24.0
-const TOP_UNDER_COUNTER := 48.0
+const TOP := 9.0
+const COUNTER_GAP := 6.0
 const BACK := Color(0.04, 0.05, 0.07, 0.62)
 const TEXT := Color(0.93, 0.92, 0.88)
 const DIM := Color(0.62, 0.62, 0.6, 0.8)
@@ -47,12 +47,11 @@ func bind(on_map: NelvarLocation) -> void:
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# Anchored to the bottom right corner.
+	# Anchored to the top right corner.
 	anchor_left = 1.0
 	anchor_right = 1.0
 	anchor_top = 0.0
 	anchor_bottom = 0.0
-	GameSettings.display_changed.connect(_measure)
 	_sound = AudioStreamPlayer.new()
 	_sound.stream = DONE_SOUND
 	_sound.bus = &"SFX"
@@ -65,6 +64,10 @@ func _ready() -> void:
 		map.rejection.capped.connect(flash.bind(&"mini_boss"))
 	lines = map.objectives()
 	_measure()
+
+
+func _exit_tree() -> void:
+	DisplayOverlay.place_counter()
 
 
 ## The map's objectives read again; a line just done flashes and chimes.
@@ -123,8 +126,9 @@ func _measure() -> void:
 		snappedf(LINE_HEIGHT * lines.size() + PADDING.y * 2.0, ART_PIXEL))
 	offset_right = -RIGHT
 	offset_left = offset_right - full.x
-	offset_top = TOP_UNDER_COUNTER if GameSettings.show_fps else TOP
+	offset_top = TOP
 	offset_bottom = offset_top + full.y
+	DisplayOverlay.place_counter(offset_bottom + COUNTER_GAP, RIGHT)
 	set_process(true)
 	queue_redraw()
 
