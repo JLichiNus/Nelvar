@@ -39,10 +39,10 @@ theme = ExtResource("4")
 script = ExtResource("2")
 
 [node name="Strip" type="GridContainer" parent="."]
-offset_left = 27.0
-offset_top = 27.0
-offset_right = 144.0
-offset_bottom = 81.0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 141.0
+offset_bottom = 78.0
 mouse_filter = 2
 theme = ExtResource("4")
 script = ExtResource("5")

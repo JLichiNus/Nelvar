@@ -26,7 +26,7 @@ const VIEW_CONTROLS := "Колесо — масштаб   ·   F3 — отлад
 const CONTROLS_SEPARATOR := "   ·   "
 
 ## Where the mutations' tiles start from the top, and their space under the info panel.
-const MUTATIONS_TOP := 27.0
+const MUTATIONS_TOP := 24.0
 const MUTATIONS_GAP := 12.0
 
 ## Seconds the message line takes to fade in and out.

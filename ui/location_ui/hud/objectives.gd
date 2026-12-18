@@ -19,10 +19,10 @@ const PADDING := Vector2(18.0, 12.0)
 ## The box's side, and the gap between it and the text.
 const BOX := 12.0
 const BOX_GAP := 9.0
-## The list's distance from the screen's right and top edges, and the frames-per-second
-## counter's under it.
+## The list's distance from the screen's right and top edges (one margin, as the health bar
+## and the adaptation keep from their corners), and the frames-per-second counter's under it.
 const RIGHT := 24.0
-const TOP := 9.0
+const TOP := RIGHT
 const COUNTER_GAP := 6.0
 const BACK := Color(0.04, 0.05, 0.07, 0.62)
 const TEXT := Color(0.93, 0.92, 0.88)
