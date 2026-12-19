@@ -1903,6 +1903,9 @@ godot --headless --path . --script tests/run_all.gd -- --only=void,cave --logs=/
 
 `--only` takes the tests' names without `test_`; `--logs` saves each test's full output;
 `--parallel=N` sets how many run at once (`--parallel=1`: one after another).
+Each test is started the way this Godot was: Godot run through the dynamic loader
+(`ld-linux-x86-64.so.2 --library-path ... godot`, e.g. a steam-run wrapper on NixOS) reports
+the loader as its executable, so `run_all.gd` repeats the loader's part of `/proc/self/cmdline`.
 In VS Code the same tests are in the Testing panel: install the local extension once with
 `python3 .vscode/nelvar-tests/pack.py` (it reads `TESTS` from `run_all.gd`), then reload the window.
 A long test is split into parts that run at once: `void` (its seeds, hazards and the boss) and

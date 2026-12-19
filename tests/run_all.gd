@@ -88,6 +88,7 @@ func _run() -> void:
 	if not logs.is_empty():
 		DirAccess.make_dir_recursive_absolute(logs)
 	var project := ProjectSettings.globalize_path("res://")
+	var godot := _godot_command()
 	var queue: Array[Array] = []
 	for entry: Array in TESTS:
 		if only.is_empty() or only.has(entry[0]) or only.has(_script(entry[0])):
@@ -99,10 +100,12 @@ func _run() -> void:
 	while not queue.is_empty() or not running.is_empty():
 		while running.size() < parallel and not queue.is_empty():
 			var entry: Array = queue.pop_front()
-			var arguments := PackedStringArray(["--headless", "--path", project,
+			var arguments := godot.slice(1)
+			arguments.append_array(["--headless", "--path", project,
 				"--script", "res://tests/test_%s.gd" % _script(entry[0]), "--"])
 			arguments.append_array(entry[1])
-			running.append(_start(entry[0], arguments, timeout if timeout > 0 else entry[2]))
+			running.append(_start(entry[0], godot[0], arguments,
+				timeout if timeout > 0 else entry[2]))
 		var read_any := false
 		for job: Dictionary in running.duplicate():
 			read_any = _poll(job) or read_any
@@ -119,11 +122,39 @@ func _run() -> void:
 	quit(0 if failed.is_empty() and not rows.is_empty() else 1)
 
 
-## Starts Godot with `arguments`, allowed `limit` seconds: the running test, for _poll().
-static func _start(test: String, arguments: PackedStringArray, limit: int) -> Dictionary:
+## The program that started this Godot and its arguments before Godot's own: [program,
+## arguments...]. Usually just the executable, but Godot run through the dynamic loader
+## (`ld-linux-x86-64.so.2 --library-path ... godot ...`, as steam-run setups on NixOS do)
+## reports the loader as its executable, so the loader's part of /proc/self/cmdline is
+## repeated: up to the first argument that is an existing file, Godot itself.
+static func _godot_command() -> PackedStringArray:
+	var executable := OS.get_executable_path()
+	if not executable.get_file().begins_with("ld-"):
+		return PackedStringArray([executable])
+	var file := FileAccess.open("/proc/self/cmdline", FileAccess.READ)
+	if file == null:
+		return PackedStringArray([executable])
+	# NUL-separated; get_string_from_utf8() would stop at the first NUL.
+	var parts := PackedStringArray()
+	var part := PackedByteArray()
+	for byte in file.get_buffer(1 << 20):
+		if byte == 0:
+			parts.append(part.get_string_from_utf8())
+			part.clear()
+		else:
+			part.append(byte)
+	for i in range(1, parts.size()):
+		if not parts[i].begins_with("-") and FileAccess.file_exists(parts[i]):
+			return parts.slice(0, i + 1)
+	return PackedStringArray([executable])
+
+
+## Starts `program` with `arguments`, allowed `limit` seconds: the running test, for _poll().
+static func _start(test: String, program: String, arguments: PackedStringArray,
+		limit: int) -> Dictionary:
 	var job := {test = test, pid = -1, streams = [], text = "", killed = "", code = -1,
 		done = false, begun = Time.get_ticks_msec(), limit = limit}
-	var pipes := OS.execute_with_pipe(OS.get_executable_path(), arguments, false)
+	var pipes := OS.execute_with_pipe(program, arguments, false)
 	if pipes.is_empty():
 		job.killed = "FAIL: could not start Godot"
 		job.done = true
