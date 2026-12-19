@@ -4,6 +4,10 @@ extends "res://tests/support/nelvar_test.gd"
 ## clamped or ignored, a file that does not parse is kept aside. The window's focus: the
 ## pause opens when it is lost, the background frame cap holds while it is away. The main
 ## menu's settings: a slider and a value row change their setting, Q/E switch categories.
+## Exact settings (the «Расширенные» category): kept past their step and between launches,
+## given back to the ordinary step by the ordinary setter or set_exact(false); their
+## ordinary row is locked and asks once before it takes the value back; the category's
+## switches and fields set them.
 ##
 ## The saving and loading runs on GameSettings instances of this test pointed at a file in
 ## the system's temp folder (GameSettings.path); the player's user://settings.cfg is
@@ -64,6 +68,7 @@ func _run() -> void:
 	_check_legacy()
 	_check_bad_values()
 	_check_broken_file()
+	_check_exact()
 	_script.persist = false
 	_script.path = _script.PATH
 	_remove_files()
@@ -79,7 +84,7 @@ func _run() -> void:
 	await _check_menu()
 	_check(FileAccess.get_md5(_script.PATH) == real_md5,
 		"The player's settings file %s changed" % _script.PATH)
-	_finish("%d settings checks; save/load, defaults, old and bad files, focus pause and frame cap, menu widgets." % _checks)
+	_finish("%d settings checks; save/load, defaults, old and bad files, exact values, focus pause and frame cap, menu widgets, «Расширенные»." % _checks)
 
 
 # --- Saving and loading -------------------------------------------------------------------
@@ -295,7 +300,134 @@ func _check_focus() -> void:
 	await process_frame
 
 
+## Exact values: no step, their own ranges, the flags saved and read; the ordinary setter
+## and set_exact(false) give the value back to the ordinary step.
+func _check_exact() -> void:
+	var settings := _launch("")
+	settings.set_exact_value(&"damage_vignette", 0.375)
+	settings.set_exact_value(&"brightness", 1.234)
+	settings.set_exact_value(&"max_fps", 144)
+	settings.set_exact_value(&"background_fps", 45)
+	settings.set_exact_value(&"Music", 0.3754)
+	var exact := {"damage_vignette": 0.375, "brightness": 1.234, "max_fps": 144,
+		"background_fps": 45}
+	for key: String in exact:
+		_check(settings.is_exact(StringName(key)) and _same(settings.get(key), exact[key]),
+			"Exact %s gave %s" % [key, settings.get(key)])
+	_check(settings.is_exact(&"Music") and _same(settings.volume(&"Music"), 0.375),
+		"An exact volume is not kept to 0.1%%: %s" % settings.volume(&"Music"))
+	_check(not settings.is_exact(&"Master"), "A volume not touched became exact")
+	_quit(settings)
+	settings = _launch(FileAccess.get_file_as_string(_file))
+	for key: String in exact:
+		_check(settings.is_exact(StringName(key)) and _same(settings.get(key), exact[key]),
+			"Exact %s came back as %s (exact: %s)" % [key, settings.get(key),
+			settings.is_exact(StringName(key))])
+	_check(settings.is_exact(&"Music") and _same(settings.volume(&"Music"), 0.375),
+		"The exact volume did not come back")
+
+	settings.set_damage_vignette(0.4)
+	_check(not settings.is_exact(&"damage_vignette") and _same(settings.damage_vignette, 0.4),
+		"The ordinary vignette setter did not take the value back")
+	var snapped := {"brightness": 1.25, "max_fps": 140, "background_fps": 30}
+	for key: String in snapped:
+		settings.set_exact(StringName(key), false)
+		_check(not settings.is_exact(StringName(key)) and _same(settings.get(key), snapped[key]),
+			"Turned ordinary, %s gave %s, not %s" % [key, settings.get(key), snapped[key]])
+	settings.set_exact(&"Music", false)
+	_check(_same(settings.volume(&"Music"), 0.38), "Turned ordinary, the music volume gave %s"
+		% settings.volume(&"Music"))
+
+	var ranges := [[&"max_fps", 3, 10], [&"max_fps", 9999, 500], [&"max_fps", 0, 0],
+		[&"background_fps", -5, 0], [&"background_fps", 1000, 240], [&"damage_vignette", 2.0, 1.0],
+		[&"brightness", 0.1, 0.5]]
+	for case: Array in ranges:
+		settings.set_exact_value(case[0], case[1])
+		_check(_same(settings.exact_value(case[0]), case[2]), "Exact %s %s gave %s, not %s"
+			% [case[0], case[1], settings.exact_value(case[0]), case[2]])
+	settings.set_exact(&"max_fps", false)
+	_check(settings.max_fps == 0 and not settings.is_exact(&"max_fps"),
+		"An exact «no cap» turned ordinary is not «no cap»")
+	_quit(settings)
+
+	# By hand: an exact flag keeps an odd value, without it the value snaps.
+	settings = _launch("[exact]
+brightness=true
+[display]
+brightness=1.234
+max_fps=17
+")
+	_check(settings.is_exact(&"brightness") and _same(settings.brightness, 1.234)
+		and settings.max_fps == 30 and not settings.is_exact(&"max_fps"),
+		"A hand-edited exact flag was not read: %s, %d" % [settings.brightness, settings.max_fps])
+	settings.set_exact(&"brightness", false)
+	_quit(settings)
+	_check(not _saved_file().has_section("exact"), "No exact setting left, the [exact] section stayed")
+
+
 # --- Main menu ----------------------------------------------------------------------------
+
+## «Расширенные», the last category: its switch makes a setting exact, a typed number lands,
+## the switch turned off snaps the value back. While SHOW_ADVANCED is off the category is
+## not listed (nor reached by Q/E), and its rows are checked without the menu.
+func _check_advanced_page(panel: Node) -> void:
+	var shown: bool = panel.SHOW_ADVANCED
+	var listed := false
+	for tab: Button in panel._tabs:
+		listed = listed or tab.text == "Расширенные"
+	_check(listed == shown and panel.advanced_tab.visible == shown
+		and panel._tabs.size() == panel._pages.size(),
+		"«Расширенные» listed: %s, should be: %s" % [listed, shown])
+	if shown:
+		var last: int = panel._tabs.size() - 1
+		panel.show_tab(last)
+		_check(panel._tabs[last].text == "Расширенные" and panel._pages[last].visible,
+			"The last category is not «Расширенные»")
+	else:
+		_check(not panel.advanced_page.is_visible_in_tree(), "The hidden «Расширенные» page shows")
+	# Untyped: the rows' script names the autoloads, which this --script compiles before.
+	var row: Node = null
+	var fps_row: Node = null
+	for candidate: Node in panel.exact_rows:
+		if candidate.key == &"damage_vignette":
+			row = candidate
+		elif candidate.key == &"max_fps":
+			fps_row = candidate
+	_check(row != null and fps_row != null and panel.exact_rows.size() == 7,
+		"«Расширенные» lacks its rows")
+	if row == null or fps_row == null:
+		return
+	_check(not row.slider.focus_mode and not row.field.editable, "A switched-off row can be edited")
+	row.toggle.button_pressed = true
+	_check(_settings.is_exact(&"damage_vignette") and row.field.editable,
+		"The switch did not make the vignette exact")
+	_check(panel.vignette_level.lock.locked, "The exact vignette did not lock its ordinary row")
+	row._take_text("42,5%")
+	_check(_same(_settings.damage_vignette, 0.425), "Typed 42,5%% gave %s" % _settings.damage_vignette)
+	row._take_text("abc")
+	_check(_same(_settings.damage_vignette, 0.425), "A word changed the vignette")
+	if shown:
+		row._take_text("42")
+		row.slider.grab_focus()
+		_key(KEY_RIGHT)
+		_check(_same(_settings.damage_vignette, 0.43), "A step of the fine bar gave %s"
+			% _settings.damage_vignette)
+		_check(panel.current_hint() == row.hint,
+			"The row's hint is not shown: %s" % panel.current_hint())
+	fps_row.toggle.button_pressed = true
+	fps_row._take_text("144 FPS")
+	_check(_settings.max_fps == 144, "Typed 144 FPS gave %d" % _settings.max_fps)
+	fps_row._take_text("")
+	_check(_settings.max_fps == 0, "An empty frame cap field is not «no cap»: %d" % _settings.max_fps)
+	fps_row.toggle.button_pressed = false
+	row.toggle.button_pressed = false
+	_check(not _settings.is_exact(&"damage_vignette") and _same(_settings.damage_vignette, 0.4)
+		and not panel.vignette_level.lock.locked,
+		"The switch turned off did not snap the vignette back: %s" % _settings.damage_vignette)
+	_settings.set_damage_vignette(0.7)
+	if shown:
+		panel.show_tab(0)
+
 
 func _key(keycode: Key) -> void:
 	for pressed in [true, false]:
@@ -342,6 +474,31 @@ func _check_menu() -> void:
 	_check(_settings.background_fps == 30, "The background frame row gave %d, not 30" % _settings.background_fps)
 	_settings.set_background_fps(10)
 	_check(panel.background_fps.index == 2, "The row did not follow a change made elsewhere")
+
+	# An exact setting locks its row: the first press warns, the second takes it back.
+	_settings.set_brightness(1.0)
+	_settings.set_exact_value(&"brightness", 1.234)
+	var lock: NelvarRowLock = panel.brightness.lock
+	_check(lock.locked and lock.text == "123.4%", "The exact brightness did not lock its row: %s %s"
+		% [lock.locked, lock.text])
+	panel.brightness.grab_focus()
+	_key(KEY_RIGHT)
+	_check(_settings.is_exact(&"brightness") and _same(_settings.brightness, 1.234) and lock.armed,
+		"The first press on a locked row changed it (or did not warn)")
+	_check(panel.current_hint() == panel.ARMED_HINT, "The warning is not in the hint: %s"
+		% panel.current_hint())
+	_key(KEY_RIGHT)
+	_check(not _settings.is_exact(&"brightness") and not lock.locked
+		and _same(_settings.brightness, 1.3),
+		"The second press did not take the value back and step: %s" % _settings.brightness)
+	_settings.set_exact_value(&"background_fps", 45)
+	_check(panel.background_fps.lock.locked and panel.background_fps.lock.text == "45 FPS",
+		"The exact background cap did not lock its row")
+	_settings.set_exact(&"background_fps", false)
+	_check(not panel.background_fps.lock.locked and _settings.background_fps == 30,
+		"Turned ordinary, the background row stayed locked")
+
+	_check_advanced_page(panel)
 
 	_settings.set_brightness(1.0)
 	_settings.set_max_fps(0)

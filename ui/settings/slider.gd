@@ -7,7 +7,8 @@ extends Control
 ## or drag on the bar, turn the mouse wheel over the row, or press left/right
 ## while it is focused; every way moves by whole `step`s. Emits
 ## `value_changed` only for the player's changes; `set_value_no_signal` shows
-## a value set elsewhere.
+## a value set elsewhere. While `lock` is locked (the value is set more exactly in the
+## «Расширенные» category) the row is grey and asks before it changes (NelvarRowLock).
 
 signal value_changed(value: float)
 
@@ -33,8 +34,11 @@ const PADDING := 6.0
 @export var min_text := ""
 @export var max_text := ""
 ## Column right of the bar for the value, the same for every slider so the
-## bars line up; wide enough for the longest text ("Без ограничения").
-const VALUE_WIDTH := 201.0
+## bars line up; wide enough for the longest text ("Без ограничения"). 0: no value
+## column (the «Расширенные» rows type the value in a field of their own).
+@export var value_width := 201.0
+## Decimals of a percent shown (0: whole percents).
+@export var decimals := 0
 ## Between the bar and its value.
 const VALUE_GAP := 15.0
 @export var text_color := Color(0.93, 0.9, 0.8)
@@ -43,6 +47,7 @@ const VALUE_GAP := 15.0
 @export var back_color := Color(0.05, 0.06, 0.08, 0.75)
 @export var fill_color := Color(0.64, 0.9, 1.0)
 
+var lock := NelvarRowLock.new(self)
 var _value := 1.0
 var _dragging := false
 var _hovered := false
@@ -72,6 +77,8 @@ func set_value_no_signal(new_value: float) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if lock.intercept(event, false):
+		return
 	var button := event as InputEventMouseButton
 	if button != null and button.pressed and button.button_index in [
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_RIGHT,
@@ -124,13 +131,25 @@ func _set_hovered(hovered: bool) -> void:
 
 
 func _value_text() -> String:
+	if lock.locked and not lock.text.is_empty():
+		return lock.text
 	if is_equal_approx(_value, min_value) and not min_text.is_empty():
 		return min_text
 	if is_equal_approx(_value, max_value) and not max_text.is_empty():
 		return max_text
 	if percent:
+		if decimals > 0:
+			return NelvarSlider.format_percent(_value, decimals)
 		return "%d%%" % roundi(_value * 100.0)
 	return "%d%s" % [roundi(_value), suffix]
+
+
+## `share` as a percent with up to `places` decimals, trailing zeros dropped: "37.5%".
+static func format_percent(share: float, places: int) -> String:
+	var text := String.num(share * 100.0, places)
+	if text.contains("."):
+		text = text.rstrip("0").trim_suffix(".")
+	return text + "%"
 
 
 ## 0..1: how far along the range the value is.
@@ -139,30 +158,35 @@ func _share() -> float:
 
 
 func _bar_rect() -> Rect2:
-	var width := snappedf(minf(BAR_WIDTH, size.x * 0.45), ART_PIXEL)
-	var left := snappedf(size.x - VALUE_WIDTH - width, ART_PIXEL)
+	# With no value column (the «Расширенные» rows) the bar takes the whole row.
+	var width := snappedf(minf(BAR_WIDTH, size.x * 0.45) if value_width > 0.0
+		else size.x - PADDING, ART_PIXEL)
+	var left := snappedf(size.x - value_width - width, ART_PIXEL)
 	var top := snappedf((size.y - BAR_HEIGHT) / 2.0, ART_PIXEL)
 	return Rect2(Vector2(left, top), Vector2(width, BAR_HEIGHT))
 
 
 func _draw() -> void:
 	var font := get_theme_font("font", "Label")
-	var active := has_focus() or _hovered or _dragging
-	var label_color := focus_color if active else text_color
+	var hot := has_focus() or _hovered or _dragging
+	var active := hot and not lock.locked
+	var label_color := lock.title_color(focus_color if active else text_color, hot)
+	var value_color := lock.color(focus_color if active else text_color)
+	var frame := lock.color(focus_color if active else frame_color)
 	var baseline := (size.y - font.get_height(FONT_SIZE)) / 2.0 + font.get_ascent(FONT_SIZE)
 	draw_string(font, Vector2(PADDING, baseline), title, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
 		FONT_SIZE, label_color)
 	var bar := _bar_rect()
-	draw_string(font, Vector2(bar.end.x + VALUE_GAP, baseline), _value_text(),
-		HORIZONTAL_ALIGNMENT_LEFT, -1.0, FONT_SIZE, label_color)
+	if value_width > 0.0:
+		draw_string(font, Vector2(bar.end.x + VALUE_GAP, baseline), _value_text(),
+			HORIZONTAL_ALIGNMENT_LEFT, -1.0, FONT_SIZE, value_color)
 
 	draw_rect(bar, back_color)
-	draw_rect(bar.grow(-ART_PIXEL / 2.0), focus_color if active else frame_color, false, ART_PIXEL)
+	draw_rect(bar.grow(-ART_PIXEL / 2.0), frame, false, ART_PIXEL)
 	var inner := bar.grow(-ART_PIXEL * 2.0)
 	var fill := snappedf(inner.size.x * _share(), ART_PIXEL)
 	if fill > 0.0:
-		draw_rect(Rect2(inner.position, Vector2(fill, inner.size.y)), fill_color)
+		draw_rect(Rect2(inner.position, Vector2(fill, inner.size.y)), lock.color(fill_color))
 	# A notch where the value is, so even 0% shows where the handle sits.
 	var notch_x := inner.position.x + clampf(fill - ART_PIXEL, 0.0, inner.size.x - ART_PIXEL)
-	draw_rect(Rect2(Vector2(notch_x, bar.position.y), Vector2(ART_PIXEL, bar.size.y)),
-		focus_color if active else frame_color)
+	draw_rect(Rect2(Vector2(notch_x, bar.position.y), Vector2(ART_PIXEL, bar.size.y)), frame)

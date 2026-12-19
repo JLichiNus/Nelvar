@@ -5,7 +5,9 @@ extends Control
 ## Left/right while focused and the mouse wheel over the row step through
 ## the values (no wrap-around); Enter or a click on the row moves to the next
 ## one (wrapping); a click on an arrow steps that way. Same height and focus
-## frame as a CheckButton row.
+## frame as a CheckButton row. While `lock` is locked (the value is set more exactly in
+## «Расширенные») the row is grey, shows `lock.text` and asks before it changes
+## (NelvarRowLock).
 
 signal index_changed(index: int)
 
@@ -29,6 +31,7 @@ var index := 0:
 		index = clampi(value, 0, maxi(options.size() - 1, 0))
 		queue_redraw()
 
+var lock := NelvarRowLock.new(self)
 var _hovered := false
 
 
@@ -49,6 +52,8 @@ func _get_minimum_size() -> Vector2:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if lock.intercept(event, true):
+		return
 	var button := event as InputEventMouseButton
 	if button != null and button.pressed and button.button_index in [
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_RIGHT,
@@ -114,18 +119,20 @@ func _draw() -> void:
 	if has_focus():
 		get_theme_stylebox("focus", "CheckButton").draw(get_canvas_item(), Rect2(Vector2.ZERO, size))
 	var font := get_theme_font("font", "Label")
-	var active := has_focus() or _hovered
-	var color := focus_color if active else text_color
+	var hot := has_focus() or _hovered
+	var active := hot and not lock.locked
+	var color := lock.color(focus_color if active else text_color)
 	var baseline := (size.y - font.get_height(FONT_SIZE)) / 2.0 + font.get_ascent(FONT_SIZE)
 	draw_string(font, Vector2(PADDING, baseline), title, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
-		FONT_SIZE, color)
+		FONT_SIZE, lock.title_color(focus_color if active else text_color, hot))
 	if options.is_empty():
 		return
 	var box := _value_rect()
-	draw_string(font, Vector2(box.position.x, baseline), options[index],
+	var shown := lock.text if lock.locked and not lock.text.is_empty() else options[index]
+	draw_string(font, Vector2(box.position.x, baseline), shown,
 		HORIZONTAL_ALIGNMENT_CENTER, box.size.x, FONT_SIZE, color)
-	var at_start := index == 0
-	var at_end := index == options.size() - 1
+	var at_start := index == 0 or lock.locked
+	var at_end := index == options.size() - 1 or lock.locked
 	_draw_arrow(_left_arrow_x(), -1, dim_color if at_start else color)
 	_draw_arrow(box.end.x + ART_PIXEL * 2.0, 1, dim_color if at_end else color)
 
