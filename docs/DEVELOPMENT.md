@@ -124,6 +124,16 @@ was placed in (its `owner`), so they stay in the world as the player moves.
 LMB shots are in the `player_shots` group, where an enemy that sees shots coming (the
 Butterfly) finds them.
 
+Running (`toggle_run`, Ctrl) follows the setting «Бег» (`GameSettings.run_mode`): by
+default a press while moving switches running on or off; set to «Удерживать», the player
+runs while the key is held and moves (`_update_run_key()`). Either way stopping ends it,
+and an attack ends it until the key is pressed again (`_run_cut`). Every camera shake
+(`shake_camera()`, the Wanderers' kits, the Rejection's tear) is multiplied by
+`GameSettings.camera_shake_scale()` («Тряска камеры»). The player and the effects reach
+the settings through `game_settings.gd`'s static functions (`camera_shake_scale()`,
+`flash_scale()`, `is_run_held()`), which look the autoload up: the tests compile these
+scripts before the autoloads exist, so they cannot name `GameSettings`.
+
 `NelvarPlayer.shove(push, duration)` is how an enemy pushes the player (rule 5 of
 `ENEMIES.md`): the push rides on top of the player's own speed and dies down evenly over
 `duration`, the player stays on the ground (a map's brink catches them as on foot) and
@@ -1135,6 +1145,17 @@ Three audio buses (`default_bus_layout.tres`): **Master**, **Music** and
 volumes are set in Settings → «Аудио» (main menu and pause menu alike) and
 saved in `user://settings.cfg` (`GameSettings`). The settings panel is split
 into tabs: «Экран», «Интерфейс», «Аудио», «Игра».
+
+Besides the window, frame rate and brightness, «Экран» has «Тряска камеры» (0–100% in
+steps of 10%, `[display] camera_shake`) and «Приглушать вспышки» (`reduce_flashes`): the
+Void's full-screen flashes and picture tearing (`NelvarVoidScreen`), its flash lights
+(`NelvarVoidFx.flash_light`), the One's dying flares, the Rejection's flash and the
+mutation's edge flare (`mutation_flash.gd`) keep `GameSettings.FLASH_DIM` (30%) of their
+strength. «Аудио» fades the music out in the background («Выключать музыку в фоне»)
+or all the sound, the Master bus («Выключать все звуки в фоне», `mute_in_background`),
+each through its own gain over the bus volume. «Игра» has the pause on focus loss,
+«Бег» (see Player) and «Спрашивать перед выходом из забега» (`confirm_run_exit`): off,
+the pause menu's «В главное меню» and «Выйти из игры» go at the first press.
 
 Its on/off switches are `NelvarToggle` (`ui/settings/toggle.gd`, a `CheckButton`):
 the switch is drawn in code in whole art pixels — a symmetric rounded track and a round knob —
@@ -2197,7 +2218,9 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   own, `GameSettings.path`; the player's cfg is checked unchanged), a missing file
   gives the defaults, old keys carry over, bad values are clamped or ignored, a file
   that does not parse is kept aside; losing the window's focus pauses and caps the
-  frame rate; the main menu's slider and value row change their setting, a switch's
+  frame rate, and fades all the sound with «Выключать все звуки в фоне»; the run key
+  held, the camera shake turned off, a flash dimmed and the exit without its question
+  act (on the test arena's player); the main menu's slider and value row change their setting, a switch's
   knob slides rather than jumps, Q/E switch categories.
 - **UI** — the order Esc closes things in the pause menu and the "are you sure?" of
   leaving; the console pauses and leaves the pause it found; the boss bar follows its

@@ -180,7 +180,7 @@ func reveal(player: NelvarPlayer) -> void:
 	_tween = _new_tween()
 	_tween.tween_method(_put.bind(&"arrive"), 0.001, 1.0, ARRIVE_TIME).set_trans(Tween.TRANS_QUAD) \
 		.set_ease(Tween.EASE_OUT)
-	_tween.tween_method(_put.bind(&"flash"), 0.9, 0.0, FLASH_TIME).set_ease(Tween.EASE_OUT)
+	_tween.tween_method(_put.bind(&"flash"), 0.9 * GameSettings.flash_scale(), 0.0, FLASH_TIME).set_ease(Tween.EASE_OUT)
 	_tween.tween_property(Engine, "time_scale", 1.0, RAMP_TIME).set_trans(Tween.TRANS_SINE) \
 		.set_ease(Tween.EASE_IN)
 	_tween.tween_property(self, "_shake", 0.0, ARRIVE_TIME * 0.7)
@@ -294,7 +294,7 @@ func _shake_camera(real: float) -> void:
 	if _shake_wait > 0.0:
 		return
 	_shake_wait = 1.0 / SHAKE_RATE
-	var reach := int(roundf(_shake))
+	var reach := int(roundf(_shake * GameSettings.camera_shake_scale()))
 	var jump := Vector2(randi_range(-reach, reach), randi_range(-reach, reach)) if reach > 0 else Vector2.ZERO
 	_camera.offset = jump * WORLD_PIXEL
 	_web.position = -jump

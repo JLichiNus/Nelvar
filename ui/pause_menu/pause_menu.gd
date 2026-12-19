@@ -13,7 +13,8 @@ extends CanvasLayer
 ## buttons sound and light up like the main menu's (the mouse takes focus).
 ## «В главное меню» and «Выйти из игры» ask once more, since the run is
 ## lost: the first press turns the button into a question, the second one
-## goes; moving away or Esc takes the question back.
+## goes; moving away or Esc takes the question back. With the setting
+## GameSettings.confirm_run_exit off they go at once.
 ##
 ## The settings grow out of their button like in the main menu
 ## (NelvarPanelMorph): the dialog's other rows and its frame fade first.
@@ -299,7 +300,7 @@ func _on_button_focus_exited(button: Button) -> void:
 
 ## First press: ask. Second press on the same button: do it.
 func _ask_or_do(button: Button, action: Callable) -> void:
-	if _confirming == button:
+	if _confirming == button or not GameSettings.confirm_run_exit:
 		_take_back_question()
 		action.call()
 		return

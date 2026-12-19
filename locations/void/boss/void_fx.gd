@@ -5,6 +5,7 @@ extends RefCounted
 ## screen effects (NelvarVoidScreen). Lights and particles are cheap ones: a few
 ## PointLight2D at a time and CPU particles with tiny square textures.
 
+const GameSettingsScript := preload("res://core/game_settings.gd")
 const VIOLET := Color(0.62, 0.4, 1.0)
 const PALE := Color(0.9, 0.84, 1.0)
 const DEEP := Color(0.32, 0.12, 0.7)
@@ -56,7 +57,7 @@ static func make_light(color: Color, energy: float, radius: float) -> PointLight
 ## A light that flares up at `at` and dies away by itself.
 static func flash_light(parent: Node, at: Vector2, color: Color, energy: float, radius: float,
 		time: float) -> void:
-	var light := make_light(color, energy, radius)
+	var light := make_light(color, energy * GameSettingsScript.flash_scale(), radius)
 	light.position = at
 	parent.add_child(light)
 	var tween := light.create_tween()

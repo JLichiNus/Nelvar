@@ -167,6 +167,23 @@ max_value = 1.5
 step = 0.05
 metadata/hint = "Светлее или темнее средние тона; чёрное и белое не меняются"
 
+[node name="CameraShake" type="Control" parent="Rows/Body/PageColumn/Scroll/Pages/ScreenPage"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("2")
+title = "Тряска камеры"
+step = 0.1
+min_text = "выкл."
+metadata/hint = "Как сильно трясётся камера от ударов, тяжёлых шагов и разрывов реальности"
+
+[node name="ReduceFlashes" type="CheckButton" parent="Rows/Body/PageColumn/Scroll/Pages/ScreenPage"]
+unique_name_in_owner = true
+script = ExtResource("6")
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Приглушать вспышки"
+metadata/hint = "Яркие вспышки на весь экран, мерцание и рябь картинки становятся заметно слабее"
+
 [node name="ShowFps" type="CheckButton" parent="Rows/Body/PageColumn/Scroll/Pages/ScreenPage"]
 unique_name_in_owner = true
 script = ExtResource("6")
@@ -242,6 +259,14 @@ theme_override_font_sizes/font_size = 22
 text = "Выключать музыку в фоне"
 metadata/hint = "Музыка затихает, пока окно игры не активно, и возвращается, когда ты в него вернёшься"
 
+[node name="MuteInBackground" type="CheckButton" parent="Rows/Body/PageColumn/Scroll/Pages/AudioPage"]
+unique_name_in_owner = true
+script = ExtResource("6")
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Выключать все звуки в фоне"
+metadata/hint = "Вся игра затихает, пока её окно не активно, и возвращается, когда ты в него вернёшься"
+
 [node name="GamePage" type="VBoxContainer" parent="Rows/Body/PageColumn/Scroll/Pages"]
 visible = false
 layout_mode = 2
@@ -254,6 +279,21 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 22
 text = "Пауза, когда окно не активно"
 metadata/hint = "Забег встаёт на паузу, если переключиться на другое окно или свернуть игру"
+
+[node name="RunMode" type="Control" parent="Rows/Body/PageColumn/Scroll/Pages/GamePage"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("5")
+title = "Бег"
+metadata/hint = "Переключать — нажатие начинает и прекращает бег. Удерживать — бежишь, пока клавиша зажата. Атака сбрасывает бег в обоих случаях"
+
+[node name="ConfirmRunExit" type="CheckButton" parent="Rows/Body/PageColumn/Scroll/Pages/GamePage"]
+unique_name_in_owner = true
+script = ExtResource("6")
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Спрашивать перед выходом из забега"
+metadata/hint = "«В главное меню» и «Выйти из игры» в паузе переспрашивают, ведь забег пропадёт"
 
 [node name="AdvancedPage" type="VBoxContainer" parent="Rows/Body/PageColumn/Scroll/Pages"]
 unique_name_in_owner = true

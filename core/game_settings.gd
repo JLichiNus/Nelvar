@@ -90,6 +90,16 @@ const BRIGHTNESS_STEP := 0.05
 var brightness := 1.0
 ## Frames per second in the top right corner (DisplayOverlay).
 var show_fps := false
+## How strongly the camera shakes (a blow on the ground, a heavy step, the Rejection's
+## tear): 0..1 in steps of CAMERA_SHAKE_STEP, 0 is still. Every shake's reach is
+## multiplied by it (camera_shake_scale()).
+const CAMERA_SHAKE_STEP := 0.1
+var camera_shake := 1.0
+## Bright flashes are dimmed: full-screen flashes and the picture tearing in the Void, the
+## Rejection's flash, the mutation's flare at the screen's edges, the light bursting from
+## the One. They keep FLASH_DIM of their strength (flash_scale()).
+const FLASH_DIM := 0.3
+var reduce_flashes := false
 
 ## In-game panel with the seed, world stats and controls. Hidden by default.
 var show_info_panel := false
@@ -111,12 +121,14 @@ const VOLUME_BUSES: Array[StringName] = [&"Master", &"Music", &"SFX"]
 var volumes := {&"Master": 1.0, &"Music": 1.0, &"SFX": 1.0}
 ## Music fades out while the game window is not focused and back in when it is.
 var mute_music_in_background := false
-## Seconds for the music to fade out / back in.
+## All of the game's sound (the Master bus) does so.
+var mute_in_background := false
+## Seconds for a bus to fade out / back in.
 const MUSIC_FADE_OUT := 0.4
 const MUSIC_FADE_IN := 0.8
-## The Music bus is played at volumes[&"Music"] times this (0..1).
-var _music_gain := 1.0
-var _music_tween: Tween
+## A bus is played at its volume times its gain here (0..1): the background fades.
+var _gains := {&"Master": 1.0, &"Music": 1.0}
+var _gain_tweens := {}
 
 ## The window's focus is followed through the engine's notifications and, in
 ## case a window manager drops one (some Linux WMs do), also polled this often.
@@ -128,6 +140,15 @@ var _had_focus := false
 
 ## The run pauses (the pause menu opens) when the window loses focus.
 var pause_on_focus_loss := true
+## How the run key (input action "toggle_run") works: TOGGLE — a press starts or stops
+## running; HOLD — the player runs while it is held. Either way running needs movement,
+## and an attack stops it until the key is pressed again (NelvarPlayer).
+enum RunMode { TOGGLE, HOLD }
+const RUN_MODE_NAMES: Array[String] = ["Переключать", "Удерживать"]
+var run_mode := RunMode.TOGGLE
+## The pause menu's «В главное меню» and «Выйти из игры» ask once more before the run is
+## lost; off: they go at once.
+var confirm_run_exit := true
 ## The VSync mode last set on the window (-1: none yet).
 var _applied_vsync := -1
 ## When a slider's setting is to be written (Time.get_ticks_msec; -1: nothing waits).
@@ -165,7 +186,11 @@ func _ready() -> void:
 				is_exact(bus))
 		mute_music_in_background = _flag(config, "audio", "mute_music_in_background",
 			mute_music_in_background)
+		mute_in_background = _flag(config, "audio", "mute_in_background", mute_in_background)
 		pause_on_focus_loss = _flag(config, "game", "pause_on_focus_loss", pause_on_focus_loss)
+		run_mode = clampi(int(_number(config, "game", "run_mode", run_mode)),
+			0, RunMode.size() - 1) as RunMode
+		confirm_run_exit = _flag(config, "game", "confirm_run_exit", confirm_run_exit)
 		max_fps = int(_fit(EXACT_MAX_FPS, _number(config, "display", "max_fps", max_fps),
 			is_exact(EXACT_MAX_FPS)))
 		vsync = _flag(config, "display", "vsync", vsync)
@@ -179,6 +204,8 @@ func _ready() -> void:
 		brightness = _fit(EXACT_BRIGHTNESS, _number(config, "display", "brightness", brightness),
 			is_exact(EXACT_BRIGHTNESS))
 		show_fps = _flag(config, "display", "show_fps", show_fps)
+		camera_shake = _snap_shake(_number(config, "display", "camera_shake", camera_shake))
+		reduce_flashes = _flag(config, "display", "reduce_flashes", reduce_flashes)
 	if window_mode != WindowMode.WINDOWED:
 		_last_full_screen = window_mode
 	for bus in VOLUME_BUSES:
@@ -230,7 +257,7 @@ func _set_focused(focused: bool) -> void:
 		return
 	_focused = focused
 	_apply_display()
-	_fade_music()
+	_fade_background()
 	window_focus_changed.emit(focused)
 
 
@@ -242,30 +269,64 @@ func set_pause_on_focus_loss(enabled: bool) -> void:
 	game_changed.emit()
 
 
+func set_run_mode(mode: RunMode) -> void:
+	if mode == run_mode:
+		return
+	run_mode = mode
+	_save()
+	game_changed.emit()
+
+
+func set_confirm_run_exit(enabled: bool) -> void:
+	if enabled == confirm_run_exit:
+		return
+	confirm_run_exit = enabled
+	_save()
+	game_changed.emit()
+
+
 func set_mute_music_in_background(enabled: bool) -> void:
 	if enabled == mute_music_in_background:
 		return
 	mute_music_in_background = enabled
-	_fade_music()
+	_fade_background()
 	_save()
 	audio_changed.emit()
 
 
-func _fade_music() -> void:
-	var target := 0.0 if mute_music_in_background and not _focused else 1.0
-	if _music_tween != null:
-		_music_tween.kill()
-	if is_equal_approx(target, _music_gain):
+func set_mute_in_background(enabled: bool) -> void:
+	if enabled == mute_in_background:
 		return
-	var time := MUSIC_FADE_OUT if target < _music_gain else MUSIC_FADE_IN
-	_music_tween = create_tween().set_ignore_time_scale(true)
-	_music_tween.tween_method(_set_music_gain, _music_gain, target,
-		time * absf(target - _music_gain))
+	mute_in_background = enabled
+	_fade_background()
+	_save()
+	audio_changed.emit()
 
 
-func _set_music_gain(gain: float) -> void:
-	_music_gain = gain
-	_apply_volume(&"Music")
+## Fades the music (mute_music_in_background) and all the sound (mute_in_background)
+## out while the window is not focused, and back in when it is.
+func _fade_background() -> void:
+	_fade_bus(&"Music", mute_music_in_background)
+	_fade_bus(&"Master", mute_in_background)
+
+
+func _fade_bus(bus: StringName, mute_in_background_now: bool) -> void:
+	var target := 0.0 if mute_in_background_now and not _focused else 1.0
+	var tween: Tween = _gain_tweens.get(bus)
+	if tween != null:
+		tween.kill()
+	var gain: float = _gains[bus]
+	if is_equal_approx(target, gain):
+		return
+	var time := MUSIC_FADE_OUT if target < gain else MUSIC_FADE_IN
+	tween = create_tween().set_ignore_time_scale(true)
+	tween.tween_method(_set_gain.bind(bus), gain, target, time * absf(target - gain))
+	_gain_tweens[bus] = tween
+
+
+func _set_gain(gain: float, bus: StringName) -> void:
+	_gains[bus] = gain
+	_apply_volume(bus)
 
 
 func _input(event: InputEvent) -> void:
@@ -361,6 +422,54 @@ func set_show_fps(shown: bool) -> void:
 	show_fps = shown
 	_save()
 	display_changed.emit()
+
+
+func set_camera_shake(strength: float) -> void:
+	strength = _snap_shake(strength)
+	if is_equal_approx(strength, camera_shake):
+		return
+	camera_shake = strength
+	_save_soon()
+	display_changed.emit()
+
+
+## The autoload, looked up; null before it exists. Scripts the tests compile before the
+## autoloads exist (the player, the effects) cannot name GameSettings: they preload this
+## script and use the static functions below.
+static func instance() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(^"GameSettings") if tree != null else null
+
+
+## What a camera shake's reach is multiplied by: camera_shake (1 without the autoload).
+static func camera_shake_scale() -> float:
+	var settings := instance()
+	return settings.camera_shake if settings != null else 1.0
+
+
+## Whole steps, divided rather than multiplied back so 0.7 is saved as 0.7.
+static func _snap_shake(strength: float) -> float:
+	return clampf(roundf(strength / CAMERA_SHAKE_STEP) / roundf(1.0 / CAMERA_SHAKE_STEP), 0.0, 1.0)
+
+
+func set_reduce_flashes(enabled: bool) -> void:
+	if enabled == reduce_flashes:
+		return
+	reduce_flashes = enabled
+	_save()
+	display_changed.emit()
+
+
+## What a bright flash's strength is multiplied by: FLASH_DIM with reduce_flashes, else 1.
+static func flash_scale() -> float:
+	var settings := instance()
+	return FLASH_DIM if settings != null and settings.reduce_flashes else 1.0
+
+
+## The run key is held to run (run_mode HOLD), not pressed to switch.
+static func is_run_held() -> bool:
+	var settings := instance()
+	return settings != null and settings.run_mode == RunMode.HOLD
 
 
 ## Whole steps, divided rather than multiplied back so 1.15 is saved as 1.15.
@@ -629,9 +738,7 @@ func _apply_volume(bus: StringName) -> void:
 	if index < 0:
 		push_warning("Нет аудиошины %s." % bus)
 		return
-	var value: float = volumes[bus]
-	if bus == &"Music":
-		value *= _music_gain
+	var value: float = volumes[bus] * _gains.get(bus, 1.0)
 	AudioServer.set_bus_mute(index, value <= 0.0)
 	AudioServer.set_bus_volume_db(index, linear_to_db(value * value) if value > 0.0 else -80.0)
 
@@ -674,13 +781,18 @@ func _save() -> void:
 	for bus in VOLUME_BUSES:
 		config.set_value("audio", String(bus).to_lower(), volumes[bus])
 	config.set_value("audio", "mute_music_in_background", mute_music_in_background)
+	config.set_value("audio", "mute_in_background", mute_in_background)
 	config.set_value("game", "pause_on_focus_loss", pause_on_focus_loss)
+	config.set_value("game", "run_mode", run_mode)
+	config.set_value("game", "confirm_run_exit", confirm_run_exit)
 	config.set_value("display", "max_fps", max_fps)
 	config.set_value("display", "vsync", vsync)
 	config.set_value("display", "window_mode", window_mode)
 	config.set_value("display", "background_fps", background_fps)
 	config.set_value("display", "brightness", brightness)
 	config.set_value("display", "show_fps", show_fps)
+	config.set_value("display", "camera_shake", camera_shake)
+	config.set_value("display", "reduce_flashes", reduce_flashes)
 	if config.has_section("exact"):
 		config.erase_section("exact")
 	for key in EXACT_KEYS:

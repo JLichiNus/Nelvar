@@ -60,6 +60,11 @@ const PREVIOUS_KEY := KEY_Q
 @onready var background_fps: NelvarOptionRow = %BackgroundFps
 @onready var brightness: NelvarSlider = %Brightness
 @onready var show_fps_check: CheckButton = %ShowFps
+@onready var camera_shake: NelvarSlider = %CameraShake
+@onready var reduce_flashes_check: CheckButton = %ReduceFlashes
+@onready var mute_all_check: CheckButton = %MuteInBackground
+@onready var run_mode: NelvarOptionRow = %RunMode
+@onready var confirm_run_exit_check: CheckButton = %ConfirmRunExit
 @onready var mute_music_check: CheckButton = %MuteMusicInBackground
 @onready var pause_on_focus_loss_check: CheckButton = %PauseOnFocusLoss
 @onready var vsync_check: CheckButton = %VSync
@@ -133,14 +138,19 @@ func _ready() -> void:
 	brightness.step = GameSettings.BRIGHTNESS_STEP
 	brightness.value_changed.connect(GameSettings.set_brightness)
 	show_fps_check.toggled.connect(GameSettings.set_show_fps)
-	mute_music_check.set_pressed_no_signal(GameSettings.mute_music_in_background)
+	camera_shake.step = GameSettings.CAMERA_SHAKE_STEP
+	camera_shake.value_changed.connect(GameSettings.set_camera_shake)
+	reduce_flashes_check.toggled.connect(GameSettings.set_reduce_flashes)
 	mute_music_check.toggled.connect(GameSettings.set_mute_music_in_background)
-	GameSettings.audio_changed.connect(func() -> void:
-		mute_music_check.set_pressed_no_signal(GameSettings.mute_music_in_background))
-	pause_on_focus_loss_check.set_pressed_no_signal(GameSettings.pause_on_focus_loss)
+	mute_all_check.toggled.connect(GameSettings.set_mute_in_background)
+	GameSettings.audio_changed.connect(_show_audio_settings)
+	_show_audio_settings()
 	pause_on_focus_loss_check.toggled.connect(GameSettings.set_pause_on_focus_loss)
-	GameSettings.game_changed.connect(func() -> void:
-		pause_on_focus_loss_check.set_pressed_no_signal(GameSettings.pause_on_focus_loss))
+	run_mode.options = PackedStringArray(GameSettings.RUN_MODE_NAMES)
+	run_mode.index_changed.connect(_on_run_mode_changed)
+	confirm_run_exit_check.toggled.connect(GameSettings.set_confirm_run_exit)
+	GameSettings.game_changed.connect(_show_game_settings)
+	_show_game_settings()
 	vsync_check.toggled.connect(GameSettings.set_vsync)
 	fps_limit.min_value = GameSettings.MAX_FPS_MIN
 	fps_limit.max_value = GameSettings.MAX_FPS_MAX + GameSettings.MAX_FPS_STEP
@@ -247,11 +257,28 @@ func _on_background_fps_changed(index: int) -> void:
 	GameSettings.set_background_fps(GameSettings.BACKGROUND_FPS[index])
 
 
+func _on_run_mode_changed(index: int) -> void:
+	GameSettings.set_run_mode(index as GameSettings.RunMode)
+
+
+func _show_audio_settings() -> void:
+	mute_music_check.set_pressed_no_signal(GameSettings.mute_music_in_background)
+	mute_all_check.set_pressed_no_signal(GameSettings.mute_in_background)
+
+
+func _show_game_settings() -> void:
+	pause_on_focus_loss_check.set_pressed_no_signal(GameSettings.pause_on_focus_loss)
+	run_mode.index = GameSettings.run_mode
+	confirm_run_exit_check.set_pressed_no_signal(GameSettings.confirm_run_exit)
+
+
 func _show_display_settings() -> void:
 	window_mode.index = GameSettings.window_mode
 	background_fps.index = GameSettings.BACKGROUND_FPS.find(GameSettings.background_fps)
 	brightness.set_value_no_signal(GameSettings.brightness)
 	show_fps_check.set_pressed_no_signal(GameSettings.show_fps)
+	camera_shake.set_value_no_signal(GameSettings.camera_shake)
+	reduce_flashes_check.set_pressed_no_signal(GameSettings.reduce_flashes)
 	vsync_check.set_pressed_no_signal(GameSettings.vsync)
 	var fps := GameSettings.max_fps
 	fps_limit.set_value_no_signal(fps_limit.max_value if fps == 0 else float(fps))

@@ -7,7 +7,9 @@ extends "res://tests/support/nelvar_test.gd"
 ## Exact settings (the «Расширенные» category): kept past their step and between launches,
 ## given back to the ordinary step by the ordinary setter or set_exact(false); their
 ## ordinary row is locked and asks once before it takes the value back; the category's
-## switches and fields set them.
+## switches and fields set them. The newer settings act: the run key held (on the test
+## arena's player), the camera shake's strength, the dimmed flashes, the pause menu's exit
+## without its question, all the sound fading in the background.
 ##
 ## The saving and loading runs on GameSettings instances of this test pointed at a file in
 ## the system's temp folder (GameSettings.path); the player's user://settings.cfg is
@@ -20,14 +22,18 @@ extends "res://tests/support/nelvar_test.gd"
 const SETTINGS := "res://core/game_settings.gd"
 const MAIN_MENU := "res://ui/main_menu/main_menu.tscn"
 const PAUSE_MENU := "res://ui/pause_menu/pause_menu.tscn"
+const ARENA := "res://tests/test_arena.tscn"
 ## Longest wait for the settings panel to grow out of its button (it takes 0.45 s).
 const OPEN_WAIT_MS := 2000
+## Longest wait for a bus to fade in the background (it takes up to 0.8 s).
+const FADE_WAIT_MS := 2000
 
 ## What a settings file holds, as GameSettings keeps it.
 const SAVED: Array[String] = [
 	"show_info_panel", "damage_vignette", "damage_vignette_directional",
 	"volumes", "mute_music_in_background", "pause_on_focus_loss", "max_fps", "vsync",
-	"window_mode", "background_fps", "brightness", "show_fps",
+	"window_mode", "background_fps", "brightness", "show_fps", "camera_shake", "reduce_flashes",
+	"mute_in_background", "run_mode", "confirm_run_exit",
 ]
 ## The settings without a file (window_mode 1: BORDERLESS).
 const DEFAULTS := {
@@ -36,7 +42,8 @@ const DEFAULTS := {
 	"volumes": {&"Master": 1.0, &"Music": 1.0, &"SFX": 1.0},
 	"mute_music_in_background": false, "pause_on_focus_loss": true, "max_fps": 0,
 	"vsync": true, "window_mode": 1, "background_fps": 30, "brightness": 1.0,
-	"show_fps": false,
+	"show_fps": false, "camera_shake": 1.0, "reduce_flashes": false,
+	"mute_in_background": false, "run_mode": 0, "confirm_run_exit": true,
 }
 
 var _script: GDScript
@@ -81,11 +88,12 @@ func _run() -> void:
 		_settings._apply_volume(bus)
 
 	await _check_focus()
+	await _check_effects()
 	await _check_menu()
 	await _check_about()
 	_check(FileAccess.get_md5(_script.PATH) == real_md5,
 		"The player's settings file %s changed" % _script.PATH)
-	_finish("%d settings checks; save/load, defaults, old and bad files, exact values, focus pause and frame cap, menu widgets, «Расширенные», «Об игре»." % _checks)
+	_finish("%d settings checks; save/load, defaults, old and bad files, exact values, focus pause and frame cap, background sound, run key, shake, flashes, exit question, menu widgets, «Расширенные», «Об игре»." % _checks)
 
 
 # --- Saving and loading -------------------------------------------------------------------
@@ -152,6 +160,11 @@ func _check_defaults() -> void:
 ## sections it does not know and drops the old keys it has replaced.
 func _check_round_trip() -> void:
 	var settings := _launch("[dev]\nstart_on_ice2=true\n[hud]\ndamage_vignette_level=2\n[mods]\nkeep=5\n")
+	settings.set_camera_shake(0.4)
+	settings.set_reduce_flashes(true)
+	settings.set_mute_in_background(true)
+	settings.set_run_mode(_script.RunMode.HOLD)
+	settings.set_confirm_run_exit(false)
 	settings.set_show_info_panel(true)
 	settings.set_damage_vignette(0.3)
 	settings.set_damage_vignette_directional(true)
@@ -199,11 +212,12 @@ func _check_bad_values() -> void:
 		+ "[audio]\nmaster=1.7\nmusic=-0.5\nmute_music_in_background=1\n"
 		+ "[game]\npause_on_focus_loss=0\n"
 		+ "[display]\nmax_fps=1000\nvsync=\"off\"\nwindow_mode=7\nbackground_fps=20\n"
-		+ "brightness=3.0\nshow_fps=2.5\n")
+		+ "brightness=3.0\nshow_fps=2.5\ncamera_shake=1.73\n[game]\nrun_mode=9\n")
 	var expected := {
 		"show_info_panel": false, "damage_vignette": 0.7, "mute_music_in_background": true,
 		"pause_on_focus_loss": false, "max_fps": 240, "vsync": true, "window_mode": 2,
-		"background_fps": 30, "brightness": 1.5, "show_fps": true,
+		"background_fps": 30, "brightness": 1.5, "show_fps": true, "camera_shake": 1.0,
+		"run_mode": 1,
 	}
 	for key: String in expected:
 		_check(_same(settings.get(key), expected[key]), "A bad %s was read as %s, not %s"
@@ -297,8 +311,112 @@ func _check_focus() -> void:
 	paused = false
 	_settings.set_pause_on_focus_loss(false)
 	_settings.set_max_fps(0)
+
+	# All the sound fades away in the background and comes back.
+	_settings.set_mute_in_background(true)
+	_focus(false)
+	await _wait_gain(0.0)
+	_check(is_zero_approx(_settings._gains[&"Master"]) and AudioServer.is_bus_mute(0),
+		"All the sound did not fade out in the background: %s" % _settings._gains[&"Master"])
+	_focus(true)
+	await _wait_gain(1.0)
+	_check(is_equal_approx(_settings._gains[&"Master"], 1.0) and not AudioServer.is_bus_mute(0),
+		"The sound did not come back with the focus: %s" % _settings._gains[&"Master"])
+	_settings.set_mute_in_background(false)
 	menu.queue_free()
 	await process_frame
+
+
+## Waits frames (up to FADE_WAIT_MS) until the Master bus's background gain reaches `gain`.
+func _wait_gain(gain: float) -> void:
+	var until := Time.get_ticks_msec() + FADE_WAIT_MS
+	while not is_equal_approx(_settings._gains[&"Master"], gain) and Time.get_ticks_msec() < until:
+		await process_frame
+
+
+## The newer settings act where they are meant to: the run key held, the camera shake,
+## the dimmed flashes, the pause menu's exit without a question.
+func _check_effects() -> void:
+	var arena := (load(ARENA) as PackedScene).instantiate()
+	root.add_child(arena)
+	current_scene = arena
+	await process_frame
+	await process_frame
+	var player := get_first_node_in_group(&"player") as NelvarPlayer
+	_check(player != null, "No player on the arena")
+	if player != null:
+		_check_run_hold(player)
+		_check_shake(player)
+	arena.queue_free()
+	await process_frame
+
+	var screen := NelvarVoidScreen.new()
+	root.add_child(screen)
+	screen.flash(Color.WHITE, 1.0, 1.0)
+	_check(is_equal_approx(screen._flash, 1.0), "A flash is %s at full strength" % screen._flash)
+	_settings.set_reduce_flashes(true)
+	screen.flash(Color.WHITE, 1.0, 1.0)
+	_check(is_equal_approx(screen._flash, _script.FLASH_DIM),
+		"«Приглушать вспышки» left a flash at %s" % screen._flash)
+	_settings.set_reduce_flashes(false)
+	screen.free()
+
+	var menu: Node = load(PAUSE_MENU).instantiate()
+	root.add_child(menu)
+	await process_frame
+	var went := [0]
+	var go := func() -> void: went[0] += 1
+	menu._ask_or_do(menu.main_menu_button, go)
+	_check(went[0] == 0 and menu._confirming == menu.main_menu_button,
+		"The exit did not ask first")
+	menu._take_back_question()
+	_settings.set_confirm_run_exit(false)
+	menu._ask_or_do(menu.main_menu_button, go)
+	_check(went[0] == 1 and menu._confirming == null,
+		"With the question off the exit did not go at once")
+	_settings.set_confirm_run_exit(true)
+	menu.queue_free()
+	await process_frame
+
+
+## Hold: running while the key is held and the player moves; an attack cuts it until the
+## key is pressed again.
+func _check_run_hold(player: NelvarPlayer) -> void:
+	_settings.set_run_mode(_script.RunMode.HOLD)
+	Input.action_press("move_right")
+	Input.action_press("toggle_run")
+	player._update_run_key()
+	_check(player._is_running, "Holding the run key while moving did not run")
+	player.on_attack(&"attack_primary")
+	player._update_run_key()
+	_check(not player._is_running, "Still holding after an attack ran again")
+	Input.action_release("toggle_run")
+	player._update_run_key()
+	Input.action_press("toggle_run")
+	player._update_run_key()
+	_check(player._is_running, "Pressed again after an attack, the run key did not run")
+	Input.action_release("toggle_run")
+	player._update_run_key()
+	_check(not player._is_running, "Letting go of the run key did not stop running")
+	_release()
+	_settings.set_run_mode(_script.RunMode.TOGGLE)
+
+
+## The shake's reach follows camera_shake: off, the camera stays still.
+func _check_shake(player: NelvarPlayer) -> void:
+	_settings.set_camera_shake(0.0)
+	player.shake_camera(12.0, 1.0)
+	player._update_quake(0.01)
+	_check(player.camera.offset == Vector2.ZERO, "With the shake off the camera moved: %s"
+		% player.camera.offset)
+	_settings.set_camera_shake(1.0)
+	var moved := false
+	for i in 5:
+		player._update_quake(0.01)
+		moved = moved or player.camera.offset != Vector2.ZERO
+	_check(moved, "At full shake the camera stayed still")
+	player._quake_left = 0.0
+	player.camera.offset = Vector2.ZERO
 
 
 ## Exact values: no step, their own ranges, the flags saved and read; the ordinary setter
@@ -499,9 +617,11 @@ func _check_menu() -> void:
 	_check(not panel.background_fps.lock.locked and _settings.background_fps == 30,
 		"Turned ordinary, the background row stayed locked")
 
-	await _check_toggle_slides(panel.show_fps_check)
+	# A switch at the top of its page: one below the fold shows its change at once.
+	await _check_toggle_slides(panel.vsync_check)
 	_check_advanced_page(panel)
 
+	_settings.set_vsync(true)
 	_settings.set_brightness(1.0)
 	_settings.set_max_fps(0)
 	_settings.set_background_fps(0)

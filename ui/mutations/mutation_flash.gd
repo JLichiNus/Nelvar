@@ -2,6 +2,7 @@ extends ColorRect
 ## A glow along the screen edges in a version's colour when a mutation takes
 ## hold. The same blocky vignette as the damage one, flaring up and fading.
 
+const GameSettingsScript := preload("res://core/game_settings.gd")
 const SHADER := preload("res://ui/location_ui/hud/damage_vignette.gdshader")
 const RISE := 0.08
 const FADE := 1.1
@@ -23,7 +24,9 @@ func _ready() -> void:
 
 
 ## `pulses`: how many times it flares (an intercepted mutation flares twice).
+## `strength` is dimmed by GameSettingsScript.flash_scale().
 func play(tint: Color, strength: float = 1.0, pulses: int = 1) -> void:
+	strength *= GameSettingsScript.flash_scale()
 	# A deeper tone of the colour: the pale accents vanish against the sky.
 	_material.set_shader_parameter("color", Color(tint.darkened(0.35), 0.65))
 	show()

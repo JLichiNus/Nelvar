@@ -21,6 +21,8 @@ extends CharacterBody2D
 ## death bumps it and whatever was running stops at its next wait. Hazards are
 ## NelvarVoidHazard subclasses (hazards/).
 
+const GameSettingsScript := preload("res://core/game_settings.gd")
+
 signal health_changed(current: float, maximum: float)
 signal phase_changed(phase: int)
 signal defeated
@@ -521,7 +523,7 @@ func _die() -> void:
 		await _after(DEATH_TIME * 0.5 / flashes * (1.0 - i * 0.08))
 		var at := heart + Vector2(_rng.randf_range(-28.0, 28.0), _rng.randf_range(-60.0, 60.0))
 		burst(50.0 + i * 12.0, 0.25 + i * 0.05, at)
-		body.flare(1.0 + i * 0.3)
+		body.flare((1.0 + i * 0.3) * GameSettingsScript.flash_scale())
 	# ...and it comes apart in light.
 	NelvarVoidFx.flash(self, NelvarVoidFx.PALE, 0.7, 1.2)
 	burst(520.0, 1.5)
