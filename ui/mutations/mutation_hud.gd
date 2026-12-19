@@ -167,6 +167,10 @@ func _toast_style() -> StyleBox:
 
 ## The notices step aside for the paused choice and the pause, and come back after.
 func _hide_toasts_while_paused() -> void:
+	# The tree's signal still reaches a map out of it for a frame: made ahead and taken
+	# out of its view, or left and not yet freed.
+	if not is_inside_tree():
+		return
 	_toasts.visible = not get_tree().paused
 
 
