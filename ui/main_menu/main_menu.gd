@@ -141,7 +141,8 @@ func _ready() -> void:
 	_settings_morph = _make_morph(settings_panel, settings_button, settings_element)
 	play_button.pressed.connect(_open_morph.bind(_play_morph))
 	settings_button.pressed.connect(_open_morph.bind(_settings_morph))
-	about_button.pressed.connect(_open.bind(about_panel, about_button, about_back))
+	about_button.pressed.connect(_toggle.bind(about_panel, about_button, about_back))
+	about_back.pressed.connect(_close_panel)
 	quit_button.pressed.connect(_quit)
 	# Closing the window goes through _quit too, so the sounds stop first.
 	get_tree().auto_accept_quit = false
@@ -452,6 +453,14 @@ func _particle_texture(texture_size: Vector2i) -> Texture2D:
 
 
 # --- Panels ------------------------------------------------------------------
+
+## The button of an open panel closes it again.
+func _toggle(panel: NelvarMenuPanel, owner_button: Button, first_focus: Control) -> void:
+	if _open_panel == panel:
+		_close_panel()
+	else:
+		_open(panel, owner_button, first_focus)
+
 
 func _open(panel: NelvarMenuPanel, owner_button: Button, first_focus: Control) -> void:
 	if _open_panel != null and _open_panel != panel:

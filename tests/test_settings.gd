@@ -82,9 +82,10 @@ func _run() -> void:
 
 	await _check_focus()
 	await _check_menu()
+	await _check_about()
 	_check(FileAccess.get_md5(_script.PATH) == real_md5,
 		"The player's settings file %s changed" % _script.PATH)
-	_finish("%d settings checks; save/load, defaults, old and bad files, exact values, focus pause and frame cap, menu widgets, «Расширенные»." % _checks)
+	_finish("%d settings checks; save/load, defaults, old and bad files, exact values, focus pause and frame cap, menu widgets, «Расширенные», «Об игре»." % _checks)
 
 
 # --- Saving and loading -------------------------------------------------------------------
@@ -506,3 +507,34 @@ func _check_menu() -> void:
 	menu.queue_free()
 	current_scene = null
 	await process_frame
+
+
+## «Об игре» opens its panel; «Назад» closes it, and so does a second press on «Об игре».
+func _check_about() -> void:
+	var menu: Node = load(MAIN_MENU).instantiate()
+	root.add_child(menu)
+	current_scene = menu
+	await process_frame
+	var panel: Node = menu.about_panel
+	menu.about_button.pressed.emit()
+	await process_frame
+	_check(menu._open_panel == panel and panel.visible, "«Об игре» did not open its panel")
+	menu.about_back.pressed.emit()
+	_check(menu._open_panel == null, "«Назад» did not close «Об игре»")
+	_check(await _until_hidden(panel), "«Об игре» stayed on screen after «Назад»")
+	menu.about_button.pressed.emit()
+	await process_frame
+	_check(menu._open_panel == panel and panel.visible, "«Об игре» did not open a second time")
+	menu.about_button.pressed.emit()
+	_check(menu._open_panel == null, "A second press on «Об игре» did not close it")
+	_check(await _until_hidden(panel), "«Об игре» stayed on screen after a second press")
+	menu.queue_free()
+	current_scene = null
+	await process_frame
+
+
+func _until_hidden(panel: Control) -> bool:
+	var start := Time.get_ticks_msec()
+	while panel.visible and Time.get_ticks_msec() - start < OPEN_WAIT_MS:
+		await process_frame
+	return not panel.visible
