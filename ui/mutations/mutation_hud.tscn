@@ -94,8 +94,3 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 24
 alignment = 1
-
-[node name="Details" type="MarginContainer" parent="Choice/Center/Panel/Rows"]
-unique_name_in_owner = true
-layout_mode = 2
-mouse_filter = 2

@@ -7,9 +7,13 @@ const AdaptationWidget := preload("res://ui/mutations/adaptation_widget.gd")
 const MutationChoice := preload("res://ui/mutations/mutation_choice.gd")
 const MutationFlash := preload("res://ui/mutations/mutation_flash.gd")
 const MutationWarning := preload("res://ui/mutations/mutation_warning.gd")
+## One line each (the tile and the title): the exact numbers are in the strip's hint and
+## the pause's inventory, so the notices stay small at the top of the fight.
 const MAX_TOASTS := 3
-const TOAST_DURATION := 4.5
-const TOAST_FADE := 0.6
+const TOAST_DURATION := 3.0
+const TOAST_FADE := 0.4
+## Room inside a notice's frame, whole art pixels.
+const TOAST_MARGIN := Vector2(18.0, 12.0)
 ## A new toast pops in this much larger and brighter, then settles.
 const TOAST_POP_SCALE := 1.18
 const TOAST_POP_TIME := 0.35
@@ -19,10 +23,10 @@ const TOASTS_UNDER_BAR := 12.0
 ## Player whose Mutations child this HUD displays.
 @export var player: NelvarPlayer
 
-## The "ripened" notice, gone once the mutation is chosen or seized.
-var _ripe_toast: PanelContainer
 ## A boss's bar at the top centre the toasts keep under (follow_boss_bar()); null if none.
 var _boss_bar: Control
+## The notices' frame (_toast_style()), made once.
+var _toast_frame: StyleBox
 ## The screen edges beating turquoise while a mutation waits to be chosen.
 var _warning: MutationWarning
 
@@ -59,6 +63,8 @@ func _ready() -> void:
 	director.mutation_applied.connect(_show_toast.bind(director))
 	director.mutation_applied.connect(_celebrate)
 	director.pending_changed.connect(_on_pending_changed.bind(director))
+	# Signals of the tree run while it is paused, unlike this layer's own processing.
+	get_tree().process_frame.connect(_hide_toasts_while_paused)
 
 
 # A mutation took hold: the world around the player and the screen edges
@@ -70,42 +76,38 @@ func _celebrate(_mutation: NelvarMutation, _stage: int, holder: int, intercepted
 	_flash.play(color, 1.0, 2 if intercepted else 1)
 
 
-# The player's mutation ripened: a burst around the player and a notice; the screen
-# edges beat turquoise until it is chosen (MutationWarning), so the choice is not
-# missed and left to be seized.
+# The player's mutation ripened: a burst around the player; the screen edges beat
+# turquoise until it is chosen (MutationWarning) and the adaptation's caption turns into
+# «E — мутация», so the choice is not missed and left to be seized. No notice of its own.
 func _on_pending_changed(pending: bool, director: NelvarMutationDirector) -> void:
 	if not pending:
-		if is_instance_valid(_ripe_toast):
-			_remove_toast(_ripe_toast)
 		return
 	var color := NelvarMutation.version_color(director.player_version)
 	if is_instance_valid(player):
 		NelvarMutationBurst.spawn(player, color, false)
-	var key := NelvarInputLabels.key_name(&"mutate", "mutate")
-	var rows := _add_toast([MutationText.line("Мутация созрела — %s, чтобы выбрать" % key, color)])
-	_ripe_toast = rows.get_parent() as PanelContainer
 
 
+## A mutation took hold: its tile and one line — the title with the stage, and who
+## picked it when it was not the player.
 func _show_toast(mutation: NelvarMutation, stage: int, holder: int, intercepted: bool,
 		director: NelvarMutationDirector) -> void:
 	var version := NelvarMutation.version_name(holder)
-	var title := mutation.title
-	var header: String
+	var title := "%s %s" % [mutation.title, NelvarMutation.stage_name(stage)]
+	var who := ""
 	if intercepted:
-		header = "%s перехватывает мутацию: %s" % [version, title]
+		who = "перехват — %s" % version
 	elif holder == NelvarMutation.SPONTANEOUS:
-		header = "Спонтанная мутация: %s" % title
-	elif holder == director.player_version:
-		header = "Мутация: %s %s" % [title, NelvarMutation.stage_name(stage)]
-	else:
-		header = "%s выбирает за тебя: %s" % [version, title]
-
-	var header_line := MutationText.line(header, NelvarMutation.version_color(holder))
-	var rows := _add_toast([header_line])
-	MutationText.add_effects(rows, mutation, stage)
+		who = "спонтанная"
+	elif holder != director.player_version:
+		who = "выбор — %s" % version
+	var owners: Array[int] = [holder]
+	if director.state != null and director.state.owners.has(mutation.id):
+		owners.assign(director.state.owners[mutation.id])
+	_add_toast(mutation, stage, owners, title, NelvarMutation.version_color(holder), who)
 
 
-func _add_toast(lines: Array[Label]) -> VBoxContainer:
+func _add_toast(mutation: NelvarMutation, stage: int, owners: Array[int], title: String,
+		color: Color, who: String) -> HBoxContainer:
 	if _toasts.get_child_count() >= MAX_TOASTS:
 		var oldest := _toasts.get_child(0)
 		_toasts.remove_child(oldest)
@@ -113,14 +115,28 @@ func _add_toast(lines: Array[Label]) -> VBoxContainer:
 
 	var toast := PanelContainer.new()
 	toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	toast.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_toasts.add_child(toast)
+	toast.add_theme_stylebox_override("panel", _toast_style())
 
-	var rows := VBoxContainer.new()
-	rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rows.add_theme_constant_override("separation", 3)
-	toast.add_child(rows)
-	for label in lines:
-		rows.add_child(label)
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 15)
+	toast.add_child(row)
+	var icon := NelvarMutationIcon.new()
+	icon.hint = false
+	icon.setup(mutation, stage, owners)
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(icon)
+	var name_label := MutationText.line(title, color)
+	name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	name_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(name_label)
+	if not who.is_empty():
+		var who_label := MutationText.line(who, MutationText.MUTED_COLOR)
+		who_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		who_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(who_label)
 
 	# Pops in from its centre; the container sets its size after this frame.
 	toast.resized.connect(func() -> void: toast.pivot_offset = toast.size / 2.0)
@@ -135,7 +151,23 @@ func _add_toast(lines: Array[Label]) -> VBoxContainer:
 	fade.tween_interval(TOAST_DURATION - TOAST_FADE)
 	fade.tween_property(toast, "modulate:a", 0.0, TOAST_FADE)
 	fade.tween_callback(_remove_toast.bind(toast))
-	return rows
+	return row
+
+
+## The theme's frame with less room inside: a notice is one line high.
+func _toast_style() -> StyleBox:
+	if _toast_frame == null:
+		_toast_frame = _toasts.get_theme_stylebox("panel", "PanelContainer").duplicate()
+		_toast_frame.content_margin_left = TOAST_MARGIN.x
+		_toast_frame.content_margin_right = TOAST_MARGIN.x
+		_toast_frame.content_margin_top = TOAST_MARGIN.y
+		_toast_frame.content_margin_bottom = TOAST_MARGIN.y
+	return _toast_frame
+
+
+## The notices step aside for the paused choice and the pause, and come back after.
+func _hide_toasts_while_paused() -> void:
+	_toasts.visible = not get_tree().paused
 
 
 ## The toasts keep under `bar` (NelvarBossHud.bar, also at the top centre) while it is

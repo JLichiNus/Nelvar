@@ -40,9 +40,11 @@ const TEXT_SLIDE := 3.0
 const IDLE_TEXT := Color(0.78, 0.78, 0.78)
 const EMPTY_SLOT_ALPHA := 0.35
 ## The Wanderer stands this many times larger than in the game (whole numbers keep the
-## pixels square), its feet this far down the stage.
-const PREVIEW_SCALE := 3.0
-const FEET := 0.8
+## pixels square), its feet this far down the stage. The Sculptor is too tall for 4x: his
+## horns would reach over the panel's rule.
+const PREVIEW_SCALE := 4.0
+const PREVIEW_SCALES := {&"sculptor": 3.0}
+const FEET := 0.9
 ## The shadow under the Wanderer, in its own texels.
 const SHADOW_RADIUS := Vector2(11.0, 3.0)
 const SHADOW_COLOR := Color(0.0, 0.0, 0.0, 0.35)
@@ -148,6 +150,7 @@ func choose(id: StringName) -> void:
 	for preview: StringName in _previews:
 		(_previews[preview] as Node2D).visible = preview == id
 	_preview(id).visible = true
+	pivot.scale = Vector2.ONE * PREVIEW_SCALES.get(id, PREVIEW_SCALE)
 	start_button.add_theme_stylebox_override("normal", _chosen_styles[reality])
 	start_button.add_theme_stylebox_override("hover", _chosen_styles[reality])
 	var slot: Button = _slots[id]

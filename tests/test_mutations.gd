@@ -270,7 +270,8 @@ func _check_hud() -> void:
 	director.add_adaptation(director.threshold)
 	_check(director.has_pending(), "HUD test: nothing ripened")
 	var toasts: Node = hud.get_node("Toasts")
-	_check(toasts.get_child_count() == 1, "No notice when the mutation ripened")
+	# The ripening has no notice of its own: the burst, the screen edges and the caption say it.
+	_check(toasts.get_child_count() == 0, "A notice came up when the mutation ripened")
 	_check(player.get_children().any(func(c: Node) -> bool: return c is NelvarMutationBurst),
 		"No burst around the player when the mutation ripened")
 	var warning: Control = hud.get_node("Warning")
@@ -282,7 +283,7 @@ func _check_hud() -> void:
 	_check(choice.visible and paused, "E did not open the paused choice")
 	await process_frame
 	_check(not warning.visible, "The mutation warning stays over the paused choice")
-	_check(choice.call("shown_card") == 0, "The choice opens without the first card's description")
+	_check(choice.call("shown_card") == 0, "The choice opens without the first card selected")
 	var cards: Node = choice.get_node("%Cards")
 	_check(cards.get_child_count() > 1, "HUD test: the choice offers a single card")
 	# A click right after it opens (the fight's attack, landing mid-screen) chooses nothing.
@@ -292,14 +293,13 @@ func _check_hud() -> void:
 	if cards.get_child_count() > 1:
 		var second: Button = cards.get_child(1).get_child(0)
 		second.mouse_entered.emit()
-		_check(choice.call("shown_card") == 1, "Pointing at a card does not describe it")
+		_check(choice.call("shown_card") == 1, "Pointing at a card does not select it")
 	_press_key(KEY_2)
 	await process_frame
 	_check(not choice.visible and not paused, "Choosing did not close the panel and unpause")
 	_check(director.mutation_count == 1 and not director.has_pending(), "Key 2 did not choose")
 	_check(not warning.visible, "The mutation warning stays after the choice")
-	# The "ripened" notice gives way to the one about the chosen mutation.
-	_check(toasts.get_child_count() == 1, "No notice after the mutation, or the ripened one stays")
+	_check(toasts.get_child_count() == 1, "No notice after the mutation")
 	_check(hud.get_node("Flash").visible, "The screen edges do not flare on a mutation")
 	# A boss's bar at the top centre: the toasts keep under it while it is up.
 	var toast_box := toasts as Control

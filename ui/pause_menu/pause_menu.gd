@@ -18,6 +18,8 @@ extends CanvasLayer
 ## The settings grow out of their button like in the main menu
 ## (NelvarPanelMorph): the dialog's other rows and its frame fade first.
 ## The pause opens by itself when the window loses focus (a setting).
+## Under the buttons, small and dim: where the run is and how long it has gone, the
+## Wanderer, the level, the kills and the run's seed.
 
 const BACKDROP_SHADER := preload("res://ui/pause_menu/pause_backdrop.gdshader")
 const HOVER_SOUND := preload("res://assets/audio/sfx/ui_hover.wav")
@@ -31,6 +33,8 @@ const ART_PIXEL := 3.0
 const IDLE_TEXT := Color(0.78, 0.78, 0.78)
 const CONFIRM_TEXT := "Точно? Забег пропадёт"
 const CONFIRM_COLOR := Color(1.0, 0.58, 0.48)
+const RUN_INFO_COLOR := Color(0.62, 0.66, 0.72)
+const RUN_INFO_SIZE := 22
 
 ## Settings progress (0..1) over which the dialog's other rows fade, nearest
 ## to «Настройки» first, and then its frame.
@@ -63,6 +67,8 @@ var _idle_style: StyleBox
 var _hover_sound: AudioStreamPlayer
 var _click_sound: AudioStreamPlayer
 var _button_sounds: NelvarButtonSounds
+## The run's place, time, Wanderer, level, kills and seed (hidden outside a run).
+var _run_info: Label
 
 @onready var dialog: PanelContainer = %Dialog
 @onready var resume_button: Button = %Resume
@@ -97,6 +103,21 @@ func _ready() -> void:
 	settings_button.pressed.connect(_open_settings)
 	inventory_button.pressed.connect(_open_inventory)
 	inventory_panel.back_button.pressed.connect(_close_inventory)
+	# Lit like the dialog's own buttons.
+	var inventory_back := inventory_panel.back_button
+	inventory_back.mouse_entered.connect(_focus_on_hover.bind(inventory_back))
+	inventory_back.focus_entered.connect(_set_highlight.bind(inventory_back, true))
+	inventory_back.focus_exited.connect(_set_highlight.bind(inventory_back, false))
+	inventory_back.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	inventory_back.add_theme_stylebox_override("pressed", _pressed_style)
+	inventory_back.add_theme_stylebox_override("hover_pressed", _pressed_style)
+	_set_highlight(inventory_back, false)
+	_run_info = Label.new()
+	_run_info.name = "RunInfo"
+	_run_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_run_info.add_theme_font_size_override("font_size", RUN_INFO_SIZE)
+	_run_info.add_theme_color_override("font_color", RUN_INFO_COLOR)
+	dialog_rows.add_child(_run_info)
 	main_menu_button.pressed.connect(_ask_or_do.bind(main_menu_button, _return_to_menu))
 	quit_button.pressed.connect(_ask_or_do.bind(quit_button, GameMusic.quit_game))
 	for button in _dialog_buttons():
@@ -154,6 +175,7 @@ func open_pause() -> void:
 	get_tree().paused = true
 	# Only scenes with a mutating player have an inventory.
 	inventory_button.visible = _mutations() != null
+	_refresh_run_info()
 	show()
 	shade.mouse_filter = Control.MOUSE_FILTER_STOP
 	_set_dialog_input(true)
@@ -221,6 +243,7 @@ func _on_window_focus_changed(focused: bool) -> void:
 func _apply_reality() -> void:
 	var accent := reality.accent if reality != null else Color.WHITE
 	settings_panel.accent = accent
+	inventory_panel.accent = accent
 	rule.color = accent
 	_idle_style = resume_button.get_theme_stylebox("normal")
 	var hover := resume_button.get_theme_stylebox("hover").duplicate() as StyleBoxTexture
@@ -406,13 +429,37 @@ func _open_inventory() -> void:
 	dialog.hide()
 	inventory_panel.refresh(_mutations())
 	inventory_panel.show()
-	inventory_panel.back_button.grab_focus()
+	# On the first tile, so its description is up at once; the back button if none.
+	var first := inventory_panel.first_slot()
+	(first if first != null else inventory_panel.back_button).grab_focus()
 
 
 func _close_inventory() -> void:
 	inventory_panel.hide()
 	dialog.show()
 	inventory_button.grab_focus()
+
+
+# --- The run ------------------------------------------------------------------
+
+## «Вулкан · 12:41» and «Вихрь · 3 ур. · 57 убийств · сид 20365853»; hidden without a
+## player in a run.
+func _refresh_run_info() -> void:
+	var player := get_tree().get_first_node_in_group(&"player") as NelvarPlayer
+	_run_info.visible = player != null and player.run != null
+	if not _run_info.visible:
+		return
+	var run := player.run
+	var place := ""
+	var location := GameFlow.location
+	if is_instance_valid(location) and location.definition != null:
+		place = location.definition.title
+	var time := NelvarRunSummary.format_time(run.time)
+	var kills := run.player.kills
+	_run_info.text = "%s\n%s · %d ур. · %d %s · сид %d" % [
+		"%s · %s" % [place, time] if not place.is_empty() else time,
+		NelvarWanderers.display_name(run.wanderer), run.player.level, kills,
+		NelvarRunSummary.plural(kills, "убийство", "убийства", "убийств"), run.seed]
 
 
 func _mutations() -> NelvarMutationDirector:
