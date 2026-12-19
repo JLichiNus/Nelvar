@@ -621,6 +621,8 @@ func _check_menu() -> void:
 
 	# A switch at the top of its page: one below the fold shows its change at once.
 	await _check_toggle_slides(panel.vsync_check)
+	await _check_option_slides(panel.background_fps)
+	await _check_slider_glides(panel.brightness)
 	await _check_wheel(panel)
 	_check_advanced_page(panel)
 
@@ -725,6 +727,47 @@ func _check_toggle_slides(check: NelvarToggle) -> void:
 		"The switch's knob did not reach its side: %s" % check.shown)
 	_check(between, "The switch's knob jumped across instead of sliding")
 	check.button_pressed = was
+	await process_frame
+
+
+## A value row's new value slides in over a few frames, the old one sliding out.
+func _check_option_slides(row: NelvarOptionRow) -> void:
+	await process_frame
+	var was := row.index
+	row.index = 0 if was != 0 else 1
+	_check(row.is_sliding(), "The value row's change did not start sliding")
+	var frames := 0
+	var start := Time.get_ticks_msec()
+	while row.is_sliding() and Time.get_ticks_msec() - start < OPEN_WAIT_MS:
+		await process_frame
+		frames += 1
+	_check(not row.is_sliding() and frames > 1,
+		"The value row did not slide over a few frames (%d)" % frames)
+	row.index = was
+	await process_frame
+
+
+## A coarse slider's fill glides to the new value; a 1% one jumps there.
+func _check_slider_glides(row: NelvarSlider) -> void:
+	await process_frame
+	var was := row.value()
+	var share := func() -> float: return (row.value() - row.min_value) / (row.max_value - row.min_value)
+	row.set_value_no_signal(row.max_value if was < row.max_value else row.min_value)
+	_check(row.is_gliding(), "A %s-step slider's fill did not start gliding" % row.step)
+	var between := false
+	var start := Time.get_ticks_msec()
+	while row.is_gliding() and Time.get_ticks_msec() - start < OPEN_WAIT_MS:
+		await process_frame
+		between = between or not is_equal_approx(row._shown, share.call())
+	_check(not row.is_gliding() and is_equal_approx(row._shown, share.call()),
+		"The slider's fill did not reach its value: %s" % row._shown)
+	_check(between, "The slider's fill jumped instead of gliding")
+	var coarse := row.step
+	row.step = 0.01
+	row.set_value_no_signal(was)
+	_check(not row.is_gliding() and is_equal_approx(row._shown, share.call()),
+		"A 1%-step slider's fill glided instead of following at once")
+	row.step = coarse
 	await process_frame
 
 

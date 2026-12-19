@@ -9,6 +9,10 @@ extends Control
 ## `value_changed` only for the player's changes; `set_value_no_signal` shows
 ## a value set elsewhere. While `lock` is locked (the value is set more exactly in the
 ## «Расширенные» category) the row is grey and asks before it changes (NelvarRowLock).
+## With a coarse `step` (at least ANIMATED_STEP of the range: 5%, 10%, 10 FPS) the fill
+## glides to a new value (GLIDE_DURATION, easing out, whole art pixels) instead of
+## jumping a step's width; fine 1% bars follow at once. A change made out of sight or
+## before the first frame shows at once too.
 
 signal value_changed(value: float)
 
@@ -19,6 +23,9 @@ const BAR_HEIGHT := 18.0
 const BAR_WIDTH := 330.0
 ## Same height as a CheckButton row (theme: 6 above and below the text).
 const PADDING := 6.0
+## Steps of at least this share of the range glide; finer ones (1%) jump.
+const ANIMATED_STEP := 0.02
+const GLIDE_DURATION := 0.15
 
 @export var title := ""
 @export var min_value := 0.0
@@ -51,6 +58,11 @@ var lock := NelvarRowLock.new(self)
 var _value := 1.0
 var _dragging := false
 var _hovered := false
+## The share of the bar the fill shows; trails `_share()` while it glides.
+var _shown := 1.0
+var _glide_from := 1.0
+var _elapsed := GLIDE_DURATION
+var _started := false
 
 
 func _ready() -> void:
@@ -60,6 +72,50 @@ func _ready() -> void:
 	mouse_exited.connect(_set_hovered.bind(false))
 	focus_entered.connect(queue_redraw)
 	focus_exited.connect(queue_redraw)
+	_shown = _share()
+
+
+func _process(delta: float) -> void:
+	# The first frame takes the range and value the panel set up, whatever they were.
+	var first := not _started
+	_started = true
+	if first or _elapsed >= GLIDE_DURATION or not is_visible_in_tree():
+		_snap()
+		set_process(false)
+		return
+	_elapsed = minf(_elapsed + delta, GLIDE_DURATION)
+	var t := _elapsed / GLIDE_DURATION
+	# Ease out (cubic), like the switches.
+	_shown = lerpf(_glide_from, _share(), 1.0 - pow(1.0 - t, 3.0))
+	queue_redraw()
+
+
+## True while the fill is on its way to the value.
+func is_gliding() -> bool:
+	return _elapsed < GLIDE_DURATION
+
+
+## Whether a change of the value glides there (coarse steps, on screen, after the first
+## frame) or shows at once.
+func _glides() -> bool:
+	return _started and is_visible_in_tree() \
+		and step / maxf(max_value - min_value, 0.0001) >= ANIMATED_STEP - 0.0001
+
+
+## Starts the fill from where it is towards the new value, or puts it there.
+func _move_fill() -> void:
+	if _glides():
+		_glide_from = _shown
+		_elapsed = 0.0
+		set_process(true)
+	else:
+		_snap()
+
+
+func _snap() -> void:
+	_elapsed = GLIDE_DURATION
+	_shown = _share()
+	queue_redraw()
 
 
 func _get_minimum_size() -> Vector2:
@@ -72,7 +128,10 @@ func value() -> float:
 
 
 func set_value_no_signal(new_value: float) -> void:
+	var old := _value
 	_value = clampf(new_value, min_value, max_value)
+	if not is_equal_approx(old, _value):
+		_move_fill()
 	queue_redraw()
 
 
@@ -120,6 +179,7 @@ func _set_value(new_value: float) -> void:
 	if is_equal_approx(new_value, _value):
 		return
 	_value = new_value
+	_move_fill()
 	queue_redraw()
 	value_changed.emit(_value)
 
@@ -183,7 +243,7 @@ func _draw() -> void:
 	draw_rect(bar, back_color)
 	draw_rect(bar.grow(-ART_PIXEL / 2.0), frame, false, ART_PIXEL)
 	var inner := bar.grow(-ART_PIXEL * 2.0)
-	var fill := snappedf(inner.size.x * _share(), ART_PIXEL)
+	var fill := snappedf(inner.size.x * _shown, ART_PIXEL)
 	if fill > 0.0:
 		draw_rect(Rect2(inner.position, Vector2(fill, inner.size.y)), lock.color(fill_color))
 	# A notch where the value is, so even 0% shows where the handle sits.

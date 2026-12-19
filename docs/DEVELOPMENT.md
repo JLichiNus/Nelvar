@@ -1164,6 +1164,16 @@ it and the knob brightening. A change made out of sight or before the first fram
 shows at once. The theme's `toggle_on/off.png` (`gen_ui.py`, same colours) only give
 the row its size.
 
+The value rows with arrows (`NelvarOptionRow`, `ui/settings/option_row.gd`) animate a
+change in 0.2 s: the old value slides 8 art pixels away and fades (the first 40%, easing
+in), then the new one slides in from the side it comes from (easing out); the arrow it
+went towards pokes out an art pixel meanwhile. A wrap (Enter on the last value) slides
+forwards. The sliders (`NelvarSlider`, `ui/settings/slider.gd`) glide their fill to a new
+value in 0.15 s (ease-out, whole art pixels) when one step is at least 2% of the range
+(brightness 5%, shake and vignette 10%, frame cap 10 FPS); the 1% volume bars and the
+«Расширенные» bars follow at once. Both show a change made out of sight or before the
+first frame at once.
+
 The mouse wheel over a row (`NelvarRowWheel`, `ui/settings/row_wheel.gd`) changes it
 only over the row's right part — its right half, or from a slider's bar if that starts
 further left: up/right is more, the next value, on (switches too: down/left is off). A

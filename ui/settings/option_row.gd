@@ -8,6 +8,10 @@ extends Control
 ## frame as a CheckButton row. While `lock` is locked (the value is set more exactly in
 ## «Расширенные») the row is grey, shows `lock.text` and asks before it changes
 ## (NelvarRowLock).
+## A change slides the old value out, fading, then the new one in from the side it comes
+## from (SLIDE_DISTANCE, SLIDE_DURATION, SLIDE_OUT; whole art pixels); the arrow
+## it went towards pokes out an art pixel. A change made out of sight or before the
+## first frame (the panel setting it up) shows at once.
 
 signal index_changed(index: int)
 
@@ -19,6 +23,11 @@ const PADDING := 6.0
 const VALUE_WIDTH := 168.0
 ## Arrow: a pixel triangle ARROW_LENGTH art pixels long, 2 * ARROW_LENGTH - 1 tall.
 const ARROW_LENGTH := 3
+## How far a value slides in or out, in art pixels, and for how long.
+const SLIDE_DISTANCE := 8
+const SLIDE_DURATION := 0.2
+## The share of the slide the old value takes to leave; the new one comes in after it.
+const SLIDE_OUT := 0.4
 
 @export var title := ""
 @export var options: PackedStringArray = []
@@ -28,11 +37,19 @@ const ARROW_LENGTH := 3
 
 var index := 0:
 	set(value):
-		index = clampi(value, 0, maxi(options.size() - 1, 0))
+		value = clampi(value, 0, maxi(options.size() - 1, 0))
+		if value != index:
+			_slide(_shown_text(), signi(value - index))
+		index = value
 		queue_redraw()
 
 var lock := NelvarRowLock.new(self)
 var _hovered := false
+## The value sliding out, and the side the new one comes from (1: from the right).
+var _old_text := ""
+var _slide_direction := 0
+var _elapsed := SLIDE_DURATION
+var _started := false
 
 
 func _ready() -> void:
@@ -42,6 +59,41 @@ func _ready() -> void:
 	mouse_exited.connect(_set_hovered.bind(false))
 	focus_entered.connect(queue_redraw)
 	focus_exited.connect(queue_redraw)
+
+
+func _process(delta: float) -> void:
+	_started = true
+	if _elapsed >= SLIDE_DURATION or not is_visible_in_tree():
+		_elapsed = SLIDE_DURATION
+		set_process(false)
+	else:
+		_elapsed = minf(_elapsed + delta, SLIDE_DURATION)
+	queue_redraw()
+
+
+## True while a value is on its way in.
+func is_sliding() -> bool:
+	return _elapsed < SLIDE_DURATION
+
+
+## 0..1 along the slide; 1 at rest.
+func _slide_progress() -> float:
+	return _elapsed / SLIDE_DURATION
+
+
+func _slide(old_text: String, direction: int) -> void:
+	if not _started or not is_visible_in_tree() or direction == 0:
+		return
+	_old_text = old_text
+	_slide_direction = direction
+	_elapsed = 0.0
+	set_process(true)
+
+
+func _shown_text() -> String:
+	if lock.locked and not lock.text.is_empty():
+		return lock.text
+	return options[index] if index < options.size() else ""
 
 
 func _get_minimum_size() -> Vector2:
@@ -93,6 +145,8 @@ func _step(direction: int, wraps: bool) -> void:
 	if next == index:
 		return
 	index = next
+	# A wrap (last to first) still slides on the way it was asked: forwards.
+	_slide_direction = direction
 	index_changed.emit(index)
 
 
@@ -127,13 +181,28 @@ func _draw() -> void:
 	if options.is_empty():
 		return
 	var box := _value_rect()
-	var shown := lock.text if lock.locked and not lock.text.is_empty() else options[index]
-	draw_string(font, Vector2(box.position.x, baseline), shown,
-		HORIZONTAL_ALIGNMENT_CENTER, box.size.x, FONT_SIZE, color)
+	var t := _slide_progress()
+	if is_sliding() and t < SLIDE_OUT:
+		# First the old value leaves on the far side, fading, speeding up (ease in).
+		var out := pow(t / SLIDE_OUT, 2.0)
+		var away := snappedf(-_slide_direction * SLIDE_DISTANCE * out, 1.0) * ART_PIXEL
+		draw_string(font, Vector2(box.position.x + away, baseline), _old_text,
+			HORIZONTAL_ALIGNMENT_CENTER, box.size.x, FONT_SIZE, Color(color, color.a * (1.0 - out)))
+	else:
+		# Then the new one comes in from the near side, settling softly (ease out).
+		var come := 1.0 - pow(1.0 - (t - SLIDE_OUT) / (1.0 - SLIDE_OUT), 3.0) if is_sliding() \
+			else 1.0
+		var offset := snappedf(_slide_direction * SLIDE_DISTANCE * (1.0 - come), 1.0) * ART_PIXEL
+		draw_string(font, Vector2(box.position.x + offset, baseline), _shown_text(),
+			HORIZONTAL_ALIGNMENT_CENTER, box.size.x, FONT_SIZE, Color(color, color.a * come))
 	var at_start := index == 0 or lock.locked
 	var at_end := index == options.size() - 1 or lock.locked
-	_draw_arrow(_left_arrow_x(), -1, dim_color if at_start else color)
-	_draw_arrow(box.end.x + ART_PIXEL * 2.0, 1, dim_color if at_end else color)
+	# The arrow the value went towards pokes out an art pixel while the old value leaves.
+	var poke := ART_PIXEL if is_sliding() and t < SLIDE_OUT else 0.0
+	_draw_arrow(_left_arrow_x() - (poke if _slide_direction < 0 else 0.0), -1,
+		dim_color if at_start else color)
+	_draw_arrow(box.end.x + ART_PIXEL * 2.0 + (poke if _slide_direction > 0 else 0.0), 1,
+		dim_color if at_end else color)
 
 
 ## A pixel triangle starting at `x`, pointing left (-1) or right (1).
