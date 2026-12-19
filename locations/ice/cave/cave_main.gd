@@ -53,9 +53,7 @@ const HINT_CHASM := "Пропасть. Ищи ледяную арку, разб�
 const HINT_OPEN := "Открытая вода не держит. Обойди или перелети (Shift)"
 const BEAST_SCENE := preload("res://enemies/frozen_beast/frozen_beast.tscn")
 const SNOWBALL_SCENE := preload("res://enemies/snowball/snowball.tscn")
-const ICICLER_SCENE := preload("res://enemies/icicler/icicler.tscn")
 const SNOWBALL_HURT := preload("res://assets/audio/sfx/snow_hurt.tres")
-const ICICLER_HURT := preload("res://assets/audio/sfx/icicler_hurt.tres")
 ## The boss bar's colours on the ice maps.
 const BOSS_HUD_STYLE := preload("res://locations/ice/common/boss_hud_style.tres")
 ## The meter stopped at the cap while the Frozen Beast lives.
@@ -122,7 +120,7 @@ var shed: NelvarShed
 var shed_look: NelvarFrozenHide
 ## Следы версий (GDD §3.7): their circles, each with its light among the actors.
 var marks: Array[NelvarVersionMark] = []
-## Гнёзда (GDD §3.8): the Snowballs' burrow and the Iciclers' наледь, among the actors.
+## Гнёзда (GDD §3.8): the Snowballs' burrow, among the actors.
 var nests: Array[NelvarNest] = []
 ## The walls of ice across the ways out of its hall while it is fought (_watch_seals()), and
 ## where they stand (NelvarCaveData.hall_seals()); none once it is dead. Once the hall is
@@ -371,37 +369,29 @@ func _open_seals() -> void:
 	data.set_seals([] as Array[PackedVector2Array])
 
 
-## Гнёзда: each nest among the actors at its spot, its look the drift or the наледь, its kind the
-## spawner's own.
+## Гнёзда: the nest among the actors at its spot, its look the drift, its kind the spawner's own.
 func _nests() -> void:
 	for spec in data.nests:
-		var first := spec.kind == NelvarCaveData.Nest.Kind.SNOWBALL
-		put_nest(_spawner_kind(SNOWBALL_SCENE if first else ICICLER_SCENE), spec.spot, spec.appearance_seed)
+		put_nest(_spawner_kind(SNOWBALL_SCENE), spec.spot, spec.appearance_seed)
 
 
-## A nest of `kind` (the Snowballs' or the Iciclers'; null for any other) at `at` among the actors, hit over
-## its whole look; also the console's (/nest). Held while the map is a preview.
+## A nest of `kind` (the Snowballs'; null for any other) at `at` among the actors, hit over its
+## whole look; also the console's (/nest). Held while the map is a preview.
 func put_nest(kind: NelvarEnemyKind, at: Vector2, appearance_seed: int) -> NelvarNest:
-	if kind == null or kind.scene != SNOWBALL_SCENE and kind.scene != ICICLER_SCENE:
+	if kind == null or kind.scene != SNOWBALL_SCENE:
 		return null
-	var first := kind.scene == SNOWBALL_SCENE
 	var nest := NelvarNest.new()
 	nest.name = "Nest%d" % nests.size()
 	nest.kind = kind
-	nest.radius = config.snow_burrow_radius if first else config.ice_crust_radius
-	nest.release = Vector2i(3, 5) if first else Vector2i(2, 3)
-	nest.hum_pitch = 1.2 if first else 1.35
-	nest.hurt_stream = SNOWBALL_HURT if first else ICICLER_HURT
+	nest.radius = config.snow_burrow_radius
+	nest.release = Vector2i(3, 5)
+	nest.hum_pitch = 1.2
+	nest.hurt_stream = SNOWBALL_HURT
 	nest.spawner = enemy_spawner
 	nest.held = visit.preview
 	nest.position = actors.to_local(at)
-	var look: NelvarNestLook
-	if first:
-		look = NelvarSnowBurrow.new()
-		nest.hit_rect = NelvarSnowBurrow.drawn()
-	else:
-		look = NelvarIceCrust.new()
-		nest.hit_rect = NelvarIceCrust.drawn()
+	var look := NelvarSnowBurrow.new()
+	nest.hit_rect = NelvarSnowBurrow.drawn()
 	look.setup(appearance_seed)
 	nest.look = look
 	nest.add_child(look)

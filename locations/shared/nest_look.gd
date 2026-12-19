@@ -101,6 +101,29 @@ func ellipse(center: Vector2, axes: Vector2, color: Color, edge: Color) -> void:
 			cell(center + Vector2(x, y), edge if on_rim else color)
 
 
+## A ball of cells round `center` (art px) lit like the islands' rocks and bushes: the sun
+## from the upper right (NelvarPixelArt.LIGHT), `colors` dark to light dithered by the cell,
+## `outline` on its shaded rim. `bias` lifts or sinks the light; rows below unit height
+## `flat` are cut off; `skip` leaves out the cells it returns true for (cell offset → bool).
+func lit_ellipse(center: Vector2, axes: Vector2, colors: Array, outline: Color, bias := 0.0,
+		flat := 1.0, skip := Callable()) -> void:
+	var light := NelvarPixelArt.LIGHT
+	var a := Vector2(maxf(axes.x, 0.5), maxf(axes.y, 0.5))
+	for y in range(-ceili(axes.y), ceili(axes.y) + 1):
+		for x in range(-ceili(axes.x), ceili(axes.x) + 1):
+			var local := Vector2(x / a.x, y / a.y)
+			if local.length_squared() > 1.0 or local.y > flat:
+				continue
+			if skip.is_valid() and skip.call(Vector2(x, y)):
+				continue
+			var nz := sqrt(maxf(0.0, 1.0 - local.length_squared()))
+			var level := 0.35 + 0.5 * (local.x * light.x + local.y * light.y + nz * light.z) + bias
+			var at := center + Vector2(x, y)
+			var on_rim := Vector2((absf(x) + 1.0) / a.x, local.y).length() > 1.0 \
+				or Vector2(local.x, (absf(y) + 1.0) / a.y).length() > 1.0
+			cell(at, outline if on_rim and level < 0.62 else NelvarPixelArt.ramp(colors, level, Vector2i(at.round())))
+
+
 func _draw() -> void:
 	for each in _cells:
 		draw_rect(Rect2((each[0] as Vector2) * STEP - Vector2(STEP * 0.5, 0.0), Vector2(STEP, STEP)), each[1])

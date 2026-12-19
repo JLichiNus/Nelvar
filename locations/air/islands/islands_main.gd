@@ -50,7 +50,7 @@ var shed: NelvarShed
 var shed_look: NelvarRaySkin
 ## Следы версий (GDD §3.7): their circles, each with its light among the actors.
 var marks: Array[NelvarVersionMark] = []
-## Гнёзда (GDD §3.8): the Mosquitoes' puddle and the Runners' nest in tall grass, among the actors.
+## Гнёзда (GDD §3.8): the Mosquitoes' rain basin and the Runners' nest in tall grass, among the actors.
 var nests: Array[NelvarNest] = []
 ## Hints said once on this map.
 var _hinted := {}
@@ -227,7 +227,7 @@ func _marks() -> void:
 		marks.append(mark)
 
 
-## Гнёзда: each nest among the actors at its spot, its look the puddle or the tall grass, its
+## Гнёзда: each nest among the actors at its spot, its look the rain basin or the tall grass, its
 ## kind the spawner's own.
 func _nests() -> void:
 	for spec in world_data.nests:
@@ -254,8 +254,8 @@ func put_nest(kind: NelvarEnemyKind, at: Vector2, appearance_seed: int) -> Nelva
 	nest.position = actors.to_local(at)
 	var look: NelvarNestLook
 	if of_mosquito:
-		look = NelvarLarvaPuddle.new()
-		nest.hit_rect = NelvarLarvaPuddle.drawn()
+		look = NelvarRainBasin.new()
+		nest.hit_rect = NelvarRainBasin.drawn()
 	else:
 		look = NelvarGrassNest.new()
 		nest.hit_rect = NelvarGrassNest.drawn()

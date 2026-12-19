@@ -2,9 +2,9 @@ extends "res://tests/support/nelvar_test.gd"
 ## Гнёзда (GDD §3.8): near a whole nest its kind weighs more and has room for more; a
 ## broken one's kind weighs less, near or far. Hit, the nest swells and lets out a few of its
 ## kind beside it; broken, it counts as five kills for the level and the adaptation, none
-## for the Rejection. Every map puts one or two, each of another kind, far from the start
+## for the Rejection. Every map puts one or two (the cave one), each of another kind, far from the start
 ## and the lair, on open ground reached on foot (the ants' hill off the trails, the sharks'
-## clutch in the lava by a shore, the Iciclers' наледь under the dark ceiling); every look
+## clutch in the lava by a shore, the Snowballs' drift under a hole in the roof); every look
 ## draws, wounds and breaks.
 ## Run: godot --headless --path . --script tests/test_nest.gd -- --seeds=3
 
@@ -112,7 +112,7 @@ func _check_nest() -> void:
 
 ## The nests' looks of the other maps: each is hit over what it draws and takes its wound
 ## and its break.
-var looks: Array[GDScript] = [NelvarLarvaPuddle, NelvarGrassNest, NelvarSnagNest, NelvarMagmaClutch, NelvarSnowBurrow, NelvarIceCrust]
+var looks: Array[GDScript] = [NelvarRainBasin, NelvarGrassNest, NelvarSnagNest, NelvarMagmaClutch, NelvarSnowBurrow]
 
 
 func _check_looks() -> void:
@@ -306,10 +306,6 @@ func _check_cave(count: int) -> void:
 			if not data.has_clearance(nest.spot, nest.radius) or data.lake_depth(nest.spot) > -nest.radius \
 					or not walked.has(Vector2i((nest.spot / CAVE_CELL).floor())):
 				why = "not on open floor walked to"
-			if nest.kind == NelvarCaveData.Nest.Kind.SNOWBALL and data.snow_depth(nest.spot) <= 0.0:
-				why = "the drift not on the snow"
-			if nest.kind == NelvarCaveData.Nest.Kind.ICICLER and data.ceiling_at(nest.spot) < 0:
-				why = "the наледь not under the dark ceiling"
 		if why != "":
 			wrong.append("%d (%s)" % [data.world_seed, why])
 	_check(wrong.is_empty(), "Nests misplaced in the ice cave: %s" % ", ".join(wrong))

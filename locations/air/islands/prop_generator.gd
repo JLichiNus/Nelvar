@@ -207,14 +207,14 @@ static func _mark_fits(spot: Vector2, island: NelvarWorldData.Island, world: Nel
 
 ## Гнёзда (GDD §3.8): each kind's body radius (NelvarWorldData.Nest.Kind order), how high
 ## its look stands over its spot (kept out from under the crowns), spots tried on an island.
-const NEST_RADIUS: Array[float] = [56.0, 48.0]
-const NEST_HEIGHT: Array[float] = [24.0, 124.0]
+const NEST_RADIUS: Array[float] = [64.0, 48.0]
+const NEST_HEIGHT: Array[float] = [72.0, 124.0]
 const NEST_TRIES := 24
 
 
 ## Гнёзда (NelvarWorldData.Nest): one or two, each of another kind (NelvarNestPlaces: away
 ## from the start, the Sky Jelly's clearing, the marks, Линька and each other), the
-## Mosquitoes' puddle and the Runners' nest in tall grass, on islands other than the start's.
+## Mosquitoes' rain basin and the Runners' nest in tall grass, on islands other than the start's.
 ## On firm grass clear of the shores, the routes to the bridges, the trunks, the crowns, the
 ## rocks and the bushes; every island is reached on foot over the bridges. Runs after the
 ## marks and draws from its own stream: the layout before it stays as it was.
