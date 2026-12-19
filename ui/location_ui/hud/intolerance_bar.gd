@@ -2,9 +2,8 @@ class_name NelvarIntoleranceBar
 extends Control
 ## The reality's intolerance (NelvarRejection, GDD §7.1) in the bottom right corner, under
 ## the adaptation meter: a lying bar with square corners the Void pours into from the left
-## (intolerance_bar.gdshader), no number. Over it the caption «Отторжение» and, right of
-## it, one square per Rejection already gone through, in the colour of the reality left
-## behind. When the reality tears the bar beats, faster and faster, and its frame breaks.
+## (intolerance_bar.gdshader), no number, no caption. Left of it, one square per Rejection
+## already gone through, in the colour of the reality left behind. When the reality tears the bar beats, faster and faster, and its frame breaks.
 ## Held at a living mini-boss's cap it glows slowly and evenly instead (CAP_GLOW).
 ##
 ## As wide as the HP bar across the screen (the HUD's bottom row). Sizes are whole art
@@ -19,13 +18,11 @@ const HEIGHT := 9
 const MARGIN := 3
 ## The frame's distance from the screen's right and bottom edges, in screen pixels.
 const INSET := 24.0
-## The caption's row over the bar (2x font), and its space to the bar's edge.
-const CAPTION := "Отторжение"
-const CAPTION_ROW := 27.0
-## A reality gone through: a square this many art pixels, this far apart, after the caption.
+## A reality gone through: a square this many art pixels, this far apart, the last this
+## far left of the bar's capsule (its glow included).
 const SQUARE := 3
 const SQUARE_GAP := 2
-const CAPTION_GAP := 3
+const BAR_GAP := 2
 const EDGE := Color(0.02, 0.03, 0.05, 0.88)
 ## Seconds the newest square flares on the map the Rejection brought the Wanderer to.
 const GREET_TIME := 1.6
@@ -44,10 +41,10 @@ var _greet := 0.0
 var _colors: Array[Color] = []
 
 
-## The space it takes over the screen's bottom edge, its caption included (the adaptation
-## meter stands over it).
+## The space its frame takes over the screen's bottom edge (the adaptation meter stands
+## over it).
 static func height_on_screen() -> float:
-	return INSET + HEIGHT * ART_PIXEL + CAPTION_ROW
+	return INSET + HEIGHT * ART_PIXEL
 
 
 func bind(on_map: NelvarRejection, run_state: NelvarRejectionState) -> void:
@@ -62,7 +59,6 @@ func _ready() -> void:
 	_capsule.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var cells := Vector2(WIDTH + MARGIN * 2, HEIGHT + MARGIN * 2)
 	_capsule.size = cells * ART_PIXEL
-	_capsule.position = Vector2(0.0, CAPTION_ROW - MARGIN * ART_PIXEL)
 	_material = ShaderMaterial.new()
 	_material.shader = SHADER
 	_material.set_shader_parameter(&"cells", cells)
@@ -79,7 +75,7 @@ func _ready() -> void:
 	offset_right = -INSET + MARGIN * ART_PIXEL
 	offset_left = offset_right - cells.x * ART_PIXEL
 	offset_bottom = -INSET + MARGIN * ART_PIXEL
-	offset_top = offset_bottom - _capsule.position.y - cells.y * ART_PIXEL
+	offset_top = offset_bottom - cells.y * ART_PIXEL
 	if state.fresh and not _colors.is_empty():
 		state.fresh = false
 		_greet = 1.0
@@ -110,14 +106,11 @@ func _update() -> void:
 
 
 func _draw() -> void:
-	var font := get_theme_font("font", "Label")
-	var x := MARGIN * ART_PIXEL
-	var baseline := font.get_ascent(NelvarHudStyle.SMALL)
-	NelvarHudStyle.draw_text(self, font, Vector2(x, baseline), CAPTION, NelvarHudStyle.SMALL, NelvarHudStyle.CAPTION)
-	x = snappedf(x + font.get_string_size(CAPTION, HORIZONTAL_ALIGNMENT_LEFT, -1, NelvarHudStyle.SMALL).x,
-		ART_PIXEL) + CAPTION_GAP * ART_PIXEL
+	# The squares in a row ending left of the capsule, level with the bar, the newest last.
 	var side := SQUARE * ART_PIXEL
-	var y := snappedf(baseline - font.get_ascent(NelvarHudStyle.SMALL) / 2.0 - side / 2.0 + ART_PIXEL, ART_PIXEL)
+	var step := (SQUARE + SQUARE_GAP) * ART_PIXEL
+	var y := (MARGIN + (HEIGHT - SQUARE) / 2.0) * ART_PIXEL
+	var x := -BAR_GAP * ART_PIXEL - ART_PIXEL - side - (_colors.size() - 1) * step
 	for i in _colors.size():
 		var square := Rect2(x, y, side, side)
 		var color := _colors[i]
@@ -128,7 +121,7 @@ func _draw() -> void:
 			square = square.grow(snappedf(heat * ART_PIXEL, ART_PIXEL))
 		draw_rect(square.grow(ART_PIXEL), EDGE)
 		draw_rect(square, color)
-		x += (SQUARE + SQUARE_GAP) * ART_PIXEL
+		x += step
 
 
 ## The accent of the reality `id` (core/realities/<id>.tres), white if there is none.

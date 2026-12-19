@@ -2,9 +2,10 @@ extends Control
 ## Shows adaptation, the owner queue and the time to interception. The meter is a living
 ## gauge in the player's version's colour (NelvarHudGauge, as the HP bar): it brightens in
 ## pulses while a mutation waits to be chosen and turns red when it is about to be seized.
+## No caption over it but «E — мутация» while a mutation waits.
 
 const ART_PIXEL := 3.0
-## The caption at 2x, as the intolerance meter's under it.
+## The text at 2x, as the other captions of the HUD.
 const FONT_SIZE := NelvarHudStyle.SMALL
 const EDGE := Color(0.05, 0.06, 0.08, 0.88)
 const BACK := Color(0.05, 0.06, 0.08, 0.72)
@@ -89,7 +90,7 @@ func _draw() -> void:
 		owners.push_front(own)
 
 	# The key from the InputMap, as the toast has it: the two must not disagree after a rebind.
-	var title := "%s — мутация" % NelvarInputLabels.key_name(&"mutate", "mutate") if pending else "Адаптация"
+	var title := "%s — мутация" % NelvarInputLabels.key_name(&"mutate", "mutate") if pending else ""
 	# Sigils stop one art pixel short of the title's dark outline.
 	var sigil_limit := _text_x(title) - ART_PIXEL * 2.0
 	var x := 18.0
@@ -110,8 +111,6 @@ func _draw() -> void:
 		_draw_text(title, 42.0, accent)
 		if urgent:
 			_draw_text("перехватят через %d с" % ceili(time_left), 9.0, URGENT)
-	else:
-		_draw_text(title, 42.0, NelvarHudStyle.CAPTION)
 
 
 ## The small bar of the time left to choose, boxed as the meter is.

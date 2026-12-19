@@ -77,8 +77,8 @@ func _celebrate(_mutation: NelvarMutation, _stage: int, holder: int, intercepted
 
 
 # The player's mutation ripened: a burst around the player; the screen edges beat
-# turquoise until it is chosen (MutationWarning) and the adaptation's caption turns into
-# «E — мутация», so the choice is not missed and left to be seized. No notice of its own.
+# turquoise until it is chosen (MutationWarning) and «E — мутация» comes up over
+# the adaptation meter, so the choice is not missed and left to be seized. No notice of its own.
 func _on_pending_changed(pending: bool, director: NelvarMutationDirector) -> void:
 	if not pending:
 		return

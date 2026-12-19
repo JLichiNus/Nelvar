@@ -11,8 +11,6 @@ const EDGE := Color(0.02, 0.03, 0.05, 0.88)
 const TEXT_EDGE := Color(0.03, 0.04, 0.06, 0.75)
 const FRAME := Color.WHITE
 const BACK := Color(0.05, 0.06, 0.08, 0.8)
-## A gauge's caption over it («Адаптация», «Отторжение»).
-const CAPTION := Color(0.86, 0.84, 0.9)
 ## The bitmap font (11 px) at 3x: numbers and titles; at 2x: captions and lists.
 const BIG := 33
 const SMALL := 22

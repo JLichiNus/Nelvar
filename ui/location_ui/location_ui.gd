@@ -17,7 +17,7 @@ const LOW_MESSAGE_SIZE := 33
 
 ## Between the souls and the level line over them.
 const SOUL_GAP := 9.0
-## Between the intolerance meter's caption and the adaptation meter over it.
+## Between the intolerance meter's frame and the adaptation meter over it.
 const ADAPTATION_GAP := 15.0
 
 ## The info panel's keys every Wanderer shares; the abilities' line goes between them.

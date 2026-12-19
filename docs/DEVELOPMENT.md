@@ -487,8 +487,8 @@ boss's reward kills come with `NelvarPlayer.kills_count_rejection` off, so they 
 
 The meter is `NelvarIntoleranceBar` (`ui/location_ui/hud/intolerance_bar.gd` and its
 shader), added by `NelvarLocationUI.show_rejection()` in the bottom right corner, a lying
-bar under the caption «Отторжение» with a square per reality left; it lifts the adaptation
-meter over itself (`NelvarMutationHud.set_adaptation_bottom()`). The HUD's bottom row: the
+bar with no caption and, left of it, a square per reality left; it lifts the adaptation
+meter over itself (no caption either, but «E — мутация» while a mutation waits) (`NelvarMutationHud.set_adaptation_bottom()`). The HUD's bottom row: the
 HP bar, the souls over it and the level line over them on the left
 (`NelvarLocationUI._stack_left()`), the ability bar in the middle, the adaptation and the
 intolerance meters on the right, the two columns as wide. The received mutations' tiles
