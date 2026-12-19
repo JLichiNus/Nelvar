@@ -7,6 +7,9 @@ extends CheckButton
 ## across (DURATION, easing out), the green following it and the knob brightening on
 ## the way. A change made while the switch is out of sight,
 ## or before its first frame (the panel setting it up), shows at once.
+## The mouse wheel over the right half of the row turns it on (up, right) or off (down,
+## left), like a click: `pressed` is emitted too, for the menu's click sound
+## (NelvarRowWheel); over the left half the wheel scrolls the page.
 
 ## The track and the knob in art pixels: "o" outline, "." nothing; in the track "-" is
 ## its inside, in the knob "H" highlight, "b" body, "s" shade. The theme's `toggle_*.png`
@@ -76,6 +79,23 @@ func _process(delta: float) -> void:
 	# Ease out (cubic): quick off the mark, settling softly into place.
 	shown = lerpf(_from, _to, 1.0 - pow(1.0 - t, 3.0))
 	queue_redraw()
+
+
+func _gui_input(event: InputEvent) -> void:
+	if disabled or NelvarRowWheel.passes(self, event, size.x):
+		return
+	var wheel := NelvarRowWheel.direction(event)
+	var button := event as InputEventMouseButton
+	if wheel == 0:
+		# The release of a turn over the right half is taken with the turn.
+		if button != null and button.button_index in NelvarRowWheel.WHEEL:
+			accept_event()
+		return
+	accept_event()
+	var on := wheel > 0
+	if on != button_pressed:
+		button_pressed = on
+		pressed.emit()
 
 
 ## True while the knob is on its way.

@@ -4,8 +4,8 @@ extends Control
 ## value on the right, drawn like the HUD bars (whole art pixels, white
 ## frame). The value runs from `min_value` to `max_value` (0..1 shown as a
 ## percent by default; `percent` off shows the number with `suffix`). Click
-## or drag on the bar, turn the mouse wheel over the row, or press left/right
-## while it is focused; every way moves by whole `step`s. Emits
+## or drag on the bar, turn the mouse wheel over its right part (NelvarRowWheel), or press
+## left/right while it is focused; every way moves by whole `step`s. Emits
 ## `value_changed` only for the player's changes; `set_value_no_signal` shows
 ## a value set elsewhere. While `lock` is locked (the value is set more exactly in the
 ## «Расширенные» category) the row is grey and asks before it changes (NelvarRowLock).
@@ -77,16 +77,15 @@ func set_value_no_signal(new_value: float) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	# The wheel left of the bar scrolls the page, even over a locked row.
+	if NelvarRowWheel.passes(self, event, _bar_rect().position.x):
+		return
 	if lock.intercept(event, false):
 		return
 	var button := event as InputEventMouseButton
-	if button != null and button.pressed and button.button_index in [
-			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_RIGHT,
-			MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_LEFT]:
-		# Up/right is more. Taken even at 0% or 100%, so the page behind
-		# does not scroll away from under the cursor.
-		var more := button.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_RIGHT]
-		_set_value(_value + (step if more else -step))
+	var wheel := NelvarRowWheel.direction(event)
+	if wheel != 0:
+		_set_value(_value + step * wheel)
 		accept_event()
 	elif button != null and button.button_index == MOUSE_BUTTON_LEFT:
 		_dragging = button.pressed

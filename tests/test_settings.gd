@@ -3,7 +3,9 @@ extends "res://tests/support/nelvar_test.gd"
 ## defaults, old files (developer start flags, vignette levels) carry over, bad values are
 ## clamped or ignored, a file that does not parse is kept aside. The window's focus: the
 ## pause opens when it is lost, the background frame cap holds while it is away. The main
-## menu's settings: a slider and a value row change their setting, Q/E switch categories.
+## menu's settings: a slider and a value row change their setting, Q/E switch categories,
+## the mouse wheel changes a row over its right part (a switch too) and scrolls the page
+## over its left part, the pixel scroll bar drags the page.
 ## Exact settings (the «Расширенные» category): kept past their step and between launches,
 ## given back to the ordinary step by the ordinary setter or set_exact(false); their
 ## ordinary row is locked and asks once before it takes the value back; the category's
@@ -619,6 +621,7 @@ func _check_menu() -> void:
 
 	# A switch at the top of its page: one below the fold shows its change at once.
 	await _check_toggle_slides(panel.vsync_check)
+	await _check_wheel(panel)
 	_check_advanced_page(panel)
 
 	_settings.set_vsync(true)
@@ -628,6 +631,83 @@ func _check_menu() -> void:
 	menu.queue_free()
 	current_scene = null
 	await process_frame
+
+
+## A turn of the mouse wheel at `local` in `row`, pressed then released.
+func _wheel(row: Control, local: Vector2, up: bool) -> void:
+	await process_frame
+	var at := root.get_final_transform() * (row.get_global_transform() * local)
+	for pressed in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_WHEEL_UP if up else MOUSE_BUTTON_WHEEL_DOWN
+		event.pressed = pressed
+		event.factor = 1.0
+		event.position = at
+		event.global_position = at
+		root.push_input(event)
+	await process_frame
+
+
+## The wheel over a row's right part changes it (a switch: up on, down off), over its name
+## it scrolls the page; the scroll bar's thumb dragged to the bottom shows the page's end.
+func _check_wheel(panel: Node) -> void:
+	# A headless window is 64 px: at the game's size the «Экран» page is taller than the view.
+	var window_size := root.size
+	root.size = root.content_scale_size
+	panel.show_tab(0)
+	var scroll: ScrollContainer = panel.scroll
+	var bar: NelvarScrollBar = panel.get_node("%ScrollBar")
+	_settings.set_brightness(1.0)
+	await process_frame
+	_check(bar.is_needed(), "The «Экран» page fits: the wheel and the scroll bar cannot be checked")
+	scroll.scroll_vertical = 0
+	var row: NelvarSlider = panel.brightness
+	await _wheel(row, Vector2(10.0, row.size.y / 2.0), false)
+	_check(_same(_settings.brightness, 1.0) and scroll.scroll_vertical > 0,
+		"The wheel over a slider's name did not scroll the page (brightness %s, scroll %d)"
+		% [_settings.brightness, scroll.scroll_vertical])
+	await _wheel(row, Vector2(row._bar_rect().position.x + 6.0, row.size.y / 2.0), true)
+	_check(_same(_settings.brightness, 1.05),
+		"The wheel over the slider's bar gave %s, not 1.05" % _settings.brightness)
+
+	var check: NelvarToggle = panel.show_fps_check
+	_settings.set_show_fps(false)
+	scroll.ensure_control_visible(check)
+	var right := Vector2(check.size.x - 20.0, check.size.y / 2.0)
+	var top := scroll.scroll_vertical
+	await _wheel(check, right, true)
+	_check(_settings.show_fps and scroll.scroll_vertical == top,
+		"The wheel up over a switch's right half did not turn it on")
+	await _wheel(check, right, true)
+	_check(_settings.show_fps, "A second turn up turned the switch off")
+	await _wheel(check, right, false)
+	_check(not _settings.show_fps, "The wheel down over the switch did not turn it off")
+	await _wheel(check, Vector2(10.0, check.size.y / 2.0), true)
+	_check(not _settings.show_fps, "The wheel over a switch's name changed it")
+
+	var option: NelvarOptionRow = panel.window_mode
+	scroll.ensure_control_visible(option)
+	var mode: int = _settings.window_mode
+	await _wheel(option, Vector2(option.size.x - 10.0, option.size.y / 2.0), mode == 0)
+	_check(_settings.window_mode != mode, "The wheel over a value row's arrows changed nothing")
+	_settings.set_window_mode(mode)
+
+	scroll.scroll_vertical = 0
+	await process_frame
+	for pressed in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = pressed
+		click.position = Vector2(bar.size.x / 2.0, bar.size.y - 2.0)
+		bar._gui_input(click)
+	var end := scroll.get_v_scroll_bar()
+	_check(is_equal_approx(scroll.scroll_vertical, end.max_value - end.page),
+		"A click at the bottom of the scroll bar did not show the page's end: %d of %s"
+		% [scroll.scroll_vertical, end.max_value - end.page])
+	_settings.set_brightness(1.0)
+	_settings.set_show_fps(false)
+	scroll.scroll_vertical = 0
+	root.size = window_size
 
 
 ## A switch's knob slides to its new side over a few frames instead of jumping there.

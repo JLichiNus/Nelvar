@@ -1164,6 +1164,16 @@ it and the knob brightening. A change made out of sight or before the first fram
 shows at once. The theme's `toggle_on/off.png` (`gen_ui.py`, same colours) only give
 the row its size.
 
+The mouse wheel over a row (`NelvarRowWheel`, `ui/settings/row_wheel.gd`) changes it
+only over the row's right part — its right half, or from a slider's bar if that starts
+further left: up/right is more, the next value, on (switches too: down/left is off). A
+turn there is taken even at the end of the range. Over the left part, the row's name,
+the wheel is left to the page, which scrolls. The page's scroll bar is `NelvarScrollBar`
+(`ui/settings/scroll_bar.gd`), drawn in art pixels like the slider bars (framed dark
+track, light thumb); the ScrollContainer's own bar is hidden (`SCROLL_MODE_SHOW_NEVER`)
+and only keeps the range. With nothing to scroll the bar stays empty in its place, so
+the rows keep their width from page to page.
+
 ### Music
 
 Music during a run is the `GameMusic` autoload (`core/game_music.gd`): a

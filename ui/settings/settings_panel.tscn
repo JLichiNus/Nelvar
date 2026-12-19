@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://ui/settings/settings_panel.gd" id="1"]
 [ext_resource type="Script" path="res://ui/settings/slider.gd" id="2"]
@@ -6,6 +6,7 @@
 [ext_resource type="AudioStream" uid="uid://cirqysvg3ccq2" path="res://assets/audio/sfx/ui_hover.wav" id="4"]
 [ext_resource type="Script" uid="uid://calolylcbdqph" path="res://ui/settings/option_row.gd" id="5"]
 [ext_resource type="Script" path="res://ui/settings/toggle.gd" id="6"]
+[ext_resource type="Script" path="res://ui/settings/scroll_bar.gd" id="7"]
 
 [sub_resource type="ButtonGroup" id="ButtonGroup_tabs"]
 
@@ -100,7 +101,7 @@ layout_mode = 2
 mouse_filter = 2
 color = Color(0.62, 0.58, 0.54, 0.35)
 
-[node name="PageColumn" type="VBoxContainer" parent="Rows/Body"]
+[node name="PageColumn" type="HBoxContainer" parent="Rows/Body"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 12
@@ -108,10 +109,12 @@ theme_override_constants/separation = 12
 [node name="Scroll" type="ScrollContainer" parent="Rows/Body/PageColumn"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 size_flags_vertical = 3
 theme_override_styles/panel = SubResource("StyleBoxEmpty_scroll")
 follow_focus = true
 horizontal_scroll_mode = 0
+vertical_scroll_mode = 3
 
 [node name="Pages" type="VBoxContainer" parent="Rows/Body/PageColumn/Scroll"]
 unique_name_in_owner = true
@@ -308,6 +311,12 @@ theme_override_colors/font_color = Color(0.62, 0.58, 0.54, 1)
 theme_override_font_sizes/font_size = 22
 text = "Точные значения, без шага. Включённая здесь настройка в других разделах становится серой. Enter на полосе — ввести число."
 autowrap_mode = 3
+
+[node name="ScrollBar" type="Control" parent="Rows/Body/PageColumn" node_paths=PackedStringArray("scroll")]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("7")
+scroll = NodePath("../Scroll")
 
 [node name="Footer" type="HBoxContainer" parent="Rows"]
 unique_name_in_owner = true
