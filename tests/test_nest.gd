@@ -5,7 +5,8 @@ extends "res://tests/support/nelvar_test.gd"
 ## for the Rejection. Every map puts one or two (the cave one), each of another kind, far from the start
 ## and the lair, on open ground reached on foot (the ants' hill off the trails, the sharks'
 ## clutch in the lava by a shore, the Snowballs' drift under a hole in the roof); every look
-## draws, wounds and breaks.
+## draws, wounds and breaks. The player coming near finds a few of its kind round it,
+## waiting blind, out of the crowd, until the player is close: then all wake.
 ## Run: godot --headless --path . --script tests/test_nest.gd -- --seeds=3
 
 const PLAYER_SCENE := preload("res://player/player.tscn")
@@ -22,6 +23,7 @@ func _initialize() -> void:
 func _run() -> void:
 	await _check_spawner()
 	await _check_nest()
+	await _check_guards()
 	await _check_shots()
 	await _check_looks()
 	var seeds := maxi(1, arg_int("seeds", 3))
@@ -107,6 +109,46 @@ func _check_nest() -> void:
 	for node: Node in [nest, spawner, player]:
 		node.queue_free()
 	# The break's sound would still play at the exit and leak.
+	await _silence()
+
+
+## Guards: 3 Runners round the nest past a full crowd, once; they stand blind (a Runner
+## otherwise runs at the player from anywhere) and out of the count, and wake together
+## when the player comes near.
+func _check_guards() -> void:
+	var made := await _setup()
+	var player: NelvarPlayer = made[0]
+	var spawner: NelvarEnemySpawner = made[1]
+	var nest: NelvarNest = made[2]
+	nest.kind.scene = preload("res://enemies/runner/runner.tscn")
+	nest.global_position = player.global_position + Vector2(600.0, 0.0)
+	spawner.call_guards()
+	spawner.call_guards()
+	var guards := nest.guards.duplicate()
+	var ring := spawner.guard_ring + Vector2.ONE * nest.radius
+	var placed := guards.size() == nest.guard \
+		and get_nodes_in_group(&"enemies").size() == guards.size() and spawner.near_count() == 0 \
+		and guards.all(func(enemy: NelvarEnemy) -> bool:
+			var gap := enemy.global_position.distance_to(nest.global_position)
+			return enemy.guarding and gap >= ring.x - 1.0 and gap <= ring.y + 1.0)
+	var before: Array[float] = []
+	for enemy: NelvarEnemy in guards:
+		before.append(enemy.global_position.distance_to(player.global_position))
+	await _frames(40)
+	var stood := true
+	for i in guards.size():
+		stood = stood and guards[i].global_position.distance_to(player.global_position) > before[i] - 4.0
+	_check(placed and stood, "Guards: %d placed round the nest (%s), stood still: %s" % [guards.size(), placed, stood])
+	player.global_position = nest.global_position - Vector2(NelvarNest.GUARD_NOTICE - 40.0, 0.0)
+	await physics_frame
+	await physics_frame
+	_check(nest.guards.is_empty() and guards.all(func(enemy: NelvarEnemy) -> bool: return not enemy.guarding)
+		and spawner.near_count() == guards.size(),
+		"Guards woke when the player came near: %s" % [guards.map(func(enemy: NelvarEnemy) -> bool: return enemy.guarding)])
+	for enemy in get_nodes_in_group(&"enemies"):
+		enemy.queue_free()
+	for node: Node in [nest, spawner, player]:
+		node.queue_free()
 	await _silence()
 
 

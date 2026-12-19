@@ -80,6 +80,12 @@ var _held_ground: NelvarGround
 @export var nest_weight: float = 3.0
 @export var nest_cap: int = 2
 @export var broken_nest_weight: float = 0.5
+## A whole nest's guards (call_guards()): once the player is within guard_call of it, a few of
+## its kind (NelvarNest.guard) stand round it guard_ring beyond its body, waiting for them —
+## off the screen, or anyway once the player is within guard_force.
+@export var guard_call: float = 1300.0
+@export var guard_force: float = 800.0
+@export var guard_ring := Vector2(60.0, 120.0)
 
 @export_category("Visual")
 @export var appear_duration: float = 0.3
@@ -101,6 +107,8 @@ var _recycle_left := 0.0
 const RECYCLE_STEP := 0.5
 ## Guests out of a mark's light may come past a full crowd by this many.
 const GUEST_ROOM := 6
+## Points tried round a nest for its guards.
+const GUARD_SPOTS := 12
 
 ## Where a Version Mark's trial brings the wave (set_focus()); INF: round the player.
 var _focus := Vector2.INF
@@ -210,6 +218,74 @@ func spawn_from_nest(nest: NelvarNest, point: Vector2, count: int) -> Array[Nelv
 	return _spawn_group_at(kind, point, count)
 
 
+## The guards of every whole nest the player has come within guard_call of, once a nest:
+## when its ring is off the screen, or the player is within guard_force.
+func call_guards() -> void:
+	if not is_instance_valid(player):
+		return
+	var view := Rect2()
+	for nest in nests():
+		if nest.broken or nest.guarded or nest.held:
+			continue
+		var distance := player.global_position.distance_to(nest.global_position)
+		if distance > guard_call:
+			continue
+		if distance > guard_force:
+			if not view.has_area():
+				view = _seen_rect()
+			if view.grow(nest.radius + guard_ring.y).has_point(nest.global_position):
+				continue
+		place_guards(nest)
+
+
+## A nest's guards: NelvarNest.guard of its kind, spread round it on the ground they fit
+## (lava for the sharks), past a full crowd and the kind's cap, waiting for the player
+## (NelvarEnemy.guarding) and gathered as one group. The nest has them in its guards.
+func place_guards(nest: NelvarNest) -> Array[NelvarEnemy]:
+	nest.guarded = true
+	var kind := nest.kind
+	var guards: Array[NelvarEnemy] = []
+	if kind == null or kind.scene == null:
+		return guards
+	var count := nest.guard
+	var spots := _guard_spots(nest, kind)
+	# As evenly round as the spots that fit allow.
+	var step := float(spots.size()) / maxf(count, 1.0)
+	for i in mini(count, spots.size()):
+		var enemy := _spawn_one(kind, spots[floori(i * step)])
+		if enemy == null:
+			break
+		enemy.guarding = true
+		guards.append(enemy)
+	if guards.size() > 1:
+		guards[0].gather(guards)
+	nest.guards = guards
+	return guards
+
+
+## Twelve points round the nest (each the first of three distances in guard_ring that fits),
+## in turn round it from a random side.
+func _guard_spots(nest: NelvarNest, kind: NelvarEnemyKind) -> Array[Vector2]:
+	var spots: Array[Vector2] = []
+	var base := rng.randf() * TAU
+	var middle := (guard_ring.x + guard_ring.y) * 0.5
+	for i in GUARD_SPOTS:
+		var out := Vector2.from_angle(base + TAU * i / GUARD_SPOTS)
+		for gap: float in [middle, guard_ring.x, guard_ring.y]:
+			var point := nest.global_position + out * (nest.radius + gap)
+			if _ground == null or _fits(kind, point):
+				spots.append(point)
+				break
+	return spots
+
+
+## What the camera shows, grown by recycle_view_margin.
+func _seen_rect() -> Rect2:
+	var viewport := get_viewport()
+	return (viewport.get_canvas_transform().affine_inverse() * viewport.get_visible_rect()) \
+		.grow(recycle_view_margin)
+
+
 func _near_nest_of(kind: NelvarEnemyKind) -> bool:
 	if kind == null or kind.scene == null:
 		return false
@@ -243,6 +319,7 @@ func _process(delta: float) -> void:
 	if _recycle_left <= 0.0:
 		_recycle_left = RECYCLE_STEP
 		recycle(RECYCLE_STEP)
+		call_guards()
 	_spawn_time_left -= delta
 	if _spawn_time_left > 0.0:
 		return
@@ -339,14 +416,13 @@ func recycle(delta: float) -> void:
 	if _ground == null or recycle_time <= 0.0 or not is_instance_valid(player):
 		_away_time.clear()
 		return
-	var viewport := get_viewport()
-	var view := (viewport.get_canvas_transform().affine_inverse() * viewport.get_visible_rect()) \
-		.grow(recycle_view_margin)
+	var view := _seen_rect()
 	var away := {}
 	for child in get_children():
 		var enemy := child as NelvarEnemy
 		# A mini-boss is never recycled (the console puts one here).
-		if enemy == null or enemy is NelvarMiniBoss or enemy.is_dead() \
+		# Nor is a nest's guard still waiting for the player.
+		if enemy == null or enemy is NelvarMiniBoss or enemy.is_dead() or enemy.guarding \
 				or not enemy.is_in_group(&"enemies"):
 			continue
 		if _is_near(enemy) or view.has_point(enemy.global_position):
@@ -504,9 +580,13 @@ func _alive_count() -> int:
 	return count
 
 
+## A nest's guard still waiting (NelvarEnemy.guarding) is no one yet: not in the crowd, not
+## in its kind's cap.
 static func _heads(node: Node) -> int:
 	var enemy := node as NelvarEnemy
-	return enemy.head_count() if enemy != null else 1
+	if enemy == null:
+		return 1
+	return 0 if enemy.guarding else enemy.head_count()
 
 
 func _pick_spawn_point(kind: NelvarEnemyKind) -> Variant:

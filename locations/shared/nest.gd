@@ -19,6 +19,11 @@ extends Area2D
 ## a dry rising stir is heard). The look (`look`, the map's own, a child of this node) is
 ## told set_wound(share lost) and set_broken() if it has them; this node swells, shakes and
 ## flashes it.
+##
+## It is guarded: when the Wanderer comes near, a few of its kind already stand round it
+## (`guard`, NelvarEnemySpawner.call_guards()), blind to them (NelvarEnemy.guarding) until
+## they come within GUARD_NOTICE of the nest or of a guard, or a guard or the nest is hit:
+## then all of them wake at once.
 
 signal broke
 signal let_out(count: int)
@@ -31,6 +36,8 @@ const THIRDS := 3
 const REWARD_KILLS := 5.0
 ## The defenders come out this far beyond the body, away from the Wanderer.
 const RELEASE_OUT := 34.0
+## Its guards wake when the Wanderer is this near the nest or one of them.
+const GUARD_NOTICE := 460.0
 const HUM := preload("res://assets/audio/sfx/nest_hum.wav")
 const SWELL := preload("res://assets/audio/sfx/nest_swell.wav")
 const BREAK := preload("res://assets/audio/sfx/nest_break.wav")
@@ -46,6 +53,8 @@ const HUM_REACH := 1000.0
 @export var base_health := 450.0
 ## How many of its kind come out at a time.
 @export var release := Vector2i(2, 3)
+## How many of its kind wait round it (guards).
+@export var guard := 3
 ## The hum's pitch (each kind's nest sounds its own).
 @export var hum_pitch := 1.0
 
@@ -60,6 +69,9 @@ var hurt_stream: AudioStream
 ## A preview's (NelvarVisit.preview): silent until release().
 var held := false
 var broken := false
+## Its guards still waiting (NelvarEnemy.guarding), and whether they have come (once).
+var guards: Array[NelvarEnemy] = []
+var guarded := false
 var health := 0.0
 var max_health := 0.0
 
@@ -155,6 +167,7 @@ func take_damage(amount: float, _from: Vector2 = Vector2.INF) -> void:
 		return
 	if _asked == 0:
 		_scale_health()
+	wake_guards()
 	health -= amount
 	_flash()
 	_cry()
@@ -182,6 +195,8 @@ func _scale_health() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if not guards.is_empty():
+		_watch_guards()
 	_pulse = fmod(_pulse + delta, TAU * 8.0)
 	if broken or not swelling():
 		_settle_look()
@@ -199,6 +214,31 @@ func _physics_process(delta: float) -> void:
 		return
 	_let_out()
 	_swell_left = SWELL_TIME if _done < _asked else -1.0
+
+
+## The guards still waiting wake: they go for the Wanderer as any of their kind.
+func wake_guards() -> void:
+	for enemy in guards:
+		if is_instance_valid(enemy):
+			enemy.guarding = false
+	guards.clear()
+
+
+## All the guards wake when one of them was hit (it woke itself) or the Wanderer came
+## within GUARD_NOTICE of the nest or of one of them.
+func _watch_guards() -> void:
+	var player := get_tree().get_first_node_in_group(&"player") as Node2D
+	var reach := GUARD_NOTICE * GUARD_NOTICE
+	var near := player != null and player.global_position.distance_squared_to(global_position) <= reach
+	for enemy in guards:
+		if near:
+			break
+		if not is_instance_valid(enemy) or enemy.is_dead() or not enemy.guarding:
+			near = true
+		elif player != null and player.global_position.distance_squared_to(enemy.global_position) <= reach:
+			near = true
+	if near:
+		wake_guards()
 
 
 func _settle_look() -> void:
