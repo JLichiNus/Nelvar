@@ -2,8 +2,10 @@ extends "res://tests/support/nelvar_test.gd"
 ## Гнёзда (GDD §3.8): near a whole nest its kind weighs more and has room for more; a
 ## broken one's kind weighs less, near or far. Hit, the nest swells and lets out a few of its
 ## kind beside it; broken, it counts as five kills for the level and the adaptation, none
-## for the Rejection. The forest puts one or two, each of another kind, far from the start
-## and the lair, on open floor reached on foot, the ants' hill off the trails.
+## for the Rejection. Every map puts one or two, each of another kind, far from the start
+## and the lair, on open ground reached on foot (the ants' hill off the trails, the sharks'
+## clutch in the lava by a shore, the Iciclers' наледь under the dark ceiling); every look
+## draws, wounds and breaks.
 ## Run: godot --headless --path . --script tests/test_nest.gd -- --seeds=3
 
 const PLAYER_SCENE := preload("res://player/player.tscn")
@@ -21,8 +23,13 @@ func _run() -> void:
 	await _check_spawner()
 	await _check_nest()
 	await _check_shots()
-	_check_thicket(maxi(1, arg_int("seeds", 3)))
-	_finish("%d checks; a nest weighs its kind, defends itself and pays five kills, and the forest places them" % _checks)
+	await _check_looks()
+	var seeds := maxi(1, arg_int("seeds", 3))
+	_check_thicket(seeds)
+	_check_islands(seeds)
+	_check_crater(seeds)
+	_check_cave(seeds)
+	_finish("%d checks; a nest weighs its kind, defends itself and pays five kills, and every map places them" % _checks)
 
 
 func _kind() -> NelvarEnemyKind:
@@ -103,6 +110,31 @@ func _check_nest() -> void:
 	await _silence()
 
 
+## The nests' looks of the other maps: each is hit over what it draws and takes its wound
+## and its break.
+var looks: Array[GDScript] = [NelvarLarvaPuddle, NelvarGrassNest, NelvarSnagNest, NelvarMagmaClutch, NelvarSnowBurrow, NelvarIceCrust]
+
+
+func _check_looks() -> void:
+	var wrong: Array[String] = []
+	for look_class: GDScript in looks:
+		var look: NelvarNestLook = look_class.new()
+		root.add_child(look)
+		look.setup(12345)
+		for i in 3:
+			await process_frame
+		look.set_wound(0.5)
+		await process_frame
+		look.set_broken()
+		await process_frame
+		var rect: Rect2 = look_class.drawn()
+		if not look.broken or not rect.has_area() or rect.position.y >= 0.0:
+			wrong.append(look_class.get_global_name())
+		look.queue_free()
+	await process_frame
+	_check(wrong.is_empty(), "Nest looks that did not draw, wound and break: %s" % ", ".join(wrong))
+
+
 ## The player's real shot lands on the nest's foot and on what is drawn of it above
 ## (hit_rect), and passes once it is broken.
 func _check_shots() -> void:
@@ -179,3 +211,128 @@ func _check_thicket(count: int) -> void:
 func _frames(frames: int) -> void:
 	for i in frames:
 		await physics_frame
+
+
+## What every map's nests share: one or two, each of another kind, far enough from the start
+## and the lair (half the distances at worst) and from each other; "" or why not.
+func _spread(nests: Array, start: Vector2, lair: Vector2) -> String:
+	if nests.size() < NelvarNestPlaces.COUNT.x or nests.size() > NelvarNestPlaces.COUNT.y:
+		return "%d nests" % nests.size()
+	var kinds := {}
+	for nest: Variant in nests:
+		kinds[nest.kind] = true
+		if nest.spot.distance_to(start) < NelvarNestPlaces.START * 0.5 \
+				or lair.is_finite() and nest.spot.distance_to(lair) < NelvarNestPlaces.LAIR * 0.5:
+			return "near the start or the lair"
+	if kinds.size() != nests.size():
+		return "two of a kind"
+	if nests.size() == 2 and nests[0].spot.distance_to(nests[1].spot) < NelvarNestPlaces.APART * 0.5:
+		return "too close together"
+	return ""
+
+
+func _check_islands(count: int) -> void:
+	var config: NelvarWorldConfig = load("res://locations/air/islands/world_config.tres")
+	var forest_config: NelvarForestConfig = load("res://locations/air/islands/forest_config.tres")
+	var prop_config: NelvarPropConfig = load("res://locations/air/islands/prop_config.tres")
+	var wrong: Array[String] = []
+	for index in count:
+		var world := NelvarWorldGenerator.new().generate(config, 20261127 + index * 7919)
+		if world == null:
+			wrong.append("no map")
+			continue
+		var forest := NelvarForestGenerator.new().generate(world, forest_config)
+		var props := NelvarPropGenerator.new().generate(world, forest, forest_config, prop_config)
+		NelvarPropGenerator.place_shed(world, forest, props, 1.0)
+		NelvarPropGenerator.place_marks(world, forest, props)
+		NelvarPropGenerator.place_nests(world, forest, props, forest_config)
+		var why := _spread(world.nests, world.spawn_position,
+			world.jelly_lair.clearing if world.jelly_lair != null else Vector2.INF)
+		for nest in world.nests:
+			if nest.island_id == world.island_at(world.spawn_position) or world.island_at(nest.spot) != nest.island_id:
+				why = "on the start's island"
+			if not world.is_firm(nest.spot, nest.radius) or not forest.has_clearance(nest.spot, nest.radius) \
+					or not props.has_clearance(nest.spot, nest.radius):
+				why = "not on firm open ground"
+		if why != "":
+			wrong.append("%d (%s)" % [world.world_seed, why])
+	_check(wrong.is_empty(), "Nests misplaced on the islands: %s" % ", ".join(wrong))
+
+
+func _check_crater(count: int) -> void:
+	var config := NelvarCraterConfig.new()
+	var generator := NelvarCraterGenerator.new()
+	var wrong: Array[String] = []
+	for index in count:
+		var data := generator.generate(config, 20261127 + index * 7919)
+		if data == null:
+			wrong.append("no map")
+			continue
+		var why := _spread(data.nests, data.spawn_position, data.giant_lair.rest if data.giant_lair != null else Vector2.INF)
+		for nest in data.nests:
+			if nest.kind == NelvarCraterData.Nest.Kind.PTERODACTYL:
+				if not data.is_open_ground(nest.spot, nest.radius) or data.hits_solid(nest.spot, nest.radius):
+					why = "the snag not on open rock"
+				continue
+			# The clutch: in the lava, firm rock before it, open lava behind it for the sharks.
+			var out := nest.spot.direction_to(nest.shore) if nest.shore.is_finite() else Vector2.ZERO
+			if data.lava_depth(nest.spot) <= 0.0 or out == Vector2.ZERO or not data.is_open_ground(nest.shore, 16.0) \
+					or data.hits_solid(nest.shore, NelvarPlayer.BODY_RADIUS) \
+					or not data.can_swim_at(nest.spot - out * (nest.radius + NelvarNest.RELEASE_OUT), 28.0):
+				why = "the clutch not by the shore in open lava"
+		if why != "":
+			wrong.append("%d (%s)" % [data.world_seed, why])
+	_check(wrong.is_empty(), "Nests misplaced on the volcano: %s" % ", ".join(wrong))
+
+
+const CAVE_CELL := 24.0
+
+
+func _check_cave(count: int) -> void:
+	var config := NelvarCaveConfig.new()
+	var generator := NelvarCaveGenerator.new()
+	var wrong: Array[String] = []
+	for index in count:
+		var data := generator.generate(config, 20261127 + index * 7919)
+		if data == null:
+			wrong.append("no map")
+			continue
+		var lair := data.beast_lair
+		var why := _spread(data.nests, data.spawn_position, lair.rest if lair != null else Vector2.INF)
+		var walked := _cave_walked(data)
+		for nest in data.nests:
+			if nest.hall == data.start_hall or lair != null and nest.hall == lair.hall:
+				why = "in the start's or the beast's hall"
+			if not data.has_clearance(nest.spot, nest.radius) or data.lake_depth(nest.spot) > -nest.radius \
+					or not walked.has(Vector2i((nest.spot / CAVE_CELL).floor())):
+				why = "not on open floor walked to"
+			if nest.kind == NelvarCaveData.Nest.Kind.SNOWBALL and data.snow_depth(nest.spot) <= 0.0:
+				why = "the drift not on the snow"
+			if nest.kind == NelvarCaveData.Nest.Kind.ICICLER and data.ceiling_at(nest.spot) < 0:
+				why = "the наледь not under the dark ceiling"
+		if why != "":
+			wrong.append("%d (%s)" % [data.world_seed, why])
+	_check(wrong.is_empty(), "Nests misplaced in the ice cave: %s" % ", ".join(wrong))
+
+
+## The cells of the cave's floor walked to from the start (a flood over a grid of
+## CAVE_CELL; melting ice, the drops and the water closed).
+func _cave_walked(data: NelvarCaveData) -> Dictionary:
+	var start := Vector2i((data.spawn_position / CAVE_CELL).floor())
+	var seen := {start: true}
+	var queue: Array[Vector2i] = [start]
+	var i := 0
+	while i < queue.size():
+		var at := queue[i]
+		i += 1
+		for step: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var next := at + step
+			if seen.has(next):
+				continue
+			var point := (Vector2(next) + Vector2(0.5, 0.5)) * CAVE_CELL
+			if not data.bounds.has_point(point) or not data.has_clearance(point, NelvarPlayer.BODY_RADIUS) \
+					or data.melt_depth(point) > 0.0:
+				continue
+			seen[next] = true
+			queue.append(next)
+	return seen

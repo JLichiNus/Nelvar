@@ -121,6 +121,12 @@ extends Resource
 @export var mark_apart: float = 1000.0
 @export var mark_radius: float = 40.0
 
+@export_group("Nests")
+## Гнёзда (GDD §3.8, NelvarNestPlaces: how many and how far): the Snowballs' drift under a
+## hole in the roof and the Iciclers' наледь under the dark ceiling; their bodies' radii.
+@export var snow_burrow_radius: float = 70.0
+@export var ice_crust_radius: float = 60.0
+
 
 func validation_error() -> String:
 	if size.x < 2400.0 or size.y < 2000.0:

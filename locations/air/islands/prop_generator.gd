@@ -205,6 +205,86 @@ static func _mark_fits(spot: Vector2, island: NelvarWorldData.Island, world: Nel
 	return true
 
 
+## Гнёзда (GDD §3.8): each kind's body radius (NelvarWorldData.Nest.Kind order), how high
+## its look stands over its spot (kept out from under the crowns), spots tried on an island.
+const NEST_RADIUS: Array[float] = [56.0, 48.0]
+const NEST_HEIGHT: Array[float] = [24.0, 124.0]
+const NEST_TRIES := 24
+
+
+## Гнёзда (NelvarWorldData.Nest): one or two, each of another kind (NelvarNestPlaces: away
+## from the start, the Sky Jelly's clearing, the marks, Линька and each other), the
+## Mosquitoes' puddle and the Runners' nest in tall grass, on islands other than the start's.
+## On firm grass clear of the shores, the routes to the bridges, the trunks, the crowns, the
+## rocks and the bushes; every island is reached on foot over the bridges. Runs after the
+## marks and draws from its own stream: the layout before it stays as it was.
+static func place_nests(world: NelvarWorldData, forest: NelvarForestData, props: NelvarPropData,
+		forest_config: NelvarForestConfig) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = ("%d:nests" % world.world_seed).hash()
+	var start := world.island_at(world.spawn_position)
+	var order := world.islands.duplicate()
+	NelvarVersionMarkPlaces.shuffle(order, rng)
+	var spots: Array = [[], []]
+	var islands_of: Array = [[], []]
+	for island: NelvarWorldData.Island in order:
+		if island.id == start:
+			continue
+		for kind in spots.size():
+			# One spot an island for each kind: the first that fits.
+			for attempt in NEST_TRIES:
+				var spot := island.center + Vector2.from_angle(rng.randf() * TAU) \
+					* sqrt(rng.randf()) * island.radius * 0.75
+				if _nest_fits(spot, kind, island, world, forest, props, forest_config):
+					spots[kind].append(spot)
+					islands_of[kind].append(island.id)
+					break
+	var lairs: Array[Vector2] = []
+	if world.jelly_lair != null:
+		lairs.append(world.jelly_lair.clearing)
+	var gaps: Array[Vector2] = []
+	for mark in world.marks:
+		gaps.append(mark.spot)
+	if world.shed != null:
+		gaps.append_array([world.shed.spot, world.shed.skin])
+	for picked: Array in NelvarNestPlaces.pick(spots, world.spawn_position, lairs, gaps, rng):
+		var kind: int = picked[0]
+		var nest := NelvarWorldData.Nest.new()
+		nest.kind = kind as NelvarWorldData.Nest.Kind
+		nest.island_id = islands_of[kind][picked[1]]
+		nest.spot = spots[kind][picked[1]]
+		nest.radius = NEST_RADIUS[kind]
+		nest.appearance_seed = int(rng.randi())
+		world.nests.append(nest)
+
+
+static func _nest_fits(spot: Vector2, kind: int, island: NelvarWorldData.Island, world: NelvarWorldData,
+		forest: NelvarForestData, props: NelvarPropData, forest_config: NelvarForestConfig) -> bool:
+	var radius := NEST_RADIUS[kind]
+	if world.island_at(spot) != island.id or world.nearest_border(spot, radius + 48.0) != Vector2.INF:
+		return false
+	if spot.distance_to(island.center) < forest_config.hub_radius + radius \
+			or NelvarForestGenerator.in_path(spot, radius, island, world, forest_config) \
+			or NelvarForestGenerator.in_lair(spot, radius + 40.0, world):
+		return false
+	var top := spot + Vector2.UP * NEST_HEIGHT[kind]
+	for tree in forest.trees:
+		if tree.position.distance_to(spot) > 600.0:
+			continue
+		if spot.distance_to(tree.position) < radius + tree.trunk_radius + 48.0:
+			return false
+		var crown := tree.position + tree.canopy_center()
+		var axes := tree.canopy_axes() * 1.15
+		for point: Vector2 in [spot, top]:
+			if ((point - crown) / axes).length_squared() < 1.0:
+				return false
+	for prop in props.props:
+		var gap := prop.radius + (48.0 if prop.is_solid() else 16.0)
+		if spot.distance_to(prop.position) < radius + gap:
+			return false
+	return true
+
+
 ## Bushes round the Sky Jelly's clearing, LAIR_BUSHES at least in LAIR_RING of it.
 func _lair_bushes(island: NelvarWorldData.Island, trees: Array[NelvarForestData.TreeSpec],
 		world: NelvarWorldData, forest_config: NelvarForestConfig, config: NelvarPropConfig,

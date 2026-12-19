@@ -24,6 +24,10 @@ const JELLY_SCENE := preload("res://enemies/sky_jelly/sky_jelly.tscn")
 const BOSS_HUD_STYLE := preload("res://locations/air/islands/boss_hud_style.tres")
 ## The meter stopped at the cap while the Sky Jelly lives.
 const HINT_CAP := "Острова держатся, пока над ними гудит медуза"
+const MOSQUITO_SCENE := preload("res://enemies/mosquito/mosquito.tscn")
+const RUNNER_SCENE := preload("res://enemies/runner/runner.tscn")
+const MOSQUITO_HURT := preload("res://assets/audio/sfx/mosquito_hurt.tres")
+const RUNNER_HURT := preload("res://assets/audio/sfx/runner_hurt.tres")
 
 @export var world_config: NelvarWorldConfig
 @export var forest_config: NelvarForestConfig = preload("res://locations/air/islands/forest_config.tres")
@@ -46,6 +50,8 @@ var shed: NelvarShed
 var shed_look: NelvarRaySkin
 ## Следы версий (GDD §3.7): their circles, each with its light among the actors.
 var marks: Array[NelvarVersionMark] = []
+## Гнёзда (GDD §3.8): the Mosquitoes' puddle and the Runners' nest in tall grass, among the actors.
+var nests: Array[NelvarNest] = []
 ## Hints said once on this map.
 var _hinted := {}
 ## Falls through the clouds this run.
@@ -88,6 +94,7 @@ static func _generate(world_settings: NelvarWorldConfig, forest_settings: Nelvar
 	var props := NelvarPropGenerator.new().generate(world, forest, forest_settings, prop_settings)
 	NelvarPropGenerator.place_shed(world, forest, props)
 	NelvarPropGenerator.place_marks(world, forest, props)
+	NelvarPropGenerator.place_nests(world, forest, props, forest_settings)
 	return [world, forest, props]
 
 
@@ -125,6 +132,7 @@ func _build() -> void:
 	_jelly(ground)
 	_shed()
 	_marks()
+	_nests()
 	_watch_cap()
 	enemy_spawner.start(ground)
 	show_seed()
@@ -138,11 +146,12 @@ func _build() -> void:
 		large, world_data.islands.size() - large, world_data.bridges.size(), tree_nodes.size(),
 		rocks, bushes]
 	var lair := world_data.jelly_lair
-	print("Nelvar seed: %d | islands: %d | bridges: %d | chunks: %d | trees: %d | groves: %d | rocks: %d | bushes: %d | jelly's lair: %s | shed: %s | marks: %d" % [
+	print("Nelvar seed: %d | islands: %d | bridges: %d | chunks: %d | trees: %d | groves: %d | rocks: %d | bushes: %d | jelly's lair: %s | shed: %s | marks: %d | nests: %d" % [
 		world_data.world_seed, world_data.islands.size(), world_data.bridges.size(),
 		world_data.leaves.size(), tree_nodes.size(), forest_data.clusters.size(), rocks, bushes,
 		str(lair.clearing.round()) if lair != null else "none",
-		str(world_data.shed.spot.round()) if world_data.shed != null else "none", world_data.marks.size()])
+		str(world_data.shed.spot.round()) if world_data.shed != null else "none", world_data.marks.size(),
+		world_data.nests.size()])
 
 
 ## The Sky Jelly grazing over its clearing, its furrows on the grass round it; the map's
@@ -218,6 +227,54 @@ func _marks() -> void:
 		marks.append(mark)
 
 
+## Гнёзда: each nest among the actors at its spot, its look the puddle or the tall grass, its
+## kind the spawner's own.
+func _nests() -> void:
+	for spec in world_data.nests:
+		var of_mosquito := spec.kind == NelvarWorldData.Nest.Kind.MOSQUITO
+		put_nest(_spawner_kind(MOSQUITO_SCENE if of_mosquito else RUNNER_SCENE), spec.spot, spec.appearance_seed)
+
+
+## A nest of `kind` (the Mosquitoes' or the Runners'; null for any other) at `at` among the
+## actors, hit over its whole look; also the console's (/nest). Held while the map is a preview.
+func put_nest(kind: NelvarEnemyKind, at: Vector2, appearance_seed: int) -> NelvarNest:
+	if kind == null or kind.scene != MOSQUITO_SCENE and kind.scene != RUNNER_SCENE:
+		return null
+	var of_mosquito := kind.scene == MOSQUITO_SCENE
+	var nest := NelvarNest.new()
+	nest.name = "Nest%d" % nests.size()
+	nest.kind = kind
+	nest.radius = NelvarPropGenerator.NEST_RADIUS[NelvarWorldData.Nest.Kind.MOSQUITO if of_mosquito
+		else NelvarWorldData.Nest.Kind.RUNNER]
+	nest.release = Vector2i(2, 3)
+	nest.hum_pitch = 1.45 if of_mosquito else 1.1
+	nest.hurt_stream = MOSQUITO_HURT if of_mosquito else RUNNER_HURT
+	nest.spawner = enemy_spawner
+	nest.held = visit.preview
+	nest.position = actors.to_local(at)
+	var look: NelvarNestLook
+	if of_mosquito:
+		look = NelvarLarvaPuddle.new()
+		nest.hit_rect = NelvarLarvaPuddle.drawn()
+	else:
+		look = NelvarGrassNest.new()
+		nest.hit_rect = NelvarGrassNest.drawn()
+	look.setup(appearance_seed)
+	nest.look = look
+	nest.add_child(look)
+	actors.add_child(nest)
+	nests.append(nest)
+	return nest
+
+
+func _spawner_kind(scene: PackedScene) -> NelvarEnemyKind:
+	if enemy_spawner != null:
+		for kind in enemy_spawner.enemy_kinds:
+			if kind.scene == scene:
+				return kind
+	return null
+
+
 ## The meter stops at the cap: the map says why (once).
 func _watch_cap() -> void:
 	if rejection != null and has_mini_boss and not rejection.capped.is_connected(_on_capped):
@@ -238,6 +295,8 @@ func _let_loose() -> void:
 		shed.release()
 	for mark in marks:
 		mark.release()
+	for nest in nests:
+		nest.release_preview()
 	_watch_cap()
 
 

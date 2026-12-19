@@ -64,6 +64,18 @@ class Mark:
 	var appearance_seed: int
 
 
+## A nest (GDD §3.8, NelvarPropGenerator.place_nests()): where one kind of the islands'
+## enemies comes from.
+class Nest:
+	enum Kind { MOSQUITO, RUNNER }
+	var kind := Kind.MOSQUITO
+	var island_id: int
+	## The body's middle on the grass.
+	var spot: Vector2
+	var radius := 40.0
+	var appearance_seed: int
+
+
 class Chunk:
 	var rect: Rect2
 	var depth: int
@@ -100,6 +112,8 @@ var jelly_lair: JellyLair
 var shed: Shed
 ## The Version Marks, one a version (fewer only when four did not fit). Placed last.
 var marks: Array[Mark] = []
+## The nests (GDD §3.8), each of another kind. Placed after the marks.
+var nests: Array[Nest] = []
 
 
 ## The island the point is on (its id), or -1 on a bridge or over the sky.

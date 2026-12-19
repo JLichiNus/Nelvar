@@ -268,6 +268,18 @@ class Mark:
 	var appearance_seed := 0
 
 
+## A nest (GDD §3.8): where one kind of the volcano's enemies comes from.
+class Nest:
+	enum Kind { PTERODACTYL, SHARK }
+	var kind := Kind.PTERODACTYL
+	## The body's middle: the snag's foot on the rock, or the clutch in the lava by the shore.
+	var spot := Vector2.ZERO
+	## Where one stands on the shore to break the clutch (INF for the snag).
+	var shore := Vector2.INF
+	var radius := 40.0
+	var appearance_seed := 0
+
+
 ## The summit's outer edge (the same object as `basin`) and the crater lake (`lakes[0]`).
 var summit: Profile
 var lake: NelvarRadial
@@ -283,6 +295,8 @@ var giant_lair: Lair
 var shed: Shed
 ## The Version Marks, one a version (fewer only when four did not fit).
 var marks: Array[Mark] = []
+## The nests (GDD §3.8), each of another kind.
+var nests: Array[Nest] = []
 ## Floes of magma crust.
 var floes: Array[Isle] = []
 ## Floes by cell (index_floes).

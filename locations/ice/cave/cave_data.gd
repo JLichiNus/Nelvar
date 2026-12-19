@@ -249,6 +249,18 @@ class Mark:
 	var appearance_seed := 0
 
 
+## A nest (GDD §3.8): where one kind of the cave's enemies comes from.
+class Nest:
+	enum Kind { SNOWBALL, ICICLER }
+	var kind := Kind.SNOWBALL
+	var hall := -1
+	## The body's middle on the floor: the drift under a hole in the roof, or the наледь
+	## under the dark ceiling.
+	var spot := Vector2.ZERO
+	var radius := 40.0
+	var appearance_seed := 0
+
+
 ## The cave's rectangle; solid ice all round.
 var bounds := Rect2()
 var halls: Array[Hall] = []
@@ -264,6 +276,8 @@ var beast_lair: BeastLair
 var shed: Shed
 ## The Version Marks, one a version (fewer only when four did not fit).
 var marks: Array[Mark] = []
+## The nests (GDD §3.8), each of another kind.
+var nests: Array[Nest] = []
 ## Per lake: its kind (Pool) and, for open water, the band of melting ice round it.
 var pools := PackedInt32Array()
 var rims := PackedFloat32Array()

@@ -99,6 +99,12 @@ extends Resource
 @export var mark_apart: float = 1000.0
 @export var mark_radius: float = 40.0
 
+@export_group("Nests")
+## Гнёзда (GDD §3.8, NelvarNestPlaces: how many and how far): the Pterodactyls' snag on the
+## rock and the Fire Sharks' clutch in the lava by the shore; their bodies' radii.
+@export var snag_nest_radius: float = 28.0
+@export var clutch_radius: float = 44.0
+
 @export_group("Things")
 ## Roads of cooled lava: the ring along the rim and spurs to the capes and terraces.
 @export var flow_half_width: Vector2 = Vector2(14.0, 20.0)

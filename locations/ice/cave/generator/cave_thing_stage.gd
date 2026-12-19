@@ -672,3 +672,115 @@ func _clear_marks() -> void:
 		if clear:
 			kept.append(thing)
 	_data.things = kept
+
+
+# --- Гнёзда --------------------------------------------------------------------------------
+
+## Spots tried round each hole in the roof and in each hall; the looks' height over their
+## spots (kept out from under the pines' crowns); the defenders come out this far past the
+## body (NelvarNest.RELEASE_OUT).
+const NEST_TRIES := 12
+const NEST_HEIGHT := 110.0
+const NEST_RELEASE := 34.0
+
+
+## Гнёзда (NelvarCaveData.Nest): one or two, each of another kind (NelvarNestPlaces: away
+## from the start, where the Frozen Beast lands, the marks, Линька and each other). The
+## Snowballs' drift on the snow under a hole in the roof, the Iciclers' наледь under the dark
+## ceiling with dark ceiling round it for them to come out on. Never in the start's hall nor
+## the beast's; on open floor reached on foot, off the drops, the lakes and the geysers'
+## mouths. Runs last: the things round them and the pines whose crowns would hide them are
+## cleared.
+func _nests(rng: RandomNumberGenerator) -> void:
+	var lair := _data.beast_lair
+	var drifts: Array[Vector2] = []
+	var crusts: Array[Vector2] = []
+	var halls_of: Array = [[], []]
+	var skylights := _data.skylights.duplicate()
+	NelvarVersionMarkPlaces.shuffle(skylights, rng)
+	for skylight: NelvarCaveData.Skylight in skylights:
+		if skylight.hall == _data.start_hall or lair != null and skylight.hall == lair.hall:
+			continue
+		var radius := _config.snow_burrow_radius
+		for _try in NEST_TRIES:
+			var spot := skylight.spot.center + Vector2.from_angle(rng.randf() * TAU) \
+				* sqrt(rng.randf()) * (skylight.spot.reach() + skylight.reach * 0.5)
+			if _data.snow_depth(spot) > radius * 0.5 and _nest_room(spot, radius):
+				drifts.append(spot)
+				halls_of[0].append(skylight.hall)
+				break
+	var order: Array = range(_data.halls.size())
+	NelvarVersionMarkPlaces.shuffle(order, rng)
+	for h: int in order:
+		if h == _data.start_hall or lair != null and lair.hall == h:
+			continue
+		var shape := _data.halls[h].shape
+		var radius := _config.ice_crust_radius
+		for _try in NEST_TRIES:
+			var spot := shape.center.lerp(shape.point_at(rng.randf() * TAU, radius + 40.0), sqrt(rng.randf()) * 0.85)
+			if _under_dark(spot, radius) and _nest_room(spot, radius):
+				crusts.append(spot)
+				halls_of[1].append(h)
+				break
+	var lairs: Array[Vector2] = []
+	if lair != null:
+		lairs.append(lair.rest)
+	var gaps: Array[Vector2] = []
+	for mark in _data.marks:
+		gaps.append(mark.spot)
+	if _data.shed != null:
+		gaps.append_array([_data.shed.spot, _data.shed.base])
+	var spots: Array = [drifts, crusts]
+	for picked: Array in NelvarNestPlaces.pick(spots, _data.spawn_position, lairs, gaps, rng):
+		var kind: int = picked[0]
+		var nest := NelvarCaveData.Nest.new()
+		nest.kind = kind as NelvarCaveData.Nest.Kind
+		nest.hall = halls_of[kind][picked[1]]
+		nest.spot = spots[kind][picked[1]]
+		nest.radius = _config.snow_burrow_radius if kind == NelvarCaveData.Nest.Kind.SNOWBALL else _config.ice_crust_radius
+		nest.appearance_seed = rng.randi()
+		_data.nests.append(nest)
+	_clear_nests()
+
+
+## The dark ceiling over the spot and over three at least of the four places round it where
+## the Iciclers come out (NelvarEnemyKind.ceiling).
+func _under_dark(spot: Vector2, radius: float) -> bool:
+	if _data.ceiling_at(spot) < 0:
+		return false
+	var dark := 0
+	for k in 4:
+		if _data.ceiling_at(spot + Vector2.from_angle(PI * 0.5 * k) * (radius + NEST_RELEASE)) >= 0:
+			dark += 1
+	return dark >= 3
+
+
+func _nest_room(spot: Vector2, radius: float) -> bool:
+	if _data.wall_depth(spot) > -(radius + 40.0) or not _clear_of_hazards(spot, radius + 40.0):
+		return false
+	if _data.lake_depth(spot) > -(radius + 30.0) or _data.melt_depth(spot) > -(radius + 30.0):
+		return false
+	var lair := _data.beast_lair
+	if lair != null and lair.covers(spot, radius):
+		return false
+	for geyser in _data.geysers:
+		if spot.distance_to(geyser.position) < geyser.mouth + radius + 120.0:
+			return false
+	return _reach.reaches(spot)
+
+
+## The things round the nests, and the pines whose crowns would hide them.
+func _clear_nests() -> void:
+	var kept: Array[NelvarIceData.Thing] = []
+	for thing in _data.things:
+		var clear := true
+		for nest in _data.nests:
+			var gap := (_config.passage_width if thing.solid else 8.0) + thing.spread()
+			var top := nest.spot + Vector2.UP * NEST_HEIGHT
+			if thing.position.distance_to(nest.spot) < nest.radius + gap \
+					or thing.crown_hides(nest.spot, nest.radius) or thing.crown_hides(top, 24.0):
+				clear = false
+				break
+		if clear:
+			kept.append(thing)
+	_data.things = kept

@@ -496,3 +496,151 @@ func _clear_marks() -> void:
 		if clear:
 			kept.append(thing)
 	_data.things = kept
+
+
+# --- Гнёзда ---------------------------------------------------------------------------
+
+## Гнёзда: the snag's look stands this high over its foot (kept out from under the crowns);
+## shore directions tried round the lake for the clutch; the defenders come out this far
+## past the clutch (NelvarNest.RELEASE_OUT) and need this much lava there.
+const NEST_SNAG_HEIGHT := 170.0
+const NEST_SHORE_SPOTS := 96
+const NEST_RELEASE := 34.0
+const NEST_SWIM := 40.0
+
+
+## Гнёзда (NelvarCraterData.Nest): one or two, each of another kind (NelvarNestPlaces: away
+## from the start, where the Fire Giant lies, the marks, Линька and each other). The
+## Pterodactyls' snag on the rock out on the capes and the terraces first, else round the
+## rim, off the roads; the Fire Sharks' clutch in the lava right by the shore, open lava
+## behind it for the sharks and firm rock before it to stand on, clear of the floes, the
+## boils, the vent and the geysers. The rim is one ring, so every place is reached on foot.
+## Runs last: the things round them and the trees whose crowns would hide the snag are
+## cleared.
+func _nests(rng: RandomNumberGenerator) -> void:
+	var snags: Array[Vector2] = []
+	var lair := _data.giant_lair
+	var capes: Array[Vector2] = []
+	for i in _data.capes.size():
+		if lair == null or lair.cape != i:
+			var cape := _data.capes[i]
+			capes.append(cape.base.lerp(cape.tip, rng.randf_range(0.0, 0.5)))
+	for i in range(1, _data.terraces.size()):
+		var terrace := _data.terraces[i]
+		capes.append(_rim_point(terrace.x + rng.randf_range(-0.6, 0.6) * terrace.y, rng.randf_range(0.3, 0.7)))
+	NelvarVersionMarkPlaces.shuffle(capes, rng)
+	var rim: Array[Vector2] = []
+	for i in MARK_RIM_SPOTS:
+		rim.append(_rim_point(TAU * (i + rng.randf_range(-0.3, 0.3)) / MARK_RIM_SPOTS, rng.randf_range(0.3, 0.7)))
+	NelvarVersionMarkPlaces.shuffle(rim, rng)
+	for spot: Vector2 in capes + rim:
+		if _snag_nest_room(spot, _config.snag_nest_radius):
+			snags.append(spot)
+	var clutches: Array[Vector2] = []
+	var shores: Array[Vector2] = []
+	var turn := rng.randf() * TAU
+	var order: Array = range(NEST_SHORE_SPOTS)
+	NelvarVersionMarkPlaces.shuffle(order, rng)
+	for i: int in order:
+		var out := Vector2.from_angle(turn + TAU * i / NEST_SHORE_SPOTS)
+		var radius := _config.clutch_radius
+		# In from the shore along the way to the vent until the clutch lies in the lava.
+		var shore := _data.vent + out * _data.lake.radius_at(out.angle())
+		for step in 8:
+			var spot := shore - out * (radius * 0.6 + step * 8.0)
+			if _clutch_room(spot, out, radius):
+				clutches.append(spot)
+				shores.append(_stand_by(spot, out, radius))
+				break
+	var lairs: Array[Vector2] = []
+	if lair != null:
+		lairs.append(lair.rest)
+	var gaps: Array[Vector2] = []
+	for mark in _data.marks:
+		gaps.append(mark.spot)
+	if _data.shed != null:
+		gaps.append_array([_data.shed.spot, _data.shed.husk])
+	for picked: Array in NelvarNestPlaces.pick([snags, clutches], _data.spawn_position, lairs, gaps, rng):
+		var nest := NelvarCraterData.Nest.new()
+		nest.kind = picked[0] as NelvarCraterData.Nest.Kind
+		var of_snag := nest.kind == NelvarCraterData.Nest.Kind.PTERODACTYL
+		nest.spot = snags[picked[1]] if of_snag else clutches[picked[1]]
+		if not of_snag:
+			nest.shore = shores[picked[1]]
+		nest.radius = _config.snag_nest_radius if of_snag else _config.clutch_radius
+		nest.appearance_seed = rng.randi()
+		_data.nests.append(nest)
+	_clear_nests()
+
+
+func _snag_nest_room(spot: Vector2, radius: float) -> bool:
+	if _data.rim_depth(spot) < radius + 60.0 or _data.lava_depth(spot) > -(radius + 60.0):
+		return false
+	if _data.flow_clearance(spot) < radius + 12.0:
+		return false
+	return _nest_clear(spot, radius)
+
+
+## Lava under the clutch, the shore within reach before it (firm rock to stand on) and open
+## lava behind it for the sharks it lets out.
+func _clutch_room(spot: Vector2, out: Vector2, radius: float) -> bool:
+	var depth := _data.lava_depth(spot)
+	if depth < radius * 0.5 or depth > radius + 16.0:
+		return false
+	if not _stand_by(spot, out, radius).is_finite():
+		return false
+	if spot.distance_to(_data.vent) < _data.vent_radius + 300.0:
+		return false
+	if not _data.can_swim_at(spot - out * (radius + NEST_RELEASE), NEST_SWIM):
+		return false
+	for floe in _data.floes:
+		if spot.distance_to(floe.center) < floe.outer + floe.drift_reach() + radius + 40.0:
+			return false
+	for boil in _data.boils:
+		if spot.distance_to(Vector2(boil.x, boil.y)) < boil.z + radius + 40.0:
+			return false
+	return _nest_clear(spot, radius)
+
+
+## Where one stands on the rock before the clutch (out from it toward the rim): INF when
+## there is no firm rock within reach.
+func _stand_by(spot: Vector2, out: Vector2, radius: float) -> Vector2:
+	for step in 6:
+		var stand := spot + out * (radius + 20.0 + step * 8.0)
+		if _data.is_open_ground(stand, 16.0) and _data.rim_depth(stand) > 40.0:
+			return stand
+	return Vector2.INF
+
+
+## Off the giant's lair, the geysers, the fumarole fields and the start's own ground.
+func _nest_clear(spot: Vector2, radius: float) -> bool:
+	var lair := _data.giant_lair
+	if lair != null and lair.covers(spot, radius):
+		return false
+	for geyser in _data.geysers:
+		if spot.distance_to(geyser.position) < geyser.radius + radius + 80.0:
+			return false
+	for bank in _data.smoke_banks:
+		if spot.distance_to(Vector2(bank.x, bank.y)) < bank.z + radius + 40.0:
+			return false
+	return true
+
+
+## The things round the nests and on the way to a clutch from where one stands, and the
+## trees whose crowns would hide the snag.
+func _clear_nests() -> void:
+	var kept: Array[NelvarFireData.Thing] = []
+	for thing in _data.things:
+		var clear := true
+		for nest in _data.nests:
+			var gap := (_config.passage_width if thing.solid else 8.0) + thing.spread()
+			var far_end := nest.shore if nest.shore.is_finite() else nest.spot
+			var near := Geometry2D.get_closest_point_to_segment(thing.position, nest.spot, far_end)
+			var top := nest.spot + Vector2.UP * NEST_SNAG_HEIGHT
+			if thing.position.distance_to(near) < nest.radius + gap \
+					or not nest.shore.is_finite() and (thing.crown_hides(nest.spot, nest.radius) or thing.crown_hides(top, 24.0)):
+				clear = false
+				break
+		if clear:
+			kept.append(thing)
+	_data.things = kept

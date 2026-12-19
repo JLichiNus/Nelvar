@@ -46,6 +46,8 @@ func generate(config: NelvarCraterConfig, world_seed: int) -> NelvarCraterData:
 		_shed(_rng("shed"))
 	# After Линька, on a stream of its own: it clears the few things on its circles.
 	_marks(_rng("marks"))
+	# After the marks, on a stream of its own: it clears the few things round the nests.
+	_nests(_rng("nests"))
 	_data.finish()
 	for i in _data.floes.size():
 		_data.floes[i].id = i

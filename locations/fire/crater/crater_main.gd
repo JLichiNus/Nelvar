@@ -58,6 +58,10 @@ const HINT_FAR := "Лава не держит. Иди по плитам магм
 const MAX_GEYSERS := 10
 const MAX_FLARES := 8
 const GIANT_SCENE := preload("res://enemies/fire_giant/fire_giant.tscn")
+const PTERO_SCENE := preload("res://enemies/pterodactyl/pterodactyl.tscn")
+const SHARK_SCENE := preload("res://enemies/shark/shark.tscn")
+const PTERO_HURT := preload("res://assets/audio/sfx/ptero_hurt.tres")
+const SHARK_HURT := preload("res://assets/audio/sfx/shark_hurt.tres")
 ## The boss bar's colours on the fire maps.
 const BOSS_HUD_STYLE := preload("res://locations/fire/common/boss_hud_style.tres")
 ## The meter stopped at the cap while the Fire Giant lives.
@@ -99,6 +103,8 @@ var shed: NelvarShed
 var shed_look: NelvarStoneHusk
 ## Следы версий (GDD §3.7): their circles, each with its light among the actors.
 var marks: Array[NelvarVersionMark] = []
+## Гнёзда (GDD §3.8): the Pterodactyls' snag and the Fire Sharks' clutch in the lava, among the actors.
+var nests: Array[NelvarNest] = []
 var _hinted := {}
 
 @onready var below: NelvarCloudSea = $Below
@@ -154,15 +160,16 @@ func _build() -> void:
 	_giant()
 	_shed()
 	_marks()
+	_nests()
 	_watch_cap()
 	enemy_spawner.start(data)
 	show_seed()
 	_update_status()
-	print("Nelvar volcano seed: %d | floes: %d (%d sink) | capes: %d | geysers: %d | boils: %d | giant's lair: %s | shed: %s | marks: %d | things: %d | %d ms" % [
+	print("Nelvar volcano seed: %d | floes: %d (%d sink) | capes: %d | geysers: %d | boils: %d | giant's lair: %s | shed: %s | marks: %d | nests: %d | things: %d | %d ms" % [
 		data.world_seed, data.floes.size(), data.floes.filter(func(floe: NelvarCraterData.Isle) -> bool: return floe.sinks()).size(),
 		data.capes.size(), data.geysers.size(), data.boils.size(),
 		str(data.giant_lair.rest.round()) if data.giant_lair != null else "none",
-		str(data.shed.spot.round()) if data.shed != null else "none", data.marks.size(), data.things.size(), Time.get_ticks_msec() - started])
+		str(data.shed.spot.round()) if data.shed != null else "none", data.marks.size(), data.nests.size(), data.things.size(), Time.get_ticks_msec() - started])
 
 
 func _exit_tree() -> void:
@@ -240,6 +247,53 @@ func _marks() -> void:
 		marks.append(mark)
 
 
+## Гнёзда: each nest among the actors at its spot, its look the snag or the clutch, its kind the
+## spawner's own.
+func _nests() -> void:
+	for spec in data.nests:
+		var first := spec.kind == NelvarCraterData.Nest.Kind.PTERODACTYL
+		put_nest(_spawner_kind(PTERO_SCENE if first else SHARK_SCENE), spec.spot, spec.appearance_seed)
+
+
+## A nest of `kind` (the Pterodactyls' or the Fire Sharks'; null for any other) at `at` among the actors, hit over
+## its whole look; also the console's (/nest). Held while the map is a preview.
+func put_nest(kind: NelvarEnemyKind, at: Vector2, appearance_seed: int) -> NelvarNest:
+	if kind == null or kind.scene != PTERO_SCENE and kind.scene != SHARK_SCENE:
+		return null
+	var first := kind.scene == PTERO_SCENE
+	var nest := NelvarNest.new()
+	nest.name = "Nest%d" % nests.size()
+	nest.kind = kind
+	nest.radius = config.snag_nest_radius if first else config.clutch_radius
+	nest.release = Vector2i(2, 3) if first else Vector2i(2, 3)
+	nest.hum_pitch = 0.8 if first else 0.65
+	nest.hurt_stream = PTERO_HURT if first else SHARK_HURT
+	nest.spawner = enemy_spawner
+	nest.held = visit.preview
+	nest.position = actors.to_local(at)
+	var look: NelvarNestLook
+	if first:
+		look = NelvarSnagNest.new()
+		nest.hit_rect = NelvarSnagNest.drawn()
+	else:
+		look = NelvarMagmaClutch.new()
+		nest.hit_rect = NelvarMagmaClutch.drawn()
+	look.setup(appearance_seed)
+	nest.look = look
+	nest.add_child(look)
+	actors.add_child(nest)
+	nests.append(nest)
+	return nest
+
+
+func _spawner_kind(scene: PackedScene) -> NelvarEnemyKind:
+	if enemy_spawner != null:
+		for kind in enemy_spawner.enemy_kinds:
+			if kind.scene == scene:
+				return kind
+	return null
+
+
 ## The meter stops at the cap: the map says why (once).
 func _watch_cap() -> void:
 	if rejection != null and has_mini_boss and not rejection.capped.is_connected(_on_capped):
@@ -260,6 +314,8 @@ func _let_loose() -> void:
 		shed.release()
 	for mark in marks:
 		mark.release()
+	for nest in nests:
+		nest.release_preview()
 	_watch_cap()
 
 
@@ -325,6 +381,11 @@ func _draw_outlines(on: NelvarDebugOutlines) -> void:
 	for mark in marks:
 		on.draw_arc(mark.global_position, mark.radius, 0.0, TAU, 32, mark.color(), 2.0)
 		on.draw_arc(mark.global_position, mark.zone, 0.0, TAU, 96, Color(mark.color(), 0.5), 1.0)
+	for nest in nests:
+		var tint := Color.SADDLE_BROWN if not nest.broken else Color(0.5, 0.4, 0.3, 0.5)
+		on.draw_arc(nest.global_position, nest.radius, 0.0, TAU, 32, tint, 2.0)
+		if not nest.broken and enemy_spawner != null:
+			on.draw_arc(nest.global_position, enemy_spawner.nest_reach, 0.0, TAU, 128, Color(tint, 0.35), 1.0)
 
 
 ## The ground map, then the things and the floes' masks within READY_REACH of the start, on
