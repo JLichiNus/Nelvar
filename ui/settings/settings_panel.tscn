@@ -1,10 +1,11 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://ui/settings/settings_panel.gd" id="1"]
 [ext_resource type="Script" path="res://ui/settings/slider.gd" id="2"]
 [ext_resource type="Script" path="res://ui/settings/volume_slider.gd" id="3"]
 [ext_resource type="AudioStream" uid="uid://cirqysvg3ccq2" path="res://assets/audio/sfx/ui_hover.wav" id="4"]
 [ext_resource type="Script" uid="uid://calolylcbdqph" path="res://ui/settings/option_row.gd" id="5"]
+[ext_resource type="Script" path="res://ui/settings/toggle.gd" id="6"]
 
 [sub_resource type="ButtonGroup" id="ButtonGroup_tabs"]
 
@@ -130,6 +131,7 @@ metadata/hint = "Без рамки — на весь экран, но легко
 
 [node name="VSync" type="CheckButton" parent="Rows/Body/PageColumn/Scroll/Pages/ScreenPage"]
 unique_name_in_owner = true
+script = ExtResource("6")
 layout_mode = 2
 theme_override_font_sizes/font_size = 22
 text = "Вертикальная синхронизация"
@@ -167,6 +169,7 @@ metadata/hint = "Светлее или темнее средние тона; ч�
 
 [node name="ShowFps" type="CheckButton" parent="Rows/Body/PageColumn/Scroll/Pages/ScreenPage"]
 unique_name_in_owner = true
+script = ExtResource("6")
 layout_mode = 2
 theme_override_font_sizes/font_size = 22
 text = "Показывать FPS"
@@ -179,6 +182,7 @@ theme_override_constants/separation = 9
 
 [node name="InfoPanel" type="CheckButton" parent="Rows/Body/PageColumn/Scroll/Pages/InterfacePage"]
 unique_name_in_owner = true
+script = ExtResource("6")
 layout_mode = 2
 theme_override_font_sizes/font_size = 22
 text = "Панель информации"
@@ -195,6 +199,7 @@ metadata/hint = "Красный край экрана при получении 
 
 [node name="VignetteDirection" type="CheckButton" parent="Rows/Body/PageColumn/Scroll/Pages/InterfacePage"]
 unique_name_in_owner = true
+script = ExtResource("6")
 layout_mode = 2
 theme_override_font_sizes/font_size = 22
 text = "Виньетка со стороны удара"
@@ -231,6 +236,7 @@ metadata/hint = "Удары, шаги, интерфейс"
 
 [node name="MuteMusicInBackground" type="CheckButton" parent="Rows/Body/PageColumn/Scroll/Pages/AudioPage"]
 unique_name_in_owner = true
+script = ExtResource("6")
 layout_mode = 2
 theme_override_font_sizes/font_size = 22
 text = "Выключать музыку в фоне"
@@ -243,6 +249,7 @@ theme_override_constants/separation = 9
 
 [node name="PauseOnFocusLoss" type="CheckButton" parent="Rows/Body/PageColumn/Scroll/Pages/GamePage"]
 unique_name_in_owner = true
+script = ExtResource("6")
 layout_mode = 2
 theme_override_font_sizes/font_size = 22
 text = "Пауза, когда окно не активно"

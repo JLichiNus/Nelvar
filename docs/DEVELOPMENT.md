@@ -1136,6 +1136,13 @@ volumes are set in Settings → «Аудио» (main menu and pause menu alike) 
 saved in `user://settings.cfg` (`GameSettings`). The settings panel is split
 into tabs: «Экран», «Интерфейс», «Аудио», «Игра».
 
+Its on/off switches are `NelvarToggle` (`ui/settings/toggle.gd`, a `CheckButton`):
+the switch is drawn in code in whole art pixels — a symmetric rounded track and a round knob —
+and a change slides the knob across in 0.2 s (ease-out), green filling the track behind
+it and the knob brightening. A change made out of sight or before the first frame
+shows at once. The theme's `toggle_on/off.png` (`gen_ui.py`, same colours) only give
+the row its size.
+
 ### Music
 
 Music during a run is the `GameMusic` autoload (`core/game_music.gd`): a
@@ -2190,8 +2197,8 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   own, `GameSettings.path`; the player's cfg is checked unchanged), a missing file
   gives the defaults, old keys carry over, bad values are clamped or ignored, a file
   that does not parse is kept aside; losing the window's focus pauses and caps the
-  frame rate; the main menu's slider and value row change their setting, Q/E switch
-  categories.
+  frame rate; the main menu's slider and value row change their setting, a switch's
+  knob slides rather than jumps, Q/E switch categories.
 - **UI** — the order Esc closes things in the pause menu and the "are you sure?" of
   leaving; the console pauses and leaves the pause it found; the boss bar follows its
   boss's health and phases; `GameMusic`'s muffle, F11, `DisplayOverlay`'s brightness

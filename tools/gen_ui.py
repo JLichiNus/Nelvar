@@ -1420,26 +1420,29 @@ def make_ui():
         pp[x, y] = STONE
     save_scaled(panel, "panel.png")
 
-    # Переключатель.
-    pal = {"o": OUTLINE, "d": (40, 44, 56, 255), "k": (150, 140, 130, 255), "K": (200, 190, 172, 255),
-           "g": (120, 168, 96, 255), "G": (164, 206, 120, 255), "w": STONE, "s": (90, 84, 80, 255)}
+    # Переключатель: симметричная скруглённая дорожка и круглая ручка во всю высоту.
+    # В игре его рисует и двигает ui/settings/toggle.gd (те же формы и цвета);
+    # картинки — он же в покое, они задают размер строки.
+    pal = {"o": OUTLINE, "d": (40, 44, 56, 255), "e": (28, 30, 40, 255),
+           "g": (120, 168, 96, 255), "h": (92, 136, 76, 255),
+           "K": (200, 190, 172, 255), "k": (150, 140, 130, 255), "s": (90, 84, 80, 255),
+           "W": (250, 244, 228, 255), "b": (230, 220, 198, 255), "S": (156, 140, 124, 255)}
     off = ["..oooooooooo..",
-           ".oddddddddddo.",
-           "oookkkoddddddo",
-           "okKKKkoddddddo",
-           "okKKKkoddddddo",
-           "oskkksoddddddo",
-           ".ooooooooooooo."[:14],
+           ".oKKKoeeeeeeo.",
+           "oKKkkkoddddddo",
+           "oKkkkkoddddddo",
+           "okkkksoddddddo",
+           ".osssoddddddo.",
+           "..oooooooooo..",
            ]
     on = ["..oooooooooo..",
-          ".oggggggggggo.",
-          "ogggggggoKKKoo",
-          "oGggggggokwwKo",
-          "oGggggggokwwKo",
-          "ogggggggoskkso",
-          ".oooooooooooo.",
+          ".ohhhhhhoWWWo.",
+          "oggggggoWWbbbo",
+          "oggggggoWbbbbo",
+          "oggggggobbbbSo",
+          ".oggggggoSSSo.",
+          "..oooooooooo..",
           ]
-    off[-1] = ".oooooooooooo."
     save_scaled(from_rows(off, pal), "toggle_off.png")
     save_scaled(from_rows(on, pal), "toggle_on.png")
 

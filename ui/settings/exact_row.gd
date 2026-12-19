@@ -39,7 +39,7 @@ var hint := ""
 
 static var _number: RegEx
 
-var toggle: CheckButton
+var toggle: NelvarToggle
 var slider: NelvarSlider
 var field: LineEdit
 
@@ -52,7 +52,7 @@ func setup(setting: StringName, title: String, explanation: String, value_kind: 
 	hint = explanation
 	add_theme_constant_override("separation", 12)
 
-	toggle = CheckButton.new()
+	toggle = NelvarToggle.new()
 	toggle.text = title
 	toggle.custom_minimum_size.x = TOGGLE_WIDTH
 	toggle.add_theme_font_size_override("font_size", FONT_SIZE)

@@ -499,6 +499,7 @@ func _check_menu() -> void:
 	_check(not panel.background_fps.lock.locked and _settings.background_fps == 30,
 		"Turned ordinary, the background row stayed locked")
 
+	await _check_toggle_slides(panel.show_fps_check)
 	_check_advanced_page(panel)
 
 	_settings.set_brightness(1.0)
@@ -506,6 +507,24 @@ func _check_menu() -> void:
 	_settings.set_background_fps(0)
 	menu.queue_free()
 	current_scene = null
+	await process_frame
+
+
+## A switch's knob slides to its new side over a few frames instead of jumping there.
+func _check_toggle_slides(check: NelvarToggle) -> void:
+	var was := check.button_pressed
+	var target := 0.0 if was else 1.0
+	check.button_pressed = not was
+	_check(check.shown == 1.0 - target, "The switch's knob jumped before its first frame")
+	var between := false
+	var start := Time.get_ticks_msec()
+	while check.shown != target and Time.get_ticks_msec() - start < OPEN_WAIT_MS:
+		await process_frame
+		between = between or (check.shown > 0.0 and check.shown < 1.0)
+	_check(check.shown == target and not check.is_sliding(),
+		"The switch's knob did not reach its side: %s" % check.shown)
+	_check(between, "The switch's knob jumped across instead of sliding")
+	check.button_pressed = was
 	await process_frame
 
 
