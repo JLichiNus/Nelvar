@@ -72,6 +72,15 @@ var _held_ground: NelvarGround
 ## brings any.
 @export_range(0.0, 1.0) var guest_share: float = 0.5
 
+@export_category("Nests")
+## Гнёзда (GDD §3.8, add_nest()): while the player is within nest_reach of a whole nest, its
+## kind weighs nest_weight times as much and nest_cap more of it may be alive (on a kind with
+## a cap); a broken nest's kind weighs broken_nest_weight times as much to the end of the map.
+@export var nest_reach: float = 900.0
+@export var nest_weight: float = 3.0
+@export var nest_cap: int = 2
+@export var broken_nest_weight: float = 0.5
+
 @export_category("Visual")
 @export var appear_duration: float = 0.3
 
@@ -97,6 +106,8 @@ const GUEST_ROOM := 6
 var _focus := Vector2.INF
 ## The kinds of the mark's version's reality it brings with the map's own (set_focus()).
 var _guests: Array[NelvarEnemyKind] = []
+## The map's nests (add_nest()), whole or broken.
+var _nests: Array[NelvarNest] = []
 
 
 func _init() -> void:
@@ -146,9 +157,71 @@ func current_interval() -> float:
 	return NelvarThreat.interval(threat, spawn_interval) if threat > 0 else spawn_interval
 
 
-## `kind`'s own cap at this threat step (0: none).
+## `kind`'s own cap at this threat step (0: none), nest_cap more while the player is near
+## a whole nest of it.
 func cap_of(kind: NelvarEnemyKind) -> int:
-	return NelvarThreat.cap(threat, kind.max_alive) if threat > 0 else kind.max_alive
+	var cap := NelvarThreat.cap(threat, kind.max_alive) if threat > 0 else kind.max_alive
+	if cap > 0 and _near_nest_of(kind):
+		cap += nest_cap
+	return cap
+
+
+## A nest of the map (NelvarNest): its kind comes as nest_weight and nest_cap say while the
+## player is near it whole, and broken_nest_weight once it is broken.
+func add_nest(nest: NelvarNest) -> void:
+	if not _nests.has(nest):
+		_nests.append(nest)
+
+
+func nests() -> Array[NelvarNest]:
+	var kept: Array[NelvarNest] = []
+	for nest in _nests:
+		if is_instance_valid(nest):
+			kept.append(nest)
+	_nests = kept
+	return kept
+
+
+## How many times its own weight `kind` weighs now: nest_weight near a whole nest of it,
+## broken_nest_weight for each broken one.
+func nest_scale(kind: NelvarEnemyKind) -> float:
+	var factor := 1.0
+	for nest in nests():
+		if nest.breeds() != kind.scene.resource_path:
+			continue
+		if nest.broken:
+			factor *= broken_nest_weight
+		elif _near_nest(nest):
+			factor *= nest_weight
+	return factor
+
+
+## A nest's defenders: `count` of its kind at `point`, past a full crowd but under the
+## kind's cap (cap_of(): nest_cap more by the nest). Empty when none fits there.
+func spawn_from_nest(nest: NelvarNest, point: Vector2, count: int) -> Array[NelvarEnemy]:
+	var kind := nest.kind
+	if kind == null or kind.scene == null:
+		return []
+	var cap := cap_of(kind)
+	if cap > 0:
+		count = mini(count, cap - _alive_of(kind.scene))
+	if count <= 0 or _ground != null and not _fits(kind, point):
+		return []
+	return _spawn_group_at(kind, point, count)
+
+
+func _near_nest_of(kind: NelvarEnemyKind) -> bool:
+	if kind == null or kind.scene == null:
+		return false
+	for nest in nests():
+		if not nest.broken and nest.breeds() == kind.scene.resource_path and _near_nest(nest):
+			return true
+	return false
+
+
+func _near_nest(nest: NelvarNest) -> bool:
+	return is_instance_valid(player) \
+		and player.global_position.distance_squared_to(nest.global_position) <= nest_reach * nest_reach
 
 
 ## The map's ground its enemies get (null in the test arena).
@@ -404,10 +477,10 @@ func _pick_from(kinds: Array[NelvarEnemyKind], room: int) -> NelvarEnemyKind:
 		if cap > 0 and int(alive.get(kind.scene.resource_path, 0)) + least > cap:
 			continue
 		open.append(kind)
-		total += kind.weight
+		total += kind.weight * nest_scale(kind)
 	var roll := rng.randf() * total
 	for kind in open:
-		roll -= kind.weight
+		roll -= kind.weight * nest_scale(kind)
 		if roll <= 0.0:
 			return kind
 	return open.back() if not open.is_empty() else null

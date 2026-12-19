@@ -284,6 +284,18 @@ class Mark:
 	var appearance_seed := 0
 
 
+## A nest (GDD §3.8): where one kind of the forest's enemies comes from.
+class Nest:
+	enum Kind { ANTS, WHISTLER }
+	var kind := Kind.ANTS
+	## The body's middle on the floor: the ants' hill, or the foot of the bubbles where they
+	## cling to the bark (`bark`, else INF).
+	var spot := Vector2.ZERO
+	var bark := Vector2.INF
+	var radius := 40.0
+	var appearance_seed := 0
+
+
 class Item extends NelvarEarthData.Thing:
 	## Stands on layer 6 (low obstacles): the flight and the dash pass over it.
 	var low := false
@@ -317,6 +329,8 @@ var beetle_lair: Lair
 var shed: Shed
 ## The Version Marks, one a version (fewer only when four did not fit).
 var marks: Array[Mark] = []
+## The nests (GDD §3.8), each of another kind.
+var nests: Array[Nest] = []
 ## Small openings in the crowns beside the clearings: (x, y, radius).
 var windows: Array[Vector3] = []
 ## The clearing with the start.

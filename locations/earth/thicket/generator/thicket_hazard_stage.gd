@@ -8,6 +8,8 @@ extends NelvarThicketWaterStage
 const LAIR_SOUTH := Vector2(20.0, 160.0)
 ## Линька's skin keeps this far in from a trunk's sides (its half width and a little).
 const SHED_ON_BARK := 56.0
+## The Whistlers' bubbles: the ground this far beyond their body, before them, is kept open.
+const NEST_FRONT := 50.0
 
 ## The floor reached from the start (_reach()), shared by the lair and Линька; the generator
 ## drops it at the start and the end of a layout.
@@ -511,6 +513,164 @@ func _clear_marks() -> void:
 		for mark in _data.marks:
 			var gap := (_config.passage_width if thing.solid else 8.0) + thing.spread()
 			if thing.position.distance_to(mark.spot) < mark.radius + gap:
+				clear = false
+				break
+		if clear:
+			kept.append(thing)
+	_data.things = kept
+
+
+## Гнёзда (NelvarThicketData.Nest, GDD §3.8): `nests` of them (config), each of another
+## kind. The ants' hill beside the middle of a clearing where their trails meet (the most
+## trails first), off the trails; the Whistlers' bubbles low on the south bark of a giant
+## (not the lair's), the ground before them clear of the trails, the webs and the other
+## trunks (no passage narrowed). Both reached on foot over dry floor, away from the start
+## and the lair (nest_start_distance, nest_lair_distance), each other (nest_apart), the
+## marks and Линька (nest_gap) — 3/4 and then half of all these when none fits — off the
+## puffballs, the Mushrooms and the fallen giant. When the first kind finds no place the
+## other is tried.
+## Runs last: the things round them are cleared.
+func _nests(rng: RandomNumberGenerator) -> void:
+	var count := rng.randi_range(_config.nests.x, _config.nests.y)
+	var kinds: Array = [NelvarThicketData.Nest.Kind.ANTS, NelvarThicketData.Nest.Kind.WHISTLER]
+	_shuffle(kinds, rng)
+	for kind: int in kinds:
+		if _data.nests.size() >= count:
+			break
+		var nest := _anthill(rng) if kind == NelvarThicketData.Nest.Kind.ANTS else _bubbles(rng)
+		if nest != null:
+			_data.nests.append(nest)
+	_clear_nests()
+
+
+## The ants' hill: round the middle of a clearing (not the start's), where the most trails meet.
+func _anthill(rng: RandomNumberGenerator) -> NelvarThicketData.Nest:
+	var reach := _reach()
+	var radius := _config.anthill_radius
+	var order: Array = []
+	for i in _data.clearings.size():
+		if i != _data.start_clearing:
+			order.append(i)
+	_shuffle(order, rng)
+	var meeting := {}
+	for i: int in order:
+		meeting[i] = _trails_meeting(_data.clearings[i])
+	order.sort_custom(func(a: int, b: int) -> bool: return meeting[a] > meeting[b])
+	for share: float in [1.0, 0.75, 0.5]:
+		for i: int in order:
+			var clearing := _data.clearings[i]
+			var turn := rng.randf() * TAU
+			for out: float in [0.3, 0.45, 0.6, 0.75]:
+				for k in 12:
+					var spot := clearing.center + Vector2.from_angle(turn + TAU * k / 12.0) * clearing.radius * out
+					if not _hazard_room(spot, radius, 24.0) or not _nest_room(spot, radius, share) \
+							or not reach.reaches(spot):
+						continue
+					var nest := NelvarThicketData.Nest.new()
+					nest.kind = NelvarThicketData.Nest.Kind.ANTS
+					nest.spot = spot
+					nest.radius = radius
+					nest.appearance_seed = rng.randi()
+					return nest
+	return null
+
+
+## How many trails end in `clearing`.
+func _trails_meeting(clearing: NelvarEarthData.Clearing) -> int:
+	var count := 0
+	for trail in _data.trails:
+		for end: Vector2 in [trail.points[0], trail.points[trail.points.size() - 1]]:
+			if end.distance_to(clearing.center) < clearing.radius:
+				count += 1
+	return count
+
+
+## The Whistlers' bubbles: low on the south bark of a giant, as Линька's skin.
+func _bubbles(rng: RandomNumberGenerator) -> NelvarThicketData.Nest:
+	var reach := _reach()
+	var radius := _config.bubbles_radius
+	var lair := _data.beetle_lair
+	var giants := _data.giants.duplicate()
+	_shuffle(giants, rng)
+	for share: float in [1.0, 0.75, 0.5]:
+		for giant: NelvarThicketData.Giant in giants:
+			if lair != null and lair.giant == giant.id:
+				continue
+			var start := rng.randf()
+			for k in 8:
+				var angle := deg_to_rad(lerpf(LAIR_SOUTH.x + 5.0, LAIR_SOUTH.y - 5.0, fposmod(start + k * 0.618, 1.0)))
+				var bark := _shed_bark(giant, angle)
+				var spot := bark + Vector2.DOWN * radius * 0.5
+				# Where one stands to break it.
+				var front := bark + Vector2.DOWN * (radius + NEST_FRONT)
+				if not _bark_nest_room(spot, front, radius, giant) or not _nest_room(spot, radius, share) \
+						or not reach.reaches(front):
+					continue
+				var nest := NelvarThicketData.Nest.new()
+				nest.kind = NelvarThicketData.Nest.Kind.WHISTLER
+				nest.spot = spot
+				nest.bark = bark
+				nest.radius = radius
+				nest.appearance_seed = rng.randi()
+				return nest
+	return null
+
+
+func _bark_nest_room(spot: Vector2, front: Vector2, radius: float, giant: NelvarThicketData.Giant) -> bool:
+	if _data.valley.signed_distance(spot) < radius + 60.0 or _data.valley.signed_distance(front) < 60.0:
+		return false
+	if _data.pond_depth(front) > -(radius + 40.0):
+		return false
+	for other in _data.giants:
+		if other != giant and (other.edge_distance(spot) < radius + _config.passage_width
+				or other.edge_distance(front) < _config.passage_width):
+			return false
+	if not _clear_of_trails(spot, radius, 20.0) or not _clear_of_trails(front, 30.0, 10.0):
+		return false
+	if _data.web_at(front, 40.0) != null:
+		return false
+	for puffball in _data.puffballs:
+		if front.distance_to(puffball.center) < radius + puffball.radius + 60.0:
+			return false
+	var fallen := _data.fallen
+	return fallen == null or not (fallen.covers(front, radius + 30.0) or fallen.plate_blocks(front, radius + 30.0))
+
+
+## Far enough (by `share` of the distances) from the start, the lair, the other nests, the
+## marks and Линька; off the Mushrooms and the webs.
+func _nest_room(spot: Vector2, radius: float, share: float) -> bool:
+	if spot.distance_to(_data.spawn_position) < _config.nest_start_distance * share:
+		return false
+	var lair := _data.beetle_lair
+	if lair != null and (spot.distance_to(lair.spots[0]) < _config.nest_lair_distance * share
+			or lair.covers(spot, radius)):
+		return false
+	for nest in _data.nests:
+		if spot.distance_to(nest.spot) < _config.nest_apart * share:
+			return false
+	for mark in _data.marks:
+		if spot.distance_to(mark.spot) < _config.nest_gap * share:
+			return false
+	var shed := _data.shed
+	if shed != null and (spot.distance_to(shed.spot) < _config.nest_gap * share
+			or spot.distance_to(shed.bark) < _config.nest_gap * share):
+		return false
+	for mushroom in _data.mushrooms:
+		if spot.distance_to(mushroom.center) < radius + mushroom.radius + 120.0:
+			return false
+	return _data.web_at(spot, radius + 30.0) == null
+
+
+## The things round the nests, and on the way to the bubbles from before them.
+func _clear_nests() -> void:
+	var kept: Array[NelvarEarthData.Thing] = []
+	for thing in _data.things:
+		var clear := true
+		for nest in _data.nests:
+			var gap := (_config.passage_width if thing.solid else 8.0) + thing.spread()
+			var far_end := nest.spot + Vector2.DOWN * (nest.radius + NEST_FRONT) if nest.bark.is_finite() else nest.spot
+			var near := Geometry2D.get_closest_point_to_segment(thing.position, nest.spot, far_end)
+			if thing.position.distance_to(near) < nest.radius + gap:
 				clear = false
 				break
 		if clear:

@@ -609,6 +609,58 @@ def mark_claim(_variant: int) -> np.ndarray:
     return soft_edges(finish(sound, -3.0), 0.002, 0.2)
 
 
+# --- Nests (every map) ----------------------------------------------------------
+
+def nest_hum(_variant: int) -> np.ndarray:
+    """A nest, looped (6 s): something busy inside it — a soft scrabble of
+    many small legs that swells and ebbs, a low hollow murmur under it. The
+    game pitches it per nest (NelvarNest.hum_pitch). Quiet, nothing strikes."""
+    rng = np.random.default_rng(96000)
+    t = seconds(6.8)
+    grains = (rng.random(t.size) < 0.006) * rng.standard_normal(t.size)
+    scrabble = bandpass(grains, 2600.0 * 1.2 ** wander(t, rng, 0.6), 1.2)
+    scrabble /= np.max(np.abs(scrabble))
+    scrabble *= np.clip(0.45 + 0.6 * wander(t, rng, 0.5), 0.0, 1.0)
+    murmur = bandpass(pink_noise(t.size, rng), 260.0 * 1.15 ** wander(t, rng, 0.3), 1.6)
+    murmur /= np.max(np.abs(murmur))
+    murmur *= 0.6 + 0.4 * wander(t, rng, 0.25)
+    sound = 0.55 * scrabble + 0.35 * murmur
+    return finish(seamless(sound, 0.8), -7.0)
+
+
+def nest_swell(_variant: int) -> np.ndarray:
+    """The nest swells before its brood comes out (1 s): the scrabble thickens
+    and rises, a creak of something stretched, ending in a soft burst."""
+    rng = np.random.default_rng(97000)
+    t = seconds(1.15)
+    grow = np.clip(t / 1.0, 0, 1) ** 1.5
+    grains = (rng.random(t.size) < 0.004 + 0.03 * grow) * rng.standard_normal(t.size)
+    scrabble = bandpass(grains, glide(t, [(0, 1800), (1.0, 3600)]), 1.4)
+    scrabble /= np.max(np.abs(scrabble))
+    creak = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 110), (1.0, 220)])) / RATE)
+    creak *= bandpass(rng.standard_normal(t.size), 900.0, 2.0) * 0.5 + 0.5
+    burst = bandpass(rng.standard_normal(t.size), 1200.0, 0.9) * np.exp(-np.maximum(t - 1.0, 0) / 0.03) * (t >= 1.0)
+    sound = (0.6 * scrabble + 0.25 * creak) * (0.2 + 0.8 * grow) * (t < 1.0) + 0.8 * burst
+    return soft_edges(finish(sound, -4.0), 0.02, 0.03)
+
+
+def nest_break(_variant: int) -> np.ndarray:
+    """The nest breaks: a dull crunch of packed earth and husk caving in, a
+    patter of bits falling, a last scatter of small legs running off."""
+    rng = np.random.default_rng(98000)
+    t = seconds(1.4)
+    crunch = bandpass(rng.standard_normal(t.size), glide(t, [(0, 900), (0.3, 400)]), 0.8) * np.exp(-t / 0.09)
+    thud = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 120), (0.3, 60)])) / RATE) * np.exp(-t / 0.12)
+    patter_grains = (rng.random(t.size) < 0.006) * rng.standard_normal(t.size)
+    patter = bandpass(patter_grains, 2400.0, 1.0) * np.clip((t - 0.05) / 0.05, 0, 1) * np.exp(-t / 0.45)
+    patter /= max(np.max(np.abs(patter)), 1e-6)
+    rate = glide(t, [(0, 45), (1.4, 18)])
+    legs = np.maximum(0, np.sin(2 * np.pi * np.cumsum(rate) / RATE)) ** 10
+    legs = bandpass(rng.standard_normal(t.size), 3400, 2.0) * legs * np.clip((t - 0.25) / 0.1, 0, 1) * np.exp(-t / 0.5)
+    sound = crunch + 0.6 * thud + 0.45 * patter + 0.3 * legs / max(np.max(np.abs(legs)), 1e-6)
+    return soft_edges(finish(sound, -3.5, 1.2), 0.002, 0.1)
+
+
 # --- the Mushroom (the giant forest) ---------------------------------------------
 
 def mushroom_wake(variant: int) -> np.ndarray:
@@ -3272,6 +3324,9 @@ SOUNDS = {
     "mark_hum": (mark_hum, 0),
     "mark_wake": (mark_wake, 0),
     "mark_claim": (mark_claim, 0),
+    "nest_hum": (nest_hum, 0),
+    "nest_swell": (nest_swell, 0),
+    "nest_break": (nest_break, 0),
 
     "frostbound_slash": (frostbound_slash, 3),
     "frostbound_slash_hit": (frostbound_slash_hit, 3),

@@ -40,6 +40,9 @@ const HINT_CAP := "Чаща держится за своего хозяина"
 const ANT_RAGE_TIME := 15.0
 const ANT_RAGE_COLUMN_GAP := 20.0
 const ANT_SCENE := preload("res://enemies/ants/ant.tscn")
+const WHISTLER_SCENE := preload("res://enemies/whistler/whistler.tscn")
+const ANT_HURT := preload("res://assets/audio/sfx/ant_hurt.tres")
+const WHISTLER_HURT := preload("res://assets/audio/sfx/whistler_hurt.tres")
 ## A spider sits this far out from the bark of its giant.
 const PERCH_OUT := 16.0
 const DEW_SPLASH := Color(0.74, 0.9, 0.96)
@@ -76,6 +79,8 @@ var shed: NelvarShed
 var shed_look: NelvarCicadaShell
 ## Следы версий (GDD §3.7): their circles, each with its light among the actors.
 var marks: Array[NelvarVersionMark] = []
+## Гнёзда (GDD §3.8): the ants' hill and the Whistlers' bubbles, among the actors.
+var nests: Array[NelvarNest] = []
 ## The clouds of spores the puffballs and the Mushrooms let out (beside `spores`).
 var spore_clouds: NelvarSporeClouds
 ## Falls into the water.
@@ -136,6 +141,7 @@ func _build() -> void:
 	_beetle()
 	_shed()
 	_marks()
+	_nests()
 	_watch_cap()
 	puffballs.burst.connect(_update_status.unbind(1))
 	enemy_spawner.start(data)
@@ -147,7 +153,7 @@ func _build() -> void:
 		data.rafts.size(), "yes" if data.fallen != null else "no", data.puffballs.size(), data.mushrooms.size(), spiders.size() + _held_spiders.size(),
 		web_nodes.size(), (str(data.beetle_lair.spots[0].round()) if data.beetle_lair != null else "none")
 			+ " | shed: " + (str(data.shed.spot.round()) if data.shed != null else "none")
-			+ " | marks: %d" % data.marks.size(), data.things.size(),
+			+ " | marks: %d | nests: %d" % [data.marks.size(), data.nests.size()], data.things.size(),
 		Time.get_ticks_msec() - started])
 
 
@@ -269,6 +275,58 @@ func _marks() -> void:
 		marks.append(mark)
 
 
+## Гнёзда: each nest among the actors at its spot, its look the hill or the bubbles (drawn
+## up the bark from where they cling), its kind the spawner's own.
+func _nests() -> void:
+	for spec in data.nests:
+		var of_ants := spec.kind == NelvarThicketData.Nest.Kind.ANTS
+		var offset := spec.bark - spec.spot if spec.bark.is_finite() else Vector2.ZERO
+		put_nest(_spawner_kind(ANT_SCENE if of_ants else WHISTLER_SCENE), spec.spot, spec.appearance_seed, offset)
+
+
+## A nest of `kind` (the ants' or the Whistlers'; null for any other) at `at` among the
+## actors, with its look `look_offset` from it (the bubbles up on the bark) and hit over the
+## whole look; also the console's (/nest). Held while the map is a preview.
+func put_nest(kind: NelvarEnemyKind, at: Vector2, appearance_seed: int, look_offset := Vector2.ZERO) -> NelvarNest:
+	if kind == null or kind.scene != ANT_SCENE and kind.scene != WHISTLER_SCENE:
+		return null
+	var of_ants := kind.scene == ANT_SCENE
+	var nest := NelvarNest.new()
+	nest.name = "Nest%d" % nests.size()
+	nest.kind = kind
+	nest.radius = config.anthill_radius if of_ants else config.bubbles_radius
+	nest.release = Vector2i(3, 5) if of_ants else Vector2i(2, 3)
+	nest.hum_pitch = 0.9 if of_ants else 1.25
+	nest.hurt_stream = ANT_HURT if of_ants else WHISTLER_HURT
+	nest.spawner = enemy_spawner
+	nest.held = visit.preview
+	nest.position = actors.to_local(at)
+	if of_ants:
+		var hill := NelvarAnthill.new()
+		hill.setup(appearance_seed)
+		nest.look = hill
+		nest.hit_rect = NelvarAnthill.drawn()
+	else:
+		var bubbles := NelvarBubbleNest.new()
+		bubbles.setup(appearance_seed)
+		nest.look = bubbles
+		nest.hit_rect = NelvarBubbleNest.drawn()
+	nest.look.position = look_offset
+	nest.hit_rect.position += look_offset
+	nest.add_child(nest.look)
+	actors.add_child(nest)
+	nests.append(nest)
+	return nest
+
+
+func _spawner_kind(scene: PackedScene) -> NelvarEnemyKind:
+	if enemy_spawner != null:
+		for kind in enemy_spawner.enemy_kinds:
+			if kind.scene == scene:
+				return kind
+	return null
+
+
 ## An ant of a trail squashed: the forest takes revenge. Every enemy ant rages and a column
 ## of enraged ants comes. The Rhino Beetle does not care.
 func _on_ant_squashed(_at: Vector2) -> void:
@@ -312,6 +370,8 @@ func _let_loose() -> void:
 		shed.release()
 	for mark in marks:
 		mark.release()
+	for nest in nests:
+		nest.release_preview()
 	_watch_cap()
 
 
@@ -378,6 +438,11 @@ func _draw_outlines(on: NelvarDebugOutlines) -> void:
 	for mark in marks:
 		on.draw_arc(mark.global_position, mark.radius, 0.0, TAU, 32, mark.color(), 2.0)
 		on.draw_arc(mark.global_position, mark.zone, 0.0, TAU, 96, Color(mark.color(), 0.5), 1.0)
+	for nest in nests:
+		var tint := Color.SADDLE_BROWN if not nest.broken else Color(0.5, 0.4, 0.3, 0.5)
+		on.draw_arc(nest.global_position, nest.radius, 0.0, TAU, 32, tint, 2.0)
+		if not nest.broken and enemy_spawner != null:
+			on.draw_arc(nest.global_position, enemy_spawner.nest_reach, 0.0, TAU, 128, Color(tint, 0.35), 1.0)
 	walls.draw_outlines(on)
 
 

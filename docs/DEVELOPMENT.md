@@ -89,6 +89,10 @@ a scene change began).
 - `/mark` — the map's Version Marks (GDD §3.7): whose, where, how far, and whether a trial
   would start now (or how long the one going has left); `/mark <air|earth|fire|ice>` puts a
   new one of that version (the circle and its light) just below the player;
+- `/nest` — the map's nests (GDD §3.8): whose, where, how far, how whole and whether the
+  player is near enough for its kind to come more often; `/nest <enemy>` puts a new one of a
+  kind of the map (its own look, from the map's `put_nest()`) just below the player;
+  `/nest kill` breaks the nearest whole one, its reward counted;
 - `/tp` (to the cursor) or `/tp <x> <y>`, `/timescale <scale>` (kept until
   `/restart` or a new `/timescale`), `/stats [all]`, `/restart`, `/clear`;
 - `/rejection` — the Rejection now, with its tear (no rifts first); `/rejection

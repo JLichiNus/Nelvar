@@ -43,6 +43,8 @@ func generate(config: NelvarThicketConfig, world_seed: int) -> NelvarThicketData
 		_shed(_rng("shed"))
 	# After Линька, on a stream of its own: it clears the few things on its circles.
 	_marks(_rng("marks"))
+	# After the marks, on a stream of its own: it clears the few things round the nests.
+	_nests(_rng("nests"))
 	_data.finish()
 	var result := _data
 	_data = null

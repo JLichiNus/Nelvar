@@ -95,6 +95,7 @@ func register() -> void:
 	_tree.add(_mini_boss())
 	_tree.add(_shed())
 	_tree.add(_mark())
+	_tree.add(_nest())
 	_tree.add(_spawner())
 	_tree.add(_threat())
 	_tree.add(_tp())
@@ -722,6 +723,90 @@ static func _mark_state(mark: NelvarVersionMark, player: NelvarPlayer) -> String
 		NelvarVersionMark.State.SILENT:
 			return "версии молчат (Отвергнутое)"
 	return "идёт бой с мини-боссом"
+
+
+## Гнёзда (GDD §3.8): where the map's nests are, whose, how far and how whole; with an
+## enemy of the map, a new nest of it just below the player (the map's look: put_nest());
+## `kill` breaks the nearest whole one, its reward counted.
+func _nest() -> NelvarConsoleNode:
+	return N.literal("nest", "Гнёзда карты: где они и целы ли").runs(func(_a: Dictionary) -> void:
+		var player := _player()
+		if player == null:
+			return
+		var spawner := _spawner_node()
+		var nests: Array[NelvarNest] = []
+		if spawner != null:
+			nests = spawner.nests()
+		if nests.is_empty():
+			_tree.error("На этой карте нет гнёзд.")
+			return
+		for nest in nests:
+			var at := nest.global_position
+			var far := at.distance_to(player.global_position)
+			var state := "разбито" if nest.broken else "цело, %d%% здоровья, %s" % [
+				roundi(nest.health_share() * 100.0),
+				"ты рядом: его враги чаще" if far <= spawner.nest_reach else "ты далеко"]
+			_tree.info("Гнездо %s: %s, %s — %s от тебя; %s." % [_kind_title(nest.breeds()),
+				_num(at.x), _num(at.y), _num(roundf(far)), state])
+	).then(N.literal("kill", "разбить ближайшее целое гнездо (награда засчитывается)").runs(func(_a: Dictionary) -> void:
+		var player := _player()
+		var spawner := _spawner_node()
+		if player == null or spawner == null:
+			return
+		var nearest: NelvarNest = null
+		for nest in spawner.nests():
+			if not nest.broken and (nearest == null or nest.global_position.distance_to(player.global_position)
+					< nearest.global_position.distance_to(player.global_position)):
+				nearest = nest
+		if nearest == null:
+			_tree.error("Целых гнёзд нет.")
+			return
+		nearest.take_damage(nearest.max_health * 100.0)
+		_tree.good("Гнездо %s разбито." % _kind_title(nearest.breeds()))
+	), [N.choice("enemy", _nest_options).runs(func(a: Dictionary) -> void:
+		var player := _player()
+		var spawner := _spawner_node()
+		if player == null:
+			return
+		var scene := _scene_tree.current_scene
+		var kind: NelvarEnemyKind = null
+		if spawner != null:
+			for each in spawner.enemy_kinds:
+				if each.scene != null and each.scene.resource_path == ENEMIES[a["enemy"]]["scene"]:
+					kind = each
+		var at := player.global_position + Vector2(0.0, 90.0)
+		var nest: NelvarNest = null
+		if kind != null and scene.has_method(&"put_nest"):
+			nest = scene.call(&"put_nest", kind, at, randi())
+		if nest == null:
+			_tree.error("Гнездо такого врага эта карта не ставит.")
+			return
+		_tree.good("Гнездо %s под игроком." % ENEMIES[a["enemy"]]["title"]))])
+
+
+## The map's own enemies (its spawner's kinds), for /nest.
+func _nest_options() -> Array:
+	var result := []
+	var spawner := _spawner_node()
+	if spawner == null:
+		return result
+	for kind in spawner.enemy_kinds:
+		var key := _kind_key(kind.scene.resource_path if kind.scene != null else "")
+		if key != "":
+			result.append({"text": key, "hint": ENEMIES[key]["title"]})
+	return result
+
+
+func _kind_key(path: String) -> String:
+	for key: String in ENEMIES:
+		if ENEMIES[key]["scene"] == path:
+			return key
+	return ""
+
+
+func _kind_title(path: String) -> String:
+	var key := _kind_key(path)
+	return ENEMIES[key]["title"] if key != "" else path.get_file().get_basename()
 
 
 func _sheds() -> Array[NelvarShed]:
