@@ -111,6 +111,16 @@ extends Resource
 @export var shed_out: float = 60.0
 @export var shed_radius: float = 40.0
 
+@export_group("Version Marks")
+## Следы версий (GDD §3.7): one mark of each version (four) at the giants' roots and on the
+## far clearings, at least this far from the start and from each other and the lair's spots
+## (3/4 and then half of it when four do not fit).
+@export var mark_start_distance: float = 1200.0
+@export var mark_apart: float = 1000.0
+@export var mark_radius: float = 40.0
+## A mark at a giant's roots: its circle this far out below the bark.
+@export var mark_out: float = 110.0
+
 @export_group("Things")
 @export var acorns: Vector2i = Vector2i(20, 35)
 @export var mushroom_groups: Vector2i = Vector2i(6, 12)

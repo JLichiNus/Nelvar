@@ -443,6 +443,108 @@ func _clear_shed(shed: NelvarThicketData.Shed) -> void:
 	_data.things = kept
 
 
+## Следы версий (NelvarThicketData.Mark): four, one a version, at the roots of the giants
+## (mark_out below the south of the bark) and on the clearings, away from the start, from
+## each other and from the lair's spots (mark_start_distance, mark_apart; 3/4 and then half
+## of them when four do not fit), on dry floor reached on foot, off the webs, the puffballs,
+## the Mushrooms, the fallen giant and Линька. Runs last: the things on a circle are
+## cleared. Fewer than four only when even half the distances leave no room.
+func _marks(rng: RandomNumberGenerator) -> void:
+	var reach := _reach()
+	var radius := _config.mark_radius
+	var spots: Array[Vector2] = []
+	for giant in _data.giants:
+		var angle := deg_to_rad(rng.randf_range(LAIR_SOUTH.x + 10.0, LAIR_SOUTH.y - 10.0))
+		spots.append(_shed_bark(giant, angle) + Vector2.DOWN * _config.mark_out)
+	for i in _data.clearings.size():
+		if i == _data.start_clearing:
+			continue
+		var clearing := _data.clearings[i]
+		spots.append(clearing.center + Vector2.from_angle(rng.randf() * TAU) * clearing.radius * rng.randf_range(0.0, 0.5))
+	var open: Array[Vector2] = []
+	for spot in spots:
+		if _mark_room(spot, radius) and reach.reaches(spot):
+			open.append(spot)
+	var lair := _data.beetle_lair
+	var best: Array[Vector2] = []
+	for share: float in [1.0, 0.75, 0.5]:
+		var far: Array[Vector2] = []
+		for spot in open:
+			if spot.distance_to(_data.spawn_position) >= _config.mark_start_distance * share \
+					and (lair == null or spot.distance_to(lair.spots[0]) >= _config.mark_apart * share):
+				far.append(spot)
+		for _try in 8:
+			var order := far.duplicate()
+			_shuffle(order, rng)
+			var picked: Array[Vector2] = []
+			for spot: Vector2 in order:
+				if picked.all(func(other: Vector2) -> bool: return other.distance_to(spot) >= _config.mark_apart * share):
+					picked.append(spot)
+					if picked.size() == NelvarMutation.Version.size():
+						break
+			if picked.size() > best.size():
+				best = picked
+			if best.size() == NelvarMutation.Version.size():
+				break
+		if best.size() == NelvarMutation.Version.size():
+			break
+	var versions: Array = range(NelvarMutation.Version.size())
+	_shuffle(versions, rng)
+	for i in best.size():
+		var mark := NelvarThicketData.Mark.new()
+		mark.version = versions[i]
+		mark.spot = best[i]
+		mark.radius = radius
+		mark.appearance_seed = rng.randi()
+		_data.marks.append(mark)
+	_clear_marks()
+
+
+func _mark_room(spot: Vector2, radius: float) -> bool:
+	if _data.valley.signed_distance(spot) < radius + 40.0:
+		return false
+	if _data.pond_depth(spot) > -(radius + 60.0):
+		return false
+	if _data.giant_at(spot, radius + _config.passage_width) != null:
+		return false
+	if _data.web_at(spot, radius + 30.0) != null:
+		return false
+	for puffball in _data.puffballs:
+		if spot.distance_to(puffball.center) < radius + puffball.radius + 60.0:
+			return false
+	for mushroom in _data.mushrooms:
+		if spot.distance_to(mushroom.center) < radius + mushroom.radius + 120.0:
+			return false
+	var shed := _data.shed
+	if shed != null and spot.distance_to(shed.spot) < 400.0:
+		return false
+	var fallen := _data.fallen
+	return fallen == null or not (fallen.covers(spot, radius + 60.0) or fallen.plate_blocks(spot, radius + 60.0))
+
+
+## The things on and round the marks' circles.
+func _clear_marks() -> void:
+	var kept: Array[NelvarEarthData.Thing] = []
+	for thing in _data.things:
+		var clear := true
+		for mark in _data.marks:
+			var gap := (_config.passage_width if thing.solid else 8.0) + thing.spread()
+			if thing.position.distance_to(mark.spot) < mark.radius + gap:
+				clear = false
+				break
+		if clear:
+			kept.append(thing)
+	_data.things = kept
+
+
+static func _shuffle(items: Array, rng: RandomNumberGenerator) -> void:
+	for i in range(items.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var swap: Variant = items[i]
+		items[i] = items[j]
+		items[j] = swap
+
+
 ## The floor reached on foot from the start, flooded once a layout (the things it ignores:
 ## they keep passages, and their index is built only at the end).
 func _reach() -> _Reach:

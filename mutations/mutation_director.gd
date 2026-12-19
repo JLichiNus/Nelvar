@@ -38,6 +38,8 @@ signal mutation_applied(mutation: NelvarMutation, stage: int, owner: int, interc
 signal mutation_removed(mutation: NelvarMutation)
 ## Линька took one stage of `mutation` away; `stage` is what is left (0: it is gone).
 signal mutation_shed(mutation: NelvarMutation, stage: int)
+## A Version Mark gave the next turn (upcoming_owners()[0]) to `version`.
+signal turn_claimed(version: int)
 
 @export_category("Adaptation")
 @export var first_threshold: float = 100.0
@@ -324,6 +326,24 @@ func shed(id: StringName) -> int:
 		_player.stats.set_source(_source(id), mutation.modifiers_at(stage))
 	mutation_shed.emit(mutation, stage)
 	return stage
+
+
+## A Version Mark (GDD §3.7) may give the next turn to `version`: not while Отвергнутое
+## silences the other versions (the player's own turn is every turn then anyway).
+func can_claim_turn(version: int) -> bool:
+	return _player != null and version >= 0 and version < NelvarMutation.Version.size() \
+		and not forsaking()
+
+
+## A Version Mark's reward: the first owner of the queue becomes `version`. Not a mutation:
+## nothing ripens sooner. False if it cannot (can_claim_turn()).
+func claim_turn(version: int) -> bool:
+	if not can_claim_turn(version):
+		return false
+	state.queue[0] = version
+	queue_changed.emit()
+	turn_claimed.emit(version)
+	return true
 
 
 ## Console: the next mutation ripens now, as if the meter filled. `holder`

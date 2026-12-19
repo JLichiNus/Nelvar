@@ -94,6 +94,7 @@ func register() -> void:
 	_tree.add(_kill())
 	_tree.add(_mini_boss())
 	_tree.add(_shed())
+	_tree.add(_mark())
 	_tree.add(_spawner())
 	_tree.add(_threat())
 	_tree.add(_tp())
@@ -652,6 +653,75 @@ func _shed() -> NelvarConsoleNode:
 		(player.owner if player.owner != null else scene).add_child(shed)
 		shed.global_position = player.global_position + Vector2(0.0, shed.radius * 2.0)
 		_tree.good("Линька под игроком: встань в круг.")))
+
+
+## Следы версий (GDD §3.7): where the map's are and what each would do now; with a
+## version, a new one of it (the circle and its light) at the player.
+func _mark() -> NelvarConsoleNode:
+	return N.literal("mark", "Следы версий: где они и можно ли начать").runs(func(_a: Dictionary) -> void:
+		var player := _player()
+		if player == null:
+			return
+		var marks := _version_marks()
+		if marks.is_empty():
+			_tree.error("На этой карте нет Следов версий.")
+			return
+		for mark in marks:
+			var at := mark.global_position
+			_tree.info("След %s: %s, %s — %s от тебя; %s." % [NelvarMutation.version_name(mark.version),
+				_num(at.x), _num(at.y), _num(roundf(at.distance_to(player.global_position))),
+				_mark_state(mark, player)])
+	).then(N.choice("version", _version_options).runs(func(a: Dictionary) -> void:
+		var player := _player()
+		if player == null:
+			return
+		var scene := _scene_tree.current_scene
+		var parent := player.get_parent() if player.get_parent() != null else scene
+		var version: int = OWNERS[a["version"]]
+		var look := NelvarVersionMarkLook.new()
+		look.setup(version, randi())
+		parent.add_child(look)
+		var mark := NelvarVersionMark.new()
+		mark.name = "ConsoleMark"
+		mark.version = version
+		mark.map = scene if scene.has_method(&"say") else null
+		mark.spawner = _spawner_node()
+		mark.look = look
+		(player.owner if player.owner != null else scene).add_child(mark)
+		mark.global_position = player.global_position + Vector2(0.0, mark.radius * 2.0)
+		look.global_position = mark.global_position
+		_tree.good("След %s под игроком: встань в круг." % NelvarMutation.version_name(version))))
+
+
+func _version_options() -> Array:
+	var result := []
+	for key: String in OWNERS:
+		if OWNERS[key] != NelvarMutation.SPONTANEOUS:
+			result.append({"text": key, "hint": NelvarMutation.version_name(OWNERS[key])})
+	return result
+
+
+func _version_marks() -> Array[NelvarVersionMark]:
+	var result: Array[NelvarVersionMark] = []
+	var scene := _scene_tree.current_scene
+	if scene != null:
+		for node in scene.find_children("*", "Node2D", true, false):
+			if node is NelvarVersionMark:
+				result.append(node)
+	return result
+
+
+static func _mark_state(mark: NelvarVersionMark, player: NelvarPlayer) -> String:
+	match mark.state(player):
+		NelvarVersionMark.State.READY:
+			return "можно начать"
+		NelvarVersionMark.State.ACTIVE:
+			return "испытание идёт, осталось %d с" % ceili(mark.time_left)
+		NelvarVersionMark.State.SPENT:
+			return "уже пройден"
+		NelvarVersionMark.State.SILENT:
+			return "версии молчат (Отвергнутое)"
+	return "идёт бой с мини-боссом"
 
 
 func _sheds() -> Array[NelvarShed]:

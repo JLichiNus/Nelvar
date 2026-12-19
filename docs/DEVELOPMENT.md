@@ -86,6 +86,9 @@ a scene change began).
   `hopper_fire` (lava only in the crater) and `hopper_ice` are the maps' own;
 - `/shed` — where the map's Линька is (GDD §3.6), how far, and whether it would open now;
   `/shed here` puts a new one (the circle alone, no map look) just below the player;
+- `/mark` — the map's Version Marks (GDD §3.7): whose, where, how far, and whether a trial
+  would start now (or how long the one going has left); `/mark <air|earth|fire|ice>` puts a
+  new one of that version (the circle and its light) just below the player;
 - `/tp` (to the cursor) or `/tp <x> <y>`, `/timescale <scale>` (kept until
   `/restart` or a new `/timescale`), `/stats [all]`, `/restart`, `/clear`;
 - `/rejection` — the Rejection now, with its tear (no rifts first); `/rejection

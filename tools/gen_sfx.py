@@ -555,6 +555,60 @@ def shed_crack(_variant: int) -> np.ndarray:
     return soft_edges(finish(sound, -4.0), 0.002, 0.1)
 
 
+# --- Version Marks (every map) ------------------------------------------------
+
+def mark_hum(_variant: int) -> np.ndarray:
+    """A Version Mark, looped (6 s): a far, glassy chord that hangs in the air
+    as if heard from another reality — three soft tones beating slowly, a
+    faint shimmer above them and a breath of air. The game pitches it per
+    version (NelvarVersionMark.HUM_PITCH). Nothing in it strikes."""
+    rng = np.random.default_rng(93000)
+    t = seconds(6.8)
+    chord = np.zeros_like(t)
+    for freq, gain in ((262.0, 1.0), (392.0, 0.7), (523.5, 0.45), (524.6, 0.35)):
+        chord += gain * np.sin(2 * np.pi * freq * t + rng.uniform(0, 2 * np.pi))
+    chord *= 0.6 + 0.4 * wander(t, rng, 0.2)
+    shimmer = bandpass(pink_noise(t.size, rng), 3200.0 * 1.15 ** wander(t, rng, 0.5), 2.5)
+    shimmer /= np.max(np.abs(shimmer))
+    shimmer *= np.clip(0.35 + 0.5 * wander(t, rng, 0.3), 0.0, 1.0)
+    breath = bandpass(pink_noise(t.size, rng), 700.0, 0.8)
+    breath /= np.max(np.abs(breath))
+    sound = 0.3 * chord + 0.18 * shimmer + 0.12 * breath
+    return finish(seamless(sound, 0.8), -6.0)
+
+
+def mark_wake(_variant: int) -> np.ndarray:
+    """The trial begins: the chord swells up from nothing and rises a fifth,
+    air rushing in under it — the other version notices."""
+    rng = np.random.default_rng(94000)
+    t = seconds(1.4)
+    rise = glide(t, [(0.0, 196.0), (0.9, 294.0), (1.4, 294.0)])
+    phase = 2 * np.pi * np.cumsum(rise) / RATE
+    tone = np.sin(phase) + 0.6 * np.sin(1.5 * phase) + 0.3 * np.sin(2.0 * phase)
+    rush = bandpass(pink_noise(t.size, rng), glide(t, [(0.0, 500.0), (0.9, 2600.0), (1.4, 1200.0)]), 1.0)
+    rush /= np.max(np.abs(rush))
+    envelope = np.sin(0.5 * np.pi * np.clip(t / 0.9, 0, 1)) ** 2 * np.exp(-np.maximum(t - 0.9, 0) / 0.25)
+    sound = (0.4 * tone + 0.5 * rush) * envelope
+    return soft_edges(finish(sound, -4.0), 0.01, 0.08)
+
+
+def mark_claim(_variant: int) -> np.ndarray:
+    """The trial held: a clear bell of glassy partials rings out and fades in
+    a bright shimmer — the turn is the version's."""
+    rng = np.random.default_rng(95000)
+    t = seconds(2.2)
+    bell = np.zeros_like(t)
+    for ratio, gain, decay in ((1.0, 1.0, 0.9), (2.0, 0.5, 0.6), (2.76, 0.35, 0.45),
+                               (4.07, 0.2, 0.3), (1.5, 0.45, 0.8)):
+        bell += gain * np.sin(2 * np.pi * 523.0 * ratio * t) * np.exp(-t / decay)
+    bell *= np.clip(t / 0.004, 0, 1)
+    shimmer = bandpass(pink_noise(t.size, rng), 5200.0, 2.0)
+    shimmer /= np.max(np.abs(shimmer))
+    shimmer *= np.clip(t / 0.05, 0, 1) * np.exp(-t / 0.7)
+    sound = bell + 0.25 * shimmer
+    return soft_edges(finish(sound, -3.0), 0.002, 0.2)
+
+
 # --- the Mushroom (the giant forest) ---------------------------------------------
 
 def mushroom_wake(variant: int) -> np.ndarray:
@@ -3215,6 +3269,9 @@ def frostbound_freeze(variant: int) -> np.ndarray:
 SOUNDS = {
     "shed_hum": (shed_hum, 0),
     "shed_crack": (shed_crack, 0),
+    "mark_hum": (mark_hum, 0),
+    "mark_wake": (mark_wake, 0),
+    "mark_claim": (mark_claim, 0),
 
     "frostbound_slash": (frostbound_slash, 3),
     "frostbound_slash_hit": (frostbound_slash_hit, 3),

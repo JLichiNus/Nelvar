@@ -55,6 +55,7 @@ func _ready() -> void:
 	_choice.bind(director)
 	_shed_choice.bind(director)
 	director.mutation_shed.connect(_show_shed)
+	director.turn_claimed.connect(_show_claim.bind(director))
 	_strip.call("bind", director)
 	director.mutation_applied.connect(_show_toast.bind(director))
 	director.mutation_applied.connect(_celebrate)
@@ -103,6 +104,15 @@ func _show_shed(mutation: NelvarMutation, stage: int) -> void:
 	var text := "Линька: %s — осталась стадия %s" % [mutation.title, NelvarMutation.stage_name(stage)] \
 		if stage > 0 else "Линька: %s сброшена" % mutation.title
 	_add_toast([MutationText.line(text, ShedChoice.SHED_COLOR, 24)])
+
+
+# A Version Mark gave the next turn: a flare of its colour and a line of whose it is.
+func _show_claim(version: int, director: NelvarMutationDirector) -> void:
+	var color := NelvarMutation.version_color(version)
+	_flash.play(color, 0.5)
+	var text := "След: следующая мутация — твой выбор" if version == director.player_version \
+		else "След: следующая мутация — %s" % NelvarMutation.version_name(version)
+	_add_toast([MutationText.line(text, color, 24)])
 
 
 func _show_toast(mutation: NelvarMutation, stage: int, holder: int, intercepted: bool,
