@@ -44,8 +44,11 @@ godot --headless --path . --script tests/test_flow.gd       # один тест
 - Любой свой скрипт, запускающий игру (скриншоты, замеры), ставит в `_init()`
   `load("res://core/game_settings.gd").persist = false`, иначе он перезапишет настоящие
   настройки пользователя в `user://settings.cfg`. Тесты делают это сами.
+- Всё, что запускаешь ты (тесты, скриншоты, замеры), не должно мешать пользователю: ни окна
+  на его экране, ни звука из его колонок. `--headless` даёт и то и другое (в нём уже
+  `--audio-driver Dummy`); без `--headless` добавляй `--audio-driver Dummy` сам.
 - Скриншоты без окна на экране пользователя: `Xvfb :97 -screen 0 1280x800x24 &`, затем
-  `DISPLAY=:97 WAYLAND_DISPLAY= godot --path . --display-driver x11 --script <скрипт>`.
+  `DISPLAY=:97 WAYLAND_DISPLAY= godot --path . --display-driver x11 --audio-driver Dummy --script <скрипт>`.
 
 ## Арт и звуки
 
