@@ -116,6 +116,8 @@ var _held_beast := false
 ## Линька (GDD §3.6): its circle and the hide in its ice flow; null where none fitted.
 var shed: NelvarShed
 var shed_look: NelvarFrozenHide
+## Следы версий (GDD §3.7): their circles, each with its light among the actors.
+var marks: Array[NelvarVersionMark] = []
 ## The walls of ice across the ways out of its hall while it is fought (_watch_seals()), and
 ## where they stand (NelvarCaveData.hall_seals()); none once it is dead. Once the hall is
 ## closed (_sealing) a seal still down rises as soon as nobody big stands where it would.
@@ -182,6 +184,7 @@ func _build() -> void:
 	geysers.setup(data)
 	_beast()
 	_shed()
+	_marks()
 	_watch_cap()
 	enemy_spawner.start(data)
 	show_seed()
@@ -194,7 +197,8 @@ func _build() -> void:
 		data.pool_count(pools.FROZEN), data.pool_count(pools.MELT), data.pool_count(pools.OPEN), data.chasms.size(),
 		data.arch_count(), data.crevasses.size(), data.frozen.size(), data.floaters.size(),
 		(str(data.beast_lair.rest.round()) if data.beast_lair != null else "none")
-			+ " | shed: " + (str(data.shed.spot.round()) if data.shed != null else "none"), data.things.size(),
+			+ " | shed: " + (str(data.shed.spot.round()) if data.shed != null else "none")
+			+ " | marks: %d" % data.marks.size(), data.things.size(),
 		Time.get_ticks_msec() - started])
 
 
@@ -261,6 +265,27 @@ func _shed() -> void:
 	shed.map = self
 	shed.held = visit.preview
 	add_child(shed)
+
+
+## Следы версий: each circle on the floor, its light among the actors over it.
+func _marks() -> void:
+	for spec in data.marks:
+		var look := NelvarVersionMarkLook.new()
+		look.name = "MarkLight%d" % spec.version
+		look.setup(spec.version, spec.appearance_seed)
+		look.position = actors.to_local(spec.spot)
+		actors.add_child(look)
+		var mark := NelvarVersionMark.new()
+		mark.name = "Mark%d" % spec.version
+		mark.version = spec.version
+		mark.radius = spec.radius
+		mark.position = spec.spot
+		mark.look = look
+		mark.map = self
+		mark.spawner = enemy_spawner
+		mark.held = visit.preview
+		add_child(mark)
+		marks.append(mark)
 
 
 ## The fight has begun, the player and the beast are both in its hall: walls of ice rise
@@ -357,6 +382,8 @@ func _let_loose() -> void:
 		actors.add_child(beast)
 	if shed != null:
 		shed.release()
+	for mark in marks:
+		mark.release()
 	_watch_cap()
 
 
@@ -377,7 +404,7 @@ func _update_status() -> void:
 ## F3: the walls' outline (the collision), the halls in the colour of their kind and the
 ## graph of the passages, the chasms with their arches and the crevasses with their
 ## bridges, the lakes by kind with their thin ice, the geysers' warmth, the edges of the
-## cold, the sunny spots, the holes, Линька, and the spawner's path grid round the player.
+## cold, the sunny spots, the holes, Линька, the Version Marks, and the spawner's path grid round the player.
 func _draw_outlines(on: NelvarDebugOutlines) -> void:
 	var view := view_rect(100.0)
 	for key: Vector2i in _wall_lines:
@@ -427,6 +454,9 @@ func _draw_outlines(on: NelvarDebugOutlines) -> void:
 	if shed != null:
 		on.draw_arc(shed.global_position, shed.radius, 0.0, TAU, 32, Color.WHEAT, 2.0)
 		on.draw_line(data.shed.base, shed.global_position, Color.WHEAT, 1.0)
+	for mark in marks:
+		on.draw_arc(mark.global_position, mark.radius, 0.0, TAU, 32, mark.color(), 2.0)
+		on.draw_arc(mark.global_position, mark.zone, 0.0, TAU, 96, Color(mark.color(), 0.5), 1.0)
 	# The spawner's way on foot from the player: reachable cells, warmer further.
 	var cell := NelvarCaveData.PATH_CELL
 	var from := ((view.position - data.bounds.position) / cell).floor()

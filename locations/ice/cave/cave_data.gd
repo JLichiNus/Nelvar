@@ -239,6 +239,16 @@ class Shed:
 	var appearance_seed := 0
 
 
+## A Version Mark (GDD §3.7): where one version of the Wanderer touched the cave.
+class Mark:
+	var hall := -1
+	## NelvarMutation.Version.
+	var version := 0
+	var spot := Vector2.ZERO
+	var radius := 40.0
+	var appearance_seed := 0
+
+
 ## The cave's rectangle; solid ice all round.
 var bounds := Rect2()
 var halls: Array[Hall] = []
@@ -252,6 +262,8 @@ var floaters: Array[Floater] = []
 var beast_lair: BeastLair
 ## Линька; null where none fitted.
 var shed: Shed
+## The Version Marks, one a version (fewer only when four did not fit).
+var marks: Array[Mark] = []
 ## Per lake: its kind (Pool) and, for open water, the band of melting ice round it.
 var pools := PackedInt32Array()
 var rims := PackedFloat32Array()

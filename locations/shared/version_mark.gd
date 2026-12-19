@@ -51,7 +51,7 @@ const EMERGE_OUT := 70.0
 @export var radius := 40.0
 ## The trial's zone round the mark and how long the Wanderer holds out in it.
 @export var zone := 260.0
-@export var trial_time := 20.0
+@export var trial_time := 30.0
 ## Seconds in the zone between the guests coming out of the light.
 @export var emerge_every := 5.0
 

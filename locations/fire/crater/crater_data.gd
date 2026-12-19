@@ -259,6 +259,15 @@ class Shed:
 	var appearance_seed := 0
 
 
+## A Version Mark (GDD §3.7): where one version of the Wanderer touched the volcano.
+class Mark:
+	## NelvarMutation.Version.
+	var version := 0
+	var spot := Vector2.ZERO
+	var radius := 40.0
+	var appearance_seed := 0
+
+
 ## The summit's outer edge (the same object as `basin`) and the crater lake (`lakes[0]`).
 var summit: Profile
 var lake: NelvarRadial
@@ -272,6 +281,8 @@ var boils: Array[Vector3] = []
 var giant_lair: Lair
 ## Линька; null when none fitted.
 var shed: Shed
+## The Version Marks, one a version (fewer only when four did not fit).
+var marks: Array[Mark] = []
 ## Floes of magma crust.
 var floes: Array[Isle] = []
 ## Floes by cell (index_floes).

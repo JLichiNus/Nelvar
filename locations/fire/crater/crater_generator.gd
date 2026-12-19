@@ -44,6 +44,8 @@ func generate(config: NelvarCraterConfig, world_seed: int) -> NelvarCraterData:
 	# about one map in six (shed_chance), rolled on a stream of its own.
 	if _rng("shed_chance").randf() < _config.shed_chance:
 		_shed(_rng("shed"))
+	# After Линька, on a stream of its own: it clears the few things on its circles.
+	_marks(_rng("marks"))
 	_data.finish()
 	for i in _data.floes.size():
 		_data.floes[i].id = i

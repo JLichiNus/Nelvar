@@ -130,6 +130,81 @@ static func _shed_fits(spot: Vector2, island: NelvarWorldData.Island, share: flo
 	return true
 
 
+## Следы версий (GDD §3.7): at least this far from the start, from each other and from the
+## Sky Jelly's clearing (3/4 and then half of it when four do not fit); the circle; the
+## sign over it (NelvarVersionMarkLook.SIGN_AT), kept out from under the crowns.
+const MARK_START := 1200.0
+const MARK_APART := 1000.0
+const MARK_RADIUS := 40.0
+const MARK_SIGN := NelvarVersionMarkLook.SIGN_AT * NelvarVersionMarkLook.STEP
+const MARK_TRIES := 32
+
+
+## Следы версий (NelvarWorldData.Mark): four, one a version, each on an island of its own:
+## the small islands first, the large ones only when the small leave no room; never the
+## start's island. On firm ground clear of the shores, the bridges' sides, trunks, crowns,
+## rocks and bushes, away from Линька. Every island is reached on foot over the bridges.
+## Runs after Линька and draws from its own stream: the layout before it stays as it was.
+static func place_marks(world: NelvarWorldData, forest: NelvarForestData, props: NelvarPropData) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = ("%d:marks" % world.world_seed).hash()
+	var start := world.island_at(world.spawn_position)
+	var small: Array[Vector2] = []
+	var large: Array[Vector2] = []
+	var island_of := {}
+	for island in world.islands:
+		if island.id == start:
+			continue
+		# One spot an island: the first that fits.
+		for attempt in MARK_TRIES:
+			var spot := island.center + Vector2.from_angle(rng.randf() * TAU) \
+				* sqrt(rng.randf()) * island.radius * 0.7
+			if _mark_fits(spot, island, world, forest, props):
+				(large if island.large else small).append(spot)
+				island_of[spot] = island.id
+				break
+	var away: Array[Vector2] = []
+	if world.jelly_lair != null:
+		away.append(world.jelly_lair.clearing)
+	var picked := NelvarVersionMarkPlaces.pick(small, large, world.spawn_position,
+		MARK_START, MARK_APART, away, rng)
+	var versions := NelvarVersionMarkPlaces.versions(rng)
+	for i in picked.size():
+		var mark := NelvarWorldData.Mark.new()
+		mark.island_id = island_of[picked[i]]
+		mark.version = versions[i]
+		mark.spot = picked[i]
+		mark.radius = MARK_RADIUS
+		mark.appearance_seed = int(rng.randi())
+		world.marks.append(mark)
+
+
+static func _mark_fits(spot: Vector2, island: NelvarWorldData.Island, world: NelvarWorldData,
+		forest: NelvarForestData, props: NelvarPropData) -> bool:
+	var radius := MARK_RADIUS
+	if world.island_at(spot) != island.id or world.nearest_border(spot, radius + 48.0) != Vector2.INF:
+		return false
+	var shed := world.shed
+	if shed != null and (spot.distance_to(shed.spot) < 400.0 or spot.distance_to(shed.skin) < 400.0):
+		return false
+	var sign_at := spot + Vector2.UP * MARK_SIGN
+	for tree in forest.trees:
+		if tree.position.distance_to(spot) > 600.0:
+			continue
+		if spot.distance_to(tree.position) < radius + tree.trunk_radius + 48.0:
+			return false
+		var crown := tree.position + tree.canopy_center()
+		var axes := tree.canopy_axes() * 1.15
+		for point: Vector2 in [spot, sign_at]:
+			if ((point - crown) / axes).length_squared() < 1.0:
+				return false
+	for prop in props.props:
+		var gap := prop.radius + (48.0 if prop.is_solid() else 16.0)
+		if spot.distance_to(prop.position) < radius + gap:
+			return false
+	return true
+
+
 ## Bushes round the Sky Jelly's clearing, LAIR_BUSHES at least in LAIR_RING of it.
 func _lair_bushes(island: NelvarWorldData.Island, trees: Array[NelvarForestData.TreeSpec],
 		world: NelvarWorldData, forest_config: NelvarForestConfig, config: NelvarPropConfig,

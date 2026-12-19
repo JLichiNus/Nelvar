@@ -113,6 +113,14 @@ extends Resource
 @export var shed_out: float = 84.0
 @export var shed_radius: float = 40.0
 
+@export_group("Version Marks")
+## Следы версий (GDD §3.7): one mark of each version (four) in the grottos at the ends of
+## the dead ends, else in the other halls, at least this far from the start and from each
+## other and where the Frozen Beast lands (3/4 and then half of it when four do not fit).
+@export var mark_start_distance: float = 1200.0
+@export var mark_apart: float = 1000.0
+@export var mark_radius: float = 40.0
+
 
 func validation_error() -> String:
 	if size.x < 2400.0 or size.y < 2000.0:

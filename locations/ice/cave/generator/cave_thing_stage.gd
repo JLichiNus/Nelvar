@@ -589,3 +589,86 @@ func _clear_shed(shed: NelvarCaveData.Shed) -> void:
 			continue
 		kept.append(thing)
 	_data.things = kept
+
+
+# --- Следы версий --------------------------------------------------------------------------
+
+## Spots tried in each hall.
+const MARK_TRIES := 12
+
+
+## Следы версий (NelvarCaveData.Mark): four, one a version, in the grottos at the ends of the
+## dead ends; the other halls fill in only when the grottos leave no room. Never in the
+## start's hall nor the Frozen Beast's. Away from the start, from each other and from where
+## the beast lands (mark_start_distance, mark_apart; 3/4 and then half of them when four
+## do not fit), on open floor reached on foot, off the drops, the lakes, the geysers' mouths
+## and Линька. Runs last: the things on a circle and the pines whose crowns would hide it
+## are cleared.
+func _marks(rng: RandomNumberGenerator) -> void:
+	var radius := _config.mark_radius
+	var lair := _data.beast_lair
+	var grottos: Array[Vector2] = []
+	var halls: Array[Vector2] = []
+	var hall_of := {}
+	for h in _data.halls.size():
+		if h == _data.start_hall or lair != null and lair.hall == h:
+			continue
+		var shape := _data.halls[h].shape
+		# One spot a hall: the first that fits.
+		for _try in MARK_TRIES:
+			var angle := rng.randf() * TAU
+			var spot := shape.center.lerp(shape.point_at(angle, radius + 40.0), sqrt(rng.randf()) * 0.85)
+			if _mark_room(spot, radius):
+				(halls if _data.halls[h].is_main() else grottos).append(spot)
+				hall_of[spot] = h
+				break
+	var away: Array[Vector2] = []
+	if lair != null:
+		away.append(lair.rest)
+	var picked := NelvarVersionMarkPlaces.pick(grottos, halls, _data.spawn_position,
+		_config.mark_start_distance, _config.mark_apart, away, rng)
+	var versions := NelvarVersionMarkPlaces.versions(rng)
+	for i in picked.size():
+		var mark := NelvarCaveData.Mark.new()
+		mark.hall = hall_of[picked[i]]
+		mark.version = versions[i]
+		mark.spot = picked[i]
+		mark.radius = radius
+		mark.appearance_seed = rng.randi()
+		_data.marks.append(mark)
+	_clear_marks()
+
+
+func _mark_room(spot: Vector2, radius: float) -> bool:
+	if _data.wall_depth(spot) > -(radius + 16.0) or not _clear_of_hazards(spot, radius + 30.0):
+		return false
+	if _data.lake_depth(spot) > -(radius + 24.0) or _data.melt_depth(spot) > -(radius + 24.0):
+		return false
+	var lair := _data.beast_lair
+	if lair != null and lair.covers(spot, radius):
+		return false
+	var shed := _data.shed
+	if shed != null and (spot.distance_to(shed.spot) < 400.0 or spot.distance_to(shed.base) < 400.0):
+		return false
+	for geyser in _data.geysers:
+		if spot.distance_to(geyser.position) < geyser.mouth + radius + 120.0:
+			return false
+	return _reach.reaches(spot)
+
+
+## The things on and round the marks' circles, and the pines whose crowns would hide a
+## circle or the sign over it.
+func _clear_marks() -> void:
+	var kept: Array[NelvarIceData.Thing] = []
+	for thing in _data.things:
+		var clear := true
+		for mark in _data.marks:
+			var gap := (_config.passage_width if thing.solid else 8.0) + thing.spread()
+			var sign_at := mark.spot + Vector2.UP * NelvarVersionMarkLook.SIGN_AT * NelvarVersionMarkLook.STEP
+			if thing.position.distance_to(mark.spot) < mark.radius + gap \
+					or thing.crown_hides(mark.spot, mark.radius) or thing.crown_hides(sign_at, 12.0):
+				clear = false
+				break
+		if clear:
+			kept.append(thing)
+	_data.things = kept

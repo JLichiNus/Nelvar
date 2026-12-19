@@ -465,31 +465,12 @@ func _marks(rng: RandomNumberGenerator) -> void:
 	for spot in spots:
 		if _mark_room(spot, radius) and reach.reaches(spot):
 			open.append(spot)
-	var lair := _data.beetle_lair
-	var best: Array[Vector2] = []
-	for share: float in [1.0, 0.75, 0.5]:
-		var far: Array[Vector2] = []
-		for spot in open:
-			if spot.distance_to(_data.spawn_position) >= _config.mark_start_distance * share \
-					and (lair == null or spot.distance_to(lair.spots[0]) >= _config.mark_apart * share):
-				far.append(spot)
-		for _try in 8:
-			var order := far.duplicate()
-			_shuffle(order, rng)
-			var picked: Array[Vector2] = []
-			for spot: Vector2 in order:
-				if picked.all(func(other: Vector2) -> bool: return other.distance_to(spot) >= _config.mark_apart * share):
-					picked.append(spot)
-					if picked.size() == NelvarMutation.Version.size():
-						break
-			if picked.size() > best.size():
-				best = picked
-			if best.size() == NelvarMutation.Version.size():
-				break
-		if best.size() == NelvarMutation.Version.size():
-			break
-	var versions: Array = range(NelvarMutation.Version.size())
-	_shuffle(versions, rng)
+	var away: Array[Vector2] = []
+	if _data.beetle_lair != null:
+		away.append(_data.beetle_lair.spots[0])
+	var best := NelvarVersionMarkPlaces.pick(open, [], _data.spawn_position,
+		_config.mark_start_distance, _config.mark_apart, away, rng)
+	var versions := NelvarVersionMarkPlaces.versions(rng)
 	for i in best.size():
 		var mark := NelvarThicketData.Mark.new()
 		mark.version = versions[i]
@@ -535,14 +516,6 @@ func _clear_marks() -> void:
 		if clear:
 			kept.append(thing)
 	_data.things = kept
-
-
-static func _shuffle(items: Array, rng: RandomNumberGenerator) -> void:
-	for i in range(items.size() - 1, 0, -1):
-		var j := rng.randi_range(0, i)
-		var swap: Variant = items[i]
-		items[i] = items[j]
-		items[j] = swap
 
 
 ## The floor reached on foot from the start, flooded once a layout (the things it ignores:

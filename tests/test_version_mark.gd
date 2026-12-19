@@ -4,16 +4,20 @@ extends "res://tests/support/nelvar_test.gd"
 ## timer stands while the Wanderer is out of the zone and runs on when they are back; a
 ## mini-boss's bar keeps it from starting. A mark brings guests of its version's reality
 ## (none on its own map, no pushers, nothing bound to lava, sky or ceiling), and they come out
-## of its light only while its trial holds. The forest puts four, one a version, far from the
-## start, the lair and each other, on open dry floor.
+## of its light only while its trial holds. Every map puts four, one a version, far from the
+## start, the lair and each other, on open ground reached on foot: the forest at the giants'
+## roots and on the clearings, the islands one an island, the volcano on the rock clear of
+## the lava's splashes, the cave in its halls (not the start's nor the beast's).
 ## Run: godot --headless --path . --script tests/test_version_mark.gd -- --seeds=3
 
 const PLAYER_SCENE := preload("res://player/player.tscn")
 const RHINO_SCENE := preload("res://enemies/rhino_beetle/rhino_beetle.tscn")
 ## Physics frames that outlast the hold (NelvarVersionMark.HOLD_TIME) at 60 a second.
 const HOLD_FRAMES := 75
-## A short trial, so the test does not wait the real 20 s.
+## A short trial, so the test does not wait the real 30 s.
 const TRIAL := 1.5
+## The flood that tells the cave's floor walked to from the start.
+const CAVE_CELL := 24.0
 
 
 func _initialize() -> void:
@@ -25,8 +29,12 @@ func _run() -> void:
 	await _check_trial()
 	await _check_fight()
 	await _check_guests()
-	_check_thicket(maxi(1, arg_int("seeds", 3)))
-	_finish("%d checks; a mark's trial gives the next turn to its version, and the forest places four" % _checks)
+	var seeds := maxi(1, arg_int("seeds", 3))
+	_check_thicket(seeds)
+	_check_islands(seeds)
+	_check_crater(seeds)
+	_check_cave(seeds)
+	_finish("%d checks; a mark's trial gives the next turn to its version, and every map places four" % _checks)
 
 
 func _check_director() -> void:
@@ -172,6 +180,121 @@ func _check_thicket(count: int) -> void:
 		if bad or versions.size() != data.marks.size():
 			wrong.append("%d (%d marks)" % [data.world_seed, data.marks.size()])
 	_check(wrong.is_empty(), "Version Marks misplaced in the forest on seeds %s" % ", ".join(wrong))
+
+
+## Four, one a version, far enough from the start, the lair and each other (half the
+## distances at the least); "" when so, else what is wrong.
+func _spread(marks: Array, start: Vector2, start_distance: float, apart: float, lair: Vector2) -> String:
+	var versions := {}
+	for mark: Object in marks:
+		var spot: Vector2 = mark.get(&"spot")
+		versions[mark.get(&"version")] = true
+		if spot.distance_to(start) < start_distance * 0.5 or lair.is_finite() and spot.distance_to(lair) < apart * 0.5:
+			return "near the start or the lair"
+		for other: Object in marks:
+			if other != mark and spot.distance_to(other.get(&"spot")) < apart * 0.5:
+				return "two together"
+	if marks.size() != NelvarMutation.Version.size() or versions.size() != marks.size():
+		return "%d marks, %d versions" % [marks.size(), versions.size()]
+	return ""
+
+
+func _check_islands(count: int) -> void:
+	var config: NelvarWorldConfig = load("res://locations/air/islands/world_config.tres")
+	var forest_config: NelvarForestConfig = load("res://locations/air/islands/forest_config.tres")
+	var prop_config: NelvarPropConfig = load("res://locations/air/islands/prop_config.tres")
+	var wrong: Array[String] = []
+	for index in count:
+		var world := NelvarWorldGenerator.new().generate(config, 20261127 + index * 7919)
+		if world == null:
+			wrong.append("no map")
+			continue
+		var forest := NelvarForestGenerator.new().generate(world, forest_config)
+		var props := NelvarPropGenerator.new().generate(world, forest, forest_config, prop_config)
+		NelvarPropGenerator.place_shed(world, forest, props, 1.0)
+		NelvarPropGenerator.place_marks(world, forest, props)
+		var lair := world.jelly_lair.clearing if world.jelly_lair != null else Vector2.INF
+		var why := _spread(world.marks, world.spawn_position, NelvarPropGenerator.MARK_START, NelvarPropGenerator.MARK_APART, lair)
+		var islands := {world.island_at(world.spawn_position): true}
+		for mark in world.marks:
+			if islands.has(mark.island_id) or world.island_at(mark.spot) != mark.island_id:
+				why = "two on an island or on the start's"
+			islands[mark.island_id] = true
+			if not world.is_firm(mark.spot, mark.radius) or not forest.has_clearance(mark.spot, mark.radius) \
+					or not props.has_clearance(mark.spot, mark.radius):
+				why = "not on firm open ground"
+		if why != "":
+			wrong.append("%d (%s)" % [world.world_seed, why])
+	_check(wrong.is_empty(), "Version Marks misplaced on the islands: %s" % ", ".join(wrong))
+
+
+func _check_crater(count: int) -> void:
+	var config := NelvarCraterConfig.new()
+	var generator := NelvarCraterGenerator.new()
+	var wrong: Array[String] = []
+	for index in count:
+		var data := generator.generate(config, 20261127 + index * 7919)
+		if data == null:
+			wrong.append("no map")
+			continue
+		var lair := data.giant_lair.rest if data.giant_lair != null else Vector2.INF
+		var why := _spread(data.marks, data.spawn_position, config.mark_start_distance, config.mark_apart, lair)
+		for mark in data.marks:
+			if not data.is_open_ground(mark.spot, mark.radius) or data.hits_solid(mark.spot, mark.radius) \
+					or data.lava_depth(mark.spot) > -(mark.radius + NelvarCraterGenerator.MARK_LAVA) \
+					or data.geyser_at(mark.spot, mark.radius) != null:
+				why = "not on open rock clear of the lava"
+		if why != "":
+			wrong.append("%d (%s)" % [data.world_seed, why])
+	_check(wrong.is_empty(), "Version Marks misplaced on the volcano: %s" % ", ".join(wrong))
+
+
+func _check_cave(count: int) -> void:
+	var config := NelvarCaveConfig.new()
+	var generator := NelvarCaveGenerator.new()
+	var wrong: Array[String] = []
+	for index in count:
+		var data := generator.generate(config, 20261127 + index * 7919)
+		if data == null:
+			wrong.append("no map")
+			continue
+		var lair := data.beast_lair
+		var why := _spread(data.marks, data.spawn_position, config.mark_start_distance, config.mark_apart,
+			lair.rest if lair != null else Vector2.INF)
+		var walked := _cave_walked(data)
+		for mark in data.marks:
+			if mark.hall == data.start_hall or lair != null and mark.hall == lair.hall:
+				why = "in the start's or the beast's hall"
+			var cell := Vector2i((mark.spot / CAVE_CELL).floor())
+			if not data.has_clearance(mark.spot, mark.radius) or data.lake_depth(mark.spot) > -mark.radius \
+					or not walked.has(cell):
+				why = "not on open floor walked to"
+		if why != "":
+			wrong.append("%d (%s)" % [data.world_seed, why])
+	_check(wrong.is_empty(), "Version Marks misplaced in the ice cave: %s" % ", ".join(wrong))
+
+
+## The cells of the cave's floor walked to from the start (a flood over a grid of
+## CAVE_CELL; melting ice, the drops and the water closed).
+func _cave_walked(data: NelvarCaveData) -> Dictionary:
+	var start := Vector2i((data.spawn_position / CAVE_CELL).floor())
+	var seen := {start: true}
+	var queue: Array[Vector2i] = [start]
+	var i := 0
+	while i < queue.size():
+		var at := queue[i]
+		i += 1
+		for step: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var next := at + step
+			if seen.has(next):
+				continue
+			var point := (Vector2(next) + Vector2(0.5, 0.5)) * CAVE_CELL
+			if not data.bounds.has_point(point) or not data.has_clearance(point, NelvarPlayer.BODY_RADIUS) \
+					or data.melt_depth(point) > 0.0:
+				continue
+			seen[next] = true
+			queue.append(next)
+	return seen
 
 
 func _frames(count: int) -> void:

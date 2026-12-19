@@ -91,6 +91,14 @@ extends Resource
 @export var shed_out: float = 70.0
 @export var shed_radius: float = 40.0
 
+@export_group("Version Marks")
+## Следы версий (GDD §3.7): one mark of each version (four) out on the capes and on the
+## terraces, else on the rim, at least this far from the start and from each other and
+## where the Fire Giant lies (3/4 and then half of it when four do not fit).
+@export var mark_start_distance: float = 1200.0
+@export var mark_apart: float = 1000.0
+@export var mark_radius: float = 40.0
+
 @export_group("Things")
 ## Roads of cooled lava: the ring along the rim and spurs to the capes and terraces.
 @export var flow_half_width: Vector2 = Vector2(14.0, 20.0)

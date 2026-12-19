@@ -53,6 +53,17 @@ class Shed:
 	var appearance_seed: int
 
 
+## A Version Mark (GDD §3.7, NelvarPropGenerator.place_marks()): where one version of the
+## Wanderer touched the islands; at most one on an island.
+class Mark:
+	var island_id: int
+	## NelvarMutation.Version.
+	var version := 0
+	var spot: Vector2
+	var radius := 40.0
+	var appearance_seed: int
+
+
 class Chunk:
 	var rect: Rect2
 	var depth: int
@@ -87,6 +98,8 @@ var spawn_position: Vector2
 var jelly_lair: JellyLair
 ## Линька; null where none fitted. Placed after the trees and the props.
 var shed: Shed
+## The Version Marks, one a version (fewer only when four did not fit). Placed last.
+var marks: Array[Mark] = []
 
 
 ## The island the point is on (its id), or -1 on a bridge or over the sky.

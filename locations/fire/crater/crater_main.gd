@@ -97,6 +97,8 @@ var _held_giant := false
 ## Линька (GDD §3.6): its circle and the empty stone husk in the ash; null where none fitted.
 var shed: NelvarShed
 var shed_look: NelvarStoneHusk
+## Следы версий (GDD §3.7): their circles, each with its light among the actors.
+var marks: Array[NelvarVersionMark] = []
 var _hinted := {}
 
 @onready var below: NelvarCloudSea = $Below
@@ -151,15 +153,16 @@ func _build() -> void:
 	splashes.struck.connect(_on_splash)
 	_giant()
 	_shed()
+	_marks()
 	_watch_cap()
 	enemy_spawner.start(data)
 	show_seed()
 	_update_status()
-	print("Nelvar volcano seed: %d | floes: %d (%d sink) | capes: %d | geysers: %d | boils: %d | giant's lair: %s | shed: %s | things: %d | %d ms" % [
+	print("Nelvar volcano seed: %d | floes: %d (%d sink) | capes: %d | geysers: %d | boils: %d | giant's lair: %s | shed: %s | marks: %d | things: %d | %d ms" % [
 		data.world_seed, data.floes.size(), data.floes.filter(func(floe: NelvarCraterData.Isle) -> bool: return floe.sinks()).size(),
 		data.capes.size(), data.geysers.size(), data.boils.size(),
 		str(data.giant_lair.rest.round()) if data.giant_lair != null else "none",
-		str(data.shed.spot.round()) if data.shed != null else "none", data.things.size(), Time.get_ticks_msec() - started])
+		str(data.shed.spot.round()) if data.shed != null else "none", data.marks.size(), data.things.size(), Time.get_ticks_msec() - started])
 
 
 func _exit_tree() -> void:
@@ -216,6 +219,27 @@ func _shed() -> void:
 	add_child(shed)
 
 
+## Следы версий: each circle on the rock, its light among the actors over it.
+func _marks() -> void:
+	for spec in data.marks:
+		var look := NelvarVersionMarkLook.new()
+		look.name = "MarkLight%d" % spec.version
+		look.setup(spec.version, spec.appearance_seed)
+		look.position = actors.to_local(spec.spot)
+		actors.add_child(look)
+		var mark := NelvarVersionMark.new()
+		mark.name = "Mark%d" % spec.version
+		mark.version = spec.version
+		mark.radius = spec.radius
+		mark.position = spec.spot
+		mark.look = look
+		mark.map = self
+		mark.spawner = enemy_spawner
+		mark.held = visit.preview
+		add_child(mark)
+		marks.append(mark)
+
+
 ## The meter stops at the cap: the map says why (once).
 func _watch_cap() -> void:
 	if rejection != null and has_mini_boss and not rejection.capped.is_connected(_on_capped):
@@ -234,6 +258,8 @@ func _let_loose() -> void:
 		actors.add_child(giant)
 	if shed != null:
 		shed.release()
+	for mark in marks:
+		mark.release()
 	_watch_cap()
 
 
@@ -296,6 +322,9 @@ func _draw_outlines(on: NelvarDebugOutlines) -> void:
 	if shed != null:
 		on.draw_arc(shed.global_position, shed.radius, 0.0, TAU, 32, Color.WHEAT, 2.0)
 		on.draw_line(data.shed.husk, shed.global_position, Color.WHEAT, 1.0)
+	for mark in marks:
+		on.draw_arc(mark.global_position, mark.radius, 0.0, TAU, 32, mark.color(), 2.0)
+		on.draw_arc(mark.global_position, mark.zone, 0.0, TAU, 96, Color(mark.color(), 0.5), 1.0)
 
 
 ## The ground map, then the things and the floes' masks within READY_REACH of the start, on

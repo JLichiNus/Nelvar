@@ -20,6 +20,15 @@ const LAIR_RIM := 400.0
 ## NelvarLavaSplashes.REACH, stops short of it); the husk's half width with its drift of ash.
 const SHED_LAVA := 150.0
 const SHED_HUSK := 52.0
+## Следы версий: lava this far at least from a circle's rim (no splash comes within
+## NelvarLavaSplashes.RANGE of the player, so one in the circle is safe from them; the
+## circle need only lie on the rock); where along a cape its circle is tried, out from
+## under the rim toward the tip (the furthest that fits is taken); spots tried on a
+## terrace; spare spots round the rim.
+const MARK_LAVA := 24.0
+const MARK_ALONG: Array[float] = [0.6, 0.45, 0.3, 0.15, 0.0, -0.15, -0.3]
+const MARK_TERRACE_TRIES := 6
+const MARK_RIM_SPOTS := 48
 
 
 # --- The Fire Giant's lair ------------------------------------------------------------
@@ -399,4 +408,91 @@ func _clear_shed(shed: NelvarCraterData.Shed) -> void:
 		if thing.crown_hides(top, SHED_HUSK) or thing.crown_hides(shed.spot, shed.radius):
 			continue
 		kept.append(thing)
+	_data.things = kept
+
+
+# --- Следы версий ---------------------------------------------------------------------
+
+## Следы версий (NelvarCraterData.Mark): four, one a version, out on the capes (as far toward
+## the tip as the circle fits on the rock; not the Fire Giant's cape) and on the terraces
+## (not the start's); spots round the rim fill in only when these leave no room. Away from
+## the start, from each other and from where the giant lies (mark_start_distance,
+## mark_apart; 3/4 and then half of them when four do not fit), on the rock away from the
+## edge, the geysers, the fumarole fields and Линька; never on a floe. The rim is one ring
+## the ring road runs round, so every place is reached on foot. Runs last: the things on a
+## circle and the trees whose crowns would hide it are cleared.
+func _marks(rng: RandomNumberGenerator) -> void:
+	var radius := _config.mark_radius
+	var lair := _data.giant_lair
+	var preferred: Array[Vector2] = []
+	for i in _data.capes.size():
+		if lair != null and lair.cape == i:
+			continue
+		var cape := _data.capes[i]
+		for t in MARK_ALONG:
+			var spot := cape.base.lerp(cape.tip, t)
+			if _mark_room(spot, radius):
+				preferred.append(spot)
+				break
+	for i in range(1, _data.terraces.size()):
+		var terrace := _data.terraces[i]
+		for _try in MARK_TERRACE_TRIES:
+			var spot := _rim_point(terrace.x + rng.randf_range(-0.7, 0.7) * terrace.y, rng.randf_range(0.3, 0.75))
+			if _mark_room(spot, radius):
+				preferred.append(spot)
+				break
+	var spare: Array[Vector2] = []
+	for i in MARK_RIM_SPOTS:
+		var spot := _rim_point(TAU * (i + rng.randf_range(-0.3, 0.3)) / MARK_RIM_SPOTS, rng.randf_range(0.3, 0.7))
+		if _mark_room(spot, radius):
+			spare.append(spot)
+	var away: Array[Vector2] = []
+	if lair != null:
+		away.append(lair.rest)
+	var picked := NelvarVersionMarkPlaces.pick(preferred, spare, _data.spawn_position,
+		_config.mark_start_distance, _config.mark_apart, away, rng)
+	var versions := NelvarVersionMarkPlaces.versions(rng)
+	for i in picked.size():
+		var mark := NelvarCraterData.Mark.new()
+		mark.version = versions[i]
+		mark.spot = picked[i]
+		mark.radius = radius
+		mark.appearance_seed = rng.randi()
+		_data.marks.append(mark)
+	_clear_marks()
+
+
+func _mark_room(spot: Vector2, radius: float) -> bool:
+	if _data.rim_depth(spot) < radius + 40.0 or _data.lava_depth(spot) > -(radius + MARK_LAVA):
+		return false
+	var lair := _data.giant_lair
+	if lair != null and lair.covers(spot, radius):
+		return false
+	var shed := _data.shed
+	if shed != null and (spot.distance_to(shed.spot) < 400.0 or spot.distance_to(shed.husk) < 400.0):
+		return false
+	for geyser in _data.geysers:
+		if spot.distance_to(geyser.position) < geyser.radius + radius + 80.0:
+			return false
+	for bank in _data.smoke_banks:
+		if spot.distance_to(Vector2(bank.x, bank.y)) < bank.z + radius + 40.0:
+			return false
+	return true
+
+
+## The things on and round the marks' circles, and the trees whose crowns would hide a
+## circle or the sign over it.
+func _clear_marks() -> void:
+	var kept: Array[NelvarFireData.Thing] = []
+	for thing in _data.things:
+		var clear := true
+		for mark in _data.marks:
+			var gap := (_config.passage_width if thing.solid else 8.0) + thing.spread()
+			var sign_at := mark.spot + Vector2.UP * NelvarVersionMarkLook.SIGN_AT * NelvarVersionMarkLook.STEP
+			if thing.position.distance_to(mark.spot) < mark.radius + gap \
+					or thing.crown_hides(mark.spot, mark.radius) or thing.crown_hides(sign_at, 12.0):
+				clear = false
+				break
+		if clear:
+			kept.append(thing)
 	_data.things = kept
