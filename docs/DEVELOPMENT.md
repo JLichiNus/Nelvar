@@ -56,6 +56,12 @@ closing the Wanderer choice (`main_menu.gd`) and every way back to the menu
 (`GameFlow`) call `GameMode.reset()`; «Ещё раз» and `/restart` keep it. Nothing that
 records progress (achievements, unlocks, records — none yet) may record it without
 asking `GameMode.counts()` first.
+The settings' «Команды консоли без /modified» (`GameSettings.console_without_modified`,
+off by default) skip the lock's question: the console sets the tree's `auto_unlock`, so
+a standard run is offered and may type every command, and the first closed one that
+parses emits the tree's `unlocking` before it runs; `NelvarConsoleCommands._unlock()`
+makes the run modified then and warns in the log, so the mode, the red dot and
+`counts()` work as after `/modified`.
 
 **Before a run.** On the Wanderer choice the console has the start's commands, not
 the run's: `/start <map>|random` and `/seed <n>|random` (`GameFlow.chosen_start` and
@@ -99,8 +105,8 @@ the command, so a handler on a node with children makes the rest optional.
 A command's first word says where it may be typed (`used_at()`, flags of
 `NelvarCommandTree.Place`: RUN by default, MENU) and whether a standard run
 may run it (`for_everyone()`); the tree's `place` and `unlocked` say where the
-console is open and in which mode, and hints, `/help` and parsing know only
-the commands that fit.
+console is open and in which mode (`auto_unlock`: a closed command is let through and
+emits `unlocking` first), and hints, `/help` and parsing know only the commands that fit.
 The mutation director and the player have small console-only methods
 (`grant`, `remove`, `ripen_now`; `set_health`, `set_level`,
 `reset_cooldowns`, `teleport`, `god_mode`, `no_cooldowns`). Tests:
@@ -1156,7 +1162,8 @@ strength. «Аудио» fades the music out in the background («Выключа
 or all the sound, the Master bus («Выключать все звуки в фоне», `mute_in_background`),
 each through its own gain over the bus volume. «Игра» has the pause on focus loss,
 «Бег» (see Player) and «Спрашивать перед выходом из забега» (`confirm_run_exit`): off,
-the pause menu's «В главное меню» and «Выйти из игры» go at the first press.
+the pause menu's «В главное меню» and «Выйти из игры» go at the first press; and
+«Команды консоли без /modified» (`console_without_modified`, see «Console»).
 
 Its on/off switches are `NelvarToggle` (`ui/settings/toggle.gd`, a `CheckButton`):
 the switch is drawn in code in whole art pixels — a symmetric rounded track and a round knob —
@@ -2080,7 +2087,8 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
 - **Giant forest** — the layout, the floor, the art, the hazards and the real scene
   (see «The giant forest»).
 - **Console** — hints, errors and every command; a standard run's lock and
-  `/modified`; the commands before a run (`/start`, `/seed`) and none of the run's
+  `/modified`, and the setting that lets every command in and turns the run modified at the
+  first closed one; the commands before a run (`/start`, `/seed`) and none of the run's
   there (see «Console»).
 - **Flow** — a run's seed reproduces its visits and its first map; `GameFlow` brings the
   curtain down before the scene changes, lets one change through at a time, refuses a

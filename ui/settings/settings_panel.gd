@@ -65,6 +65,7 @@ const PREVIOUS_KEY := KEY_Q
 @onready var mute_all_check: CheckButton = %MuteInBackground
 @onready var run_mode: NelvarOptionRow = %RunMode
 @onready var confirm_run_exit_check: CheckButton = %ConfirmRunExit
+@onready var console_without_modified_check: CheckButton = %ConsoleWithoutModified
 @onready var mute_music_check: CheckButton = %MuteMusicInBackground
 @onready var pause_on_focus_loss_check: CheckButton = %PauseOnFocusLoss
 @onready var vsync_check: CheckButton = %VSync
@@ -149,6 +150,7 @@ func _ready() -> void:
 	run_mode.options = PackedStringArray(GameSettings.RUN_MODE_NAMES)
 	run_mode.index_changed.connect(_on_run_mode_changed)
 	confirm_run_exit_check.toggled.connect(GameSettings.set_confirm_run_exit)
+	console_without_modified_check.toggled.connect(GameSettings.set_console_without_modified)
 	GameSettings.game_changed.connect(_show_game_settings)
 	_show_game_settings()
 	vsync_check.toggled.connect(GameSettings.set_vsync)
@@ -270,6 +272,7 @@ func _show_game_settings() -> void:
 	pause_on_focus_loss_check.set_pressed_no_signal(GameSettings.pause_on_focus_loss)
 	run_mode.index = GameSettings.run_mode
 	confirm_run_exit_check.set_pressed_no_signal(GameSettings.confirm_run_exit)
+	console_without_modified_check.set_pressed_no_signal(GameSettings.console_without_modified)
 
 
 func _show_display_settings() -> void:

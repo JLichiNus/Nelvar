@@ -35,7 +35,7 @@ const SAVED: Array[String] = [
 	"show_info_panel", "damage_vignette", "damage_vignette_directional",
 	"volumes", "mute_music_in_background", "pause_on_focus_loss", "max_fps", "vsync",
 	"window_mode", "background_fps", "brightness", "show_fps", "camera_shake", "reduce_flashes",
-	"mute_in_background", "run_mode", "confirm_run_exit",
+	"mute_in_background", "run_mode", "confirm_run_exit", "console_without_modified",
 ]
 ## The settings without a file (window_mode 1: BORDERLESS).
 const DEFAULTS := {
@@ -46,6 +46,7 @@ const DEFAULTS := {
 	"vsync": true, "window_mode": 1, "background_fps": 30, "brightness": 1.0,
 	"show_fps": false, "camera_shake": 1.0, "reduce_flashes": false,
 	"mute_in_background": false, "run_mode": 0, "confirm_run_exit": true,
+	"console_without_modified": false,
 }
 
 var _script: GDScript
@@ -167,6 +168,7 @@ func _check_round_trip() -> void:
 	settings.set_mute_in_background(true)
 	settings.set_run_mode(_script.RunMode.HOLD)
 	settings.set_confirm_run_exit(false)
+	settings.set_console_without_modified(true)
 	settings.set_show_info_panel(true)
 	settings.set_damage_vignette(0.3)
 	settings.set_damage_vignette_directional(true)

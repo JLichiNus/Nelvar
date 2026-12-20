@@ -4,7 +4,8 @@ extends CanvasLayer
 ##
 ## A standard run finds it locked: only `/modified` (and `/help`, `/clear`) answer there,
 ## and `/modified` makes the run modified until the main menu (GameMode), opening every
-## command. During a run the console has the run's commands, on the Wanderer choice the
+## command. With GameSettings.console_without_modified every command is offered at once,
+## and the first closed one run makes the run modified (NelvarCommandTree.auto_unlock). During a run the console has the run's commands, on the Wanderer choice the
 ## start's own (NelvarCommandTree.Place).
 ##
 ## While it is open in a run the game stands still. Above the input line it lists what
@@ -96,6 +97,7 @@ func _ready() -> void:
 		func(_a: Dictionary) -> void: _clear()).used_at(
 		NelvarCommandTree.Place.RUN | NelvarCommandTree.Place.MENU).for_everyone())
 	commands.unlocked = GameMode.modified
+	commands.auto_unlock = GameSettings.console_without_modified
 	GameMode.modified_changed.connect(func(modified: bool) -> void:
 		commands.unlocked = modified)
 
@@ -137,6 +139,7 @@ func open(text: String = "/") -> void:
 	_open = true
 	commands.place = place
 	commands.unlocked = GameMode.modified
+	commands.auto_unlock = GameSettings.console_without_modified
 	_focus_before = get_viewport().gui_get_focus_owner()
 	# The run stands still; the menu goes on behind the console.
 	_paused_it = place == NelvarCommandTree.Place.RUN

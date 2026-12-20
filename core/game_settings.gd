@@ -149,6 +149,10 @@ var run_mode := RunMode.TOGGLE
 ## The pause menu's «В главное меню» and «Выйти из игры» ask once more before the run is
 ## lost; off: they go at once.
 var confirm_run_exit := true
+## The console offers every command in a standard run too, without `/modified` first: the
+## first command closed to a standard run makes it modified as it runs (NelvarCommandTree.
+## auto_unlock), and the console says so. Off: such commands wait for `/modified`.
+var console_without_modified := false
 ## The VSync mode last set on the window (-1: none yet).
 var _applied_vsync := -1
 ## When a slider's setting is to be written (Time.get_ticks_msec; -1: nothing waits).
@@ -191,6 +195,8 @@ func _ready() -> void:
 		run_mode = clampi(int(_number(config, "game", "run_mode", run_mode)),
 			0, RunMode.size() - 1) as RunMode
 		confirm_run_exit = _flag(config, "game", "confirm_run_exit", confirm_run_exit)
+		console_without_modified = _flag(config, "game", "console_without_modified",
+			console_without_modified)
 		max_fps = int(_fit(EXACT_MAX_FPS, _number(config, "display", "max_fps", max_fps),
 			is_exact(EXACT_MAX_FPS)))
 		vsync = _flag(config, "display", "vsync", vsync)
@@ -281,6 +287,14 @@ func set_confirm_run_exit(enabled: bool) -> void:
 	if enabled == confirm_run_exit:
 		return
 	confirm_run_exit = enabled
+	_save()
+	game_changed.emit()
+
+
+func set_console_without_modified(enabled: bool) -> void:
+	if enabled == console_without_modified:
+		return
+	console_without_modified = enabled
 	_save()
 	game_changed.emit()
 
@@ -785,6 +799,7 @@ func _save() -> void:
 	config.set_value("game", "pause_on_focus_loss", pause_on_focus_loss)
 	config.set_value("game", "run_mode", run_mode)
 	config.set_value("game", "confirm_run_exit", confirm_run_exit)
+	config.set_value("game", "console_without_modified", console_without_modified)
 	config.set_value("display", "max_fps", max_fps)
 	config.set_value("display", "vsync", vsync)
 	config.set_value("display", "window_mode", window_mode)

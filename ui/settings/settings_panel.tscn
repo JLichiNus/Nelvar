@@ -298,6 +298,14 @@ theme_override_font_sizes/font_size = 22
 text = "Спрашивать перед выходом из забега"
 metadata/hint = "«В главное меню» и «Выйти из игры» в паузе переспрашивают, ведь забег пропадёт"
 
+[node name="ConsoleWithoutModified" type="CheckButton" parent="Rows/Body/PageColumn/Scroll/Pages/GamePage"]
+unique_name_in_owner = true
+script = ExtResource("6")
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Команды консоли без /modified"
+metadata/hint = "Консоль сразу подсказывает все команды. Первая же из них включает модифицированный режим: забег не засчитывается"
+
 [node name="AdvancedPage" type="VBoxContainer" parent="Rows/Body/PageColumn/Scroll/Pages"]
 unique_name_in_owner = true
 visible = false
