@@ -96,6 +96,7 @@ func register() -> void:
 	_tree.add(_shed())
 	_tree.add(_mark())
 	_tree.add(_nest())
+	_tree.add(_cache())
 	_tree.add(_spawner())
 	_tree.add(_threat())
 	_tree.add(_tp())
@@ -828,6 +829,73 @@ func _nest() -> NelvarConsoleNode:
 			_tree.error("Гнездо такого врага эта карта не ставит.")
 			return
 		_tree.good("Гнездо %s под игроком." % ENEMIES[a["enemy"]]["title"]))])
+
+
+## Тайник (GDD §3.9): where the map's is, its way in, whether it is found, whether its way in
+## is open (else how much of its ice is left) and how much its Источник holds (its Линьки:
+## /shed); `here` puts a Источник just below the player (the map's look: put_spring(), else a
+## ring); `open` opens its way in (the cave: the ice thaws); `solve` turns its prisms the
+## right way; `next` makes the next map that has Тайники have one (NelvarCache.forced),
+## `next off` takes that back.
+func _cache() -> NelvarConsoleNode:
+	return N.literal("cache", "Тайник карты: где он, вход, Источник").runs(func(_a: Dictionary) -> void:
+		if NelvarCache.forced:
+			_tree.info("Следующая карта с Тайниками будет с Тайником.")
+		if _scene_tree.get_first_node_in_group(&"player") == null and NelvarCache.forced:
+			return
+		var player := _player()
+		if player == null:
+			return
+		var cache := _map_cache()
+		if cache == null:
+			_tree.error("На этой карте нет Тайника.")
+			return
+		var here := player.global_position
+		_tree.info("Тайник: %s — %s от тебя; %s." % [NelvarCommandTree.point(cache.where),
+			_num(roundf(cache.where.distance_to(here))), "найден" if cache.found else "ещё не найден"])
+		var gate := cache.gate if is_instance_valid(cache.gate) and not bool(cache.gate.call(&"is_dead")) else null
+		_tree.info("Вход: %s — %s." % [NelvarCommandTree.point(cache.entrance),
+			"закрыт, льда осталось %d%%" % roundi(float(gate.call(&"health_share")) * 100.0) if gate != null else "открыт"])
+		if cache.spring != null:
+			_tree.info("Источник: %s." % ("иссяк" if cache.spring.spent
+				else "осталось %d%% максимума здоровья" % roundi(cache.spring.left * 100.0)))
+	).then(N.literal("here", "Источник у игрока").runs(func(_a: Dictionary) -> void:
+		var player := _player()
+		if player == null:
+			return
+		var scene := _scene_tree.current_scene
+		var near := player.global_position
+		var spring: NelvarSpring = scene.call(&"put_spring", near) if scene.has_method(&"put_spring") else null
+		if spring == null:
+			spring = NelvarSpring.put(player.owner if player.owner != null else scene, null,
+				near + Vector2(0.0, 88.0), 44.0)
+		_tree.good("Источник в %s от тебя: встань в него." % _num(roundf(spring.global_position.distance_to(near))))
+	), [N.literal("open", "открыть вход в Тайник").runs(func(_a: Dictionary) -> void:
+		var cache := _map_cache()
+		if cache == null or not is_instance_valid(cache.gate) or bool(cache.gate.call(&"is_dead")):
+			_tree.error("Закрытого Тайника здесь нет.")
+			return
+		cache.gate.call(&"thaw")
+		_tree.good("Вход в Тайник открывается.")
+	), N.literal("solve", "повернуть призмы Тайника как надо").runs(func(_a: Dictionary) -> void:
+		var cache := _map_cache()
+		if cache == null or not is_instance_valid(cache.gate) or not cache.gate.has_method(&"solve") \
+				or bool(cache.gate.call(&"is_dead")):
+			_tree.error("Закрытого Тайника с призмами здесь нет.")
+			return
+		cache.gate.call(&"solve")
+		_tree.good("Призмы повёрнуты: свет идёт ко входу.")
+	), N.literal("next", "следующая карта с Тайниками — с Тайником").runs(func(_a: Dictionary) -> void:
+		NelvarCache.forced = true
+		_tree.good("Следующая карта с Тайниками будет с Тайником (пока они только в Пещере).")
+	).then(N.literal("off", "отменить").runs(func(_a: Dictionary) -> void:
+		NelvarCache.forced = false
+		_tree.good("Тайник — как выпадет.")))]).used_at(EVERYWHERE)
+
+
+func _map_cache() -> NelvarCache:
+	var scene := _scene_tree.current_scene
+	return scene.get(&"cache") as NelvarCache if scene != null and ("cache" in scene) else null
 
 
 ## The map's own enemies (its spawner's kinds), for /nest.

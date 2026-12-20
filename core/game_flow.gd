@@ -380,12 +380,14 @@ func _change_to_map(next_run: NelvarRunState, target: NelvarLocationDef, entry: 
 	_busy = false
 
 
-## The next map made ahead is `visit`'s and built (and has its Линька, if the console
-## forced one after it was made: NelvarShed.forced).
+## The next map made ahead is `visit`'s and built (and has its Линька and its Тайник, if
+## the console forced them after it was made: NelvarShed.forced, NelvarCache.forced; a map
+## that has no Тайник yet leaves it forced for the next).
 func _foreseen(visit: NelvarVisit) -> bool:
 	return is_instance_valid(_preview) and _preview.is_node_ready() \
 		and _preview_key == [visit.location.id if visit.location != null else &"", visit.number] \
-		and (not NelvarShed.forced or _preview.get(&"shed") != null)
+		and (not NelvarShed.forced or _preview.get(&"shed") != null) \
+		and (not NelvarCache.forced or _preview.get(&"cache") != null or not ("cache" in _preview))
 
 
 ## The map made ahead leaves its view to become the scene (relocating: nothing in it stops).
@@ -413,9 +415,10 @@ func _change_to_menu() -> void:
 	await _change_to_file(MENU_SCENE, func() -> void:
 		run = null
 		# Back in the main menu: the run's mode is over (GameMode), and the console's
-		# forced Линька with it.
+		# forced Линька and Тайник with it.
 		GameMode.reset()
 		NelvarShed.forced = false
+		NelvarCache.forced = false
 		GameMusic.stop())
 
 
@@ -431,6 +434,7 @@ func _change_to_summary(finished: NelvarRunState, won: bool) -> void:
 			run = null
 			GameMode.reset()
 			NelvarShed.forced = false
+			NelvarCache.forced = false
 			GameMusic.stop())
 		return
 	summary.setup(finished, won, frame)

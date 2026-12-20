@@ -99,9 +99,18 @@ a scene change began).
   player is near enough for its kind to come more often; `/nest <enemy>` puts a new one of a
   kind of the map (its own look, from the map's `put_nest()`) just below the player;
   `/nest kill` breaks the nearest whole one, its reward counted;
+- `/cache` — the map's Тайник (GDD §3.9): where it is and how far, whether it is found, its
+  way in and whether it is open (else how much of its ice is left), how much its Источник
+  holds (its two Линьки: `/shed`); `/cache here` puts a Источник just below the player (the
+  map's look from `put_spring()`, else a warm ring); `/cache open` opens its way in (the
+  cave: the ice thaws at once); `/cache solve` turns its prisms the right way (the light
+  then melts the way in by itself); F3 shows the mouth and each prism's right turn;
+  `/cache next` makes the next map that
+  has Тайники (so far the cave) have one whatever the roll (`NelvarCache.forced`, kept past
+  the maps without them, dropped in the main menu), `/cache next off` takes it back;
 - `/tp` (to the cursor) or `/tp <x> <y>`, `/timescale <scale>` (kept until
   `/restart` or a new `/timescale`), `/stats [all]`, `/restart`, `/clear`. The places
-  `/shed`, `/mark`, `/nest`, `/miniboss` and `/tp` print are links while the console is
+  `/shed`, `/mark`, `/nest`, `/cache`, `/miniboss` and `/tp` print are links while the console is
   open: a click runs `/tp` there (a command marks one with `NelvarCommandTree.point()`;
   the setting «Показывать координаты» shows the player's under the FPS counter);
 - `/rejection` — the Rejection now, with its tear (no rifts first); `/rejection

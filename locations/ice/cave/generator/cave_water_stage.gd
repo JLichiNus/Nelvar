@@ -115,9 +115,10 @@ func _lakes(rng: RandomNumberGenerator) -> void:
 			center = geyser.position + Vector2.from_angle(rng.randf() * TAU) * (geyser.mouth + radius + rng.randf_range(50.0, 110.0))
 		else:
 			var grottos: Array[NelvarCaveData.Hall] = []
-			for hall in _data.halls:
-				if hall.zone == Zone.GROTTO:
-					grottos.append(hall)
+			for h in _data.halls.size():
+				# Not Тайник's: no water where the puddle and the hides are.
+				if _data.halls[h].zone == Zone.GROTTO and h != _data.cache_hall:
+					grottos.append(_data.halls[h])
 			if grottos.is_empty():
 				continue
 			var grotto := grottos[rng.randi_range(0, grottos.size() - 1)]

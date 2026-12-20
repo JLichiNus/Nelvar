@@ -555,6 +555,156 @@ def shed_crack(_variant: int) -> np.ndarray:
     return soft_edges(finish(sound, -4.0), 0.002, 0.1)
 
 
+# --- Тайник (the cache) and the Источник ----------------------------------------
+
+def spring_bubble(_variant: int) -> np.ndarray:
+    """The Источник, looped (6 s): warm water welling up — soft round bubbles
+    rising through it at random, each a little upward plop, over a faint
+    breath of steam. Calm: nothing in it strikes hard."""
+    rng = np.random.default_rng(97000)
+    t = seconds(6.8)
+    bubbles = np.zeros_like(t)
+    at = 0.05
+    while at < t[-1] - 0.2:
+        start = int(at * RATE)
+        length = int(rng.uniform(0.05, 0.11) * RATE)
+        local = np.arange(length) / RATE
+        base = rng.uniform(260.0, 620.0)
+        # A bubble's note rises as it closes at the surface.
+        phase = 2 * np.pi * np.cumsum(base * (1.0 + 1.6 * local / local[-1])) / RATE
+        bubble = np.sin(phase) * np.exp(-local / rng.uniform(0.02, 0.045))
+        bubble *= np.clip(local / 0.004, 0, 1) * rng.uniform(0.4, 1.0)
+        bubbles[start:start + length] += bubble[:max(0, min(length, t.size - start))]
+        at += rng.exponential(0.16) + 0.04
+    steam = bandpass(pink_noise(t.size, rng), 900.0 * 1.3 ** wander(t, rng, 0.3), 0.8)
+    steam /= np.max(np.abs(steam))
+    steam *= np.clip(0.45 + 0.4 * wander(t, rng, 0.25), 0.0, 1.0)
+    sound = lowpass(bubbles, 2400.0) + 0.18 * steam
+    return finish(seamless(sound, 0.8), -6.0)
+
+
+def cache_chime_ice(_variant: int) -> np.ndarray:
+    """The ice cave's hint that it hides a Тайник: far ice rings — two light
+    strikes on a thin sheet of ice, inharmonic glassy partials that hang and
+    die away, a cold shimmer between them. No direction, nothing like an
+    enemy: a sound of the place."""
+    rng = np.random.default_rng(98000)
+    t = seconds(3.2)
+    sound = np.zeros_like(t)
+    for strike, gain, pitch in ((0.0, 1.0, 1.0), (0.21, 0.7, 1.335), (0.47, 0.45, 1.19)):
+        local = np.clip(t - strike, 0.0, None)
+        on = (t >= strike).astype(float)
+        for ratio, part, decay in ((1.0, 1.0, 1.1), (2.76, 0.5, 0.6), (5.40, 0.28, 0.35), (8.93, 0.14, 0.2)):
+            freq = 1180.0 * pitch * ratio * rng.uniform(0.997, 1.003)
+            sound += on * gain * part * np.sin(2 * np.pi * freq * local) * np.exp(-local / decay)
+        tick = bandpass(rng.standard_normal(t.size), 6000.0, 1.5) * on * np.exp(-local / 0.004)
+        sound += 0.15 * gain * tick
+    shimmer = bandpass(pink_noise(t.size, rng), 5200.0, 2.0)
+    shimmer /= np.max(np.abs(shimmer))
+    sound += 0.04 * shimmer * np.exp(-t / 0.9)
+    return soft_edges(finish(sound, -5.0), 0.002, 0.4)
+
+
+def cache_drip(_variant: int) -> np.ndarray:
+    """Behind Тайник's wall of ice, looped (6 s): water dripping somewhere
+    warm — single drops falling into a puddle now and then, each a quick
+    "plink" with a short hollow echo off the grotto's ice."""
+    rng = np.random.default_rng(99000)
+    t = seconds(6.8)
+    drops = np.zeros_like(t)
+    at = 0.2
+    while at < t[-1] - 0.4:
+        start = int(at * RATE)
+        length = int(0.12 * RATE)
+        local = np.arange(length) / RATE
+        base = rng.uniform(900.0, 1500.0)
+        phase = 2 * np.pi * np.cumsum(base * (1.0 + 0.7 * np.clip(local / 0.02, 0, 1))) / RATE
+        drop = np.sin(phase) * np.exp(-local / 0.03) * np.clip(local / 0.002, 0, 1) * rng.uniform(0.5, 1.0)
+        for delay, gain in ((0.0, 1.0), (0.11, 0.28), (0.23, 0.1)):
+            begin = start + int(delay * RATE)
+            end = min(t.size, begin + length)
+            drops[begin:end] += gain * drop[:end - begin]
+        at += rng.uniform(0.5, 1.4)
+    room = lowpass(pink_noise(t.size, rng), 300.0)
+    room /= np.max(np.abs(room))
+    sound = drops + 0.05 * room
+    return finish(seamless(sound, 0.6), -7.0)
+
+
+def prism_turn(_variant: int) -> np.ndarray:
+    """A prism of ice turned a step on its foot (the ice cave's Тайник): a
+    short dry grind of ice on ice, then a clear glassy ring that hangs a
+    little — light, small, nothing like a hit on an enemy."""
+    rng = np.random.default_rng(99500)
+    t = seconds(1.1)
+    grind = bandpass(rng.standard_normal(t.size), 2600.0, 1.2)
+    grind *= np.clip(t / 0.005, 0, 1) * np.exp(-t / 0.05) * (0.6 + 0.4 * np.sin(2 * np.pi * 90.0 * t))
+    ring = np.zeros_like(t)
+    local = np.clip(t - 0.045, 0.0, None)
+    on = (t >= 0.045).astype(float)
+    for ratio, part, decay in ((1.0, 1.0, 0.35), (2.41, 0.45, 0.2), (4.13, 0.25, 0.12), (6.7, 0.1, 0.07)):
+        freq = 1960.0 * ratio * rng.uniform(0.998, 1.002)
+        ring += on * part * np.sin(2 * np.pi * freq * local) * np.exp(-local / decay)
+    sound = 0.55 * grind + 0.5 * ring
+    return soft_edges(finish(sound, -6.0), 0.001, 0.2)
+
+
+def beam_hiss(_variant: int) -> np.ndarray:
+    """Sunlight on the ice where Тайник is sealed, looped (4 s): ice softening
+    under warmth — a thin steady hiss of steam, tiny crackles of the surface
+    giving, a drop now and then. Quiet and warm."""
+    rng = np.random.default_rng(99600)
+    t = seconds(4.6)
+    hiss = bandpass(pink_noise(t.size, rng), 4200.0 * 1.15 ** wander(t, rng, 0.4), 1.4)
+    hiss /= np.max(np.abs(hiss))
+    hiss *= 0.55 + 0.25 * wander(t, rng, 0.5)
+    crackles = np.zeros_like(t)
+    at = 0.03
+    while at < t[-1] - 0.05:
+        start = int(at * RATE)
+        length = int(0.012 * RATE)
+        local = np.arange(length) / RATE
+        crackles[start:start + length] += rng.uniform(0.3, 1.0) * rng.standard_normal(length) * np.exp(-local / 0.002)
+        at += rng.exponential(0.09) + 0.01
+    crackles = bandpass(crackles, 5200.0, 1.0)
+    drops = np.zeros_like(t)
+    at = 0.4
+    while at < t[-1] - 0.2:
+        start = int(at * RATE)
+        length = int(0.08 * RATE)
+        local = np.arange(length) / RATE
+        base = rng.uniform(1100.0, 1600.0)
+        phase = 2 * np.pi * np.cumsum(base * (1.0 + 0.6 * np.clip(local / 0.02, 0, 1))) / RATE
+        drops[start:start + length] += 0.6 * np.sin(phase) * np.exp(-local / 0.025)
+        at += rng.uniform(0.7, 1.5)
+    sound = 0.5 * hiss + 0.35 * crackles + drops
+    return finish(seamless(sound, 0.5), -8.0)
+
+
+def cache_thaw(_variant: int) -> np.ndarray:
+    """Тайник's seal of ice gives way under the sun: a deep groan running
+    through the ice, a crack, then a long soft rush of meltwater and steam
+    sinking away, with a warm low swell under it — a reveal, not a blast."""
+    rng = np.random.default_rng(99700)
+    t = seconds(3.4)
+    groan_freq = 70.0 * (1.0 + 0.25 * np.clip(t / 0.6, 0, 1)) * 1.03 ** wander(t, rng, 3.0)
+    groan = np.sin(2 * np.pi * np.cumsum(groan_freq) / RATE) * np.clip(t / 0.08, 0, 1) * np.exp(-t / 0.5)
+    crack_at = 0.32
+    local = np.clip(t - crack_at, 0.0, None)
+    on = (t >= crack_at).astype(float)
+    crack = bandpass(rng.standard_normal(t.size), 1800.0, 0.8) * on * np.exp(-local / 0.06)
+    rush = lowpass(pink_noise(t.size, rng), 1800.0)
+    rush /= np.max(np.abs(rush))
+    rush *= on * np.clip(local / 0.25, 0, 1) * np.exp(-local / 1.2)
+    steam = bandpass(pink_noise(t.size, rng), 3800.0, 1.0)
+    steam /= np.max(np.abs(steam))
+    steam *= on * np.clip(local / 0.4, 0, 1) * np.exp(-local / 1.4)
+    swell = np.sin(2 * np.pi * 110.0 * t) + 0.5 * np.sin(2 * np.pi * 165.0 * t)
+    swell *= on * np.clip(local / 0.5, 0, 1) * np.exp(-local / 1.3)
+    sound = 0.6 * groan + 0.7 * crack + 0.55 * rush + 0.25 * steam + 0.18 * swell
+    return soft_edges(finish(sound, -4.0), 0.002, 0.6)
+
+
 # --- Version Marks (every map) ------------------------------------------------
 
 def mark_hum(_variant: int) -> np.ndarray:
@@ -3322,6 +3472,12 @@ SOUNDS = {
     "shed_hum": (shed_hum, 0),
     "shed_crack": (shed_crack, 0),
     "mark_hum": (mark_hum, 0),
+    "spring_bubble": (spring_bubble, 0),
+    "cache_chime_ice": (cache_chime_ice, 0),
+    "cache_drip": (cache_drip, 0),
+    "prism_turn": (prism_turn, 0),
+    "beam_hiss": (beam_hiss, 0),
+    "cache_thaw": (cache_thaw, 0),
     "mark_wake": (mark_wake, 0),
     "mark_claim": (mark_claim, 0),
     "nest_hum": (nest_hum, 0),

@@ -35,6 +35,11 @@ func generate(config: NelvarCaveConfig, world_seed: int) -> NelvarCaveData:
 	_grid.clear()
 	_halls(_rng("halls"))
 	_graph(_rng("graph"))
+	# Тайник's grotto on about one map in ten (cache_chance), each on a stream of its own; the
+	# console may force it (NelvarCache.forced, /cache next). Before the grottos, so it has
+	# the first pick of the room between the halls; on a map without it nothing changes.
+	if _rng("cache_chance").randf() < _config.cache_chance or NelvarCache.forced:
+		_cache_grotto(_rng("cache_grotto"))
 	_grottos(_rng("grottos"))
 	_niches(_rng("niches"))
 	_columns(_rng("columns"))
@@ -64,6 +69,8 @@ func generate(config: NelvarCaveConfig, world_seed: int) -> NelvarCaveData:
 	_marks(_rng("marks"))
 	# After the marks, on a stream of its own: it clears the few things round the nests.
 	_nests(_rng("nests"))
+	# Тайник in its grotto, last: it clears the things in its way.
+	_cache(_rng("cache"))
 	_data.finish()
 	var result := _data
 	_data = null

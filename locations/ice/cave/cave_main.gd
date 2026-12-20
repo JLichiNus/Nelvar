@@ -58,6 +58,15 @@ const SNOWBALL_HURT := preload("res://assets/audio/sfx/snow_hurt.tres")
 const BOSS_HUD_STYLE := preload("res://locations/ice/common/boss_hud_style.tres")
 ## The meter stopped at the cap while the Frozen Beast lives.
 const HINT_CAP := "Пещера не отпустит, пока во льду бьётся сердце"
+## Тайник (GDD §3.9): the hint that the map has one, and its sound.
+const HINT_CACHE := "Где-то во льду спрятано тепло"
+const CACHE_CHIME := preload("res://assets/audio/sfx/cache_chime_ice.wav")
+const THAW_SOUND := preload("res://assets/audio/sfx/cache_thaw.wav")
+## Тайник's ice thaws from the mouth in over THAW_TIME, each sample of the walls easing from
+## sealed to open over THAW_BLEND of the front; steam rises along the front.
+const THAW_TIME := 2.6
+const THAW_BLEND := 96.0
+const THAW_STEAM := Color8(214, 226, 236)
 const SEAL_RISE_SOUND := preload("res://assets/audio/sfx/beast_crack.tres")
 const SEAL_BREAK_SOUND := preload("res://assets/audio/sfx/beast_slab.tres")
 ## An eruption throws hoppers this far from the mouth, this hard.
@@ -124,6 +133,21 @@ var shed_look: NelvarFrozenHide
 var marks: Array[NelvarVersionMark] = []
 ## Гнёзда (GDD §3.8): the Snowballs' burrow, among the actors.
 var nests: Array[NelvarNest] = []
+## Тайник (GDD §3.9): its hint, the prisms and their light (the light melts the way in),
+## the warm puddle and the two Линьки with their hides; all null or empty where the map has
+## none. While the way in is frozen shut the map plays on the sealed walls and what lies in
+## the ice is hidden (_cache_hidden); thawing (_thaw >= 0) the ice gives from the mouth in.
+var cache: NelvarCache
+var sun_beam: NelvarSunBeam
+var cache_prisms: Array[NelvarSunPrism] = []
+var spring: NelvarSpring
+var cache_sheds: Array[NelvarShed] = []
+var _cache_hidden: Array[CanvasItem] = []
+var _thaw := -1.0
+var _thaw_field := PackedFloat32Array()
+var _thaw_grid := PackedFloat32Array()
+var _sdf_image: Image
+var _sdf_texture: ImageTexture
 ## The walls of ice across the ways out of its hall while it is fought (_watch_seals()), and
 ## where they stand (NelvarCaveData.hall_seals()); none once it is dead. Once the hall is
 ## closed (_sealing) a seal still down rises as soon as nobody big stands where it would.
@@ -165,6 +189,9 @@ func _build() -> void:
 	if data == null:
 		fail("Пещера не сложилась")
 		return
+	# Тайник's way in frozen shut: everything plays on the sealed walls until they thaw.
+	if data.cache != null:
+		data.set_walls(data.cache.sealed)
 	_wall_lines = NelvarCaveWalls.segments(data)
 	wall_bodies = NelvarCaveWalls.build(_wall_lines, world_layer)
 	add_outlines(_draw_outlines)
@@ -192,6 +219,7 @@ func _build() -> void:
 	_shed()
 	_marks()
 	_nests()
+	_cache()
 	_watch_cap()
 	enemy_spawner.start(data)
 	show_seed()
@@ -205,7 +233,9 @@ func _build() -> void:
 		data.arch_count(), data.crevasses.size(), data.frozen.size(), data.floaters.size(),
 		(str(data.beast_lair.rest.round()) if data.beast_lair != null else "none")
 			+ " | shed: " + (str(data.shed.spot.round()) if data.shed != null else "none")
-			+ " | marks: %d | nests: %d" % [data.marks.size(), data.nests.size()], data.things.size(),
+			+ " | marks: %d | nests: %d" % [data.marks.size(), data.nests.size()]
+			+ " | cache: " + (str(data.halls[data.cache.hall].shape.center.round()) if data.cache != null else "none"),
+		data.things.size(),
 		Time.get_ticks_msec() - started])
 
 
@@ -311,6 +341,196 @@ func _marks() -> void:
 		mark.held = visit.preview
 		add_child(mark)
 		marks.append(mark)
+
+
+## Тайник: the prisms among the actors and the light they pass on (NelvarSunBeam), the
+## hides of its two Линьки in one flow at the foot of the north face with their circles
+## before them, the warm puddle, and the hint that the map has it. While the ice holds,
+## everything in the grotto and every thing standing in the sealed ice is hidden, and the
+## Линьки and the Источник are held (silent: their sounds would lead through the ice) until
+## it thaws.
+func _cache() -> void:
+	var spec := data.cache
+	if spec == null:
+		return
+	for i in spec.prisms.size():
+		var prism := NelvarSunPrism.new()
+		prism.name = "Prism%d" % i
+		prism.setup(spec.prisms[i].turn, spec.prisms[i].appearance_seed)
+		prism.held = visit.preview
+		actors.add_child(prism)
+		prism.global_position = spec.prisms[i].spot
+		cache_prisms.append(prism)
+	sun_beam = NelvarSunBeam.new()
+	sun_beam.name = "SunBeam"
+	sun_beam.held = visit.preview
+	sun_beam.setup(data, cache_prisms, config.cache_melt_time)
+	sun_beam.melted.connect(_start_thaw)
+	add_child(sun_beam)
+	for i in spec.sheds.size():
+		var shed_spec := spec.sheds[i]
+		var look := NelvarFrozenHide.new()
+		look.name = "CacheHide%d" % i
+		look.setup(shed_spec.appearance_seed)
+		look.position = actors.to_local(shed_spec.base + Vector2.DOWN * NelvarCaveGenerator.SHED_FRONT)
+		actors.add_child(look)
+		var made := NelvarShed.new()
+		made.name = "CacheShed%d" % i
+		made.radius = shed_spec.radius
+		made.position = shed_spec.spot
+		made.look = look
+		made.map = self
+		made.held = true
+		add_child(made)
+		cache_sheds.append(made)
+		_cache_hidden.append_array([look, made])
+	var puddle := NelvarWarmPuddle.new()
+	puddle.name = "Puddle"
+	puddle.setup(spec.spring_radius, spec.appearance_seed)
+	spring = NelvarSpring.new()
+	spring.name = "Spring"
+	spring.radius = spec.spring_radius
+	spring.squash = NelvarWarmPuddle.SQUASH
+	spring.position = spec.spring
+	spring.look = puddle
+	spring.held = true
+	spring.add_child(puddle)
+	add_child(spring)
+	_cache_hidden.append(spring)
+	for node in thing_nodes:
+		if data.wall_depth(node.global_position) > 0.0:
+			_cache_hidden.append(node)
+	for item in _cache_hidden:
+		item.visible = false
+	var shape := data.halls[spec.hall].shape
+	cache = NelvarCache.new()
+	cache.name = "Cache"
+	cache.map = self
+	cache.text = HINT_CACHE
+	cache.chime = CACHE_CHIME
+	cache.contains = func(point: Vector2) -> bool: return shape.signed_distance(point) > 0.0
+	cache.where = shape.center
+	cache.entrance = spec.mouth
+	cache.gate = sun_beam
+	cache.spring = spring
+	cache.held = visit.preview
+	add_child(cache)
+	cache.taken()
+
+
+## The light has melted the mouth: the ice thaws from it in (_thaw_step()), the groan of the
+## ice and the rush of the water heard.
+func _start_thaw() -> void:
+	var spec := data.cache
+	if spec == null or _thaw >= 0.0 or data.sdf != spec.sealed:
+		return
+	_thaw = 0.0
+	_thaw_field = spec.sealed.duplicate()
+	_thaw_grid.resize(spec.sealed.size())
+	_thaw_grid.fill(-1.0)
+	for k in spec.thaw_cells.size():
+		_thaw_grid[spec.thaw_cells[k]] = spec.thaw_reach[k]
+	NelvarOneShotSound.play(self, THAW_SOUND, spec.mouth, 0.0, 1.0, 0.0)
+	for i in 6:
+		var at := spec.mouth + spec.inward.orthogonal() * randf_range(-1.0, 1.0) * spec.mouth_reach + Vector2.UP * randf_range(8.0, 40.0)
+		NelvarPixelBurst.spawn(self, at, THAW_STEAM, 4, Vector2(30.0, 90.0), 1.0, 50.0, -40.0)
+
+
+## A frame of the thaw: the front runs THAW_TIME from the mouth to the far end of the
+## grotto; the walls drawn ease from sealed to open behind it, what was hidden shows as it
+## passes; at the end the walls are open for good (the collision, the way on foot, the
+## light).
+func _thaw_step(delta: float) -> void:
+	var spec := data.cache
+	_thaw = minf(_thaw + delta / THAW_TIME, 1.0)
+	var front := _thaw * (spec.thaw_far + THAW_BLEND)
+	var cells := spec.thaw_cells
+	var reach := spec.thaw_reach
+	var sealed := spec.sealed
+	var open := spec.open
+	var field := _thaw_field
+	for k in cells.size():
+		var c := cells[k]
+		field[c] = lerpf(sealed[c], open[c], clampf((front - reach[k]) / THAW_BLEND, 0.0, 1.0))
+	_set_sdf_texture(field)
+	for item in _cache_hidden:
+		if is_instance_valid(item) and not item.visible and _thaw_reach_at(item.global_position) < front - THAW_BLEND * 0.5:
+			_show_thawed(item)
+	for i in 2:
+		var k := randi_range(0, cells.size() - 1)
+		if reach[k] < front and reach[k] > front - THAW_BLEND and open[cells[k]] < 0.0:
+			var at := data.sdf_origin + Vector2(cells[k] % data.sdf_size.x, cells[k] / data.sdf_size.x) * NelvarCaveData.CELL
+			NelvarPixelBurst.spawn(self, at + Vector2.UP * 12.0, THAW_STEAM, 2, Vector2(20.0, 60.0), 0.9, 40.0, -40.0)
+	if _thaw < 1.0:
+		return
+	_thaw = -1.0
+	_thaw_field = PackedFloat32Array()
+	_thaw_grid = PackedFloat32Array()
+	data.set_walls(spec.open)
+	_set_sdf_texture(spec.open)
+	_rebuild_walls(spec.thaw_box)
+	for item in _cache_hidden:
+		if is_instance_valid(item) and not item.visible:
+			_show_thawed(item)
+	_cache_hidden.clear()
+	sun_beam.retrace()
+	# Only a map in play thaws (the light melts nothing while held).
+	_release_cache()
+
+
+## The way in is open and the map is played: the Линьки and the Источник come to life.
+func _release_cache() -> void:
+	spring.release()
+	for made in cache_sheds:
+		made.release()
+
+
+## How far the thaw runs from the mouth to `point` (0 where the walls do not change).
+func _thaw_reach_at(point: Vector2) -> float:
+	var f := ((point - data.sdf_origin) / NelvarCaveData.CELL).round()
+	var i := int(f.y) * data.sdf_size.x + int(f.x)
+	return maxf(_thaw_grid[i], 0.0) if i >= 0 and i < _thaw_grid.size() else 0.0
+
+
+func _show_thawed(item: CanvasItem) -> void:
+	item.visible = true
+	item.modulate.a = 0.0
+	item.create_tween().tween_property(item, "modulate:a", 1.0, 0.5)
+
+
+func _set_sdf_texture(field: PackedFloat32Array) -> void:
+	_sdf_image.set_data(data.sdf_size.x, data.sdf_size.y, false, Image.FORMAT_RF, field.to_byte_array())
+	_sdf_texture.update(_sdf_image)
+
+
+## The collision of the walls within `box` (world) made again from the walls as they are now.
+func _rebuild_walls(box: Rect2) -> void:
+	_wall_lines = NelvarCaveWalls.segments(data)
+	var area := box.grow(NelvarCaveData.CELL * 2.0)
+	var redo := {}
+	for key: Vector2i in _wall_lines:
+		if Rect2(Vector2(key) * NelvarCaveWalls.CHUNK, Vector2.ONE * NelvarCaveWalls.CHUNK).intersects(area):
+			redo[key] = _wall_lines[key]
+	var kept: Array[StaticBody2D] = []
+	for body in wall_bodies:
+		var parts := String(body.name).split("_")
+		var key := Vector2i(int(parts[1]), int(parts[2]))
+		if Rect2(Vector2(key) * NelvarCaveWalls.CHUNK, Vector2.ONE * NelvarCaveWalls.CHUNK).intersects(area):
+			body.queue_free()
+		else:
+			kept.append(body)
+	kept.append_array(NelvarCaveWalls.build(redo, world_layer))
+	wall_bodies = kept
+
+
+## A Источник from the console (/cache here): the warm puddle just below `near` (global).
+func put_spring(near: Vector2) -> NelvarSpring:
+	var puddle := NelvarWarmPuddle.new()
+	puddle.name = "ConsolePuddle"
+	puddle.setup(config.spring_radius, randi())
+	var made := NelvarSpring.put(self, puddle, near + Vector2.DOWN * config.spring_radius * 1.4, config.spring_radius)
+	made.squash = NelvarWarmPuddle.SQUASH
+	return made
 
 
 ## The fight has begun, the player and the beast are both in its hall: walls of ice rise
@@ -450,6 +670,11 @@ func _let_loose() -> void:
 		mark.release()
 	for nest in nests:
 		nest.release_preview()
+	if cache != null:
+		cache.release()
+		sun_beam.release()
+		if sun_beam.opened:
+			_release_cache()
 	_watch_cap()
 
 
@@ -470,7 +695,8 @@ func _update_status() -> void:
 ## F3: the walls' outline (the collision), the halls in the colour of their kind and the
 ## graph of the passages, the chasms with their arches and the crevasses with their
 ## bridges, the lakes by kind with their thin ice, the geysers' warmth, the edges of the
-## cold, the sunny spots, the holes, Линька, the Version Marks, and the spawner's path grid round the player.
+## cold, the sunny spots, the holes, Линька, the Version Marks, Тайник (its grotto, wall,
+## puddle and circles) and the spawner's path grid round the player.
 func _draw_outlines(on: NelvarDebugOutlines) -> void:
 	var view := view_rect(100.0)
 	for key: Vector2i in _wall_lines:
@@ -528,6 +754,25 @@ func _draw_outlines(on: NelvarDebugOutlines) -> void:
 		on.draw_arc(nest.global_position, nest.radius, 0.0, TAU, 32, tint, 2.0)
 		if not nest.broken and enemy_spawner != null:
 			on.draw_arc(nest.global_position, enemy_spawner.nest_reach, 0.0, TAU, 128, Color(tint, 0.35), 1.0)
+	if data.cache != null:
+		var hall := data.halls[data.cache.hall]
+		on.draw_loop(hall.shape.polygon(64), Color.GOLD if cache.found else Color.ORANGE, 2.0)
+		# The mouth (where the light must land) and the light's way turned right.
+		var mouth := data.cache.mouth
+		on.draw_arc(mouth, data.cache.mouth_reach, 0.0, TAU, 32,
+			Color.ORANGE if not sun_beam.opened else Color(Color.ORANGE, 0.3), 3.0)
+		on.draw_line(mouth, mouth + data.cache.inward * 40.0, Color.ORANGE, 2.0)
+		for i in cache_prisms.size():
+			var prism := cache_prisms[i]
+			var aim := data.cache.prisms[i].aim
+			on.draw_arc(prism.global_position, NelvarCaveData.PRISM_CATCH, 0.0, TAU, 16,
+				Color.GOLD if aim >= 0 else Color.SLATE_GRAY, 2.0)
+			if aim >= 0:
+				on.draw_line(prism.global_position, prism.global_position
+					+ Vector2.from_angle(aim * TAU / NelvarCaveData.PRISM_TURNS) * 60.0, Color.GOLD, 1.0)
+		on.draw_arc(spring.global_position, spring.radius, 0.0, TAU, 32, Color.GOLD if not spring.spent else Color.DIM_GRAY, 2.0)
+		for made in cache_sheds:
+			on.draw_arc(made.global_position, made.radius, 0.0, TAU, 32, Color.WHEAT, 2.0)
 	# The spawner's way on foot from the player: reachable cells, warmer further.
 	var cell := NelvarCaveData.PATH_CELL
 	var from := ((view.position - data.bounds.position) / cell).floor()
@@ -621,7 +866,11 @@ func _setup_ground() -> void:
 	rng.seed = ("%d:cave:floor" % data.world_seed).hash()
 	var noise_offset := Vector2(rng.randi_range(-4096, 4096), rng.randi_range(-4096, 4096))
 	snow_marks.setup(data, _field.origin, _field.size)
-	var sdf := NelvarCaveField.sdf_texture(data)
+	# Kept: Тайник's thaw writes the walls into it as they change.
+	_sdf_image = Image.create_from_data(data.sdf_size.x, data.sdf_size.y, false, Image.FORMAT_RF,
+		data.sdf.to_byte_array())
+	_sdf_texture = ImageTexture.create_from_image(_sdf_image)
+	var sdf := _sdf_texture
 	var zone := _field.zone_texture()
 	var light := _field.light_texture()
 	var mat := ground.backdrop_material()
@@ -731,6 +980,8 @@ func _process(delta: float) -> void:
 		return
 	if _queue.busy():
 		_queue.lay_in()
+	if _thaw >= 0.0:
+		_thaw_step(delta)
 	time += delta
 	var view := view_rect(200.0)
 	sway.update(time, view)
@@ -769,9 +1020,15 @@ func _process(delta: float) -> void:
 	mat.set_shader_parameter("ripple_count", ripple_count)
 	var at := player.global_position / STEP
 	mat.set_shader_parameter("strain", Vector3(at.x, at.y, strain))
-	# The light: the geysers' warmth, the eruptions' flashes.
+	# The light: Тайник's sunlight, the geysers' warmth, the eruptions' flashes.
+	# Not a ternary: its untyped [] is not made Array[Vector4] (an error on maps without Тайник).
 	var flares: Array[Vector4] = []
+	if sun_beam != null:
+		flares = sun_beam.flares(view)
 	var heat: Array[Vector4] = []
+	if sun_beam != null and not sun_beam.opened and sun_beam.melt > 0.0:
+		var mouth := data.cache.mouth / STEP
+		heat.append(Vector4(mouth.x, mouth.y, 20.0, sun_beam.melt))
 	var center := player.global_position
 	for geyser in _nearest_geysers(center):
 		var stage := geyser.stage_at(clock)
@@ -786,7 +1043,8 @@ func _process(delta: float) -> void:
 	flares = flares.slice(0, flare_count)
 	while flares.size() < MAX_FLARES:
 		flares.append(Vector4.ZERO)
-	var heat_count := heat.size()
+	var heat_count := mini(heat.size(), MAX_HEAT)
+	heat = heat.slice(0, heat_count)
 	while heat.size() < MAX_HEAT:
 		heat.append(Vector4.ZERO)
 	var dusk := shade.backdrop_material()

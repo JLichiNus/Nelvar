@@ -126,6 +126,29 @@ extends Resource
 ## roof; its body's radius.
 @export var snow_burrow_radius: float = 70.0
 
+@export_group("Cache")
+## Тайник (GDD §3.9): on about one map in ten a grotto of its own at the end of a passage,
+## both frozen shut until sunlight led there by the prisms melts them, at least
+## cache_start_distance from the start; in it the Источник (a warm puddle) and two Линьки
+## side by side in one flow at the foot of its north face.
+@export_range(0.0, 1.0) var cache_chance: float = 0.1
+@export var cache_start_distance: float = 1500.0
+## The grotto's half axes (each a little more or less): wider than tall, its north face
+## flattened (cache_square) so the two hides have the room.
+@export var cache_axes: Vector2 = Vector2(290.0, 165.0)
+@export var cache_square: float = 0.06
+## The warm puddle where the Wanderer heals (its radius).
+@export var spring_radius: float = 72.0
+## The prisms that bring the light to the mouth (the first stands in the sun), and the stray
+## ones beside them; how long a leg of the light between two of them is, and how far from
+## the mouth the sun falls at least (straight).
+@export_range(3, 6) var cache_prisms: int = 3
+@export_range(0, 4) var cache_strays: int = 2
+@export var cache_leg: Vector2 = Vector2(150.0, 520.0)
+@export var cache_sun_distance: float = 320.0
+## Seconds the light must stay on the mouth to melt it open.
+@export var cache_melt_time: float = 3.0
+
 
 func validation_error() -> String:
 	if size.x < 2400.0 or size.y < 2000.0:
