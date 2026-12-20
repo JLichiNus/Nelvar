@@ -565,7 +565,7 @@
 - **Esc** закрывает выбор без платы. Чтобы открыть снова, нужно выйти из круга и войти.
 - **«Отвергнутое» не сбрасывается:** его плитка в выборе погашена. Карты, отданные врагам, остаются у них (решение по умолчанию, вопрос открыт в плане `.plans/map-content-plan.md`).
 
-Код — `locations/shared/shed.gd` (круг, `NelvarShed`), `ui/mutations/shed_choice.gd` (выбор), `NelvarMutationDirector.shed()`, `NelvarPlayer.pay_health()`, облики — `locations/earth/thicket/cicada_shell.gd`, `locations/air/islands/ray_skin.gd`, `locations/fire/crater/stone_husk.gd`, `locations/ice/cave/frozen_hide.gd`. Консоль: `/shed`, `/shed here`. Тест — `tests/test_shed.gd`.
+Код — `locations/shared/shed.gd` (круг, `NelvarShed`), `ui/mutations/shed_choice.gd` (выбор), `NelvarMutationDirector.shed()`, `NelvarPlayer.pay_health()`, облики — `locations/earth/thicket/cicada_shell.gd`, `locations/air/islands/ray_skin.gd`, `locations/fire/crater/stone_husk.gd`, `locations/ice/cave/frozen_hide.gd`. Консоль: `/shed`, `/shed here` (с телом карты, где оно встаёт), `/shed next` (следующая карта — с Линькой). Тест — `tests/test_shed.gd`.
 
 ### 3.7. Следы версий
 

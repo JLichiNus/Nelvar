@@ -46,6 +46,8 @@ const WHISTLER_HURT := preload("res://assets/audio/sfx/whistler_hurt.tres")
 ## A spider sits this far out from the bark of its giant.
 const PERCH_OUT := 16.0
 const DEW_SPLASH := Color(0.74, 0.9, 0.96)
+## The console's Линька (put_shed()) clings to a giant's bark at most this far away.
+const SHED_REACH := 400.0
 
 @export var config: NelvarThicketConfig = preload("res://locations/earth/thicket/thicket_config.tres")
 
@@ -252,7 +254,28 @@ func _shed() -> void:
 	shed.map = self
 	shed.held = visit.preview
 	add_child(shed)
+	shed.taken()
 
+
+## A Линька from the console (/shed here): the skin on the bark of the giant nearest
+## `near` (global) whose south foot is within SHED_REACH, its circle below it; null when
+## no giant is that near (the skin clings to a trunk).
+func put_shed(near: Vector2) -> NelvarShed:
+	var bark := Vector2.INF
+	var south := NelvarThicketHazardStage.LAIR_SOUTH
+	for giant in data.giants:
+		var angle := clampf(rad_to_deg((near - giant.center).angle()), south.x + 5.0, south.y - 5.0)
+		var at := NelvarThicketHazardStage.shed_bark(giant, deg_to_rad(angle))
+		if at.distance_to(near) < minf(SHED_REACH, bark.distance_to(near)):
+			bark = at
+	if not bark.is_finite():
+		return null
+	var look := NelvarCicadaShell.new()
+	look.name = "ConsoleShedSkin"
+	look.setup(randi())
+	actors.add_child(look)
+	look.global_position = bark
+	return NelvarShed.put(self, look, bark + Vector2.DOWN * config.shed_out, config.shed_radius)
 
 ## Следы версий: each circle on the floor, its light among the actors over it.
 func _marks() -> void:

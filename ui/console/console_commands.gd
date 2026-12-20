@@ -629,9 +629,14 @@ func _kill_mini_boss(_a: Dictionary) -> void:
 
 
 ## Линька (GDD §3.6): where the map's is and what it would do now; `here` puts a new one
-## (the circle alone) at the player.
+## at the player, with the map's cast skin where it can stand (put_shed()), else the circle
+## alone; `next` makes the next map have one (NelvarShed.forced), `next off` takes that back.
 func _shed() -> NelvarConsoleNode:
 	return N.literal("shed", "Линька карты: где она и можно ли сбросить").runs(func(_a: Dictionary) -> void:
+		if NelvarShed.forced:
+			_tree.info("Следующая карта будет с Линькой.")
+		if _scene_tree.get_first_node_in_group(&"player") == null and NelvarShed.forced:
+			return
 		var player := _player()
 		if player == null:
 			return
@@ -643,17 +648,38 @@ func _shed() -> NelvarConsoleNode:
 			var at := shed.global_position
 			_tree.info("Линька: %s, %s — %s от тебя; %s." % [_num(at.x), _num(at.y),
 				_num(roundf(at.distance_to(player.global_position))), _shed_state(shed, player)])
-	).then(N.literal("here", "новая Линька у игрока").runs(func(_a: Dictionary) -> void:
-		var player := _player()
-		if player == null:
-			return
-		var scene := _scene_tree.current_scene
-		var shed := NelvarShed.new()
-		shed.name = "ConsoleShed"
-		shed.map = scene if scene.has_method(&"say") else null
-		(player.owner if player.owner != null else scene).add_child(shed)
-		shed.global_position = player.global_position + Vector2(0.0, shed.radius * 2.0)
-		_tree.good("Линька под игроком: встань в круг.")))
+	).then(N.literal("here", "новая Линька у игрока (с телом, где оно встанет)").runs(_put_shed), [
+		N.literal("next", "следующая карта — с Линькой").runs(_force_shed).then(
+			N.literal("off", "отменить").runs(_unforce_shed))]).used_at(EVERYWHERE)
+
+
+func _force_shed(_a: Dictionary) -> void:
+	NelvarShed.forced = true
+	_tree.good("Следующая карта будет с Линькой (Пустота пропускается).")
+
+
+func _unforce_shed(_a: Dictionary) -> void:
+	NelvarShed.forced = false
+	_tree.good("Следующая карта — как выпадет.")
+
+
+func _put_shed(_a: Dictionary) -> void:
+	var player := _player()
+	if player == null:
+		return
+	var scene := _scene_tree.current_scene
+	var near := player.global_position
+	var shed: NelvarShed = scene.call(&"put_shed", near) if scene.has_method(&"put_shed") else null
+	if shed != null:
+		_tree.good("Линька в %s от тебя: встань в круг." % _num(roundf(shed.global_position.distance_to(near))))
+		return
+	shed = NelvarShed.new()
+	shed.name = "ConsoleShed"
+	shed.map = scene if scene.has_method(&"say") else null
+	(player.owner if player.owner != null else scene).add_child(shed)
+	shed.global_position = near + Vector2(0.0, shed.radius * 2.0)
+	var why := " (телу нужна опора рядом: ствол великана или южная стена)" if scene.has_method(&"put_shed") else ""
+	_tree.good("Линька под игроком, только круг%s: встань в круг." % why)
 
 
 ## Следы версий (GDD §3.7): where the map's are and what each would do now; with a

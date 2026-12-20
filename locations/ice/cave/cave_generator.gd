@@ -57,7 +57,8 @@ func generate(config: NelvarCaveConfig, world_seed: int) -> NelvarCaveData:
 	_embedded(_rng("embedded"))
 	# Last, so the layout before it stays as it was: it clears the few things in its way. On
 	# about one map in six (shed_chance), rolled on a stream of its own.
-	if _rng("shed_chance").randf() < _config.shed_chance:
+	# The console may force it (NelvarShed.forced, /shed next).
+	if _rng("shed_chance").randf() < _config.shed_chance or NelvarShed.forced:
 		_shed(_rng("shed"))
 	# After Линька, on a stream of its own: it clears the few things on its circles.
 	_marks(_rng("marks"))

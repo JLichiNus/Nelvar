@@ -541,16 +541,20 @@ func _face_above(point: Vector2) -> Vector2:
 
 ## A south face wide and tall enough for the flow, with floor before its whole width.
 func _shed_face(base: Vector2) -> bool:
-	var face := _face_normal(base)
+	return shed_face(_data, base)
+
+
+static func shed_face(data: NelvarCaveData, base: Vector2) -> bool:
+	var face := face_normal(data, base)
 	if face.y < 0.8:
 		return false
 	for k in range(2, 14):
-		if _data.wall_depth(base + Vector2(0.0, -4.0 * k)) <= 0.0:
+		if data.wall_depth(base + Vector2(0.0, -4.0 * k)) <= 0.0:
 			return false
 	for side: float in [-1.0, 1.0]:
-		if _data.wall_depth(base + Vector2(side * SHED_HALF, -16.0)) <= 0.0:
+		if data.wall_depth(base + Vector2(side * SHED_HALF, -16.0)) <= 0.0:
 			return false
-		if _data.wall_depth(base + Vector2(side * SHED_HALF, SHED_FRONT + 8.0)) > -6.0:
+		if data.wall_depth(base + Vector2(side * SHED_HALF, SHED_FRONT + 8.0)) > -6.0:
 			return false
 	return true
 

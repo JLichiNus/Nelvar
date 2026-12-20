@@ -224,7 +224,19 @@ func _shed() -> void:
 	shed.map = self
 	shed.held = visit.preview
 	add_child(shed)
+	shed.taken()
 
+
+## A Линька from the console (/shed here): the husk and its circle just south of `near`
+## (global), over whatever is there.
+func put_shed(near: Vector2) -> NelvarShed:
+	var husk := near + Vector2.DOWN * (NelvarCraterThingStage.SHED_HUSK + 16.0)
+	var look := NelvarStoneHusk.new()
+	look.name = "ConsoleShedHusk"
+	look.setup(randi())
+	actors.add_child(look)
+	look.global_position = husk
+	return NelvarShed.put(self, look, husk + Vector2.DOWN * config.shed_out, config.shed_radius)
 
 ## Следы версий: each circle on the rock, its light among the actors over it.
 func _marks() -> void:

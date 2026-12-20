@@ -71,6 +71,8 @@ const STEAM: Array[Color] = [Color8(150, 168, 184), Color8(186, 202, 214), Color
 	Color8(240, 245, 250)]
 const STEAM_PLUME: Array[Color] = [Color8(164, 180, 194), Color8(196, 210, 220), Color8(222, 232, 240),
 	Color8(246, 250, 252)]
+## The console's Линька (put_shed()) finds a south face at most this far above.
+const SHED_REACH := 240.0
 
 @export var config: NelvarCaveConfig = preload("res://locations/ice/cave/cave_config.tres")
 
@@ -270,7 +272,25 @@ func _shed() -> void:
 	shed.map = self
 	shed.held = visit.preview
 	add_child(shed)
+	shed.taken()
 
+
+## A Линька from the console (/shed here): the hide in a flow at the foot of a south face
+## above `near` (global; straight up first, then further to its sides), within SHED_REACH
+## each way, its circle below it; null when there is no such face (the flow needs one).
+func put_shed(near: Vector2) -> NelvarShed:
+	for k in 11:
+		var side := 48.0 * ceili(k / 2.0) * (1.0 if k % 2 == 0 else -1.0)
+		var base := NelvarCaveThingStage.face_along(data, near + Vector2(side, 0.0), Vector2.UP, SHED_REACH)
+		if not base.is_finite() or not NelvarCaveThingStage.shed_face(data, base):
+			continue
+		var look := NelvarFrozenHide.new()
+		look.name = "ConsoleShedHide"
+		look.setup(randi())
+		actors.add_child(look)
+		look.global_position = base + Vector2.DOWN * NelvarCaveGenerator.SHED_FRONT
+		return NelvarShed.put(self, look, base + Vector2.DOWN * config.shed_out, config.shed_radius)
+	return null
 
 ## Следы версий: each circle on the floor, its light among the actors over it.
 func _marks() -> void:

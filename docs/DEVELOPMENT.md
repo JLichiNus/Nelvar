@@ -85,7 +85,12 @@ a scene change began).
   red hopper without an element, which no map brings; `hopper_earth`, `hopper_air`,
   `hopper_fire` (lava only in the crater) and `hopper_ice` are the maps' own;
 - `/shed` — where the map's Линька is (GDD §3.6), how far, and whether it would open now;
-  `/shed here` puts a new one (the circle alone, no map look) just below the player;
+  `/shed here` puts a new one by the player with the map's cast skin (`put_shed()` of the
+  map: on the islands and the volcano always; in the forest on the bark of a giant within
+  400; in the cave in a flow on a south face within 240 above), else the circle alone just
+  below the player; `/shed next` (also on the Wanderer choice) makes the next map placing a
+  Линька have one whatever the roll (`NelvarShed.forced`, skipped by the Void, dropped in
+  the main menu), `/shed next off` takes it back;
 - `/mark` — the map's Version Marks (GDD §3.7): whose, where, how far, and whether a trial
   would start now (or how long the one going has left); `/mark <air|earth|fire|ice>` puts a
   new one of that version (the circle and its light) just below the player;

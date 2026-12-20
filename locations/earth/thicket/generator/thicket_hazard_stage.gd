@@ -378,7 +378,7 @@ func _shed(rng: RandomNumberGenerator) -> void:
 			var start := rng.randf()
 			for k in 8:
 				var angle := deg_to_rad(lerpf(LAIR_SOUTH.x + 5.0, LAIR_SOUTH.y - 5.0, fposmod(start + k * 0.618, 1.0)))
-				var bark := _shed_bark(giant, angle)
+				var bark := shed_bark(giant, angle)
 				for extra: float in [0.0, 40.0, 80.0]:
 					# Straight in front of the skin as seen on screen.
 					var spot := bark + Vector2.DOWN * (_config.shed_out + extra)
@@ -405,7 +405,7 @@ func _shed(rng: RandomNumberGenerator) -> void:
 ## Where the skin clings: the foot of the bark toward `angle` as the trunk's art draws it
 ## (the front of the base circle, flared: NelvarTrunkPainter), kept SHED_ON_BARK in from the
 ## trunk's sides as seen on screen (the skin is drawn straight up from it).
-func _shed_bark(giant: NelvarThicketData.Giant, angle: float) -> Vector2:
+static func shed_bark(giant: NelvarThicketData.Giant, angle: float) -> Vector2:
 	var r := giant.radius
 	var across := clampf(cos(angle) * r, -(r - SHED_ON_BARK), r - SHED_ON_BARK)
 	var foot := r * sqrt(maxf(0.0, 1.0 - pow(across / (r * (1.0 + NelvarTrunkPainter.FLARE)), 2.0)))
@@ -457,7 +457,7 @@ func _marks(rng: RandomNumberGenerator) -> void:
 	var spots: Array[Vector2] = []
 	for giant in _data.giants:
 		var angle := deg_to_rad(rng.randf_range(LAIR_SOUTH.x + 10.0, LAIR_SOUTH.y - 10.0))
-		spots.append(_shed_bark(giant, angle) + Vector2.DOWN * _config.mark_out)
+		spots.append(shed_bark(giant, angle) + Vector2.DOWN * _config.mark_out)
 	for i in _data.clearings.size():
 		if i == _data.start_clearing:
 			continue
@@ -599,7 +599,7 @@ func _bubbles(rng: RandomNumberGenerator) -> NelvarThicketData.Nest:
 			var start := rng.randf()
 			for k in 8:
 				var angle := deg_to_rad(lerpf(LAIR_SOUTH.x + 5.0, LAIR_SOUTH.y - 5.0, fposmod(start + k * 0.618, 1.0)))
-				var bark := _shed_bark(giant, angle)
+				var bark := shed_bark(giant, angle)
 				var spot := bark + Vector2.DOWN * radius * 0.5
 				# Where one stands to break it.
 				var front := bark + Vector2.DOWN * (radius + NEST_FRONT)

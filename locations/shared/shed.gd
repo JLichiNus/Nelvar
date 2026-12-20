@@ -37,6 +37,11 @@ const CRACK := preload("res://assets/audio/sfx/shed_crack.wav")
 const HUM_VOLUME := -14.0
 const HUM_REACH := 900.0
 
+## The next map made has its Линька whatever the roll (the console's /shed next): the
+## generators read it, on their thread too. A map with a Линька in play (not a preview)
+## clears it (taken()); the Void has none and leaves it for the map after.
+static var forced := false
+
 ## The circle's radius (world units).
 @export var radius := 40.0
 
@@ -79,8 +84,29 @@ func release() -> void:
 	if not held:
 		return
 	held = false
+	forced = false
 	if not spent and is_inside_tree():
 		_hum.play()
+
+
+## A Линька put in `on_map` at `spot` (global) before `skin` (the console's /shed here: the
+## maps' put_shed(); the skin is the map's to place).
+static func put(on_map: Node2D, skin: Node2D, spot: Vector2, circle_radius: float) -> NelvarShed:
+	var made := NelvarShed.new()
+	made.name = "ConsoleShed"
+	made.radius = circle_radius
+	made.look = skin
+	made.map = on_map
+	on_map.add_child(made)
+	made.global_position = spot
+	return made
+
+
+## A map put its Линька in play: the next one is no longer forced (a preview's waits for
+## release()).
+func taken() -> void:
+	if not held:
+		forced = false
 
 
 ## What the circle would do for `player` now.

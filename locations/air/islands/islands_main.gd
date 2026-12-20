@@ -92,7 +92,9 @@ static func _generate(world_settings: NelvarWorldConfig, forest_settings: Nelvar
 		return null
 	var forest := NelvarForestGenerator.new().generate(world, forest_settings)
 	var props := NelvarPropGenerator.new().generate(world, forest, forest_settings, prop_settings)
-	NelvarPropGenerator.place_shed(world, forest, props)
+	# The console may force it (NelvarShed.forced, /shed next).
+	NelvarPropGenerator.place_shed(world, forest, props,
+		1.0 if NelvarShed.forced else NelvarPropGenerator.SHED_CHANCE)
 	NelvarPropGenerator.place_marks(world, forest, props)
 	NelvarPropGenerator.place_nests(world, forest, props, forest_settings)
 	return [world, forest, props]
@@ -204,7 +206,20 @@ func _shed() -> void:
 	shed.map = self
 	shed.held = visit.preview
 	add_child(shed)
+	shed.taken()
 
+
+## A Линька from the console (/shed here): the skin and its circle just south of `near`
+## (global), over whatever is there.
+func put_shed(near: Vector2) -> NelvarShed:
+	var skin := near + Vector2.DOWN * (NelvarPropGenerator.SHED_SKIN.y + 16.0)
+	var look := NelvarRaySkin.new()
+	look.name = "ConsoleShedSkin"
+	look.setup(randi())
+	add_child(look)
+	look.global_position = skin
+	return NelvarShed.put(self, look, skin + Vector2.DOWN * (NelvarPropGenerator.SHED_RADIUS
+		+ NelvarPropGenerator.SHED_GAP), NelvarPropGenerator.SHED_RADIUS)
 
 ## Следы версий: each circle on the grass, its light among the actors over it.
 func _marks() -> void:
