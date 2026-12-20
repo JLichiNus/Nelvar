@@ -1535,26 +1535,38 @@ def style_fire(mask, code):
 
 
 def style_ice(mask, code):
-    """Снежно-белые буквы с сосульками."""
+    """Голубой лёд в тёмно-синей обводке, по нему тянутся трещинки, снизу сосульки."""
+    body = _bold_first_stem(mask)
     colors = {}
-    for x, y in mask:
-        colors[(x, y)] = (255, 255, 255) if y <= 3 else (230, 236, 242) if y <= 6 else (198, 210, 222)
-    for x, y in mask:
-        # Только с концов вертикальных штрихов: иначе «с» превращается в «ς».
-        stem_end = (x, y + 1) not in mask and (x, y - 1) in mask
-        if stem_end and y >= 6 and _h(code, x, y) < 0.5:
-            colors.setdefault((x, y + 1), (208, 226, 238))
-            if _h(code, x, y, 5) < 0.45:
-                colors.setdefault((x, y + 2), (156, 186, 210))
-    return _outlined(colors, (42, 52, 70)), 1
+    for x, y in body:
+        c = (226, 246, 255) if y <= 3 else (178, 226, 250) if y <= 6 else (128, 192, 236)
+        if (x + 2 * y + code) % 9 == 0:
+            c = (110, 150, 200)  # трещинка
+        colors[(x, y)] = c
+    if chr(code) not in ",.":
+        for x, y in body:
+            # Только с концов вертикальных штрихов: иначе «с» превращается в «ς».
+            stem_end = (x, y + 1) not in body and (x, y - 1) in body
+            if stem_end and y >= 6 and _h(code, x, y) < 0.5:
+                colors.setdefault((x, y + 1), (208, 226, 238))
+                if _h(code, x, y, 5) < 0.45:
+                    colors.setdefault((x, y + 2), (156, 186, 210))
+    extra = max(x for x, _ in body) - max(x for x, _ in mask) + 1
+    return _outlined(colors, (16, 34, 70)), extra
+
+
+ICE_SHIFT = 0  # над буквами льда ничего нет, сосульки свисают вниз
 
 
 def style_air(mask, code):
-    """Прямые буквы с небесным градиентом. Ветер добавляет шейдер в меню."""
+    """Серебро: белый верх, к низу холодно-серые буквы в тёмной обводке."""
     colors = {}
     for x, y in mask:
-        colors[(x, y)] = (255, 255, 255) if y <= 4 else (214, 240, 252) if y <= 6 else (160, 214, 240)
-    return _outlined(colors, (26, 58, 92)), 1
+        colors[(x, y)] = (255, 255, 255) if y <= 4 else (214, 222, 232) if y <= 6 else (170, 182, 198)
+    return _outlined(colors, (40, 46, 60)), 1
+
+
+AIR_SHIFT = 0  # над буквами воздуха ничего нет
 
 
 def make_styled_font(name, style, shift=STYLE_SHIFT):
@@ -1661,10 +1673,11 @@ def make_cursor(name):
 
 def make_element_ui():
     make_styled_font("earth", style_earth, EARTH_SHIFT)
-    for name, style in (("fire", style_fire), ("ice", style_ice), ("air", style_air)):
-        make_styled_font(name, style)
+    make_styled_font("ice", style_ice, ICE_SHIFT)
+    make_styled_font("fire", style_fire)
+    make_styled_font("air", style_air, AIR_SHIFT)
+    for name in ("earth", "fire", "ice", "air", "void"):
         make_cursor(name)
-    make_cursor("void")
     print("element fonts and cursors saved")
 
 
