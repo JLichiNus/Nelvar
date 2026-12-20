@@ -44,6 +44,7 @@ var _playlist: StringName = &""
 var _silence_left := 0.0
 var _last := -1
 var _stop_tween: Tween
+var _quitting := false
 
 ## Low-pass on the Music bus while muffled; disabled (no cost) otherwise.
 const MUFFLED_CUTOFF := 650.0
@@ -58,6 +59,9 @@ var _muffle_tween: Tween
 func _ready() -> void:
 	# Keeps playing in the pause menu.
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	# Closing the window goes through quit_game wherever the game is, so the
+	# sounds stop first.
+	get_tree().auto_accept_quit = false
 	_player = AudioStreamPlayer.new()
 	_player.bus = &"Music"
 	_player.volume_db = -80.0
@@ -150,13 +154,32 @@ func stop(fade := STOP_FADE) -> void:
 	_stop_tween.tween_callback(_player.stop)
 
 
-## Quitting with the track still held by the audio server leaks it at exit:
-## stop it and give the audio thread a moment to let it go, then quit.
-func quit_game() -> void:
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		quit_game()
+
+
+## Quitting with sounds still held by the audio server leaks them at exit:
+## stop every player (letting `last_sound`, the click that asked to quit,
+## finish first), give the audio thread a moment to let them go, then quit.
+func quit_game(last_sound: AudioStreamPlayer = null) -> void:
+	if _quitting:
+		return
+	_quitting = true
 	_running = false
-	_player.stop()
+	_stop_sounds(last_sound)
+	if last_sound != null and last_sound.playing:
+		await last_sound.finished
+	_stop_sounds(null)
 	await get_tree().create_timer(0.1, true, false, true).timeout
 	get_tree().quit()
+
+
+func _stop_sounds(except: AudioStreamPlayer) -> void:
+	for type in ["AudioStreamPlayer", "AudioStreamPlayer2D", "AudioStreamPlayer3D"]:
+		for player in get_tree().root.find_children("*", type, true, false):
+			if player != except:
+				player.stop()
 
 
 ## Only tests use it (the headless run must stay silent).

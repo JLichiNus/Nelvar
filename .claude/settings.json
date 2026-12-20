@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(~/.local/bin/godot-nelvar --headless --path . --script tests/test_*)",
+      "Bash(~/.local/bin/godot-nelvar --headless --path . --script tests/run_all.gd)",
+      "Bash(~/.local/bin/godot-nelvar --headless --path . --script tests/run_all.gd *)",
+      "Bash(~/.local/bin/godot-nelvar --headless --import --path .)"
+    ]
+  }
+}

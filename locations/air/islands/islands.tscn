@@ -50,7 +50,6 @@ sky = true
 script = ExtResource("1")
 world_config = ExtResource("4")
 definition = ExtResource("definition")
-controls = "WASD / стрелки — ходьба   ·   Ctrl — бег   ·   Shift — полёт\nЛКМ — снаряд   ·   ПКМ — волна   ·   R — сжатие (наведи на врага)   ·   E — мутация\nКолесо — масштаб   ·   F3 — чанки и коллизии   ·   F12 — скрыть панель   ·   Esc — пауза"
 
 [node name="CloudSea" type="CanvasLayer" parent="."]
 layer = -1

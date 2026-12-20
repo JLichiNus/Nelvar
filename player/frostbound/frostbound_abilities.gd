@@ -9,6 +9,8 @@ extends Node
 ## Скольжение, другие способности ждут; Скольжение ведёт тело само (NelvarFrostbound ведёт
 ## его по slide_velocity()), а когда оно кончилось, вдоль пути вырываются кристаллы.
 
+const GameSettingsScript := preload("res://core/game_settings.gd")
+
 @export_category("Удар клинком")
 @export var slash_cooldown := 0.35
 @export var slash_damage_percent := 220.0
@@ -254,5 +256,5 @@ func _update_shake(delta: float) -> void:
 		camera.offset = Vector2.ZERO
 		return
 	_shake_left = maxf(_shake_left - delta, 0.0)
-	var power := _shake * _shake_left / _shake_time
+	var power := _shake * _shake_left / _shake_time * GameSettingsScript.camera_shake_scale()
 	camera.offset = Vector2(randf_range(-power, power), randf_range(-power, power)).round()

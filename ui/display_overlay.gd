@@ -2,6 +2,8 @@ extends Node
 ## Autoload: what the screen settings draw over the whole game, menus included
 ## (GameSettings): the brightness curve and the frames-per-second counter.
 ## Both sit on canvas layers above everything else and ignore the mouse.
+## The counter stands in the top right corner, or under a HUD widget that claims
+## that corner (place_counter(): the objectives list on a map).
 ## Brightness at 100% is not drawn at all, so it costs nothing by default.
 
 const SHADER := preload("res://ui/brightness.gdshader")
@@ -10,7 +12,7 @@ const SHADER := preload("res://ui/brightness.gdshader")
 const BRIGHTNESS_LAYER := 126
 const COUNTER_LAYER := 127
 const COUNTER_MARGIN := 12.0
-const COUNTER_FONT_SIZE := 22
+const COUNTER_FONT_SIZE := NelvarUiStyle.SMALL
 const COUNTER_INTERVAL := 0.25
 
 var _brightness: ColorRect
@@ -41,11 +43,17 @@ func _ready() -> void:
 	# Grows to the left from the top right corner as the number gets longer.
 	_counter.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	_counter.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_counter.offset_right = -COUNTER_MARGIN
-	_counter.offset_top = COUNTER_MARGIN
+	place_counter()
 
 	GameSettings.display_changed.connect(_apply)
 	_apply()
+
+
+## The counter's top right corner, from the screen's top right corner; with no
+## arguments it goes back to the corner itself.
+func place_counter(top := COUNTER_MARGIN, right := COUNTER_MARGIN) -> void:
+	_counter.offset_right = -right
+	_counter.offset_top = top
 
 
 func _process(delta: float) -> void:

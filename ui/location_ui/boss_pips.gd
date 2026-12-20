@@ -4,7 +4,7 @@ extends Control
 ## are dark hollow outlines, the current one burns and pulses, those to come wait dim.
 ## When a phase breaks its diamond shatters into pixels. Whole art pixels (3x UI).
 
-const ART_PIXEL := 3.0
+const ART_PIXEL := NelvarUiStyle.ART_PIXEL
 const SPACING := 11.0
 
 ## The diamonds' colours (NelvarBossHudStyle: pip_dim, pip_lit, pip_burn, pip_dark).

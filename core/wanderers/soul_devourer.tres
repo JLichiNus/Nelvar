@@ -14,20 +14,22 @@ script = ExtResource("2")
 id = &"souls"
 title = "Души"
 icon = ExtResource("8")
-description = "Каждый убитый враг даёт душу: +1 здоровья и +0.5% урона, до 50 душ. Удар по вам сжигает душу."
+description = "Каждый убитый враг даёт душу: +1 здоровья и +0.5% урона, до 50 душ. Удар по тебе сжигает душу."
 
 [sub_resource type="Resource" id="Ability_swipe"]
 script = ExtResource("2")
 id = &"swipe"
 title = "Взмах пламени"
+action = &"attack_primary"
 key = "ЛКМ"
 icon = ExtResource("4")
-description = "Рассекает пламенем всё перед собой — 250% урона. Сбивает атаки врагов. Зажмите, чтобы бить без остановки."
+description = "Рассекает пламенем всё перед собой — 250% урона. Сбивает атаки врагов. Зажми, чтобы бить без остановки."
 
 [sub_resource type="Resource" id="Ability_brand"]
 script = ExtResource("2")
 id = &"brand"
 title = "Клеймо"
+action = &"attack_wave"
 key = "ПКМ"
 icon = ExtResource("5")
 description = "Ставит у курсора печать, которая мгновенно взрывается — 800% урона. Убитый ею враг даёт 2 души."
@@ -36,23 +38,26 @@ description = "Ставит у курсора печать, которая мг�
 script = ExtResource("2")
 id = &"dash"
 title = "Рывок сквозь пепел"
+action = &"speed_boost"
 key = "Shift"
 icon = ExtResource("6")
-description = "Короткий рывок, во время которого вас не задеть, — 150% урона на пути. Позади остаётся горящий след."
+description = "Короткий рывок, во время которого тебя не задеть, — 150% урона на пути. Позади остаётся горящий след."
 
 [sub_resource type="Resource" id="Ability_exodus"]
 script = ExtResource("2")
 id = &"exodus"
 title = "Исход"
+action = &"special_compression"
 key = "R"
 icon = ExtResource("7")
-description = "Выпускает накопленные души лучами во все стороны — 300% урона каждым, до 30 лучей. На замахе вы уязвимы."
+description = "Выпускает накопленные души лучами во все стороны — 300% урона каждым, до 30 лучей. На замахе ты уязвим."
 
 [resource]
 script = ExtResource("1")
 id = &"soul_devourer"
 title = "Пожиратель"
 reality = ExtResource("3")
+color = Color(1, 0.62, 0.3, 1)
 scene = "res://player/soul_devourer/soul_devourer.tscn"
 passive = SubResource("Passive_souls")
 style = "Дерётся вплотную. С каждым убитым врагом становится сильнее, а пропуская удары — слабеет."

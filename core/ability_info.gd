@@ -8,7 +8,15 @@ extends Resource
 ## The ability's id (NelvarPlayer.abilities()).
 @export var id: StringName
 @export var title: String
-## The key it is on, as the player presses it: «ЛКМ», «Shift»; empty for a passive.
+## The input action it is on (NelvarInputLabels.ABILITY_ACTIONS); empty for a passive.
+@export var action: StringName
+## The key written for it when its action has none in the InputMap: «ЛКМ», «Shift».
 @export var key: String
 @export var icon: Texture2D
 @export_multiline var description: String
+
+
+## The key it is on, as the player presses it (the InputMap's, so a rebind shows); empty
+## for a passive.
+func key_label() -> String:
+	return NelvarInputLabels.key_name(action, key) if action != &"" else key

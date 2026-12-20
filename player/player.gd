@@ -14,6 +14,8 @@ extends CharacterBody2D
 ## is_ability_active(), reset_cooldowns() — and its scene has no Attacks, Sounds or
 ## flight timers (those fields stay null).
 
+const GameSettingsScript := preload("res://core/game_settings.gd")
+
 
 signal health_changed(current: float, maximum: float)
 signal died
@@ -150,8 +152,11 @@ var _slow_asked := 1.0
 ## A Wanderer's own abilities slow it down (the Soul Devourer winding up Exodus).
 var ability_speed_scale := 1.0
 var _speed_boost_state := SpeedBoostState.READY
-# Ctrl переключает бег/ходьбу; любая атака или остановка сбрасывает бег.
+# Ctrl переключает бег/ходьбу (или бег, пока Ctrl зажат: GameSettings.run_mode); любая
+# атака или остановка сбрасывает бег.
 var _is_running := false
+# Удержание: атака оборвала бег, и он вернётся только после нового нажатия Ctrl.
+var _run_cut := false
 ## The run this player belongs to (attach(), before _ready): health, level and mutations
 ## live there and carry to the next location. A player nobody attached has its own.
 var run := NelvarRunState.new()
@@ -292,9 +297,7 @@ func _process(delta: float) -> void:
 		_watch_cooldowns()
 		return
 	_update_aim()
-	# Стоя на месте Ctrl ничего не делает.
-	if Input.is_action_just_pressed("toggle_run") and _is_move_input_held():
-		_is_running = not _is_running
+	_update_run_key()
 	_use_abilities(delta)
 	_pay_blood_price()
 
@@ -414,9 +417,24 @@ func _update_animation(direction: Vector2) -> void:
 	body_visual.animate(direction, aim_direction, is_airborne(), _is_running)
 
 
+## The run key (GameSettings.run_mode). Toggle: a press while moving starts or stops
+## running (standing still it does nothing). Hold: running while the key is held and the
+## player moves; an attack cuts it until the key is pressed again.
+func _update_run_key() -> void:
+	if GameSettingsScript.is_run_held():
+		if not Input.is_action_pressed("toggle_run"):
+			_run_cut = false
+			_is_running = false
+		elif not _run_cut and _is_move_input_held():
+			_is_running = true
+	elif Input.is_action_just_pressed("toggle_run") and _is_move_input_held():
+		_is_running = not _is_running
+
+
 ## An attack went off (NelvarPlayerAttacks): running stops and the torso plays it.
 func on_attack(animation_name: StringName) -> void:
 	_is_running = false
+	_run_cut = true
 	body_visual.play_attack(animation_name)
 
 
@@ -487,7 +505,7 @@ func _update_quake(delta: float) -> void:
 	if _quake_left <= 0.0:
 		return
 	_quake_left = maxf(_quake_left - delta, 0.0)
-	var power := _quake * _quake_left / _quake_time
+	var power := _quake * _quake_left / _quake_time * GameSettingsScript.camera_shake_scale()
 	camera.offset = Vector2(randf_range(-power, power), randf_range(-power, power)).round()
 
 

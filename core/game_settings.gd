@@ -13,6 +13,9 @@ signal volume_changed(bus: StringName, value: float)
 signal display_changed()
 signal audio_changed()
 signal game_changed()
+## A setting became exact («Расширенные», set_exact_value()) or ordinary again
+## (set_exact(), or its ordinary row was used): is_exact(key).
+signal exact_changed(key: StringName)
 ## The game window gained or lost focus (see is_window_focused()).
 signal window_focus_changed(focused: bool)
 
@@ -57,6 +60,28 @@ const BACKGROUND_FPS_NAMES: Array[String] = ["Как обычно", "30 FPS", "1
 var background_fps := 30
 var _focused := true
 
+## Exact settings (the settings' «Расширенные» category): a few settings may be set
+## more finely than their ordinary rows allow, with no step. A setting set so is exact
+## (is_exact()) until it is set the ordinary way again (its ordinary setter, or
+## set_exact(key, false), which snaps it back to the ordinary step). Its value is kept in
+## the same field as always; only its flag is kept apart, in the file's [exact] section.
+## The keys: these, and the volume buses' names (VOLUME_BUSES).
+const EXACT_VIGNETTE := &"damage_vignette"
+const EXACT_BRIGHTNESS := &"brightness"
+const EXACT_MAX_FPS := &"max_fps"
+const EXACT_BACKGROUND_FPS := &"background_fps"
+const EXACT_KEYS: Array[StringName] = [EXACT_BRIGHTNESS, EXACT_MAX_FPS, EXACT_BACKGROUND_FPS,
+	EXACT_VIGNETTE, &"Master", &"Music", &"SFX"]
+## An exact frame cap: any whole number in this range, or 0 (no cap).
+const EXACT_MAX_FPS_MIN := 10
+const EXACT_MAX_FPS_MAX := 500
+## An exact background cap: any whole number up to this, or 0 (as usual).
+const EXACT_BACKGROUND_FPS_MAX := 240
+## Exact shares (the vignette, brightness, volumes) are kept to a thousandth: 0.1%.
+const EXACT_SHARE_SCALE := 1000.0
+## The keys set exactly (key -> true).
+var _exact := {}
+
 ## Gamma over the whole picture: above 1 lifts the mid tones, below 1 darkens
 ## them; black and white stay. Drawn by DisplayOverlay.
 const BRIGHTNESS_MIN := 0.5
@@ -65,11 +90,21 @@ const BRIGHTNESS_STEP := 0.05
 var brightness := 1.0
 ## Frames per second in the top right corner (DisplayOverlay).
 var show_fps := false
+## How strongly the camera shakes (a blow on the ground, a heavy step, the Rejection's
+## tear): 0..1 in steps of CAMERA_SHAKE_STEP, 0 is still. Every shake's reach is
+## multiplied by it (camera_shake_scale()).
+const CAMERA_SHAKE_STEP := 0.1
+var camera_shake := 1.0
+## Bright flashes are dimmed: full-screen flashes and the picture tearing in the Void, the
+## Rejection's flash, the mutation's flare at the screen's edges, the light bursting from
+## the One. They keep FLASH_DIM of their strength (flash_scale()).
+const FLASH_DIM := 0.3
+var reduce_flashes := false
 
 ## In-game panel with the seed, world stats and controls. Hidden by default.
 var show_info_panel := false
 ## Red vignette when the player is hurt: its strength 0..1 (0 is off), set
-## in steps of VIGNETTE_STEP.
+## in steps of VIGNETTE_STEP (or exactly: EXACT_VIGNETTE).
 const VIGNETTE_STEP := 0.1
 ## Older settings files kept a level (index into these) instead.
 const LEGACY_VIGNETTE_LEVELS: Array[float] = [0.0, 0.4, 0.7, 1.0]
@@ -86,12 +121,14 @@ const VOLUME_BUSES: Array[StringName] = [&"Master", &"Music", &"SFX"]
 var volumes := {&"Master": 1.0, &"Music": 1.0, &"SFX": 1.0}
 ## Music fades out while the game window is not focused and back in when it is.
 var mute_music_in_background := false
-## Seconds for the music to fade out / back in.
+## All of the game's sound (the Master bus) does so.
+var mute_in_background := false
+## Seconds for a bus to fade out / back in.
 const MUSIC_FADE_OUT := 0.4
 const MUSIC_FADE_IN := 0.8
-## The Music bus is played at volumes[&"Music"] times this (0..1).
-var _music_gain := 1.0
-var _music_tween: Tween
+## A bus is played at its volume times its gain here (0..1): the background fades.
+var _gains := {&"Master": 1.0, &"Music": 1.0}
+var _gain_tweens := {}
 
 ## The window's focus is followed through the engine's notifications and, in
 ## case a window manager drops one (some Linux WMs do), also polled this often.
@@ -103,6 +140,19 @@ var _had_focus := false
 
 ## The run pauses (the pause menu opens) when the window loses focus.
 var pause_on_focus_loss := true
+## How the run key (input action "toggle_run") works: TOGGLE — a press starts or stops
+## running; HOLD — the player runs while it is held. Either way running needs movement,
+## and an attack stops it until the key is pressed again (NelvarPlayer).
+enum RunMode { TOGGLE, HOLD }
+const RUN_MODE_NAMES: Array[String] = ["Переключать", "Удерживать"]
+var run_mode := RunMode.TOGGLE
+## The pause menu's «В главное меню» and «Выйти из игры» ask once more before the run is
+## lost; off: they go at once.
+var confirm_run_exit := true
+## The console offers every command in a standard run too, without `/modified` first: the
+## first command closed to a standard run makes it modified as it runs (NelvarCommandTree.
+## auto_unlock), and the console says so. Off: such commands wait for `/modified`.
+var console_without_modified := false
 ## The VSync mode last set on the window (-1: none yet).
 var _applied_vsync := -1
 ## When a slider's setting is to be written (Time.get_ticks_msec; -1: nothing waits).
@@ -120,10 +170,14 @@ func _ready() -> void:
 		push_warning("Настройки %s не прочитаны (%s): до первого сохранения — по умолчанию." % [
 			path, error_string(loaded)])
 	if loaded == OK:
+		for key in EXACT_KEYS:
+			if _flag(config, "exact", String(key).to_lower(), false):
+				_exact[key] = true
 		show_info_panel = _flag(config, "hud", "show_info_panel", show_info_panel)
 		wanderer = _load_wanderer(config)
 		if config.has_section_key("hud", "damage_vignette"):
-			damage_vignette = _snap_vignette(_number(config, "hud", "damage_vignette", damage_vignette))
+			damage_vignette = _fit(EXACT_VIGNETTE,
+				_number(config, "hud", "damage_vignette", damage_vignette), is_exact(EXACT_VIGNETTE))
 		elif config.has_section_key("hud", "damage_vignette_level"):
 			var level := _number(config, "hud", "damage_vignette_level", -1.0)
 			if level >= 0.0:
@@ -132,19 +186,32 @@ func _ready() -> void:
 		damage_vignette_directional = _flag(config, "hud", "damage_vignette_directional",
 			damage_vignette_directional)
 		for bus in VOLUME_BUSES:
-			volumes[bus] = clampf(_number(config, "audio", String(bus).to_lower(), volumes[bus]),
-				0.0, 1.0)
+			volumes[bus] = _fit(bus, _number(config, "audio", String(bus).to_lower(), volumes[bus]),
+				is_exact(bus))
 		mute_music_in_background = _flag(config, "audio", "mute_music_in_background",
 			mute_music_in_background)
+		mute_in_background = _flag(config, "audio", "mute_in_background", mute_in_background)
 		pause_on_focus_loss = _flag(config, "game", "pause_on_focus_loss", pause_on_focus_loss)
-		max_fps = _snap_max_fps(int(_number(config, "display", "max_fps", max_fps)))
+		run_mode = clampi(int(_number(config, "game", "run_mode", run_mode)),
+			0, RunMode.size() - 1) as RunMode
+		confirm_run_exit = _flag(config, "game", "confirm_run_exit", confirm_run_exit)
+		console_without_modified = _flag(config, "game", "console_without_modified",
+			console_without_modified)
+		max_fps = int(_fit(EXACT_MAX_FPS, _number(config, "display", "max_fps", max_fps),
+			is_exact(EXACT_MAX_FPS)))
 		vsync = _flag(config, "display", "vsync", vsync)
 		window_mode = clampi(int(_number(config, "display", "window_mode", window_mode)),
 			0, WindowMode.size() - 1) as WindowMode
 		var background := int(_number(config, "display", "background_fps", background_fps))
-		background_fps = background if background in BACKGROUND_FPS else background_fps
-		brightness = _snap_brightness(_number(config, "display", "brightness", brightness))
+		if is_exact(EXACT_BACKGROUND_FPS):
+			background_fps = int(_fit(EXACT_BACKGROUND_FPS, background, true))
+		elif background in BACKGROUND_FPS:
+			background_fps = background
+		brightness = _fit(EXACT_BRIGHTNESS, _number(config, "display", "brightness", brightness),
+			is_exact(EXACT_BRIGHTNESS))
 		show_fps = _flag(config, "display", "show_fps", show_fps)
+		camera_shake = _snap_shake(_number(config, "display", "camera_shake", camera_shake))
+		reduce_flashes = _flag(config, "display", "reduce_flashes", reduce_flashes)
 	if window_mode != WindowMode.WINDOWED:
 		_last_full_screen = window_mode
 	for bus in VOLUME_BUSES:
@@ -196,7 +263,7 @@ func _set_focused(focused: bool) -> void:
 		return
 	_focused = focused
 	_apply_display()
-	_fade_music()
+	_fade_background()
 	window_focus_changed.emit(focused)
 
 
@@ -208,30 +275,72 @@ func set_pause_on_focus_loss(enabled: bool) -> void:
 	game_changed.emit()
 
 
+func set_run_mode(mode: RunMode) -> void:
+	if mode == run_mode:
+		return
+	run_mode = mode
+	_save()
+	game_changed.emit()
+
+
+func set_confirm_run_exit(enabled: bool) -> void:
+	if enabled == confirm_run_exit:
+		return
+	confirm_run_exit = enabled
+	_save()
+	game_changed.emit()
+
+
+func set_console_without_modified(enabled: bool) -> void:
+	if enabled == console_without_modified:
+		return
+	console_without_modified = enabled
+	_save()
+	game_changed.emit()
+
+
 func set_mute_music_in_background(enabled: bool) -> void:
 	if enabled == mute_music_in_background:
 		return
 	mute_music_in_background = enabled
-	_fade_music()
+	_fade_background()
 	_save()
 	audio_changed.emit()
 
 
-func _fade_music() -> void:
-	var target := 0.0 if mute_music_in_background and not _focused else 1.0
-	if _music_tween != null:
-		_music_tween.kill()
-	if is_equal_approx(target, _music_gain):
+func set_mute_in_background(enabled: bool) -> void:
+	if enabled == mute_in_background:
 		return
-	var time := MUSIC_FADE_OUT if target < _music_gain else MUSIC_FADE_IN
-	_music_tween = create_tween().set_ignore_time_scale(true)
-	_music_tween.tween_method(_set_music_gain, _music_gain, target,
-		time * absf(target - _music_gain))
+	mute_in_background = enabled
+	_fade_background()
+	_save()
+	audio_changed.emit()
 
 
-func _set_music_gain(gain: float) -> void:
-	_music_gain = gain
-	_apply_volume(&"Music")
+## Fades the music (mute_music_in_background) and all the sound (mute_in_background)
+## out while the window is not focused, and back in when it is.
+func _fade_background() -> void:
+	_fade_bus(&"Music", mute_music_in_background)
+	_fade_bus(&"Master", mute_in_background)
+
+
+func _fade_bus(bus: StringName, mute_in_background_now: bool) -> void:
+	var target := 0.0 if mute_in_background_now and not _focused else 1.0
+	var tween: Tween = _gain_tweens.get(bus)
+	if tween != null:
+		tween.kill()
+	var gain: float = _gains[bus]
+	if is_equal_approx(target, gain):
+		return
+	var time := MUSIC_FADE_OUT if target < gain else MUSIC_FADE_IN
+	tween = create_tween().set_ignore_time_scale(true)
+	tween.tween_method(_set_gain.bind(bus), gain, target, time * absf(target - gain))
+	_gain_tweens[bus] = tween
+
+
+func _set_gain(gain: float, bus: StringName) -> void:
+	_gains[bus] = gain
+	_apply_volume(bus)
 
 
 func _input(event: InputEvent) -> void:
@@ -254,11 +363,13 @@ func set_show_info_panel(shown: bool) -> void:
 ## `fps` 0 is no cap; anything else is kept within MAX_FPS_MIN..MAX_FPS_MAX.
 func set_max_fps(fps: int) -> void:
 	fps = _snap_max_fps(fps)
-	if fps == max_fps:
+	var dropped := _exact.erase(EXACT_MAX_FPS)
+	if fps == max_fps and not dropped:
 		return
 	max_fps = fps
 	_apply_display()
 	_save_soon()
+	_emit_dropped(EXACT_MAX_FPS, dropped)
 	display_changed.emit()
 
 
@@ -296,20 +407,26 @@ func toggle_full_screen() -> void:
 
 
 func set_background_fps(fps: int) -> void:
-	if fps == background_fps or fps not in BACKGROUND_FPS:
+	if fps not in BACKGROUND_FPS:
+		return
+	var dropped := _exact.erase(EXACT_BACKGROUND_FPS)
+	if fps == background_fps and not dropped:
 		return
 	background_fps = fps
 	_apply_display()
 	_save()
+	_emit_dropped(EXACT_BACKGROUND_FPS, dropped)
 	display_changed.emit()
 
 
 func set_brightness(value: float) -> void:
 	value = _snap_brightness(value)
-	if is_equal_approx(value, brightness):
+	var dropped := _exact.erase(EXACT_BRIGHTNESS)
+	if is_equal_approx(value, brightness) and not dropped:
 		return
 	brightness = value
 	_save_soon()
+	_emit_dropped(EXACT_BRIGHTNESS, dropped)
 	display_changed.emit()
 
 
@@ -319,6 +436,54 @@ func set_show_fps(shown: bool) -> void:
 	show_fps = shown
 	_save()
 	display_changed.emit()
+
+
+func set_camera_shake(strength: float) -> void:
+	strength = _snap_shake(strength)
+	if is_equal_approx(strength, camera_shake):
+		return
+	camera_shake = strength
+	_save_soon()
+	display_changed.emit()
+
+
+## The autoload, looked up; null before it exists. Scripts the tests compile before the
+## autoloads exist (the player, the effects) cannot name GameSettings: they preload this
+## script and use the static functions below.
+static func instance() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(^"GameSettings") if tree != null else null
+
+
+## What a camera shake's reach is multiplied by: camera_shake (1 without the autoload).
+static func camera_shake_scale() -> float:
+	var settings := instance()
+	return settings.camera_shake if settings != null else 1.0
+
+
+## Whole steps, divided rather than multiplied back so 0.7 is saved as 0.7.
+static func _snap_shake(strength: float) -> float:
+	return clampf(roundf(strength / CAMERA_SHAKE_STEP) / roundf(1.0 / CAMERA_SHAKE_STEP), 0.0, 1.0)
+
+
+func set_reduce_flashes(enabled: bool) -> void:
+	if enabled == reduce_flashes:
+		return
+	reduce_flashes = enabled
+	_save()
+	display_changed.emit()
+
+
+## What a bright flash's strength is multiplied by: FLASH_DIM with reduce_flashes, else 1.
+static func flash_scale() -> float:
+	var settings := instance()
+	return FLASH_DIM if settings != null and settings.reduce_flashes else 1.0
+
+
+## The run key is held to run (run_mode HOLD), not pressed to switch.
+static func is_run_held() -> bool:
+	var settings := instance()
+	return settings != null and settings.run_mode == RunMode.HOLD
 
 
 ## Whole steps, divided rather than multiplied back so 1.15 is saved as 1.15.
@@ -390,7 +555,8 @@ func set_wanderer(id: StringName) -> void:
 	if id == wanderer or not NelvarWanderers.has(id):
 		return
 	wanderer = id
-	_save()
+	# Walking the Wanderer slots chooses each one: written once the choice rests.
+	_save_soon()
 	wanderer_changed.emit(id)
 
 
@@ -404,10 +570,12 @@ static func _load_wanderer(config: ConfigFile) -> StringName:
 
 func set_damage_vignette(strength: float) -> void:
 	strength = _snap_vignette(strength)
-	if is_equal_approx(strength, damage_vignette):
+	var dropped := _exact.erase(EXACT_VIGNETTE)
+	if is_equal_approx(strength, damage_vignette) and not dropped:
 		return
 	damage_vignette = strength
 	_save_soon()
+	_emit_dropped(EXACT_VIGNETTE, dropped)
 	damage_vignette_changed.emit()
 
 
@@ -428,15 +596,154 @@ func volume(bus: StringName) -> float:
 	return volumes.get(bus, 1.0)
 
 
-## `value` 0..1 as on the slider.
+## `value` 0..1 as on the slider (whole percents).
 func set_volume(bus: StringName, value: float) -> void:
-	value = clampf(value, 0.0, 1.0)
-	if not volumes.has(bus) or is_equal_approx(value, volumes[bus]):
+	if not volumes.has(bus):
+		return
+	value = _fit(bus, value, false)
+	var dropped := _exact.erase(bus)
+	if is_equal_approx(value, volumes[bus]) and not dropped:
 		return
 	volumes[bus] = value
 	_apply_volume(bus)
 	_save_soon()
+	_emit_dropped(bus, dropped)
 	volume_changed.emit(bus, value)
+
+
+# --- Exact settings ------------------------------------------------------------
+
+## Whether setting `key` (EXACT_KEYS) is set exactly, past its ordinary step.
+func is_exact(key: StringName) -> bool:
+	return _exact.has(key)
+
+
+## The value of setting `key` (EXACT_KEYS) now, exact or not: a share for the vignette,
+## brightness and volumes, frames per second for the caps (0: no cap / as usual).
+func exact_value(key: StringName) -> float:
+	match key:
+		EXACT_VIGNETTE:
+			return damage_vignette
+		EXACT_BRIGHTNESS:
+			return brightness
+		EXACT_MAX_FPS:
+			return max_fps
+		EXACT_BACKGROUND_FPS:
+			return background_fps
+	return volume(key)
+
+
+## Sets setting `key` exactly: no step, only its exact range (_fit()). It stays exact
+## until it is set the ordinary way again.
+func set_exact_value(key: StringName, value: float) -> void:
+	if key not in EXACT_KEYS:
+		return
+	var was_exact := is_exact(key)
+	_exact[key] = true
+	value = _fit(key, value, true)
+	var same := is_equal_approx(value, exact_value(key))
+	if same and was_exact:
+		return
+	if not same:
+		_store(key, value)
+	_save_soon()
+	if not was_exact:
+		exact_changed.emit(key)
+	if not same:
+		_emit_value_changed(key)
+
+
+## Turns setting `key` exact (keeping its value) or ordinary: then its value snaps to the
+## ordinary row's nearest step.
+func set_exact(key: StringName, exact: bool) -> void:
+	if key not in EXACT_KEYS or exact == is_exact(key):
+		return
+	if exact:
+		_exact[key] = true
+		_save()
+		exact_changed.emit(key)
+		return
+	_exact.erase(key)
+	var value := _fit(key, exact_value(key), false)
+	var same := is_equal_approx(value, exact_value(key))
+	if not same:
+		_store(key, value)
+	_save()
+	exact_changed.emit(key)
+	if not same:
+		_emit_value_changed(key)
+
+
+## `value` made fit for setting `key`: exact — only kept in its exact range (shares to
+## a thousandth, frame caps to whole frames); ordinary — snapped to its ordinary step.
+func _fit(key: StringName, value: float, exact: bool) -> float:
+	match key:
+		EXACT_VIGNETTE:
+			return _exact_share(value, 0.0, 1.0) if exact else _snap_vignette(value)
+		EXACT_BRIGHTNESS:
+			return _exact_share(value, BRIGHTNESS_MIN, BRIGHTNESS_MAX) if exact \
+				else _snap_brightness(value)
+		EXACT_MAX_FPS:
+			var fps := roundi(value)
+			if not exact:
+				return _snap_max_fps(fps)
+			return 0 if fps <= 0 else clampi(fps, EXACT_MAX_FPS_MIN, EXACT_MAX_FPS_MAX)
+		EXACT_BACKGROUND_FPS:
+			var fps := roundi(value)
+			return clampi(fps, 0, EXACT_BACKGROUND_FPS_MAX) if exact else _nearest_background_fps(fps)
+	# A volume: the ordinary slider's step is 1%.
+	if exact:
+		return _exact_share(value, 0.0, 1.0)
+	return clampf(roundf(value * 100.0) / 100.0, 0.0, 1.0)
+
+
+## Divided rather than multiplied back, so 0.375 is saved as 0.375.
+static func _exact_share(value: float, low: float, high: float) -> float:
+	return clampf(roundf(value * EXACT_SHARE_SCALE) / EXACT_SHARE_SCALE, low, high)
+
+
+## The ordinary choice nearest to an exact background cap; 0 (as usual) stays.
+static func _nearest_background_fps(fps: int) -> int:
+	if fps <= 0:
+		return 0
+	var nearest := 0
+	for choice in BACKGROUND_FPS:
+		if choice > 0 and (nearest == 0 or absi(choice - fps) < absi(nearest - fps)):
+			nearest = choice
+	return nearest
+
+
+func _store(key: StringName, value: float) -> void:
+	match key:
+		EXACT_VIGNETTE:
+			damage_vignette = value
+		EXACT_BRIGHTNESS:
+			brightness = value
+		EXACT_MAX_FPS:
+			max_fps = int(value)
+			_apply_display()
+		EXACT_BACKGROUND_FPS:
+			background_fps = int(value)
+			_apply_display()
+		_:
+			volumes[key] = value
+			_apply_volume(key)
+
+
+func _emit_value_changed(key: StringName) -> void:
+	match key:
+		EXACT_VIGNETTE:
+			damage_vignette_changed.emit()
+		EXACT_BRIGHTNESS, EXACT_MAX_FPS, EXACT_BACKGROUND_FPS:
+			display_changed.emit()
+		_:
+			volume_changed.emit(key, volumes[key])
+
+
+## An ordinary setter took setting `key` back from the exact one.
+func _emit_dropped(key: StringName, dropped: bool) -> void:
+	if dropped:
+		exact_changed.emit(key)
 
 
 # The slider is squared on the way to loudness, so its middle sounds like
@@ -446,9 +753,7 @@ func _apply_volume(bus: StringName) -> void:
 	if index < 0:
 		push_warning("Нет аудиошины %s." % bus)
 		return
-	var value: float = volumes[bus]
-	if bus == &"Music":
-		value *= _music_gain
+	var value: float = volumes[bus] * _gains.get(bus, 1.0)
 	AudioServer.set_bus_mute(index, value <= 0.0)
 	AudioServer.set_bus_volume_db(index, linear_to_db(value * value) if value > 0.0 else -80.0)
 
@@ -491,13 +796,24 @@ func _save() -> void:
 	for bus in VOLUME_BUSES:
 		config.set_value("audio", String(bus).to_lower(), volumes[bus])
 	config.set_value("audio", "mute_music_in_background", mute_music_in_background)
+	config.set_value("audio", "mute_in_background", mute_in_background)
 	config.set_value("game", "pause_on_focus_loss", pause_on_focus_loss)
+	config.set_value("game", "run_mode", run_mode)
+	config.set_value("game", "confirm_run_exit", confirm_run_exit)
+	config.set_value("game", "console_without_modified", console_without_modified)
 	config.set_value("display", "max_fps", max_fps)
 	config.set_value("display", "vsync", vsync)
 	config.set_value("display", "window_mode", window_mode)
 	config.set_value("display", "background_fps", background_fps)
 	config.set_value("display", "brightness", brightness)
 	config.set_value("display", "show_fps", show_fps)
+	config.set_value("display", "camera_shake", camera_shake)
+	config.set_value("display", "reduce_flashes", reduce_flashes)
+	if config.has_section("exact"):
+		config.erase_section("exact")
+	for key in EXACT_KEYS:
+		if is_exact(key):
+			config.set_value("exact", String(key).to_lower(), true)
 	var error := config.save(path)
 	if error != OK:
 		push_warning("Не удалось сохранить настройки: %s" % error_string(error))

@@ -1,15 +1,15 @@
 shader_type canvas_item;
 render_mode unshaded;
 
-// The intolerance meter (intolerance_bar.gd): an upright capsule in a white frame, a dark
-// glass inside, and behind the glass the Void rising from below — slow violet matter
-// drifting upwards, sparks of cold light, a bright surface that ripples.
+// The intolerance meter (intolerance_bar.gd): a lying bar in a white frame, square corners,
+// a dark glass inside, and behind the glass the Void pouring in from the left — slow violet
+// matter drifting along, sparks of cold light, a bright leading edge that ripples.
 //
 // Drawn in art pixels (one art pixel = `art_pixel` screen pixels) on a rect `cells` art
-// pixels big: the capsule in its middle, `margin` art pixels round it for its dark edge
+// pixels big: the bar in its middle, `margin` art pixels round it for its dark edge
 // and the glow of a reality that tears (`rupture` 0..1).
 
-uniform vec2 cells = vec2(15.0, 62.0);
+uniform vec2 cells = vec2(109.0, 15.0);
 uniform float margin = 3.0;
 // Filled share, 0..1.
 uniform float level = 0.0;
@@ -42,22 +42,20 @@ vec3 void_ramp(float t, vec2 cell) {
 	return VOID[min(i, 4)];
 }
 
-// Signed distance (in art pixels) from the capsule's outline, at a pixel's centre.
-float capsule(vec2 p) {
-	vec2 center = cells * 0.5;
-	vec2 half_size = cells * 0.5 - margin;
-	float radius = half_size.x;
-	vec2 q = abs(p - center) - (half_size - radius);
-	return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
+// Distance (in art pixels, by the larger axis) from the bar's outline at a pixel's
+// centre: a plain rectangle, square corners, so its frame, edge and glow stay square too.
+float column(vec2 p) {
+	vec2 q = abs(p - cells * 0.5) - (cells * 0.5 - margin);
+	return max(q.x, q.y);
 }
 
 void fragment() {
 	vec2 cell = floor(UV * cells);
 	vec2 p = cell + 0.5;
-	float d = capsule(p);
+	float d = column(p);
 	vec4 color = vec4(0.0);
 	if (d > 1.0) {
-		// The glow of a tearing reality round the capsule, dithered out.
+		// The glow of a tearing reality round the bar, dithered out.
 		if (rupture > 0.0) {
 			float glow = (1.0 - (d - 1.0) / (margin - 0.5)) * (0.35 + 0.65 * beat) * min(1.0, rupture * 4.0);
 			if (glow * 16.0 > bayer(cell) + 0.5) {
@@ -75,34 +73,34 @@ void fragment() {
 		}
 		color = vec4(frame, 1.0);
 	} else {
-		// Inside: rows counted from the bottom of the glass.
-		float bottom = cells.y - margin - 2.0;
-		float rows = cells.y - margin * 2.0 - 2.0;
-		float row = bottom - cell.y;
-		float filled = floor(level * rows + 0.5);
-		// The surface ripples by a pixel, column by column.
-		float ripple = step(0.62, value_noise(vec2(cell.x * 0.9, time * 1.7)));
-		float top = filled - (filled > 0.0 && filled < rows ? ripple : 0.0);
-		if (row < top) {
-			// The Void, drifting upwards; a little brighter towards the surface.
-			vec2 drift = vec2(cell.x * 0.33 + sin(time * 0.4 + cell.y * 0.21) * 0.6, cell.y * 0.27 + time * 0.55);
+		// Inside: columns counted from the left of the glass.
+		float first = margin + 1.0;
+		float columns = cells.x - margin * 2.0 - 2.0;
+		float col = cell.x - first;
+		float filled = floor(level * columns + 0.5);
+		// The leading edge ripples by a pixel, row by row.
+		float ripple = step(0.62, value_noise(vec2(cell.y * 0.9, time * 1.7)));
+		float end = filled - (filled > 0.0 && filled < columns ? ripple : 0.0);
+		if (col < end) {
+			// The Void, drifting along; a little brighter towards its edge.
+			vec2 drift = vec2(cell.x * 0.27 - time * 0.55, cell.y * 0.33 + sin(time * 0.4 + cell.x * 0.21) * 0.6);
 			float matter = fbm(drift);
-			float depth = clamp(row / max(top, 1.0), 0.0, 1.0);
+			float depth = clamp(col / max(end, 1.0), 0.0, 1.0);
 			float shade = matter * 0.85 + depth * 0.25 + rupture * beat * 0.25 - 0.08;
 			vec3 c = void_ramp(shade, cell);
-			// Sparks of cold light, rising and blinking.
-			float spark = hash12(vec2(cell.x, floor(cell.y + time * 2.2)) + 3.1);
+			// Sparks of cold light, drifting and blinking.
+			float spark = hash12(vec2(floor(cell.x - time * 2.2), cell.y) + 3.1);
 			if (spark > 0.975) {
 				c = mix(c, SURFACE, 0.75);
 			}
-			if (row >= top - 1.0) {
+			if (col >= end - 1.0) {
 				c = SURFACE;
 			}
 			color = vec4(c, 1.0);
 		} else {
 			color = BACK;
-			// The glass catches a faint line of light down its left side.
-			if (cell.x == margin + 1.0 && mod(cell.y, 5.0) < 3.0) {
+			// The glass catches a faint dashed line of light along its top.
+			if (cell.y == first && mod(cell.x, 5.0) < 3.0) {
 				color.rgb += vec3(0.05, 0.04, 0.08);
 			}
 		}

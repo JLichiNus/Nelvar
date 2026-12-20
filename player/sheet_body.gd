@@ -44,6 +44,7 @@ var _attack_rate := 1.0
 var _dead := false
 var _flash_tween: Tween
 var _material: ShaderMaterial
+var _hide_shadow := false
 ## The lean in the body's own frame (x — ahead, y — to its right): zero upright, length 1 —
 ## leaning as in move; only for a body with a `tilt` sheet.
 var _lean := Vector2.ZERO
@@ -115,8 +116,17 @@ func _ready() -> void:
 	sprite.animation_finished.connect(_on_animation_finished)
 	_material = ShaderMaterial.new()
 	_material.shader = FLASH_SHADER
+	_material.set_shader_parameter(&"hide_shadow", _hide_shadow)
 	sprite.material = _material
 	_play(&"idle")
+
+
+## The ground shadow baked into the sheets (if any) is not drawn: for a body standing on a
+## shadow of its own (the Wanderer choice in the menu).
+func hide_baked_shadow() -> void:
+	_hide_shadow = true
+	if _material != null:
+		_material.set_shader_parameter(&"hide_shadow", true)
 
 
 func animate(direction: Vector2, aim_direction: Vector2, _airborne: bool, _running: bool) -> void:

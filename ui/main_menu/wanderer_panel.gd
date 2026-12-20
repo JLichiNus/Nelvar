@@ -7,7 +7,7 @@ extends NelvarMorphPanel
 ##
 ## Left, one slot per reality in the menu's order — a reality with no Wanderer yet is an
 ## empty dim frame. In the middle the chosen Wanderer itself, turning to the cursor. Right,
-## its card: the name in its reality's lettering over the style of play in a line or two,
+## its card: the name in its own colour over the style of play in a line or two,
 ## health, armour and speed in numbers (read from the Wanderer's scene, never written
 ## twice), its passive (if it has one) set apart from its four abilities — pointed at or
 ## focused, an ability's description shows in the hint frame.
@@ -17,32 +17,30 @@ extends NelvarMorphPanel
 signal wanderer_shown(id: StringName, reality: NelvarMenuElement, origin: Vector2)
 signal start_requested(id: StringName)
 
-## The realities of the menu, in order: one slot each.
+## The realities of the menu, one slot each, in the order of the menu's buttons
+## (main_menu.tscn: «Играть», «Настройки», «Об игре», «Выход»).
 const REALITIES: Array[NelvarMenuElement] = [
 	preload("res://core/realities/air.tres"),
+	preload("res://core/realities/ice.tres"),
 	preload("res://core/realities/earth.tres"),
 	preload("res://core/realities/fire.tres"),
-	preload("res://core/realities/ice.tres"),
 ]
 const STAT_NAMES: Array[String] = ["Здоровье", "Броня", "Скорость"]
 ## The style of play always has room for this many lines, its text up by the name: the
 ## card does not jump from one Wanderer to another.
-const STYLE_LINES := 3
-const STAT_FONT_SIZE := 22
+const STYLE_LINES := 4
+const STAT_FONT_SIZE := NelvarUiStyle.SMALL
 const STAT_NAME_WIDTH := 150.0
-const STAT_NAME_COLOR := Color(0.62, 0.58, 0.54)
+const STAT_NAME_COLOR := NelvarUiStyle.DIM
 ## Between the passive and the abilities.
 const PASSIVE_GAP := 9.0
-const SLOT_FONT_SIZE := 33
+const SLOT_FONT_SIZE := NelvarUiStyle.BIG
 ## Slot text inset and its slide when chosen, as on the menu's buttons.
-const TEXT_INSET := 24.0
-const TEXT_SLIDE := 3.0
-const IDLE_TEXT := Color(0.78, 0.78, 0.78)
 const EMPTY_SLOT_ALPHA := 0.35
-## The Wanderer stands this many times larger than in the game (whole numbers keep the
-## pixels square), its feet this far down the stage.
+## Every Wanderer stands this many times larger than in the game, the same for all (whole
+## numbers keep the pixels square), its feet this far down the stage.
 const PREVIEW_SCALE := 3.0
-const FEET := 0.8
+const FEET := 0.9
 ## The shadow under the Wanderer, in its own texels.
 const SHADOW_RADIUS := Vector2(11.0, 3.0)
 const SHADOW_COLOR := Color(0.0, 0.0, 0.0, 0.35)
@@ -52,8 +50,8 @@ var chosen := StringName()
 
 ## Wanderer id -> its slot.
 var _slots: Dictionary = {}
-## Slot -> the label drawing its name (a label of its own, so a reality's text material
-## does not touch the frame).
+## Slot -> the label drawing its name (a label of its own, so the text can slide one art
+## pixel without moving the frame).
 var _slot_labels: Dictionary = {}
 ## Per reality: the slot's frame when chosen, as the menu's highlighted buttons.
 var _chosen_styles: Dictionary = {}
@@ -85,12 +83,9 @@ var _focused_ability: NelvarAbilitySlot
 func _ready() -> void:
 	super()
 	_idle_style = start_button.get_theme_stylebox("normal")
-	var base_chosen := start_button.get_theme_stylebox("hover") as StyleBoxTexture
 	var group := ButtonGroup.new()
 	for reality in REALITIES:
-		var style := base_chosen.duplicate() as StyleBoxTexture
-		style.modulate_color = reality.accent
-		_chosen_styles[reality] = style
+		_chosen_styles[reality] = NelvarUiStyle.lit_plate(start_button, reality.accent)
 		var slot := _make_slot(reality, group)
 		slots.add_child(slot)
 		# In the tree now: its label's font is resolved and can be measured.
@@ -165,11 +160,11 @@ func reset_view() -> void:
 ## footer follow one after another.
 func set_reveal(amount: float) -> void:
 	super(amount)
-	slots.modulate.a = _reveal_phase(amount, 0.2, 0.65)
+	slots.modulate.a = NelvarUiStyle.phase(amount, 0.2, 0.65)
 	divider.modulate.a = slots.modulate.a
-	stage.modulate.a = _reveal_phase(amount, 0.3, 0.8)
+	stage.modulate.a = NelvarUiStyle.phase(amount, 0.3, 0.8)
 	card.modulate.a = stage.modulate.a
-	footer.modulate.a = _reveal_phase(amount, 0.45, 1.0)
+	footer.modulate.a = NelvarUiStyle.phase(amount, 0.45, 1.0)
 
 
 # --- Slots -------------------------------------------------------------------
@@ -181,27 +176,18 @@ func _make_slot(reality: NelvarMenuElement, group: ButtonGroup) -> Button:
 	slot.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	slot.add_theme_font_size_override("font_size", SLOT_FONT_SIZE)
 	var id := NelvarWanderers.of_reality(reality.id)
-	var label := Label.new()
-	label.add_theme_font_override("font", reality.font)
-	label.add_theme_font_size_override("font_size", SLOT_FONT_SIZE)
-	label.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.material = reality.text_material
-	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	label.offset_left = TEXT_INSET
-	slot.add_child(label)
+	if not id.is_empty():
+		slot.text = NelvarWanderers.display_name(id)
+	var label := NelvarUiStyle.make_button_label(slot, reality.font, SLOT_FONT_SIZE)
 	_slot_labels[slot] = label
 	if id.is_empty():
 		# No Wanderer of this reality yet: an empty frame, out of reach.
-		label.text = ""
 		slot.disabled = true
 		slot.focus_mode = Control.FOCUS_NONE
 		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot.self_modulate.a = EMPTY_SLOT_ALPHA
 		slot.add_theme_stylebox_override("disabled", _idle_style)
 		return slot
-	label.text = NelvarWanderers.display_name(id)
 	slot.set_meta(&"reality", reality)
 	_slots[id] = slot
 	# Moving through the slots with the keyboard chooses each, as settings tabs open.
@@ -213,11 +199,10 @@ func _make_slot(reality: NelvarMenuElement, group: ButtonGroup) -> Button:
 	return slot
 
 
-## As tall as its text plus the frame's padding, empty slots too (as the menu's buttons).
+## As tall as a line of the theme's font plus the frame's padding, empty slots too and
+## whatever font the slot's name is in (as the menu's buttons): all the slots are the same height.
 func _fit_slot(slot: Button) -> void:
-	var label: Label = _slot_labels[slot]
-	var line := label.get_theme_font("font").get_height(label.get_theme_font_size("font_size"))
-	slot.custom_minimum_size.y = ceilf(line) + _idle_style.get_minimum_size().y
+	NelvarUiStyle.fit_button_height(slot, SLOT_FONT_SIZE)
 
 
 func _light_slot(slot: Button, lit: bool) -> void:
@@ -226,9 +211,7 @@ func _light_slot(slot: Button, lit: bool) -> void:
 	for state in [&"normal", &"hover", &"pressed", &"hover_pressed"]:
 		slot.add_theme_stylebox_override(state, look)
 	slot.set_pressed_no_signal(lit)
-	var label: Label = _slot_labels[slot]
-	label.add_theme_color_override("font_color", Color.WHITE if lit else IDLE_TEXT)
-	label.offset_left = TEXT_INSET + (TEXT_SLIDE if lit else 0.0)
+	NelvarUiStyle.light_label(_slot_labels[slot], lit)
 
 
 # --- Card --------------------------------------------------------------------
@@ -253,7 +236,7 @@ func _make_stat_row(title: String) -> HBoxContainer:
 ## A thin upright line between the passive and the abilities, level with the squares.
 func _make_passive_rule() -> ColorRect:
 	var bar := ColorRect.new()
-	bar.color = Color(0.62, 0.58, 0.54, 0.35)
+	bar.color = Color(NelvarUiStyle.DIM, 0.35)
 	bar.custom_minimum_size = Vector2(3.0, NelvarAbilitySlot.SQUARE)
 	bar.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -263,10 +246,15 @@ func _make_passive_rule() -> ColorRect:
 func _show_card(info: NelvarWandererInfo) -> void:
 	var reality := info.reality
 	name_label.text = info.title
-	name_label.add_theme_font_override("font", reality.font)
-	name_label.add_theme_color_override("font_color", Color.WHITE)
+	# In its reality's font, as its slot; that font's colours are baked in, so the
+	# Wanderer's own colour is for the theme's plain font only.
+	if reality.font != null:
+		name_label.add_theme_font_override("font", reality.font)
+		name_label.add_theme_color_override("font_color", Color.WHITE)
+	else:
+		name_label.remove_theme_font_override("font")
+		name_label.add_theme_color_override("font_color", info.color)
 	name_label.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
-	name_label.material = reality.text_material
 	style_label.text = info.style
 	var values := stats_of(info.id)
 	_stat_values[0].text = "%d" % roundi(values.x)
@@ -312,6 +300,9 @@ func _preview(id: StringName) -> NelvarWandererBody:
 		part.visible = part == body
 		pivot.add_child(part)
 	player.free()
+	# The stage draws its own shadow under every Wanderer.
+	if body is NelvarSheetBody:
+		body.hide_baked_shadow()
 	body.visible = false
 	_previews[id] = body
 	return body
@@ -327,15 +318,21 @@ func _place_pivot() -> void:
 	pivot.position = Vector2(stage.size.x / 2.0, stage.size.y * FEET).snappedf(ART_PIXEL)
 
 
+## A pixel ellipse, one image pixel per texel of the Wanderer, its edges on the same
+## grid as the body's sprites (centred, even sizes).
 func _add_shadow() -> void:
-	var points := PackedVector2Array()
-	for i in 16:
-		var angle := TAU * i / 16.0
-		# The bodies are drawn at 3x in their scenes.
-		points.append(Vector2(cos(angle) * SHADOW_RADIUS.x, sin(angle) * SHADOW_RADIUS.y) * 3.0)
-	var shadow := Polygon2D.new()
-	shadow.polygon = points
-	shadow.color = SHADOW_COLOR
+	var size := Vector2i(SHADOW_RADIUS * 2.0)
+	var image := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
+	for y in size.y:
+		for x in size.x:
+			var cell := (Vector2(x, y) + Vector2(0.5, 0.5) - SHADOW_RADIUS) / SHADOW_RADIUS
+			if cell.length_squared() <= 1.0:
+				image.set_pixel(x, y, SHADOW_COLOR)
+	var shadow := Sprite2D.new()
+	shadow.texture = ImageTexture.create_from_image(image)
+	shadow.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	# The bodies are drawn at 3x in their scenes.
+	shadow.scale = Vector2(3.0, 3.0)
 	pivot.add_child(shadow)
 
 
