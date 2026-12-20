@@ -11,7 +11,8 @@ extends Resource
 ## The reality the Wanderer is a version of (GDD §2): the menu turns into it while the
 ## Wanderer is chosen.
 @export var reality: NelvarMenuElement
-## The Wanderer's own colour, close to its body's: its name on the card.
+## The Wanderer's own colour, close to its body's: its name on the card when its
+## reality has no font of its own (a reality's font has its colours baked in).
 ## The reality's accent keeps dressing the rest of the menu.
 @export var color := Color.WHITE
 @export_file("*.tscn") var scene: String

@@ -263,7 +263,14 @@ func _make_passive_rule() -> ColorRect:
 func _show_card(info: NelvarWandererInfo) -> void:
 	var reality := info.reality
 	name_label.text = info.title
-	name_label.add_theme_color_override("font_color", info.color)
+	# In its reality's font, as its slot; that font's colours are baked in, so the
+	# Wanderer's own colour is for the theme's plain font only.
+	if reality.font != null:
+		name_label.add_theme_font_override("font", reality.font)
+		name_label.add_theme_color_override("font_color", Color.WHITE)
+	else:
+		name_label.remove_theme_font_override("font")
+		name_label.add_theme_color_override("font_color", info.color)
 	name_label.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
 	style_label.text = info.style
 	var values := stats_of(info.id)
