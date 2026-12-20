@@ -17,12 +17,13 @@ extends NelvarMorphPanel
 signal wanderer_shown(id: StringName, reality: NelvarMenuElement, origin: Vector2)
 signal start_requested(id: StringName)
 
-## The realities of the menu, in order: one slot each.
+## The realities of the menu, one slot each, in the order of the menu's buttons
+## (main_menu.tscn: «Играть», «Настройки», «Об игре», «Выход»).
 const REALITIES: Array[NelvarMenuElement] = [
 	preload("res://core/realities/air.tres"),
+	preload("res://core/realities/ice.tres"),
 	preload("res://core/realities/earth.tres"),
 	preload("res://core/realities/fire.tres"),
-	preload("res://core/realities/ice.tres"),
 ]
 const STAT_NAMES: Array[String] = ["Здоровье", "Броня", "Скорость"]
 ## The style of play always has room for this many lines, its text up by the name: the
