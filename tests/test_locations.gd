@@ -224,6 +224,7 @@ func _check_wanderer_choice() -> void:
 	_check(ids == [&"chill", &"slash", &"spin", &"slide", &"tomb"],
 		"The card does not show the Frostbound's Стужа and its four abilities: %s" % [ids])
 	await _check_hints_fit(menu, panel)
+	await _check_card_steady(panel)
 	slot.grab_focus()
 	await _until(func() -> bool: return menu._shown.id == &"air")
 	var empty := 0
@@ -354,6 +355,21 @@ func _extends(script: Script, path: String) -> bool:
 			return true
 		script = script.get_base_script()
 	return false
+
+
+## Every Wanderer's style of play fits the lines kept for it and is as tall: the card
+## does not jump from one Wanderer to another.
+func _check_card_steady(panel: NelvarWandererPanel) -> void:
+	var heights := {}
+	for id in NelvarWanderers.ALL:
+		panel.choose(id)
+		await process_frame
+		await process_frame
+		_check(panel.style_label.get_line_count() <= NelvarWandererPanel.STYLE_LINES,
+			"%s's style takes %d lines, more than the card keeps" % [id, panel.style_label.get_line_count()])
+		heights[id] = panel.style_label.size.y
+	_check(heights.values().all(func(h: float) -> bool: return is_equal_approx(h, heights.values()[0])),
+		"The style of play is not as tall for every Wanderer: %s" % [heights])
 
 
 ## Every passive's and ability's hint on the card stays in its frame at the full font,
