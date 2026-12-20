@@ -57,6 +57,7 @@ script = ExtResource("1")
 id = &"frostbound"
 title = "Застывший"
 reality = ExtResource("3")
+color = Color(0.48, 0.76, 1, 1)
 scene = "res://player/frostbound/frostbound.tscn"
 passive = SubResource("Passive_chill")
 style = "Элементаль из парящих кристаллов с клинками вместо рук. Рубит вблизи, замораживает толпу и раскалывает замёрзших."

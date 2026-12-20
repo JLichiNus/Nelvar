@@ -7,7 +7,7 @@ extends NelvarMorphPanel
 ##
 ## Left, one slot per reality in the menu's order — a reality with no Wanderer yet is an
 ## empty dim frame. In the middle the chosen Wanderer itself, turning to the cursor. Right,
-## its card: the name in its reality's colour over the style of play in a line or two,
+## its card: the name in its own colour over the style of play in a line or two,
 ## health, armour and speed in numbers (read from the Wanderer's scene, never written
 ## twice), its passive (if it has one) set apart from its four abilities — pointed at or
 ## focused, an ability's description shows in the hint frame.
@@ -261,7 +261,7 @@ func _make_passive_rule() -> ColorRect:
 func _show_card(info: NelvarWandererInfo) -> void:
 	var reality := info.reality
 	name_label.text = info.title
-	name_label.add_theme_color_override("font_color", reality.accent)
+	name_label.add_theme_color_override("font_color", info.color)
 	name_label.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
 	style_label.text = info.style
 	var values := stats_of(info.id)

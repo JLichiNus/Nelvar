@@ -191,7 +191,8 @@ them. The exports are only the base values.
 ### Wanderers
 
 Every Wanderer one can play (GDD §2) is listed in `core/wanderers.gd` (`NelvarWanderers`);
-what the menu tells of it — name, reality, scene, style, abilities with their keys and
+what the menu tells of it — name, its colour (its name on the card; the
+rest of the menu keeps the reality's accent), reality, scene, style, abilities with their keys and
 descriptions — is its `core/wanderers/<id>.tres` (`NelvarWandererInfo`). Health, armour and
 speed are not written there: the Wanderer choice reads them from the scene. Every map scene is made with the Air Wanderer at `Actors/Player`; the run
 keeps which one it plays (`NelvarRunState.wanderer`), and `NelvarLocation._enter_tree()`

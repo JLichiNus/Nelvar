@@ -57,6 +57,7 @@ script = ExtResource("1")
 id = &"soul_devourer"
 title = "Пожиратель"
 reality = ExtResource("3")
+color = Color(1, 0.62, 0.3, 1)
 scene = "res://player/soul_devourer/soul_devourer.tscn"
 passive = SubResource("Passive_souls")
 style = "Дерётся вплотную. С каждым убитым врагом становится сильнее, а пропуская удары — слабеет."

@@ -57,6 +57,7 @@ script = ExtResource("1")
 id = &"sculptor"
 title = "Ваятель"
 reality = ExtResource("3")
+color = Color(0.79, 0.88, 0.5, 1)
 scene = "res://player/sculptor/sculptor.tscn"
 passive = SubResource("Passive_fault")
 style = "Медленный элементаль земли. Держит врагов корнями, бьёт кулаками тех, кто дошёл, и взрывает трещины, которые сам оставил в земле."

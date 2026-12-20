@@ -57,6 +57,7 @@ script = ExtResource("1")
 id = &"air"
 title = "Вихрь"
 reality = ExtResource("3")
+color = Color(0.98, 0.91, 0.74, 1)
 scene = "res://player/player.tscn"
 passive = SubResource("Passive_weightless")
 style = "Сражается издалека: держит врагов на расстоянии и уходит от их атак в полёт."
