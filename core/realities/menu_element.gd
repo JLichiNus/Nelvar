@@ -14,6 +14,9 @@ extends Resource
 @export var glow_color: Color = Color(1.0, 0.55, 0.2)
 ## Logo glow, highlighted button and wave edge color.
 @export var accent: Color = Color.WHITE
+## Stylized pixel font of this reality's button in the main menu and its slot in the
+## Wanderer choice (colours baked in, tools/gen_ui.py); null keeps the theme's plain font.
+@export var font: Font
 ## Mouse cursor while this reality is shown; its tip is at NelvarLocationCursor.HOTSPOT.
 @export var cursor: Texture2D
 @export_group("Location")

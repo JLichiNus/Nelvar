@@ -183,6 +183,8 @@ func _make_slot(reality: NelvarMenuElement, group: ButtonGroup) -> Button:
 	var id := NelvarWanderers.of_reality(reality.id)
 	var label := Label.new()
 	label.add_theme_font_size_override("font_size", SLOT_FONT_SIZE)
+	if reality.font != null:
+		label.add_theme_font_override("font", reality.font)
 	label.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -211,10 +213,10 @@ func _make_slot(reality: NelvarMenuElement, group: ButtonGroup) -> Button:
 	return slot
 
 
-## As tall as its text plus the frame's padding, empty slots too (as the menu's buttons).
+## As tall as a line of the theme's font plus the frame's padding, empty slots too and
+## whatever font the slot's name is in (as the menu's buttons): all the slots are the same height.
 func _fit_slot(slot: Button) -> void:
-	var label: Label = _slot_labels[slot]
-	var line := label.get_theme_font("font").get_height(label.get_theme_font_size("font_size"))
+	var line := slot.get_theme_font("font").get_height(SLOT_FONT_SIZE)
 	slot.custom_minimum_size.y = ceilf(line) + _idle_style.get_minimum_size().y
 
 

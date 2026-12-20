@@ -1470,25 +1470,47 @@ def _outlined(colors, outline):
     return colors
 
 
+def _bold_first_stem(mask):
+    """Утолщает только левый ствол буквы (первый столбец с вертикальным отрезком от 2 px):
+    буква шире всего на пиксель, просветы в «ш», «ж», «м» целы."""
+    xs = sorted({x for x, _ in mask})
+
+    def run(x):
+        ys = sorted(y for mx, y in mask if mx == x)
+        best = cur = 1
+        for a, b in zip(ys, ys[1:]):
+            cur = cur + 1 if b == a + 1 else 1
+            best = max(best, cur)
+        return best
+    stem = next((x for x in xs if run(x) >= 2), xs[0])
+    return ({(x + (1 if x > stem else 0), y) for x, y in mask}
+            | {(stem + 1, y) for x, y in mask if x == stem})
+
+
 def style_earth(mask, code):
-    """Жирный камень, поросший мхом сверху."""
-    bold = mask | {(x + 1, y) for x, y in mask}
+    """Серый камень с фаской, по нему вьются лианы, сверху редкие листики."""
+    body = _bold_first_stem(mask)
     colors = {}
-    for x, y in bold:
-        top = (x, y - 1) not in bold
-        if top and y <= 5:
-            colors[(x, y)] = (128, 178, 78) if _h(code, x, y) > 0.4 else (88, 140, 60)
-        elif (x - 1, y) not in bold:
-            colors[(x, y)] = (214, 200, 170)
-        elif y <= 4:
-            colors[(x, y)] = (190, 172, 142)
-        elif y <= 6:
-            colors[(x, y)] = (160, 142, 116)
+    for x, y in body:
+        if (x, y - 1) not in body or (x - 1, y) not in body:
+            colors[(x, y)] = (196, 190, 176)  # грань к свету
+        elif (x, y + 1) not in body or (x + 1, y) not in body:
+            colors[(x, y)] = (108, 104, 96)
         else:
-            colors[(x, y)] = (122, 106, 90)
-        if not top and _h(code, x, y, 7) > 0.93:
-            colors[(x, y)] = (92, 80, 70)  # трещинка
-    return _outlined(colors, (34, 24, 20)), 2
+            colors[(x, y)] = (150, 144, 132)
+    phase = int(_h(code, 6) * 4)
+    for x, y in body:
+        if (y + (x + phase) // 2) % 4 == 0:
+            colors[(x, y)] = (88, 156, 62)  # лиана
+    for x, y in body:
+        if (x, y - 1) not in body and _h(code, x, y) < 0.15:
+            colors[(x, y - 1)] = (120, 190, 80)  # листик над буквой
+    # Буква шире на утолщённый ствол.
+    extra = max(x for x, _ in body) - max(x for x, _ in mask) + 1
+    return _outlined(colors, (28, 30, 22)), extra
+
+
+EARTH_SHIFT = 1  # над буквами земли — только листики, хватит одной строки
 
 
 def style_fire(mask, code):
@@ -1535,7 +1557,7 @@ def style_air(mask, code):
     return _outlined(colors, (26, 58, 92)), 1
 
 
-def make_styled_font(name, style):
+def make_styled_font(name, style, shift=STYLE_SHIFT):
     glyphs = parse_glyphs()
     rendered = []
     for ch in sorted(glyphs, key=ord):
@@ -1551,7 +1573,7 @@ def make_styled_font(name, style):
         ip = img.load()
         for (x, y), c in colors.items():
             ip[x - x0 + 1, y - y0] = c + (255,)
-        rendered.append((ch, img, x0 - 1, y0 + STYLE_SHIFT, len(rows[0]) + 1 + extra))
+        rendered.append((ch, img, x0 - 1, y0 + shift, len(rows[0]) + 1 + extra))
     cols = 16
     cell_w = max(r[1].width for r in rendered) + 2
     cell_h = max(r[1].height for r in rendered) + 2
@@ -1568,7 +1590,9 @@ def make_styled_font(name, style):
     header = [
         f'info face="Nelvar {name}" size={CELL_H} bold=0 italic=0 charset="" unicode=1 '
         f'stretchH=100 smooth=0 aa=1 padding=0,0,0,0 spacing=1,1 outline=0',
-        f"common lineHeight={CELL_H + 2 + STYLE_SHIFT} base={BASE + STYLE_SHIFT} "
+        # Запас сверху повторён снизу: строка центрируется так же, как у nelvar_pixel,
+        # и буквы стоят в кнопке на той же высоте.
+        f"common lineHeight={CELL_H + 2 + 2 * shift} base={BASE + shift} "
         f"scaleW={atlas.width} scaleH={atlas.height} pages=1 packed=0 "
         f"alphaChnl=0 redChnl=0 greenChnl=0 blueChnl=0",
         f'page id=0 file="nelvar_{name}.png"',
@@ -1636,7 +1660,8 @@ def make_cursor(name):
 
 
 def make_element_ui():
-    for name, style in (("earth", style_earth), ("fire", style_fire), ("ice", style_ice), ("air", style_air)):
+    make_styled_font("earth", style_earth, EARTH_SHIFT)
+    for name, style in (("fire", style_fire), ("ice", style_ice), ("air", style_air)):
         make_styled_font(name, style)
         make_cursor(name)
     make_cursor("void")

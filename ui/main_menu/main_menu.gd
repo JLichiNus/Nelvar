@@ -123,7 +123,7 @@ func _ready() -> void:
 		pressed.modulate_color = element.accent.darkened(0.2)
 		_pressed_styles[element] = pressed
 	for button: Button in _button_elements:
-		_button_labels[button] = _make_button_label(button)
+		_button_labels[button] = _make_button_label(button, _button_elements[button])
 		# The highlight below is drawn for mouse and keyboard alike.
 		button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 		_set_button_highlight(button, false)
@@ -332,11 +332,13 @@ func _set_button_highlight(button: Button, highlighted: bool) -> void:
 
 
 ## Moves the button's text into a Label of its own, so the highlighted text can slide
-## without moving the frame. The plain pixel font of the theme, as everywhere: the
-## buttons are read, not admired.
-func _make_button_label(button: Button) -> Label:
+## without moving the frame. In the reality's stylized font if it has one
+## (NelvarMenuElement.font), else in the theme's plain pixel font.
+func _make_button_label(button: Button, element: NelvarMenuElement) -> Label:
 	var label := Label.new()
 	label.text = button.text
+	if element.font != null:
+		label.add_theme_font_override("font", element.font)
 	label.add_theme_font_size_override("font_size", button.get_theme_font_size("font_size"))
 	# Like the theme's buttons: no shadow under the text.
 	label.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
@@ -346,10 +348,11 @@ func _make_button_label(button: Button) -> Label:
 	label.offset_left = TEXT_INSET
 	button.text = ""
 	button.add_child(label)
-	# Keep the button as tall as the text plus the frame's vertical padding
-	# (measured once the label is in the tree and its font is resolved).
+	# Keep the button as tall as a line of the theme's font plus the frame's vertical
+	# padding, whatever font its text is in: all the buttons are the same height.
 	var padding := button.get_theme_stylebox("normal").get_minimum_size().y
-	button.custom_minimum_size.y = label.get_combined_minimum_size().y + padding
+	var line := button.get_theme_font("font").get_height(label.get_theme_font_size("font_size"))
+	button.custom_minimum_size.y = ceilf(line) + padding
 	return label
 
 
