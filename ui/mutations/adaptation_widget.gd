@@ -1,14 +1,15 @@
+class_name NelvarAdaptationWidget
 extends Control
 ## Shows adaptation, the owner queue and the time to interception. The meter is a living
 ## gauge in the player's version's colour (NelvarHudGauge, as the HP bar): it brightens in
 ## pulses while a mutation waits to be chosen and turns red when it is about to be seized.
 ## No caption over it but «E — мутация» while a mutation waits.
 
-const ART_PIXEL := 3.0
+const ART_PIXEL := NelvarUiStyle.ART_PIXEL
 ## The text at 2x, as the other captions of the HUD.
 const FONT_SIZE := NelvarHudStyle.SMALL
-const EDGE := Color(0.05, 0.06, 0.08, 0.88)
-const BACK := Color(0.05, 0.06, 0.08, 0.72)
+const EDGE := Color(NelvarUiStyle.BACK, 0.88)
+const BACK := Color(NelvarUiStyle.BACK, 0.72)
 const URGENT := Color(1.0, 0.49, 0.48)
 const URGENT_TIME := 10.0
 
@@ -56,16 +57,25 @@ func _update_queue() -> void:
 func _update_pending(pending: bool) -> void:
 	_pulse = 0.0
 	set_process(pending)
-	if not pending:
-		_gauge.glow = 0.0
-		_gauge.base_color = NelvarMutation.version_color(_director.player_version)
+	_update_gauge()
 	queue_redraw()
 
 
 func _process(delta: float) -> void:
 	var period := 0.55 if _director.pending_time_left() <= URGENT_TIME else 1.35
 	_pulse = fposmod(_pulse + delta * TAU / period, TAU)
+	_update_gauge()
 	queue_redraw()
+
+
+## The meter itself is the gauge (behind this drawing): the player's version's colour,
+## pulsing in the accent while a mutation waits (red once it is urgent).
+func _update_gauge() -> void:
+	var pending := _director.has_pending()
+	var urgent := pending and _director.pending_time_left() <= URGENT_TIME
+	var own := NelvarMutation.version_color(_director.player_version)
+	_gauge.base_color = URGENT if urgent else own
+	_gauge.glow = (1.0 - cos(_pulse)) * 0.5 * (0.6 if urgent else 0.4) if pending else 0.0
 
 
 func _draw() -> void:
@@ -79,10 +89,6 @@ func _draw() -> void:
 	var accent := NelvarMutation.version_color(own)
 	if urgent:
 		accent = URGENT
-
-	# The meter itself is the gauge (behind this drawing): its colour and pulse.
-	_gauge.base_color = accent if pending else NelvarMutation.version_color(own)
-	_gauge.glow = (1.0 - cos(_pulse)) * 0.5 * (0.6 if urgent else 0.4) if pending else 0.0
 
 	var owners := _owners.duplicate()
 	# The director has already popped the waiting turn from upcoming_owners().

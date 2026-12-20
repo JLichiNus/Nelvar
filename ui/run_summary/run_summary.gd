@@ -18,14 +18,13 @@ extends Control
 ## tiles, the crack last — and any key or click shows the rest at once; the buttons take
 ## no keys before that, so keys still held from the fight do not press them.
 
-const ART_PIXEL := 3.0
+const ART_PIXEL := NelvarUiStyle.ART_PIXEL
 const TITLE_SIZE := 66
-const TEXT_SIZE := 33
-const SMALL_SIZE := 22
+const TEXT_SIZE := NelvarUiStyle.BIG
+const SMALL_SIZE := NelvarUiStyle.SMALL
 const BACK := Color(0.02, 0.03, 0.05)
 const MUTED := Color(0.62, 0.64, 0.7)
 const DIM := Color(0.36, 0.37, 0.42)
-const IDLE_TEXT := Color(0.78, 0.78, 0.78)
 ## A stop's column: wide enough for three tiles and the longest reality name.
 const STOP_WIDTH := 186.0
 ## Space between two stops' columns.
@@ -42,7 +41,6 @@ const VOID_REALITY := preload("res://core/realities/void.tres")
 const BACKDROP_SHADER := preload("res://ui/run_summary/summary_backdrop.gdshader")
 const HOVER_SOUND := preload("res://assets/audio/sfx/ui_hover.wav")
 const CLICK_SOUND := preload("res://assets/audio/sfx/ui_click.wav")
-const MutationText := preload("res://ui/mutations/mutation_text.gd")
 ## Seconds of the coming up.
 const START_DELAY := 0.35
 const FADE_TIME := 0.2
@@ -78,7 +76,6 @@ var _tween: Tween
 var _revealed := false
 var _highlight_style: StyleBox
 var _idle_style: StyleBox
-var _pressed_style: StyleBox
 var _hover_sound: AudioStreamPlayer
 var _click_sound: AudioStreamPlayer
 var _button_sounds: NelvarButtonSounds
@@ -102,8 +99,8 @@ func _ready() -> void:
 		_mutations[mutation.id] = mutation
 	_reality = _ended_reality()
 	_accent = _reality.accent if _reality != null else Color.WHITE
-	_hover_sound = _make_player(HOVER_SOUND, -6.0)
-	_click_sound = _make_player(CLICK_SOUND, -6.0)
+	_hover_sound = NelvarButtonSounds.make_player(self, HOVER_SOUND)
+	_click_sound = NelvarButtonSounds.make_player(self, CLICK_SOUND)
 	_button_sounds = NelvarButtonSounds.new(_hover_sound, _click_sound)
 
 	_build_backdrop()
@@ -467,29 +464,15 @@ func _set_reality_color(label: Label, reality: NelvarMenuElement) -> void:
 ## As in the pause menu: the theme's button plate, lit in the accent when focused.
 func _style_buttons() -> void:
 	_idle_style = again_button.get_theme_stylebox("normal")
-	var hover: StyleBox = again_button.get_theme_stylebox("hover").duplicate()
-	if hover is StyleBoxTexture:
-		(hover as StyleBoxTexture).modulate_color = _accent
-	_highlight_style = hover
-	var pressed: StyleBox = again_button.get_theme_stylebox("pressed").duplicate()
-	if pressed is StyleBoxTexture:
-		(pressed as StyleBoxTexture).modulate_color = _accent.darkened(0.2)
-	_pressed_style = pressed
+	_highlight_style = NelvarUiStyle.lit_plate(again_button, _accent)
+	var pressed := NelvarUiStyle.pressed_plate(again_button, _accent)
 	for button in [menu_button, again_button]:
-		button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		button.add_theme_stylebox_override("pressed", _pressed_style)
-		button.add_theme_stylebox_override("hover_pressed", _pressed_style)
+		NelvarUiStyle.prepare_button(button, pressed)
 		_set_highlight(button, false)
 
 
 func _set_highlight(button: Button, highlighted: bool) -> void:
-	var look := _highlight_style if highlighted else _idle_style
-	button.add_theme_stylebox_override("normal", look)
-	button.add_theme_stylebox_override("hover", look)
-	var text := Color.WHITE if highlighted else IDLE_TEXT
-	for state in ["font_color", "font_focus_color", "font_hover_color", "font_pressed_color",
-			"font_hover_pressed_color"]:
-		button.add_theme_color_override(state, text)
+	NelvarUiStyle.light_button(button, highlighted, _idle_style, _highlight_style)
 
 
 # --- Coming up ---------------------------------------------------------------------
@@ -572,16 +555,13 @@ func _show_card(slot: Button) -> void:
 	var entry: Dictionary = slot.get_meta(&"entry")
 	var owners: Array = entry["owners"]
 	var color := NelvarMutation.version_color(owners[-1]) if not owners.is_empty() else Color.WHITE
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.075, 0.09, 0.12)
-	style.border_color = color
-	style.set_border_width_all(3)
+	var style := NelvarMutationText.card_style(Color(0.075, 0.09, 0.12), color)
 	style.content_margin_left = 18.0
 	style.content_margin_right = 18.0
 	style.content_margin_top = 15.0
 	style.content_margin_bottom = 15.0
 	_card.add_theme_stylebox_override("panel", style)
-	_card.add_child(MutationText.describe(entry["mutation"], entry["stage"], color))
+	_card.add_child(NelvarMutationText.describe(entry["mutation"], entry["stage"], color))
 	_card.show()
 	_place_card()
 	# Wrapped lines know their height only after a layout pass.
@@ -609,25 +589,27 @@ func _place_card() -> void:
 func _again() -> void:
 	if not _flow().start_run(null, run.wanderer):
 		return
-	_lock_buttons()
-	_flow().change_failed.connect(_unlock_buttons, CONNECT_ONE_SHOT)
+	_lock_buttons(again_button)
 
 
 func _to_menu() -> void:
 	if not _flow().to_menu():
 		return
-	_lock_buttons()
+	_lock_buttons(menu_button)
 
 
-func _lock_buttons() -> void:
+## Until the scene changes; if it fails, the buttons work again and `pressed` has the focus
+## back (the curtain took it).
+func _lock_buttons(pressed: Button) -> void:
 	for button in [menu_button, again_button]:
 		button.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_flow().change_failed.connect(_unlock_buttons.bind(pressed), CONNECT_ONE_SHOT)
 
 
-func _unlock_buttons() -> void:
+func _unlock_buttons(pressed: Button) -> void:
 	for button in [menu_button, again_button]:
 		button.mouse_filter = Control.MOUSE_FILTER_STOP
-	again_button.grab_focus()
+	pressed.grab_focus()
 
 
 func _copy_seed() -> void:
@@ -641,13 +623,3 @@ func _copy_seed() -> void:
 ## The GameFlow autoload, untyped: the tests name this class before the autoloads exist.
 func _flow() -> Node:
 	return get_node("/root/GameFlow")
-
-
-func _make_player(stream: AudioStream, volume: float) -> AudioStreamPlayer:
-	var player := AudioStreamPlayer.new()
-	player.stream = stream
-	player.bus = &"SFX"
-	player.volume_db = volume
-	player.max_polyphony = 4
-	add_child(player)
-	return player

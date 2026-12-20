@@ -6,7 +6,7 @@ extends Control
 ## An ability on cooldown darkens and shows the whole seconds left in the
 ## middle; one in use (flight in the air) is dark without a number.
 
-const ART_PIXEL := 3.0
+const ART_PIXEL := NelvarUiStyle.ART_PIXEL
 ## Ability id (see NelvarPlayer.ability_cooldown_left) and its icon.
 const ICONS := {
 	&"primary": preload("res://assets/textures/ui/ability_primary.png"),
@@ -38,7 +38,7 @@ const FONT_SIZE := NelvarHudStyle.BIG
 const KEY_FONT_SIZE := NelvarHudStyle.SMALL
 ## The key row's height over the squares (the 2x font's line and the gap to the squares).
 const KEY_ROW := 24.0
-const KEY_COLOR := Color(0.78, 0.78, 0.78)
+const KEY_COLOR := NelvarUiStyle.IDLE_TEXT
 
 @export var player: NelvarPlayer
 @export var frame_color := Color.WHITE
@@ -70,6 +70,7 @@ func _ready() -> void:
 		_keys.append(NelvarInputLabels.ability_key(i))
 	for ability in _abilities:
 		if not ICONS.has(ability):
+			push_warning("У способности %s нет иконки на панели способностей." % ability)
 			hide()
 			set_process(false)
 			return

@@ -4,7 +4,7 @@ extends Control
 ## holding "3 ур.". The line also shows kills toward the next level: the
 ## earned part is solid white, the rest faint.
 
-const ART_PIXEL := 3.0
+const ART_PIXEL := NelvarUiStyle.ART_PIXEL
 ## 3x the 11 px bitmap font, so a font pixel matches an art pixel.
 const FONT_SIZE := NelvarHudStyle.BIG
 ## Space between the line and the text in the gap.
@@ -15,7 +15,7 @@ const TEXT_PADDING := 9.0
 @export var rest_color := Color(1.0, 1.0, 1.0, 0.35)
 @export var text_color := Color.WHITE
 ## Dark edge around the line and the text so they read over white clouds too.
-@export var edge_color := Color(0.05, 0.06, 0.08, 0.7)
+@export var edge_color := Color(NelvarUiStyle.BACK, 0.7)
 
 var _level := 1
 var _progress := 0.0

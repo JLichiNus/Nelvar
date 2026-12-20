@@ -18,14 +18,14 @@ enum Kind { SHARE, FPS }
 
 const Settings := preload("res://core/game_settings.gd")
 
-const FONT_SIZE := 22
+const FONT_SIZE := NelvarUiStyle.SMALL
 const TOGGLE_WIDTH := 282.0
 const FIELD_WIDTH := 156.0
 ## The bar and the field while the switch is off.
 const OFF_ALPHA := 0.45
-const FIELD_TEXT := Color(0.93, 0.9, 0.8)
-const FIELD_BACK := Color(0.05, 0.06, 0.08, 0.75)
-const FIELD_FRAME := Color(0.62, 0.58, 0.54)
+const FIELD_TEXT := NelvarUiStyle.TEXT
+const FIELD_BACK := NelvarUiStyle.BACK
+const FIELD_FRAME := NelvarUiStyle.DIM
 const FIELD_FOCUS := Color.WHITE
 
 ## GameSettings.EXACT_KEYS.
@@ -95,6 +95,12 @@ func setup(setting: StringName, title: String, explanation: String, value_kind: 
 	refresh()
 
 
+func _ready() -> void:
+	# The controls' own _ready (in the tree only now) set them up focusable: switched off
+	# again here.
+	refresh()
+
+
 ## The switch, the bar and the field, focusable or not (off, the bar and the field are not).
 func controls() -> Array[Control]:
 	return [toggle, slider, field]
@@ -145,8 +151,7 @@ func _on_slider_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_accept") and field.editable:
 		slider.accept_event()
 		field.grab_focus()
-		if field.has_method("edit"):
-			field.call("edit")
+		field.edit()
 		field.select_all()
 
 

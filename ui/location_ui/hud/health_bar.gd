@@ -7,10 +7,10 @@ extends Control
 ## fill turns amber, then red, and beats like a heart. Sizes are whole art pixels (the UI is
 ## drawn at 3x).
 
-const ART_PIXEL := 3.0
+const ART_PIXEL := NelvarUiStyle.ART_PIXEL
 ## 3x the 11 px bitmap font: one font pixel = one art pixel, so the digits
 ## scale as evenly as the rest of the art on non-integer window scales.
-const FONT_SIZE := 33
+const FONT_SIZE := NelvarUiStyle.BIG
 ## Label top inside the bar: puts the digits one art pixel inside the fill.
 const TEXT_TOP := 3.0
 ## The chip of health lost holds this long after the first hit of a run of hits (more hits

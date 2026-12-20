@@ -205,7 +205,8 @@ keeps which one it plays (`NelvarRunState.wanderer`), and `NelvarLocation._enter
 swaps that one's scene in before anything under `Actors` enters the tree (same name, place
 and order; the spawner's `player` follows). «Играть» opens the Wanderer choice
 (`ui/main_menu/wanderer_panel.tscn`, grown out of the button by `NelvarPanelMorph` like the
-settings); «Начать» saves the choice (`GameSettings.wanderer`, `[game] wanderer`) and starts
+settings); the slot chosen and «Начать» save the choice (`GameSettings.wanderer`, `[game] wanderer`,
+written once the choice rests, as a slider's setting) and «Начать» starts
 the run as it. `/restart` keeps the run's. A map opened on its own (F6, a test) plays Air unless its visit says otherwise.
 
 `NelvarPlayer` is both what every Wanderer shares and Air's own kit. Another Wanderer is a
@@ -409,7 +410,8 @@ the watch over its player's death) and lifts the curtain from the next frame. A 
 starts the new scene unpaused at normal speed (`/timescale`, the pause menu and the
 Void's slow motion stay behind). One change at a time: a request during one returns
 false, and so does a map with no scene; a scene that cannot be made under the curtain
-leaves the old one (`change_failed`; the main menu then makes itself again). The pause
+leaves the old one (`change_failed`; the main menu then makes itself again; the pause
+menu's and the summary's buttons work again, the one pressed has the focus back). The pause
 menu and the console stay shut while a change goes on.
 
 **A visit** (`NelvarVisit`, `core/visit.gd`) is what a map is given before it enters the
@@ -603,7 +605,12 @@ settings panel and its widgets, shared by the main and pause menus; `location_ui
 the HUD widgets, with the look they share — `NelvarHudStyle` (`hud_style.gd`: square boxes
 with a dark edge and a white frame, text at 2x or 3x edged dark) and `NelvarHudGauge`
 (`hud_gauge.gd` and `hud_gauge.gdshader`: the living gauge of the HP bar and the adaptation
-meter); `NelvarInputLabels`; `NelvarButtonSounds`), `player/`, `enemies/`, `attacks/`
+meter); `NelvarUiStyle` (`ui_style.gd`: the art pixel, the font's two sizes, the shared
+palette, the theme's button plates lit in a reality's accent for the main menu, the
+Wanderer choice, the pause menu and the summary, `phase()`/`ease_out()` of staggered
+animations); `NelvarInputLabels`; `NelvarButtonSounds` (also `make_player()`, the menus'
+hover and click players); `mutations/` the mutation HUD, its cards and texts in
+`NelvarMutationText`), `player/`, `enemies/`, `attacks/`
 (`NelvarWindSheet`: the sheets' rows and mirrors), `mutations/`.
 
 ## Enemies
@@ -1169,7 +1176,8 @@ Its on/off switches are `NelvarToggle` (`ui/settings/toggle.gd`, a `CheckButton`
 the switch is drawn in code in whole art pixels — a symmetric rounded track and a round knob —
 and a change slides the knob across in 0.2 s (ease-out), green filling the track behind
 it and the knob brightening. A change made out of sight or before the first frame
-shows at once. The theme's `toggle_on/off.png` (`gen_ui.py`, same colours) only give
+shows at once. It watches its state (`set_pressed_no_signal` sends nothing) only while in
+sight. The theme's `toggle_on/off.png` (`gen_ui.py`, same colours) only give
 the row its size.
 
 The value rows with arrows (`NelvarOptionRow`, `ui/settings/option_row.gd`) animate a
@@ -1200,6 +1208,12 @@ track is picked at random from `PLAYLIST` (`assets/audio/music/game/`).
 `GameFlow` starts the map's playlist when it activates a map and stops it when the
 main menu opens. It keeps playing through the pause menu and from one map to the
 next of the same playlist.
+
+Quitting goes through `GameMusic.quit_game()` everywhere — the main menu's «Выход», the
+pause menu's «Выйти из игры» and closing the window anywhere (`auto_accept_quit` is off;
+`GameMusic` takes `NOTIFICATION_WM_CLOSE_REQUEST`). It stops every sound player in the
+tree, lets the click that asked to quit finish, waits 0.1 s for the audio thread to let
+the streams go and quits: a stream still held at exit is reported as a leak.
 
 ### Effects
 

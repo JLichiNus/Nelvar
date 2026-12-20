@@ -1,3 +1,4 @@
+class_name NelvarMutationChoice
 extends ColorRect
 ## Paused mutation chooser: the offered mutations as three full cards side by side —
 ## the tile, the title and stage, what it does and its exact numbers — so they are
@@ -5,10 +6,9 @@ extends ColorRect
 ## PauseMenu among scene siblings so this _input sees Escape first (input
 ## dispatch traverses in reverse order).
 
-const MutationText := preload("res://ui/mutations/mutation_text.gd")
 ## The tile as in the inventory.
 const TILE_SIDE := 63.0
-const TILE_FONT_SIZE := 33
+const TILE_FONT_SIZE := NelvarUiStyle.BIG
 ## A card's width and the room inside its frame.
 const CARD_WIDTH := 312.0
 const CARD_PADDING := 18.0
@@ -145,13 +145,13 @@ func _add_card(mutation: NelvarMutation, index: int) -> void:
 	button.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	button.pressed.connect(_choose.bind(index))
 	# Dim until selected: the selected card is the one Enter takes.
-	button.add_theme_stylebox_override("normal", _card_style(
+	button.add_theme_stylebox_override("normal", NelvarMutationText.card_style(
 		Color(0.075, 0.09, 0.12), Color(0.4, 0.44, 0.5)))
-	button.add_theme_stylebox_override("hover", _card_style(
+	button.add_theme_stylebox_override("hover", NelvarMutationText.card_style(
 		Color(0.12, 0.17, 0.21), Color(0.64, 0.9, 1.0)))
-	button.add_theme_stylebox_override("pressed", _card_style(
+	button.add_theme_stylebox_override("pressed", NelvarMutationText.card_style(
 		Color(0.15, 0.22, 0.27), Color.WHITE))
-	var selected := _card_style(Color(0.12, 0.17, 0.21), Color(0.64, 0.9, 1.0))
+	var selected := NelvarMutationText.card_style(Color(0.12, 0.17, 0.21), Color(0.64, 0.9, 1.0))
 	selected.draw_center = false
 	button.add_theme_stylebox_override("focus", selected)
 	# Pointing at a card selects it, so the mouse and the keys show the same.
@@ -170,7 +170,7 @@ func _add_card(mutation: NelvarMutation, index: int) -> void:
 	fit.call()
 
 	# Its key under it: the only hint that 1 / 2 / 3 choose.
-	var key := MutationText.line(str(index + 1), MutationText.MUTED_COLOR)
+	var key := NelvarMutationText.line(str(index + 1), NelvarMutationText.MUTED_COLOR)
 	key.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(key)
 
@@ -201,47 +201,22 @@ func _card_content(mutation: NelvarMutation, stage: int) -> VBoxContainer:
 	names.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	names.add_theme_constant_override("separation", 0)
 	top.add_child(names)
-	names.add_child(_wrapped(mutation.title, Color.WHITE, width - TILE_SIDE - 15.0))
-	names.add_child(_wrapped("стадия %s" % NelvarMutation.stage_name(stage),
-		MutationText.MUTED_COLOR, width - TILE_SIDE - 15.0))
+	names.add_child(NelvarMutationText.line(mutation.title, Color.WHITE, NelvarUiStyle.SMALL, width - TILE_SIDE - 15.0))
+	names.add_child(NelvarMutationText.line("стадия %s" % NelvarMutation.stage_name(stage),
+		NelvarMutationText.MUTED_COLOR, NelvarUiStyle.SMALL, width - TILE_SIDE - 15.0))
 
-	rows.add_child(_gap(9.0))
-	rows.add_child(_wrapped(mutation.summary, Color.WHITE, width))
-	rows.add_child(_gap(9.0))
-	var description := mutation.describe(stage)
-	for gain: String in description["gains"]:
-		rows.add_child(_wrapped(gain, MutationText.GAIN_COLOR, width))
-	for cost: String in description["costs"]:
-		rows.add_child(_wrapped(cost, MutationText.COST_COLOR, width))
+	rows.add_child(NelvarMutationText.gap(9.0))
+	rows.add_child(NelvarMutationText.line(mutation.summary, Color.WHITE, NelvarUiStyle.SMALL, width))
+	rows.add_child(NelvarMutationText.gap(9.0))
+	NelvarMutationText.add_effects(rows, mutation, stage, width)
 	# A colorless card suits no element: it names no version.
 	if not mutation.colorless:
 		var favored := mutation.favored_version(stage)
-		rows.add_child(_gap(9.0))
-		rows.add_child(_wrapped("больше всех нравится", MutationText.MUTED_COLOR, width))
-		rows.add_child(_wrapped(NelvarMutation.version_name(favored),
-			NelvarMutation.version_color(favored), width))
+		rows.add_child(NelvarMutationText.gap(9.0))
+		rows.add_child(NelvarMutationText.line("больше всех нравится", NelvarMutationText.MUTED_COLOR, NelvarUiStyle.SMALL, width))
+		rows.add_child(NelvarMutationText.line(NelvarMutation.version_name(favored),
+			NelvarMutation.version_color(favored), NelvarUiStyle.SMALL, width))
 	return rows
-
-
-func _wrapped(text: String, color: Color, width: float) -> Label:
-	var label := MutationText.line(text, color)
-	label.custom_minimum_size.x = width
-	return label
-
-
-func _gap(height: float) -> Control:
-	var gap := Control.new()
-	gap.custom_minimum_size.y = height
-	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return gap
-
-
-func _card_style(background: Color, border: Color) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = background
-	style.border_color = border
-	style.set_border_width_all(3)
-	return style
 
 
 func _exit_tree() -> void:

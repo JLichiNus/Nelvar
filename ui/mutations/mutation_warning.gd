@@ -1,3 +1,4 @@
+class_name NelvarMutationWarning
 extends ColorRect
 ## The mutation waits to be chosen: the screen edges beat turquoise, the damage vignette's
 ## blocky look (damage_vignette.gdshader), so a choice ripened in the middle of a fight is
@@ -18,7 +19,7 @@ const FLARE_TIME := 1.4
 const PERIOD := 2.0
 const STRENGTH := 0.45
 ## The last seconds before it is seized: the adaptation meter turns red then too.
-const URGENT_TIME := preload("res://ui/mutations/adaptation_widget.gd").URGENT_TIME
+const URGENT_TIME := NelvarAdaptationWidget.URGENT_TIME
 const URGENT_PERIOD := 0.55
 const URGENT_STRENGTH := 0.8
 

@@ -12,7 +12,7 @@ const SHADER := preload("res://ui/brightness.gdshader")
 const BRIGHTNESS_LAYER := 126
 const COUNTER_LAYER := 127
 const COUNTER_MARGIN := 12.0
-const COUNTER_FONT_SIZE := 22
+const COUNTER_FONT_SIZE := NelvarUiStyle.SMALL
 const COUNTER_INTERVAL := 0.25
 
 var _brightness: ColorRect

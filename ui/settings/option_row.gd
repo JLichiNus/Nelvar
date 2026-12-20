@@ -15,8 +15,8 @@ extends Control
 
 signal index_changed(index: int)
 
-const ART_PIXEL := 3.0
-const FONT_SIZE := 22
+const ART_PIXEL := NelvarUiStyle.ART_PIXEL
+const FONT_SIZE := NelvarUiStyle.SMALL
 ## Same as the theme's CheckButton content margins.
 const PADDING := 6.0
 ## Space for the value between the arrows; the widest value must fit.
@@ -31,9 +31,9 @@ const SLIDE_OUT := 0.4
 
 @export var title := ""
 @export var options: PackedStringArray = []
-@export var text_color := Color(0.93, 0.9, 0.8)
+@export var text_color := NelvarUiStyle.TEXT
 @export var focus_color := Color.WHITE
-@export var dim_color := Color(0.62, 0.58, 0.54)
+@export var dim_color := NelvarUiStyle.DIM
 
 var index := 0:
 	set(value):

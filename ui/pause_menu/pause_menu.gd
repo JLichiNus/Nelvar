@@ -29,9 +29,7 @@ const OPEN_TIME := 0.18
 const CLOSE_TIME := 0.12
 ## The dialog drops into place from this far above (whole art pixels).
 const SLIDE := 24.0
-const ART_PIXEL := 3.0
-## Button text: idle and highlighted, as in the main menu.
-const IDLE_TEXT := Color(0.78, 0.78, 0.78)
+const ART_PIXEL := NelvarUiStyle.ART_PIXEL
 const CONFIRM_TEXT := "Точно? Забег пропадёт"
 const CONFIRM_COLOR := Color(1.0, 0.58, 0.48)
 
@@ -88,8 +86,8 @@ func _ready() -> void:
 	shade.material = backdrop
 	_apply_reality()
 
-	_hover_sound = _make_player(HOVER_SOUND)
-	_click_sound = _make_player(CLICK_SOUND)
+	_hover_sound = NelvarButtonSounds.make_player(self, HOVER_SOUND)
+	_click_sound = NelvarButtonSounds.make_player(self, CLICK_SOUND)
 	# Every button here sounds, also the settings' and the inventory's,
 	# including ones added later. Hooked up before the buttons' own handlers,
 	# so the click is already playing when a button leaves the scene.
@@ -105,12 +103,10 @@ func _ready() -> void:
 	inventory_back.mouse_entered.connect(_focus_on_hover.bind(inventory_back))
 	inventory_back.focus_entered.connect(_set_highlight.bind(inventory_back, true))
 	inventory_back.focus_exited.connect(_set_highlight.bind(inventory_back, false))
-	inventory_back.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	inventory_back.add_theme_stylebox_override("pressed", _pressed_style)
-	inventory_back.add_theme_stylebox_override("hover_pressed", _pressed_style)
+	NelvarUiStyle.prepare_button(inventory_back, _pressed_style)
 	_set_highlight(inventory_back, false)
 	main_menu_button.pressed.connect(_ask_or_do.bind(main_menu_button, _return_to_menu))
-	quit_button.pressed.connect(_ask_or_do.bind(quit_button, GameMusic.quit_game))
+	quit_button.pressed.connect(_ask_or_do.bind(quit_button, GameMusic.quit_game.bind(_click_sound)))
 	for button in _dialog_buttons():
 		button.mouse_entered.connect(_focus_on_hover.bind(button))
 		button.focus_entered.connect(_on_button_focus_entered.bind(button))
@@ -236,20 +232,13 @@ func _apply_reality() -> void:
 	inventory_panel.accent = accent
 	rule.color = accent
 	_idle_style = resume_button.get_theme_stylebox("normal")
-	var hover := resume_button.get_theme_stylebox("hover").duplicate() as StyleBoxTexture
-	hover.modulate_color = accent
-	_highlight_style = hover
-	var pressed := resume_button.get_theme_stylebox("pressed").duplicate() as StyleBoxTexture
-	pressed.modulate_color = accent.darkened(0.2)
-	_pressed_style = pressed
+	_highlight_style = NelvarUiStyle.lit_plate(resume_button, accent)
+	_pressed_style = NelvarUiStyle.pressed_plate(resume_button, accent)
 	header.add_theme_color_override("font_color", Color.WHITE)
 	header.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
 	var widest := 0.0
 	for button in _dialog_buttons():
-		# The highlight below is drawn for mouse and keyboard alike.
-		button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		button.add_theme_stylebox_override("pressed", _pressed_style)
-		button.add_theme_stylebox_override("hover_pressed", _pressed_style)
+		NelvarUiStyle.prepare_button(button, _pressed_style)
 		widest = maxf(widest, button.get_combined_minimum_size().x)
 	# Wide enough for the "are you sure?" text, so asking does not resize it.
 	for button: Button in [main_menu_button, quit_button]:
@@ -264,18 +253,12 @@ func _apply_reality() -> void:
 ## mouse and the keyboard never light up two buttons.
 func _set_highlight(button: Button, highlighted: bool) -> void:
 	# Hover looks like the rest: a button under a resting mouse while the
-	# keyboard moved on stays dark.
-	var look := _highlight_style if highlighted else _idle_style
-	button.add_theme_stylebox_override("normal", look)
-	button.add_theme_stylebox_override("hover", look)
-	var asking := button == _confirming
-	var idle := CONFIRM_COLOR if asking else IDLE_TEXT
-	var lit := CONFIRM_COLOR if asking else Color.WHITE
-	var text := lit if highlighted else idle
-	for state in ["font_color", "font_focus_color", "font_hover_color"]:
-		button.add_theme_color_override(state, text)
-	for state in ["font_pressed_color", "font_hover_pressed_color"]:
-		button.add_theme_color_override(state, lit)
+	# keyboard moved on stays dark. A button asking "are you sure?" says it in red.
+	if button == _confirming:
+		NelvarUiStyle.light_button(button, highlighted, _idle_style, _highlight_style,
+			CONFIRM_COLOR, CONFIRM_COLOR)
+	else:
+		NelvarUiStyle.light_button(button, highlighted, _idle_style, _highlight_style)
 
 
 func _focus_on_hover(button: Button) -> void:
@@ -321,19 +304,9 @@ func _take_back_question() -> void:
 
 
 func _return_to_menu() -> void:
-	GameFlow.to_menu()
-
-
-# --- Sounds ------------------------------------------------------------------
-
-func _make_player(stream: AudioStream) -> AudioStreamPlayer:
-	var player := AudioStreamPlayer.new()
-	player.stream = stream
-	player.bus = &"SFX"
-	player.volume_db = -6.0
-	player.max_polyphony = 4
-	add_child(player)
-	return player
+	# The curtain took the focus; if the menu does not load, the button gets it back.
+	if GameFlow.to_menu():
+		GameFlow.change_failed.connect(main_menu_button.grab_focus, CONNECT_ONE_SHOT)
 
 
 # --- Settings ----------------------------------------------------------------

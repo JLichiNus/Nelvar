@@ -5,7 +5,7 @@ extends Control
 ## run has no dot. Drawn in whole art pixels (the UI is drawn at 3x), round: a 4×4
 ## square without its corners, in a one-pixel dark rim that keeps it seen on light ground.
 
-const ART_PIXEL := 3.0
+const ART_PIXEL := NelvarUiStyle.ART_PIXEL
 @export var color := Color(0.92, 0.16, 0.14)
 @export var rim_color := Color(0.0, 0.0, 0.0, 0.55)
 

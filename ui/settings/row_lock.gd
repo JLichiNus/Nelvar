@@ -15,8 +15,6 @@ signal confirmed
 const DIM_COLOR := Color(0.5, 0.48, 0.46)
 const HOT_COLOR := Color(0.74, 0.71, 0.68)
 const WARN_COLOR := Color(1.0, 0.58, 0.48)
-const WHEEL := [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN,
-	MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT]
 
 var locked := false
 ## Asked once: the next try confirms.
@@ -59,7 +57,7 @@ func intercept(event: InputEvent, accepts: bool) -> bool:
 	if not locked:
 		return false
 	var button := event as InputEventMouseButton
-	var wheel := button != null and button.pressed and button.button_index in WHEEL
+	var wheel := button != null and button.pressed and button.button_index in NelvarRowWheel.WHEEL
 	var click := button != null and button.pressed and button.button_index == MOUSE_BUTTON_LEFT
 	var actions := ["ui_left", "ui_right"]
 	if accepts:
@@ -72,7 +70,7 @@ func intercept(event: InputEvent, accepts: bool) -> bool:
 			key_try = key_try or (event.is_action_pressed(action) and not event.is_echo())
 	if not (wheel or click or key_try):
 		# The rest of a try (a release, a held key's repeats) changes nothing either.
-		if key_any or (button != null and button.button_index in WHEEL + [MOUSE_BUTTON_LEFT]):
+		if key_any or (button != null and button.button_index in NelvarRowWheel.WHEEL + [MOUSE_BUTTON_LEFT]):
 			_row.accept_event()
 			return true
 		return false

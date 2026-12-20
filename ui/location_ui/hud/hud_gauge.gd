@@ -6,7 +6,7 @@ extends ColorRect
 ## fit() and sets what it shows: `level`, `chip`, `base_color`, `flash`, `glow`, `wave`.
 
 const SHADER := preload("res://ui/location_ui/hud/hud_gauge.gdshader")
-const ART_PIXEL := 3.0
+const ART_PIXEL := NelvarUiStyle.ART_PIXEL
 
 ## Filled share, 0..1.
 var level := 0.0:

@@ -18,7 +18,7 @@ extends CanvasLayer
 ## The commands themselves are in NelvarConsoleCommands.
 
 const LAYER := 120
-const FONT_SIZE := 22
+const FONT_SIZE := NelvarUiStyle.SMALL
 const MARGIN := 12.0
 const INPUT_HEIGHT := 38.0
 const LOG_WIDTH := 820.0
@@ -56,10 +56,12 @@ const MENU_GROUP := &"console_menu"
 var commands := NelvarCommandTree.new()
 
 var _open := false
-## The closed log needs a full pass (a line came, the console closed); some of its newest
-## lines are still fading out.
+## The log needs a full pass (a line came, the console opened, closed or scrolled); some
+## of its newest lines are still fading out; the screen width and bottom edge it was last
+## laid out for.
 var _log_dirty := true
 var _log_fading := false
+var _log_place := Vector2(NAN, NAN)
 var _was_paused := false
 ## The console paused the game on opening (in a run): closing gives back the pause it found.
 ## Before a run it pauses nothing and so gives nothing back (a scene change it closes for
@@ -147,6 +149,7 @@ func open(text: String = "/") -> void:
 		_was_paused = get_tree().paused
 		get_tree().paused = true
 	_scroll = 0
+	_log_dirty = true
 	_history_index = -1
 	_line.text = text
 	_line.caret_column = text.length()
@@ -180,9 +183,11 @@ func _input(event: InputEvent) -> void:
 		if button != null and button.pressed:
 			if button.button_index == MOUSE_BUTTON_WHEEL_UP:
 				_scroll = mini(_scroll + 1, maxi(_entries.size() - LOG_SHOWN_OPEN, 0))
+				_log_dirty = true
 				get_viewport().set_input_as_handled()
 			elif button.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 				_scroll = maxi(_scroll - 1, 0)
+				_log_dirty = true
 				get_viewport().set_input_as_handled()
 		return
 	var key := event as InputEventKey
@@ -404,15 +409,20 @@ func _clear() -> void:
 
 
 func _layout_log() -> void:
+	var bottom := minf(_root.size.y - LOG_BOTTOM, _line.position.y - 8.0)
+	# The log sits above the hints so they do not cover it.
+	for over: Control in [_suggestions, _status]:
+		if _open and over.visible:
+			bottom = minf(bottom, over.position.y - 6.0)
+	# Nothing new, nothing fading and nothing moved: nothing to do until the next change.
+	if not _log_dirty and not _log_fading and Vector2(_root.size.x, bottom) == _log_place:
+		return
 	var now := Time.get_ticks_msec()
 	var newest := _entries.size() - 1 - (_scroll if _open else 0)
 	var count := LOG_SHOWN_OPEN if _open else LOG_SHOWN_CLOSED
-	# Closed with nothing new, only the newest few lines can change (fading out); once they
-	# are gone there is nothing to do until the next line.
+	# Closed with nothing new, only the newest few lines can change (fading out).
 	var from := 0
 	if not _open and not _log_dirty:
-		if not _log_fading:
-			return
 		from = maxi(0, _entries.size() - count)
 	_log_dirty = false
 	_log_fading = false
@@ -427,11 +437,7 @@ func _layout_log() -> void:
 			_log_fading = _log_fading or shown
 		label.visible = shown
 		label.modulate.a = alpha
-	var bottom := minf(_root.size.y - LOG_BOTTOM, _line.position.y - 8.0)
-	# The log sits above the hints so they do not cover it.
-	for over: Control in [_suggestions, _status]:
-		if _open and over.visible:
-			bottom = minf(bottom, over.position.y - 6.0)
+	_log_place = Vector2(_root.size.x, bottom)
 	_log.reset_size()
 	_log.position = Vector2(MARGIN, bottom - _log.size.y)
 

@@ -508,6 +508,9 @@ func _check_advanced_page(panel: Node) -> void:
 			"The last category is not «Расширенные»")
 	else:
 		_check(not panel.advanced_page.is_visible_in_tree(), "The hidden «Расширенные» page shows")
+	# Hidden, the category builds no rows: built here to check them anyway.
+	_check(shown or panel.exact_rows.is_empty(), "The hidden «Расширенные» built its rows")
+	panel._build_exact_rows()
 	# Untyped: the rows' script names the autoloads, which this --script compiles before.
 	var row: Node = null
 	var fps_row: Node = null

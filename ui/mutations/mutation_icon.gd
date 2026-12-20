@@ -9,14 +9,13 @@ extends Control
 ## first letter of its name and a mark of its layer. With `hint` on, the tile
 ## takes the mouse so its owner can show build_hint() on mouse_entered.
 
-const ART_PIXEL := 3.0
+const ART_PIXEL := NelvarUiStyle.ART_PIXEL
 ## Frame plus a 48 px ability icon drawn 1:1 (NelvarAbilityBar.ICON_SIZE).
 const SIDE := 54.0
-const FONT_SIZE := 33
-const HINT_FONT_SIZE := 33
-const BACK := Color(0.05, 0.06, 0.08, 0.82)
+const FONT_SIZE := NelvarUiStyle.BIG
+const HINT_FONT_SIZE := NelvarUiStyle.BIG
+const BACK := Color(NelvarUiStyle.BACK, 0.82)
 const EDGE := Color(0.02, 0.03, 0.05, 0.9)
-const MutationText := preload("res://ui/mutations/mutation_text.gd")
 ## Pictures of the body's and the rules' mutations: <prefix><id>.png.
 const PICTURE_PREFIX := "res://assets/textures/ui/mutation_"
 ## Icons of what is not on the ability bar but has mutations of its own.
@@ -219,8 +218,8 @@ func build_hint() -> Control:
 	rows.add_theme_constant_override("separation", 3)
 	# 3x the 11 px bitmap font: one font pixel = one art pixel, so the text
 	# scales as evenly as the rest of the art on non-integer window scales.
-	rows.add_child(MutationText.line(mutation.title, owner_color(), HINT_FONT_SIZE))
-	rows.add_child(MutationText.line(mutation.summary, Color.WHITE, HINT_FONT_SIZE))
+	rows.add_child(NelvarMutationText.line(mutation.title, owner_color(), HINT_FONT_SIZE))
+	rows.add_child(NelvarMutationText.line(mutation.summary, Color.WHITE, HINT_FONT_SIZE))
 	# The hint takes the content's minimum size: wrapped labels would make
 	# it as tall as one word per line.
 	for label: Label in rows.get_children():

@@ -159,7 +159,8 @@ func _check_leaving(menu) -> void:
 	for connection in quit_button.pressed.get_connections():
 		if (connection["callable"] as Callable).get_method() == &"_ask_or_do":
 			asking = connection["callable"]
-	_check(asking.is_valid() and asking.get_bound_arguments()[1] == Callable(_music, &"quit_game"),
+	var quit: Callable = asking.get_bound_arguments()[1] if asking.is_valid() else Callable()
+	_check(quit.get_object() == _music and quit.get_method() == &"quit_game",
 		"«Выйти из игры» does not end in GameMusic.quit_game")
 	if not asking.is_valid():
 		menu.free()

@@ -10,7 +10,7 @@ extends Control
 ## pixels (the UI is drawn at 3x).
 
 const SHADER := preload("res://ui/location_ui/hud/intolerance_bar.gdshader")
-const ART_PIXEL := 3.0
+const ART_PIXEL := NelvarUiStyle.ART_PIXEL
 ## The bar, its frame included, in art pixels: as wide as the HP bar.
 const WIDTH := 103
 const HEIGHT := 9

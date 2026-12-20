@@ -2,11 +2,6 @@ class_name NelvarMutationHud
 extends CanvasLayer
 ## Player-facing adaptation, mutation choices and applied effects.
 
-const MutationText := preload("res://ui/mutations/mutation_text.gd")
-const AdaptationWidget := preload("res://ui/mutations/adaptation_widget.gd")
-const MutationChoice := preload("res://ui/mutations/mutation_choice.gd")
-const MutationFlash := preload("res://ui/mutations/mutation_flash.gd")
-const MutationWarning := preload("res://ui/mutations/mutation_warning.gd")
 ## One line each (the tile and the title): the exact numbers are in the strip's hint and
 ## the pause's inventory, so the notices stay small at the top of the fight.
 const MAX_TOASTS := 3
@@ -28,19 +23,19 @@ var _boss_bar: Control
 ## The notices' frame (_toast_style()), made once.
 var _toast_frame: StyleBox
 ## The screen edges beating turquoise while a mutation waits to be chosen.
-var _warning: MutationWarning
+var _warning: NelvarMutationWarning
 
-@onready var _flash: MutationFlash = $Flash
-@onready var _adaptation: AdaptationWidget = $Adaptation
-@onready var _choice: MutationChoice = $Choice
+@onready var _flash: NelvarMutationFlash = $Flash
+@onready var _adaptation: NelvarAdaptationWidget = $Adaptation
+@onready var _choice: NelvarMutationChoice = $Choice
 @onready var _toasts: VBoxContainer = $Toasts
-@onready var _strip: GridContainer = $Strip
+@onready var _strip: NelvarMutationStrip = $Strip
 ## Where the toasts start from the top with no boss's bar up (the scene's own).
 @onready var _toasts_top := _toasts.offset_top
 
 
 func _ready() -> void:
-	get_viewport().size_changed.connect(Callable(_strip, &"relayout"))
+	get_viewport().size_changed.connect(_strip.relayout)
 	var director: NelvarMutationDirector
 	if player != null:
 		director = player.get_node_or_null("Mutations") as NelvarMutationDirector
@@ -51,7 +46,7 @@ func _ready() -> void:
 		_choice.set_process_input(false)
 		return
 
-	_warning = MutationWarning.new()
+	_warning = NelvarMutationWarning.new()
 	_warning.name = "Warning"
 	add_child(_warning)
 	# Under the flare and everything else of the HUD.
@@ -59,7 +54,7 @@ func _ready() -> void:
 	_warning.bind(director)
 	_adaptation.bind(director)
 	_choice.bind(director)
-	_strip.call("bind", director)
+	_strip.bind(director)
 	director.mutation_applied.connect(_show_toast.bind(director))
 	director.mutation_applied.connect(_celebrate)
 	director.pending_changed.connect(_on_pending_changed.bind(director))
@@ -77,7 +72,7 @@ func _celebrate(_mutation: NelvarMutation, _stage: int, holder: int, intercepted
 
 
 # The player's mutation ripened: a burst around the player; the screen edges beat
-# turquoise until it is chosen (MutationWarning) and «E — мутация» comes up over
+# turquoise until it is chosen (NelvarMutationWarning) and «E — мутация» comes up over
 # the adaptation meter, so the choice is not missed and left to be seized. No notice of its own.
 func _on_pending_changed(pending: bool, director: NelvarMutationDirector) -> void:
 	if not pending:
@@ -128,12 +123,12 @@ func _add_toast(mutation: NelvarMutation, stage: int, owners: Array[int], title:
 	icon.setup(mutation, stage, owners)
 	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(icon)
-	var name_label := MutationText.line(title, color)
+	var name_label := NelvarMutationText.line(title, color)
 	name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	name_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(name_label)
 	if not who.is_empty():
-		var who_label := MutationText.line(who, MutationText.MUTED_COLOR)
+		var who_label := NelvarMutationText.line(who, NelvarMutationText.MUTED_COLOR)
 		who_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		who_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(who_label)
@@ -204,7 +199,7 @@ func set_strip_top(top: float) -> void:
 	var height := _strip.offset_bottom - _strip.offset_top
 	_strip.offset_top = top
 	_strip.offset_bottom = top + height
-	_strip.call(&"relayout")
+	_strip.relayout()
 
 
 func _remove_toast(toast: PanelContainer) -> void:

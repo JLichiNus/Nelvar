@@ -1,3 +1,4 @@
+class_name NelvarMutationFlash
 extends ColorRect
 ## A glow along the screen edges in a version's colour when a mutation takes
 ## hold. The same blocky vignette as the damage one, flaring up and fading.

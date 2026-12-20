@@ -13,7 +13,7 @@ const LINE_GAP := 0.4
 ## Where the message line sits when it is low (message_low): above the ability bar and its keys.
 const LOW_MESSAGE_TOP := -156.0
 const LOW_MESSAGE_BOTTOM := -108.0
-const LOW_MESSAGE_SIZE := 33
+const LOW_MESSAGE_SIZE := NelvarUiStyle.BIG
 
 ## Between the souls and the level line over them.
 const SOUL_GAP := 9.0

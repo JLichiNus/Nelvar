@@ -1,3 +1,4 @@
+class_name NelvarMutationStrip
 extends GridContainer
 ## Received mutations down the left edge of the screen: a column two tiles wide, in the order
 ## they came, from under the info panel (F12) down to the HUD's bottom row. When more came

@@ -8,7 +8,7 @@ extends Control
 ## for a Wanderer without souls. Sizes are whole art pixels (the UI is drawn at 3x).
 
 const SHADER := preload("res://ui/location_ui/hud/soul_bar.gdshader")
-const ART_PIXEL := 3.0
+const ART_PIXEL := NelvarUiStyle.ART_PIXEL
 ## A cell's width (the seam after it is one more), in art pixels: 25 cells are as wide as
 ## the HP bar (103 art pixels).
 const CELL := 3

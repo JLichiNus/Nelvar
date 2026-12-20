@@ -10,7 +10,7 @@ extends Control
 ##
 ## Sizes are whole art pixels (the UI is drawn at 3x), like the meter's.
 
-const ART_PIXEL := 3.0
+const ART_PIXEL := NelvarUiStyle.ART_PIXEL
 ## 2x the 11 px bitmap font.
 const FONT_SIZE := NelvarHudStyle.SMALL
 const LINE_HEIGHT := 30.0

@@ -555,7 +555,8 @@ func set_wanderer(id: StringName) -> void:
 	if id == wanderer or not NelvarWanderers.has(id):
 		return
 	wanderer = id
-	_save()
+	# Walking the Wanderer slots chooses each one: written once the choice rests.
+	_save_soon()
 	wanderer_changed.emit(id)
 
 

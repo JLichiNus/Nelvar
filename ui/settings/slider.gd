@@ -16,8 +16,10 @@ extends Control
 
 signal value_changed(value: float)
 
-const ART_PIXEL := 3.0
-const FONT_SIZE := 22
+const ART_PIXEL := NelvarUiStyle.ART_PIXEL
+const FONT_SIZE := NelvarUiStyle.SMALL
+## Between the bar and its value.
+const VALUE_GAP := 15.0
 const BAR_HEIGHT := 18.0
 ## Widest the bar gets; narrower rows give it 45% of their width.
 const BAR_WIDTH := 330.0
@@ -46,12 +48,10 @@ const GLIDE_DURATION := 0.15
 @export var value_width := 201.0
 ## Decimals of a percent shown (0: whole percents).
 @export var decimals := 0
-## Between the bar and its value.
-const VALUE_GAP := 15.0
-@export var text_color := Color(0.93, 0.9, 0.8)
-@export var frame_color := Color(0.93, 0.9, 0.8)
+@export var text_color := NelvarUiStyle.TEXT
+@export var frame_color := NelvarUiStyle.TEXT
 @export var focus_color := Color.WHITE
-@export var back_color := Color(0.05, 0.06, 0.08, 0.75)
+@export var back_color := NelvarUiStyle.BACK
 @export var fill_color := Color(0.64, 0.9, 1.0)
 
 var lock := NelvarRowLock.new(self)
@@ -172,9 +172,12 @@ func _set_from_x(x: float) -> void:
 # Snapped to whole steps from `min_value`.
 func _set_value(new_value: float) -> void:
 	var steps := roundf((new_value - min_value) / step)
-	# Fractional steps are divided rather than multiplied back, so 97 steps of
-	# 0.01 are exactly 0.97 and not 0.9700000000000001 in the settings file.
-	var offset := steps / roundf(1.0 / step) if step < 1.0 else steps * step
+	# Steps of 1/n are divided rather than multiplied back, so 97 steps of 0.01 are
+	# exactly 0.97 and not 0.9700000000000001 in the settings file. Any other step
+	# (0.3) is multiplied: dividing by a rounded 1/step would land off its steps.
+	var per_unit := 1.0 / step
+	var offset := steps / roundf(per_unit) \
+		if step < 1.0 and is_equal_approx(per_unit, roundf(per_unit)) else steps * step
 	new_value = clampf(min_value + offset, min_value, max_value)
 	if is_equal_approx(new_value, _value):
 		return

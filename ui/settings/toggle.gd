@@ -6,7 +6,8 @@ extends CheckButton
 ## is light on the right and green fills the track behind it. A change slides the knob
 ## across (DURATION, easing out), the green following it and the knob brightening on
 ## the way. A change made while the switch is out of sight,
-## or before its first frame (the panel setting it up), shows at once.
+## or before its first frame (the panel setting it up), shows at once. The state is
+## watched only while the switch is in sight: set_pressed_no_signal() sends nothing.
 ## The mouse wheel over the right half of the row turns it on (up, right) or off (down,
 ## left), like a click: `pressed` is emitted too, for the menu's click sound
 ## (NelvarRowWheel); over the left half the wheel scrolls the page.
@@ -60,6 +61,14 @@ func _ready() -> void:
 		add_theme_icon_override(icon, blank)
 	shown = 1.0 if button_pressed else 0.0
 	_to = shown
+	set_process(is_visible_in_tree())
+
+
+func _notification(what: int) -> void:
+	# Out of sight it stops watching; coming back it shows the state at once.
+	if what == NOTIFICATION_VISIBILITY_CHANGED and is_node_ready():
+		_snap(1.0 if button_pressed else 0.0)
+		set_process(is_visible_in_tree())
 
 
 func _process(delta: float) -> void:

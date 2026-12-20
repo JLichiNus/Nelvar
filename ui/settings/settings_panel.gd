@@ -10,8 +10,8 @@ extends NelvarMorphPanel
 ## (NelvarExactRow, GameSettings.set_exact_value()). A row whose setting is set exactly
 ## there is grey and shows the exact value; the first try to change it warns in the hint,
 ## the next one drops the exact value for the ordinary one (NelvarRowLock).
-## For now the category is hidden (SHOW_ADVANCED): its rows are built but cannot be opened,
-## the grey rows still follow exact values left in settings.cfg.
+## For now the category is hidden (SHOW_ADVANCED): its rows are not built (nothing would
+## show them), the grey rows still follow exact values left in settings.cfg.
 ##
 ## The same panel serves the main menu and the pause menu. Both grow it out
 ## of their «Настройки» button with NelvarPanelMorph, which shows the content
@@ -99,7 +99,8 @@ var _locks := {}
 
 func _ready() -> void:
 	super()
-	_build_exact_rows()
+	if SHOW_ADVANCED:
+		_build_exact_rows()
 	advanced_tab.visible = SHOW_ADVANCED
 	# Categories pair with pages by order; a hidden category is left out with its page.
 	var all_pages := pages.get_children()
@@ -232,11 +233,11 @@ func _on_tab_toggled(pressed: bool, index: int) -> void:
 ## one after another. The header is NelvarPanelMorph's: the button's text
 ## flies there and becomes it.
 func set_reveal(amount: float) -> void:
-	_set_rule_width(ease(_phase(amount, 0.1, 0.7), 0.4))
-	categories.modulate.a = _phase(amount, 0.2, 0.65)
+	super(amount)
+	categories.modulate.a = NelvarUiStyle.phase(amount, 0.2, 0.65)
 	divider.modulate.a = categories.modulate.a
-	scroll.get_parent().modulate.a = _phase(amount, 0.3, 0.8)
-	footer.modulate.a = _phase(amount, 0.45, 1.0)
+	scroll.get_parent().modulate.a = NelvarUiStyle.phase(amount, 0.3, 0.8)
+	footer.modulate.a = NelvarUiStyle.phase(amount, 0.45, 1.0)
 
 
 func _play_step() -> void:
@@ -324,7 +325,10 @@ func _show_locks() -> void:
 	_refresh_hint()
 
 
+## Built once, with the category listed (the tests build them while it is hidden).
 func _build_exact_rows() -> void:
+	if not exact_rows.is_empty():
+		return
 	for spec: Array in EXACT_ROWS:
 		var row := NelvarExactRow.new()
 		if spec.size() > 7:
@@ -370,7 +374,3 @@ func current_hint() -> String:
 			return ARMED_HINT if lock.armed else LOCKED_HINT % lock.text
 		return row.get_meta(HINT_META, "")
 	return ""
-
-
-static func _phase(amount: float, from: float, to: float) -> float:
-	return clampf((amount - from) / (to - from), 0.0, 1.0)

@@ -11,7 +11,7 @@ extends PanelContainer
 
 ## Slide distance and step; movement snaps to whole art pixels (UI is drawn at 3x).
 const SLIDE := 30.0
-const ART_PIXEL := 3.0
+const ART_PIXEL := NelvarUiStyle.ART_PIXEL
 const OPEN_TIME := 0.25
 const CLOSE_TIME := 0.15
 const ITEM_DELAY := 0.08

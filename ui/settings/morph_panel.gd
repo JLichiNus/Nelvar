@@ -34,7 +34,7 @@ func reset_view() -> void:
 ## Shows the content as the panel opens: 0 = only the frame, 1 = all of it. The header is
 ## the morph's.
 func set_reveal(amount: float) -> void:
-	_set_rule_width(ease(_reveal_phase(amount, 0.1, 0.7), 0.4))
+	_set_rule_width(ease(NelvarUiStyle.phase(amount, 0.1, 0.7), 0.4))
 
 
 ## Fully open: the rule starts breathing.
@@ -46,7 +46,3 @@ func finish_reveal() -> void:
 ## Closing: the rule stops breathing so `set_reveal` can take it back.
 func begin_hide() -> void:
 	_stop()
-
-
-static func _reveal_phase(amount: float, from: float, to: float) -> float:
-	return clampf((amount - from) / (to - from), 0.0, 1.0)

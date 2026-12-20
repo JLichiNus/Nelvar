@@ -8,7 +8,7 @@ extends Control
 ## turn the wheel over the bar. With nothing to scroll the bar keeps its place, empty,
 ## so the rows do not change width from one page to the next.
 
-const ART_PIXEL := 3.0
+const ART_PIXEL := NelvarUiStyle.ART_PIXEL
 ## Width and the shortest thumb, in art pixels.
 const WIDTH := 6
 const MIN_THUMB := 6
@@ -16,10 +16,10 @@ const MIN_THUMB := 6
 const WHEEL_SHARE := 0.125
 
 @export var scroll: ScrollContainer
-@export var frame_color := Color(0.62, 0.58, 0.54)
+@export var frame_color := NelvarUiStyle.DIM
 @export var hot_frame_color := Color.WHITE
-@export var back_color := Color(0.05, 0.06, 0.08, 0.75)
-@export var thumb_color := Color(0.93, 0.9, 0.8)
+@export var back_color := NelvarUiStyle.BACK
+@export var thumb_color := NelvarUiStyle.TEXT
 @export var hot_thumb_color := Color.WHITE
 
 var _hovered := false

@@ -11,11 +11,10 @@ extends PanelContainer
 ## are drawn inside the panel rather than as Godot's tooltip: a tooltip waits before it
 ## appears and lives in its own popup window, where the pixel font looks blurry.
 
-const MutationText := preload("res://ui/mutations/mutation_text.gd")
 const COLUMNS := 6
 ## 21 art pixels; with the 3x font the letter's pixels match the art's.
 const TILE_SIDE := 63.0
-const TILE_FONT_SIZE := 33
+const TILE_FONT_SIZE := NelvarUiStyle.BIG
 const TILE_GAP := 12
 ## Room around a tile for the focus frame.
 const SLOT_PADDING := 6.0
@@ -50,7 +49,7 @@ func _init() -> void:
 
 	var header := Label.new()
 	header.text = "Инвентарь"
-	header.add_theme_font_size_override("font_size", 33)
+	header.add_theme_font_size_override("font_size", NelvarUiStyle.BIG)
 	rows.add_child(header)
 	_rule = ColorRect.new()
 	_rule.custom_minimum_size = Vector2(0.0, 3.0)
@@ -70,9 +69,9 @@ func _init() -> void:
 	_grid.add_theme_constant_override("h_separation", TILE_GAP)
 	_grid.add_theme_constant_override("v_separation", TILE_GAP)
 	left.add_child(_grid)
-	_empty = MutationText.line(
+	_empty = NelvarMutationText.line(
 		"Мутаций пока нет. Шкала адаптации над уровнем копится от ран, убийств и времени.",
-		MutationText.MUTED_COLOR)
+		NelvarMutationText.MUTED_COLOR)
 	_empty.custom_minimum_size.x = _grid_width(COLUMNS)
 	left.add_child(_empty)
 
@@ -85,12 +84,12 @@ func _init() -> void:
 	_details.custom_minimum_size.x = DETAILS_WIDTH
 	_details.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.add_child(_details)
-	_placeholder = _wrapped(PLACEHOLDER, MutationText.MUTED_COLOR)
+	_placeholder = _wrapped(PLACEHOLDER, NelvarMutationText.MUTED_COLOR)
 	_details.add_child(_placeholder)
 
-	_share = MutationText.line("", MutationText.MUTED_COLOR)
+	_share = NelvarMutationText.line("", NelvarMutationText.MUTED_COLOR)
 	rows.add_child(_share)
-	_enemies = MutationText.line("", MutationText.MUTED_COLOR)
+	_enemies = NelvarMutationText.line("", NelvarMutationText.MUTED_COLOR)
 	_enemies.visible = false
 	rows.add_child(_enemies)
 
@@ -98,7 +97,7 @@ func _init() -> void:
 	back_button = Button.new()
 	back_button.text = "Назад"
 	back_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	back_button.add_theme_font_size_override("font_size", 22)
+	back_button.add_theme_font_size_override("font_size", NelvarUiStyle.SMALL)
 	rows.add_child(back_button)
 
 	visibility_changed.connect(func() -> void:
@@ -229,18 +228,14 @@ func _describe(entry: Dictionary, director: NelvarMutationDirector) -> VBoxConta
 	var rows := VBoxContainer.new()
 	rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rows.add_theme_constant_override("separation", 3)
-	rows.add_child(_wrapped(mutation.title, _owner_color(entry), 33))
+	rows.add_child(_wrapped(mutation.title, _owner_color(entry), NelvarUiStyle.BIG))
 	rows.add_child(_wrapped("%s · стадия %s" % [LAYER_NAMES[mutation.layer],
-		NelvarMutation.stage_name(stage)], MutationText.MUTED_COLOR))
-	rows.add_child(_gap())
+		NelvarMutation.stage_name(stage)], NelvarMutationText.MUTED_COLOR))
+	rows.add_child(NelvarMutationText.gap())
 	rows.add_child(_wrapped(mutation.summary, Color.WHITE))
-	rows.add_child(_gap())
-	var description := mutation.describe(stage)
-	for gain: String in description["gains"]:
-		rows.add_child(_wrapped(gain, MutationText.GAIN_COLOR))
-	for cost: String in description["costs"]:
-		rows.add_child(_wrapped(cost, MutationText.COST_COLOR))
-	rows.add_child(_gap())
+	rows.add_child(NelvarMutationText.gap())
+	NelvarMutationText.add_effects(rows, mutation, stage, DETAILS_WIDTH)
+	rows.add_child(NelvarMutationText.gap())
 	# Who picked each stage: «выбор: I — ты · II — Земля», each in its version's colour.
 	var owners: Array = entry["owners"]
 	var picks := RichTextLabel.new()
@@ -249,7 +244,7 @@ func _describe(entry: Dictionary, director: NelvarMutationDirector) -> VBoxConta
 	picks.scroll_active = false
 	picks.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	picks.custom_minimum_size.x = DETAILS_WIDTH
-	picks.add_theme_font_size_override("normal_font_size", 22)
+	picks.add_theme_font_size_override("normal_font_size", NelvarUiStyle.SMALL)
 	var parts: PackedStringArray = []
 	for index in owners.size():
 		var holder: int = owners[index]
@@ -257,19 +252,10 @@ func _describe(entry: Dictionary, director: NelvarMutationDirector) -> VBoxConta
 			else NelvarMutation.version_name(holder)
 		parts.append("[color=#%s]%s — %s[/color]" % [NelvarMutation.version_color(holder).to_html(false),
 			NelvarMutation.stage_name(index + 1), who])
-	picks.text = "[color=#%s]выбор:[/color] %s" % [MutationText.MUTED_COLOR.to_html(false), " · ".join(parts)]
+	picks.text = "[color=#%s]выбор:[/color] %s" % [NelvarMutationText.MUTED_COLOR.to_html(false), " · ".join(parts)]
 	rows.add_child(picks)
 	return rows
 
 
-func _wrapped(text: String, color: Color, font_size := 22) -> Label:
-	var label := MutationText.line(text, color, font_size)
-	label.custom_minimum_size.x = DETAILS_WIDTH
-	return label
-
-
-func _gap() -> Control:
-	var gap := Control.new()
-	gap.custom_minimum_size.y = 6.0
-	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return gap
+func _wrapped(text: String, color: Color, font_size := NelvarUiStyle.SMALL) -> Label:
+	return NelvarMutationText.line(text, color, font_size, DETAILS_WIDTH)

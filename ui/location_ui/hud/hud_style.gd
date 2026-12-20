@@ -5,17 +5,16 @@ extends RefCounted
 ## every box, a white frame along its inside, dark glass in it; text in the bitmap font at
 ## 2x or 3x only (other sizes blur its pixels), edged dark one font pixel on four sides.
 
-const ART_PIXEL := 3.0
+const ART_PIXEL := NelvarUiStyle.ART_PIXEL
 ## Round every box and every line of text, so they read over snow and clouds.
 const EDGE := Color(0.02, 0.03, 0.05, 0.88)
 const TEXT_EDGE := Color(0.03, 0.04, 0.06, 0.75)
 const FRAME := Color.WHITE
-const BACK := Color(0.05, 0.06, 0.08, 0.8)
-## The bitmap font (11 px) at 3x: numbers and titles; at 2x: captions and lists.
-const BIG := 33
-const SMALL := 22
-## The bitmap font's own pixel height: a size over it is the text's pixel scale.
-const FONT_HEIGHT := 11
+const BACK := Color(NelvarUiStyle.BACK, 0.8)
+## The bitmap font at 3x and 2x (NelvarUiStyle).
+const BIG := NelvarUiStyle.BIG
+const SMALL := NelvarUiStyle.SMALL
+const FONT_HEIGHT := NelvarUiStyle.FONT_HEIGHT
 
 
 ## A box: the dark edge one art pixel outside `rect`, the glass, the frame one art pixel
