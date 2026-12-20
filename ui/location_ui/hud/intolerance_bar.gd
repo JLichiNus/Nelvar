@@ -6,8 +6,8 @@ extends Control
 ## When the reality tears the capsule beats, faster and faster, and its frame breaks.
 ## Held at a living mini-boss's cap it glows slowly and evenly instead (CAP_GLOW).
 ##
-## It sits under the frames-per-second counter when that is on (DisplayOverlay) and moves
-## up to the corner when it is off. Sizes are whole art pixels (the UI is drawn at 3x).
+## It sits under the frames-per-second counter and the coordinates when they are on
+## (DisplayOverlay) and moves up to the corner when they are off. Sizes are whole art pixels (the UI is drawn at 3x).
 
 const SHADER := preload("res://ui/location_ui/hud/intolerance_bar.gdshader")
 const ART_PIXEL := 3.0
@@ -20,7 +20,8 @@ const MARGIN := 3
 const STRIPE := 2
 const STRIPE_GAP := 2
 ## The frame's distance from the screen's top and right edges, in screen pixels; from the
-## top with the counter on, under it.
+## top with one line of the corner on (the counter or the coordinates), under it, and one
+## more line lower for each further line.
 const INSET := 24.0
 const INSET_UNDER_COUNTER := 48.0
 const EDGE := Color(0.02, 0.03, 0.05, 0.88)
@@ -88,7 +89,14 @@ func _process(delta: float) -> void:
 
 
 func _place() -> void:
-	var inset := INSET_UNDER_COUNTER if GameSettings.show_fps else INSET
+	var inset := INSET
+	# By path: the overlay is an autoload without a class.
+	var overlay := get_node_or_null(^"/root/DisplayOverlay")
+	var lines: int = overlay.call(&"corner_lines") if overlay != null else int(GameSettings.show_fps)
+	if lines > 0:
+		inset = INSET_UNDER_COUNTER
+		if overlay != null:
+			inset += (lines - 1) * float(overlay.call(&"line_height"))
 	offset_top = inset - MARGIN * ART_PIXEL
 	offset_bottom = offset_top + _height
 

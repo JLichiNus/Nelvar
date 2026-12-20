@@ -602,22 +602,42 @@ func _ready_mini_boss(boss: NelvarMiniBoss) -> void:
 
 
 func _mini_boss() -> NelvarConsoleNode:
-	return N.literal("miniboss", "мини-босс карты").then(
+	return N.literal("miniboss", "мини-босс карты: где он").runs(_where_mini_boss).then(
 		N.literal("kill", "убить его (с наградой): проверить переходы без боя").runs(_kill_mini_boss))
+
+
+func _where_mini_boss(_a: Dictionary) -> void:
+	var player := _player()
+	if player == null:
+		return
+	var boss := _find_mini_boss()
+	if boss == null:
+		_tree.error("На карте нет живого мини-босса.")
+		return
+	# Not out yet (held in its lair): its place under the map's actors, which stand at the origin.
+	var at := boss.global_position if boss.is_inside_tree() else boss.position
+	_tree.info("Мини-босс %s: %s — %s от тебя%s." % [boss.display_name, NelvarCommandTree.point(at),
+		_num(roundf(at.distance_to(player.global_position))),
+		"" if boss.is_inside_tree() else "; ещё не выпущен на карту"])
+
+
+## The map's live mini-boss (its own, else any called from the console); null if none.
+func _find_mini_boss() -> NelvarMiniBoss:
+	var scene := _scene_tree.current_scene
+	var found: Variant = scene.get(&"mini_boss") if scene != null else null
+	var boss: NelvarMiniBoss = found if is_instance_valid(found) and found is NelvarMiniBoss else null
+	if boss != null and not boss.is_dead():
+		return boss
+	for node in _scene_tree.get_nodes_in_group(&"enemies"):
+		if node is NelvarMiniBoss and not (node as NelvarMiniBoss).is_dead():
+			return node
+	return null
 
 
 ## The map's mini-boss dies as if killed (its reward, +10% Rejection, the objective); with
 ## none on the map, one called from the console.
 func _kill_mini_boss(_a: Dictionary) -> void:
-	var scene := _scene_tree.current_scene
-	var found: Variant = scene.get(&"mini_boss") if scene != null else null
-	var boss: NelvarMiniBoss = found if is_instance_valid(found) and found is NelvarMiniBoss else null
-	if boss == null or boss.is_dead():
-		boss = null
-		for node in _scene_tree.get_nodes_in_group(&"enemies"):
-			if node is NelvarMiniBoss and not (node as NelvarMiniBoss).is_dead():
-				boss = node
-				break
+	var boss := _find_mini_boss()
 	if boss == null:
 		_tree.error("На карте нет живого мини-босса.")
 		return
@@ -646,7 +666,7 @@ func _shed() -> NelvarConsoleNode:
 			return
 		for shed in sheds:
 			var at := shed.global_position
-			_tree.info("Линька: %s, %s — %s от тебя; %s." % [_num(at.x), _num(at.y),
+			_tree.info("Линька: %s — %s от тебя; %s." % [NelvarCommandTree.point(at),
 				_num(roundf(at.distance_to(player.global_position))), _shed_state(shed, player)])
 	).then(N.literal("here", "новая Линька у игрока (с телом, где оно встанет)").runs(_put_shed), [
 		N.literal("next", "следующая карта — с Линькой").runs(_force_shed).then(
@@ -695,8 +715,8 @@ func _mark() -> NelvarConsoleNode:
 			return
 		for mark in marks:
 			var at := mark.global_position
-			_tree.info("След %s: %s, %s — %s от тебя; %s." % [NelvarMutation.version_name(mark.version),
-				_num(at.x), _num(at.y), _num(roundf(at.distance_to(player.global_position))),
+			_tree.info("След %s: %s — %s от тебя; %s." % [NelvarMutation.version_name(mark.version),
+				NelvarCommandTree.point(at), _num(roundf(at.distance_to(player.global_position))),
 				_mark_state(mark, player)])
 	).then(N.choice("version", _version_options).runs(func(a: Dictionary) -> void:
 		var player := _player()
@@ -772,8 +792,8 @@ func _nest() -> NelvarConsoleNode:
 			var state := "разбито" if nest.broken else "цело, %d%% здоровья, %s" % [
 				roundi(nest.health_share() * 100.0),
 				"ты рядом: его враги чаще" if far <= spawner.nest_reach else "ты далеко"]
-			_tree.info("Гнездо %s: %s, %s — %s от тебя; %s." % [_kind_title(nest.breeds()),
-				_num(at.x), _num(at.y), _num(roundf(far)), state])
+			_tree.info("Гнездо %s: %s — %s от тебя; %s." % [_kind_title(nest.breeds()),
+				NelvarCommandTree.point(at), _num(roundf(far)), state])
 	).then(N.literal("kill", "разбить ближайшее целое гнездо (награда засчитывается)").runs(func(_a: Dictionary) -> void:
 		var player := _player()
 		var spawner := _spawner_node()
@@ -935,7 +955,7 @@ func _teleport(player: NelvarPlayer, point: Vector2) -> void:
 		player.global_position = point
 		player.velocity = Vector2.ZERO
 		player.camera.reset_smoothing()
-	_tree.good("Игрок в точке %s, %s." % [_num(point.x), _num(point.y)])
+	_tree.good("Игрок в точке %s." % NelvarCommandTree.point(point))
 
 
 func _timescale() -> NelvarConsoleNode:

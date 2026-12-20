@@ -65,6 +65,9 @@ const BRIGHTNESS_STEP := 0.05
 var brightness := 1.0
 ## Frames per second in the top right corner (DisplayOverlay).
 var show_fps := false
+## The player's world position under the FPS counter (in its place without it), during a
+## run (DisplayOverlay); what /tp takes.
+var show_coords := false
 
 ## In-game panel with the seed, world stats and controls. Hidden by default.
 var show_info_panel := false
@@ -145,6 +148,7 @@ func _ready() -> void:
 		background_fps = background if background in BACKGROUND_FPS else background_fps
 		brightness = _snap_brightness(_number(config, "display", "brightness", brightness))
 		show_fps = _flag(config, "display", "show_fps", show_fps)
+		show_coords = _flag(config, "display", "show_coords", show_coords)
 	if window_mode != WindowMode.WINDOWED:
 		_last_full_screen = window_mode
 	for bus in VOLUME_BUSES:
@@ -317,6 +321,14 @@ func set_show_fps(shown: bool) -> void:
 	if shown == show_fps:
 		return
 	show_fps = shown
+	_save()
+	display_changed.emit()
+
+
+func set_show_coords(shown: bool) -> void:
+	if shown == show_coords:
+		return
+	show_coords = shown
 	_save()
 	display_changed.emit()
 
@@ -498,6 +510,7 @@ func _save() -> void:
 	config.set_value("display", "background_fps", background_fps)
 	config.set_value("display", "brightness", brightness)
 	config.set_value("display", "show_fps", show_fps)
+	config.set_value("display", "show_coords", show_coords)
 	var error := config.save(path)
 	if error != OK:
 		push_warning("Не удалось сохранить настройки: %s" % error_string(error))

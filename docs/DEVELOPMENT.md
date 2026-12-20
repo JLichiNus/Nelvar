@@ -81,7 +81,8 @@ a scene change began).
   enemies with it).
   `rhino` is the Rhino Beetle, `jelly` the Sky Jelly and `giant` the Fire Giant, in its fight at once with its bar
   and no lair (it neither caps the Rejection nor joins the objectives); `/miniboss kill` kills the map's mini-boss
-  (or one called up) as if in the fight, reward and all, to try the way on without it. `hopper` is the
+  (or one called up) as if in the fight, reward and all, to try the way on without it; `/miniboss` alone says
+  where it is and how far. `hopper` is the
   red hopper without an element, which no map brings; `hopper_earth`, `hopper_air`,
   `hopper_fire` (lava only in the crater) and `hopper_ice` are the maps' own;
 - `/shed` — where the map's Линька is (GDD §3.6), how far, and whether it would open now;
@@ -99,7 +100,10 @@ a scene change began).
   kind of the map (its own look, from the map's `put_nest()`) just below the player;
   `/nest kill` breaks the nearest whole one, its reward counted;
 - `/tp` (to the cursor) or `/tp <x> <y>`, `/timescale <scale>` (kept until
-  `/restart` or a new `/timescale`), `/stats [all]`, `/restart`, `/clear`;
+  `/restart` or a new `/timescale`), `/stats [all]`, `/restart`, `/clear`. The places
+  `/shed`, `/mark`, `/nest`, `/miniboss` and `/tp` print are links while the console is
+  open: a click runs `/tp` there (a command marks one with `NelvarCommandTree.point()`;
+  the setting «Показывать координаты» shows the player's under the FPS counter);
 - `/rejection` — the Rejection now, with its tear (no rifts first); `/rejection
   <0–100>` — the meter straight to that level: 100 tears the reality (its 10 s of rifts,
   then the Rejection), less during the rifts heals it (they close). Only on an
@@ -501,7 +505,7 @@ boss's reward kills come with `NelvarPlayer.kills_count_rejection` off, so they 
 
 The meter is `NelvarIntoleranceBar` (`ui/location_ui/hud/intolerance_bar.gd` and its
 shader), added by `NelvarLocationUI.show_rejection()` in the top right corner, under the
-frames-per-second counter when that is on; one stripe under it per reality left. The
+frames-per-second counter and the coordinates when they are on; one stripe under it per reality left. The
 received mutations' tiles sit in the top left corner, under the info panel when that is
 shown. Left of the meter `NelvarObjectives` (`ui/location_ui/hud/objectives.gd`, made by
 `NelvarLocationUI.show_objectives()`) lists what is left to do to leave the map:

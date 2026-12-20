@@ -23,7 +23,7 @@ const OPEN_WAIT_MS := 2000
 const SAVED: Array[String] = [
 	"show_info_panel", "damage_vignette", "damage_vignette_directional",
 	"volumes", "mute_music_in_background", "pause_on_focus_loss", "max_fps", "vsync",
-	"window_mode", "background_fps", "brightness", "show_fps",
+	"window_mode", "background_fps", "brightness", "show_fps", "show_coords",
 ]
 ## The settings without a file (window_mode 1: BORDERLESS).
 const DEFAULTS := {
@@ -32,7 +32,7 @@ const DEFAULTS := {
 	"volumes": {&"Master": 1.0, &"Music": 1.0, &"SFX": 1.0},
 	"mute_music_in_background": false, "pause_on_focus_loss": true, "max_fps": 0,
 	"vsync": true, "window_mode": 1, "background_fps": 30, "brightness": 1.0,
-	"show_fps": false,
+	"show_fps": false, "show_coords": false,
 }
 
 var _script: GDScript

@@ -24,6 +24,7 @@ const PREVIOUS_KEY := KEY_Q
 @onready var background_fps: NelvarOptionRow = %BackgroundFps
 @onready var brightness: NelvarSlider = %Brightness
 @onready var show_fps_check: CheckButton = %ShowFps
+@onready var show_coords_check: CheckButton = %ShowCoords
 @onready var mute_music_check: CheckButton = %MuteMusicInBackground
 @onready var pause_on_focus_loss_check: CheckButton = %PauseOnFocusLoss
 @onready var vsync_check: CheckButton = %VSync
@@ -85,6 +86,7 @@ func _ready() -> void:
 	brightness.step = GameSettings.BRIGHTNESS_STEP
 	brightness.value_changed.connect(GameSettings.set_brightness)
 	show_fps_check.toggled.connect(GameSettings.set_show_fps)
+	show_coords_check.toggled.connect(GameSettings.set_show_coords)
 	mute_music_check.set_pressed_no_signal(GameSettings.mute_music_in_background)
 	mute_music_check.toggled.connect(GameSettings.set_mute_music_in_background)
 	GameSettings.audio_changed.connect(func() -> void:
@@ -203,6 +205,7 @@ func _show_display_settings() -> void:
 	background_fps.index = GameSettings.BACKGROUND_FPS.find(GameSettings.background_fps)
 	brightness.set_value_no_signal(GameSettings.brightness)
 	show_fps_check.set_pressed_no_signal(GameSettings.show_fps)
+	show_coords_check.set_pressed_no_signal(GameSettings.show_coords)
 	vsync_check.set_pressed_no_signal(GameSettings.vsync)
 	var fps := GameSettings.max_fps
 	fps_limit.set_value_no_signal(fps_limit.max_value if fps == 0 else float(fps))
