@@ -280,12 +280,71 @@ class Nest:
 	var appearance_seed := 0
 
 
+## Тайник (GDD §3.9): an islet of rock in the very middle of the lake (on the vent), under a
+## dome of heat that lets no one in while the geyser on the rock by it sleeps. The geyser's
+## pressure leaks out through vents on its veins; slag plugs stop them. In the islet the
+## Источник (the fruit under a living tree) and two Линьки.
+class Cache:
+	## The islet (a disc of rock) and its dome.
+	var islet := Vector2.ZERO
+	var islet_radius := 200.0
+	var dome_radius := 224.0
+	## The rock with the puzzle (a disc of rock), and where its ford to a broad floe is.
+	var rock := Vector2.ZERO
+	var rock_radius := 190.0
+	var ford := Vector2.ZERO
+	## The sleeping geyser on the rock and the islet's own, their mouths' radius; where each
+	## throws to (on the islet, on the rock).
+	var geyser := Vector2.ZERO
+	var back := Vector2.ZERO
+	var geyser_radius := 20.0
+	var landing := Vector2.ZERO
+	var return_landing := Vector2.ZERO
+	## The vents, and whether each is on the geyser's veins.
+	var vents: Array[Vector2] = []
+	var live: Array[bool] = []
+	var vent_radius := 16.0
+	## The hot cracks at the rock's edge the two webs of veins come from: the geyser's (live)
+	## first.
+	var sources: Array[Vector2] = []
+	## The veins: each a line from its source's side outward; whether it is the geyser's;
+	## the vent it ends in (-1: the trunk to the geyser on the live web, a stretch of the
+	## other web on to its next vent's branch).
+	var veins: Array[PackedVector2Array] = []
+	var vein_live: Array[bool] = []
+	var vein_vent: Array[int] = []
+	## Where the slag plugs lie at first (and come back to from the lava).
+	var plugs: Array[Vector2] = []
+	var plug_radius := 15.0
+	## The living tree's foot (its thing is among the things), the fruit under it.
+	var tree := Vector2.ZERO
+	var spring := Vector2.ZERO
+	var spring_radius := 60.0
+	var sheds: Array[Shed] = []
+	var appearance_seed := 0
+
+	## Under the dome (`margin` beyond its edge).
+	func in_dome(point: Vector2, margin: float = 0.0) -> bool:
+		return point.distance_to(islet) < dome_radius + margin
+
+	## On the islet's rock.
+	func on_islet(point: Vector2) -> bool:
+		return point.distance_to(islet) < islet_radius
+
+
 ## The summit's outer edge (the same object as `basin`) and the crater lake (`lakes[0]`).
 var summit: Profile
 var lake: NelvarRadial
 var vent := Vector2.ZERO
 var vent_radius := 72.0
+## Open lava round the vent the floes keep out of (its radius from the vent): the vent's moat;
+## on a map with Тайник wide enough for the islet and the rock by it.
+var calm := 212.0
 var capes: Array[Cape] = []
+## Rock standing in the lake itself, blended in as the capes are: Тайник's islet and rock.
+var rocks: Array[Cape] = []
+## Тайник; null when the map has none.
+var cache: Cache
 var geysers: Array[Geyser] = []
 ## Patches of boiling lava: centre and radius (z).
 var boils: Array[Vector3] = []
@@ -328,6 +387,8 @@ func lava_depth(point: Vector2) -> float:
 		return -ground
 	for cape in capes:
 		ground = smooth_max(ground, cape.signed_distance(point), CAPE_BLEND)
+	for rock in rocks:
+		ground = smooth_max(ground, rock.signed_distance(point), CAPE_BLEND)
 	return -ground
 
 
@@ -432,6 +493,8 @@ func is_open_ground(point: Vector2, margin: float = 0.0) -> bool:
 
 ## Where a hopper may come down: firm ground or a floe that never sinks, out of fresh lava.
 func is_safe_landing(point: Vector2) -> bool:
+	if _sealed_off(point, 22.0):
+		return false
 	if not is_open_ground(point, 22.0) and steady_floe_at(point, 22.0) == null:
 		return false
 	return not _in_fresh_lava(point, 16.0)
@@ -446,6 +509,8 @@ func is_firm_drop(point: Vector2, radius: float) -> bool:
 ## Where an enemy may appear: clear rock on the rim or a floe that never sinks (as it is
 ## at `now`), `radius` in from its edge, out of fresh lava.
 func can_spawn_at(point: Vector2, radius: float) -> bool:
+	if _sealed_off(point, radius):
+		return false
 	if not has_clearance(point, radius) and steady_floe_at(point, radius) == null:
 		return false
 	return not _in_fresh_lava(point, radius)
@@ -457,6 +522,11 @@ func steady_floe_at(point: Vector2, margin: float = 0.0) -> Isle:
 		if not floe.sinks() and floe.depth_at(point, now) >= margin:
 			return floe
 	return null
+
+
+## Тайник's islet: no enemy appears, lands or is dropped there (`margin` round its dome).
+func _sealed_off(point: Vector2, margin: float) -> bool:
+	return cache != null and cache.in_dome(point, margin)
 
 
 func _in_fresh_lava(point: Vector2, margin: float) -> bool:

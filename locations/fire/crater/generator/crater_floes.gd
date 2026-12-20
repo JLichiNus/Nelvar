@@ -226,7 +226,7 @@ func _isle_clear(floe: NelvarCraterData.Isle, cells: Dictionary, reach: float) -
 		var at := floe.center + point
 		if _data.lava_depth(at) < reach + 10.0:
 			return false
-		if at.distance_to(_data.vent) < _data.vent_radius + _config.vent_moat + reach - 1.0:
+		if at.distance_to(_data.vent) < _data.calm + reach - 1.0:
 			return false
 		for boil in _data.boils:
 			if at.distance_to(Vector2(boil.x, boil.y)) < boil.z + reach + 9.0:
@@ -289,7 +289,7 @@ func _floe_shape(rng: RandomNumberGenerator) -> NelvarCraterData.Isle:
 ## Whether the stone keeps clear of everything wherever the swell takes it.
 func _floe_fits(floe: NelvarCraterData.Isle, cells: Dictionary) -> bool:
 	var reach := floe.drift_reach()
-	if floe.center.distance_to(_data.vent) < _data.vent_radius + _config.vent_moat + floe.outer + reach:
+	if floe.center.distance_to(_data.vent) < _data.calm + floe.outer + reach:
 		return false
 	for boil in _data.boils:
 		if floe.center.distance_to(Vector2(boil.x, boil.y)) < boil.z + floe.outer + reach + 10.0:

@@ -30,6 +30,7 @@ const TESTS := [
 	["version_mark", ["--seeds=3"], 120],
 	["nest", ["--seeds=3"], 120],
 	["cache", ["--seeds=4"], 180],
+	["cache_volcano", ["--seeds=4"], 180],
 	["locations", [], 120],
 	["console", [], 120],
 	["flow", [], 120],

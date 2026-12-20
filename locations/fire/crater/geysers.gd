@@ -15,6 +15,8 @@ const DROP: Array[Color] = [Color8(255, 236, 160), Color8(255, 196, 96), Color8(
 const CORE := 1
 
 var data: NelvarCraterData
+## The vent spits no lava (Тайник's islet lies on it).
+var vent_stopped := false
 ## Fountains thrown so far (the tests count them).
 var fountains := 0
 
@@ -32,7 +34,11 @@ func setup(crater: NelvarCraterData, embers: NelvarEmbers) -> void:
 
 ## Geyser `index` erupts: a column of steam round a core of fire.
 func erupt(index: int) -> void:
-	var at := data.geysers[index].position
+	erupt_at(data.geysers[index].position)
+
+
+## A column of steam round a core of fire goes up from `at` (a geyser's, or Тайник's).
+func erupt_at(at: Vector2) -> void:
 	columns += 1
 	for i in 26:
 		var puff := Puff.new()
@@ -89,7 +95,7 @@ func _process(delta: float) -> void:
 		return
 	var view := NelvarViewRect.of(get_viewport(), 300.0)
 	# The vent spits lava all the time, now and then a big burst.
-	if view.has_point(data.vent):
+	if view.has_point(data.vent) and not vent_stopped:
 		_fountain_timer -= delta
 		_burst_timer -= delta
 		if _fountain_timer <= 0.0:
@@ -103,18 +109,22 @@ func _process(delta: float) -> void:
 	for geyser in data.geysers:
 		if not view.has_point(geyser.position):
 			continue
-		var stage := geyser.stage_at(clock)
-		var progress := geyser.progress_at(clock)
-		if stage == 2:
-			var power := 1.0 - progress * 0.6
-			for i in _count(delta * 46.0 * power):
-				_jet(geyser.position, false, power)
-			for i in _count(delta * 26.0 * power):
-				_jet(geyser.position, true, power)
-		elif stage == 1:
-			for i in _count(delta * 7.0 * progress):
-				_jet(geyser.position, false, 0.25)
+		pour(geyser.position, geyser.stage_at(clock), geyser.progress_at(clock), delta)
 	_advance(delta, Vector2(WIND.x * 1.5, -30.0))
+
+
+## A geyser at `at` in `stage` (0 at rest, 1 warning, 2 erupting) `progress` through it, for
+## `delta` seconds: an erupting one keeps pouring out its column, a warning one steams.
+func pour(at: Vector2, stage: int, progress: float, delta: float) -> void:
+	if stage == 2:
+		var power := 1.0 - progress * 0.6
+		for i in _count(delta * 46.0 * power):
+			_jet(at, false, power)
+		for i in _count(delta * 26.0 * power):
+			_jet(at, true, power)
+	elif stage == 1:
+		for i in _count(delta * 7.0 * progress):
+			_jet(at, false, 0.25)
 
 
 func _landed(drop: Drop) -> void:

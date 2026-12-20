@@ -87,7 +87,7 @@ func _crater_light(crater: NelvarCraterData) -> void:
 	_lake_axes = crater.lake.axes
 	_lake_amplitudes = crater.lake.amplitudes
 	_lake_phases = crater.lake.phases
-	for cape in crater.capes:
+	for cape in crater.capes + crater.rocks:
 		_cape_base.append(cape.base)
 		_cape_tip.append(cape.tip)
 		_cape_shape.append_array([cape.half_width, cape.tip_width, cape.wobble, cape.wobble_phase])

@@ -184,7 +184,8 @@ func _flatten() -> void:
 	_wander = _config.isle_wander
 	_channel = _config.channel
 	_shore_ring = _config.shore_ring
-	_moat = _config.vent_moat
+	# The vent's moat, or on a map with Тайник the wider calm round the islet and its rock.
+	_moat = _data.calm - _data.vent_radius
 	_vent = _data.vent
 	_vent_radius = _data.vent_radius
 	_lake_center = _data.lake.center
@@ -339,7 +340,7 @@ func _isle_margin(i: int, point: Vector2, reach: float) -> float:
 ## from the ring of open lava along the shore, out of the vent's moat and the boiling
 ## patches, with the swell's reach to spare.
 func _open_lava(point: Vector2, reach: float) -> float:
-	var room := point.distance_to(_data.vent) - (_data.vent_radius + _config.vent_moat + reach)
+	var room := point.distance_to(_data.vent) - (_data.calm + reach)
 	# Far in from the shore the ring's wander cannot matter: its widest will do.
 	var shore := _data.lava_depth(point) - reach - _config.shore_ring.y
 	if shore < 500.0:

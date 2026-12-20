@@ -854,8 +854,11 @@ func _cache() -> NelvarConsoleNode:
 		_tree.info("Тайник: %s — %s от тебя; %s." % [NelvarCommandTree.point(cache.where),
 			_num(roundf(cache.where.distance_to(here))), "найден" if cache.found else "ещё не найден"])
 		var gate := cache.gate if is_instance_valid(cache.gate) and not bool(cache.gate.call(&"is_dead")) else null
-		_tree.info("Вход: %s — %s." % [NelvarCommandTree.point(cache.entrance),
-			"закрыт, льда осталось %d%%" % roundi(float(gate.call(&"health_share")) * 100.0) if gate != null else "открыт"])
+		var closed := ""
+		if gate != null:
+			closed = str(gate.call(&"state_text")) if gate.has_method(&"state_text") \
+				else "закрыт, льда осталось %d%%" % roundi(float(gate.call(&"health_share")) * 100.0)
+		_tree.info("Вход: %s — %s." % [NelvarCommandTree.point(cache.entrance), closed if gate != null else "открыт"])
 		if cache.spring != null:
 			_tree.info("Источник: %s." % ("иссяк" if cache.spring.spent
 				else "осталось %d%% максимума здоровья" % roundi(cache.spring.left * 100.0)))
@@ -877,17 +880,18 @@ func _cache() -> NelvarConsoleNode:
 			return
 		cache.gate.call(&"thaw")
 		_tree.good("Вход в Тайник открывается.")
-	), N.literal("solve", "повернуть призмы Тайника как надо").runs(func(_a: Dictionary) -> void:
+	), N.literal("solve", "решить головоломку Тайника").runs(func(_a: Dictionary) -> void:
 		var cache := _map_cache()
 		if cache == null or not is_instance_valid(cache.gate) or not cache.gate.has_method(&"solve") \
 				or bool(cache.gate.call(&"is_dead")):
-			_tree.error("Закрытого Тайника с призмами здесь нет.")
+			_tree.error("Закрытого Тайника с головоломкой здесь нет.")
 			return
 		cache.gate.call(&"solve")
-		_tree.good("Призмы повёрнуты: свет идёт ко входу.")
+		_tree.good(str(cache.gate.call(&"solved_text")) if cache.gate.has_method(&"solved_text")
+			else "Призмы повёрнуты: свет идёт ко входу.")
 	), N.literal("next", "следующая карта с Тайниками — с Тайником").runs(func(_a: Dictionary) -> void:
 		NelvarCache.forced = true
-		_tree.good("Следующая карта с Тайниками будет с Тайником (пока они только в Пещере).")
+		_tree.good("Следующая карта с Тайниками будет с Тайником (пока они в Пещере и на Вулкане).")
 	).then(N.literal("off", "отменить").runs(func(_a: Dictionary) -> void:
 		NelvarCache.forced = false
 		_tree.good("Тайник — как выпадет.")))]).used_at(EVERYWHERE)

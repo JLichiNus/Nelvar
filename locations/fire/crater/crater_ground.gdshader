@@ -47,8 +47,9 @@ uniform sampler2D edge_tex : filter_nearest, repeat_disable;
 uniform int edge_count = 1;
 // Capes: base and tip (world), then the half width at the base and at the tip, the
 // wobble and its phase.
-uniform vec4 cape_line[6];
-uniform vec4 cape_form[6];
+// The capes, then the rocks standing in the lake (Тайник's islet and rock: discs).
+uniform vec4 cape_line[9];
+uniform vec4 cape_form[9];
 uniform int cape_count = 0;
 uniform float cape_blend = 48.0;
 // The vent: world centre and radius. Boiling patches: world centre and radius.
@@ -164,7 +165,7 @@ float lava_depth(vec2 world) {
 	if (ground > 600.0) {
 		return -ground;
 	}
-	for (int c = 0; c < 6; c++) {
+	for (int c = 0; c < 9; c++) {
 		if (c >= cape_count) {
 			break;
 		}

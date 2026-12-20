@@ -105,6 +105,25 @@ extends Resource
 @export var snag_nest_radius: float = 28.0
 @export var clutch_radius: float = 44.0
 
+@export_group("Cache")
+## Тайник (GDD §3.9): on about one map in ten an islet of rock in the very middle of the lake,
+## where the vent is, under a dome of heat that lets no one in until the sleeping geyser on
+## the rock by it wakes; in it the Источник (the fruit under a living tree) and two Линьки.
+@export_range(0.0, 1.0) var cache_chance: float = 0.1
+@export var islet_radius: float = 200.0
+## The rock with the puzzle: its radius and the open lava between it and the islet (too wide
+## to cross but for the geyser's throw).
+@export var cache_rock_radius: float = 190.0
+@export var cache_gap: Vector2 = Vector2(120.0, 260.0)
+## Vents on the geyser's own veins (each must be stopped) and on the other veins (stopping
+## them does nothing); slag plugs lying about, one for each vent that matters.
+@export_range(2, 4) var cache_live_vents: int = 3
+@export_range(1, 3) var cache_dead_vents: int = 2
+## The fruit under the living tree where the Wanderer heals (its radius).
+@export var fruit_radius: float = 60.0
+## Seconds between the woken geysers' eruptions.
+@export var cache_geyser_period: float = 5.0
+
 @export_group("Things")
 ## Roads of cooled lava: the ring along the rim and spurs to the capes and terraces.
 @export var flow_half_width: Vector2 = Vector2(14.0, 20.0)
