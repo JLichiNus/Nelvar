@@ -14,20 +14,22 @@ script = ExtResource("2")
 id = &"weightless"
 title = "Невесомость"
 icon = ExtResource("8")
-description = "Падения не ранят: сорвавшись в пропасть, воду или лаву, вы возвращаетесь на твёрдую землю без потери здоровья."
+description = "Падения не ранят: сорвавшись в пропасть, воду или лаву, ты возвращаешься на твёрдую землю без потери здоровья."
 
 [sub_resource type="Resource" id="Ability_primary"]
 script = ExtResource("2")
 id = &"primary"
 title = "Снаряд ветра"
+action = &"attack_primary"
 key = "ЛКМ"
 icon = ExtResource("4")
-description = "Стреляет сгустком ветра в сторону курсора — 170% урона. Зажмите, чтобы стрелять без остановки."
+description = "Стреляет сгустком ветра в сторону курсора — 170% урона. Зажми, чтобы стрелять без остановки."
 
 [sub_resource type="Resource" id="Ability_wave"]
 script = ExtResource("2")
 id = &"wave"
 title = "Волна ветра"
+action = &"attack_wave"
 key = "ПКМ"
 icon = ExtResource("5")
 description = "Выпускает широкую волну ветра — 700% урона. Отбрасывает врагов и отбивает пузыри Свистуна."
@@ -36,14 +38,16 @@ description = "Выпускает широкую волну ветра — 700% 
 script = ExtResource("2")
 id = &"flight"
 title = "Полёт"
+action = &"speed_boost"
 key = "Shift"
 icon = ExtResource("6")
-description = "Ускоряется в полтора раза на 3 секунды и поднимается в воздух — пока длится ускорение, враги не могут вас задеть."
+description = "Ускоряется в полтора раза на 3 секунды и поднимается в воздух — пока длится ускорение, враги не могут тебя задеть."
 
 [sub_resource type="Resource" id="Ability_compression"]
 script = ExtResource("2")
 id = &"compression"
 title = "Сжатие"
+action = &"special_compression"
 key = "R"
 icon = ExtResource("7")
 description = "Сжимает врага у курсора — 500% урона сразу и ещё по 100% 12 раз за 3 секунды."
@@ -53,6 +57,7 @@ script = ExtResource("1")
 id = &"air"
 title = "Вихрь"
 reality = ExtResource("3")
+color = Color(0.98, 0.91, 0.74, 1)
 scene = "res://player/player.tscn"
 passive = SubResource("Passive_weightless")
 style = "Сражается издалека: держит врагов на расстоянии и уходит от их атак в полёт."

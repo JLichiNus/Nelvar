@@ -4,9 +4,9 @@ extends Control
 ## holding "3 ур.". The line also shows kills toward the next level: the
 ## earned part is solid white, the rest faint.
 
-const ART_PIXEL := 3.0
+const ART_PIXEL := NelvarUiStyle.ART_PIXEL
 ## 3x the 11 px bitmap font, so a font pixel matches an art pixel.
-const FONT_SIZE := 33
+const FONT_SIZE := NelvarHudStyle.BIG
 ## Space between the line and the text in the gap.
 const TEXT_PADDING := 9.0
 
@@ -15,7 +15,7 @@ const TEXT_PADDING := 9.0
 @export var rest_color := Color(1.0, 1.0, 1.0, 0.35)
 @export var text_color := Color.WHITE
 ## Dark edge around the line and the text so they read over white clouds too.
-@export var edge_color := Color(0.05, 0.06, 0.08, 0.7)
+@export var edge_color := Color(NelvarUiStyle.BACK, 0.7)
 
 var _level := 1
 var _progress := 0.0
@@ -55,8 +55,5 @@ func _draw() -> void:
 		if piece.y > split:
 			draw_rect(Rect2(split, line_y, piece.y - split, ART_PIXEL), rest_color)
 	var baseline := size.y / 2.0 + (font.get_ascent(FONT_SIZE) - font.get_descent(FONT_SIZE)) / 2.0
-	var origin := Vector2(0.0, baseline)
-	for offset in [Vector2(-ART_PIXEL, 0.0), Vector2(ART_PIXEL, 0.0), Vector2(0.0, -ART_PIXEL),
-			Vector2(0.0, ART_PIXEL)]:
-		draw_string(font, origin + offset, text, HORIZONTAL_ALIGNMENT_CENTER, size.x, FONT_SIZE, edge_color)
-	draw_string(font, origin, text, HORIZONTAL_ALIGNMENT_CENTER, size.x, FONT_SIZE, text_color)
+	NelvarHudStyle.draw_text(self, font, Vector2(0.0, baseline), text, FONT_SIZE, text_color,
+		HORIZONTAL_ALIGNMENT_CENTER, size.x, edge_color)

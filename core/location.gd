@@ -35,7 +35,7 @@ const ZOOM_STEP := 1.15
 ## Below FULL the reality holds while the mini-boss lives (NelvarRejection.BOSS_CAP).
 const BOSS_CAP := NelvarRejection.BOSS_CAP
 ## The meter's first line and the mini-boss's (objectives()).
-const OBJECTIVE_REJECTION := "Заполнить шкалу Отторжения до 100%"
+const OBJECTIVE_REJECTION := "Достигнуть Отторжения"
 const OBJECTIVE_BOSS := "Убить мини-босса"
 const OBJECTIVE_BOSS_NAMED := "Убить %s"
 
@@ -45,8 +45,13 @@ const INTERFACE := "res://ui/location_ui/location_ui.tscn"
 
 ## This map in the catalog (locations/): its reality and title come from there.
 @export var definition: NelvarLocationDef
-## The info panel's controls line: what the keys do on this map.
+## The info panel's notes on this map for any Wanderer: what running does here and the
+## like. The keys themselves are the panel's (NelvarLocationUI: the Wanderer's abilities
+## come from its NelvarWandererInfo).
 @export_multiline var controls := ""
+## Notes on this map for one Wanderer only, by its id (NelvarWanderers): Air's flight over
+## the lava. Shown under `controls`.
+@export var wanderer_controls := {}
 ## Seconds a message (say()) stays up.
 @export var message_hold := 3.0
 
@@ -125,7 +130,8 @@ func _enter_tree() -> void:
 	var interface := get_node(^"Interface") as NelvarLocationUI
 	interface.player = own_player
 	interface.reality = reality
-	interface.controls = controls
+	interface.wanderer = visit.run.wanderer
+	interface.controls = controls_for(visit.run.wanderer)
 
 
 func _ready() -> void:
@@ -166,6 +172,18 @@ func _cast_player(scene_player: NelvarPlayer, spawner: NelvarEnemySpawner) -> Ne
 	if spawner != null:
 		spawner.player = cast
 	return cast
+
+
+## The info panel's notes on this map for the Wanderer `id`: `controls`, then its own
+## line from `wanderer_controls`.
+func controls_for(id: StringName) -> String:
+	var lines := PackedStringArray()
+	if not controls.is_empty():
+		lines.append(controls)
+	var own: String = wanderer_controls.get(id, "")
+	if not own.is_empty():
+		lines.append(own)
+	return "\n".join(lines)
 
 
 ## A preview (NelvarVisit.preview) only shows its world: the player stands still and
@@ -297,7 +315,8 @@ func _renew_interface() -> void:
 	fresh.message_fade = old.message_fade
 	fresh.player = player
 	fresh.reality = reality
-	fresh.controls = controls
+	fresh.wanderer = visit.run.wanderer
+	fresh.controls = controls_for(visit.run.wanderer)
 	var at := old.get_index()
 	remove_child(old)
 	old.queue_free()

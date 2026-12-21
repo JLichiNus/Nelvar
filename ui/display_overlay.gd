@@ -3,6 +3,8 @@ extends Node
 ## (GameSettings): the brightness curve, the frames-per-second counter and under it the
 ## player's coordinates (during a run: the numbers /tp takes). They sit on canvas layers
 ## above everything else and ignore the mouse.
+## The counter and the coordinates stand in the top right corner, or under a HUD widget
+## that claims that corner (place_counter(): the objectives list on a map).
 ## Brightness at 100% is not drawn at all, so it costs nothing by default.
 
 const SHADER := preload("res://ui/brightness.gdshader")
@@ -11,7 +13,7 @@ const SHADER := preload("res://ui/brightness.gdshader")
 const BRIGHTNESS_LAYER := 126
 const COUNTER_LAYER := 127
 const COUNTER_MARGIN := 12.0
-const COUNTER_FONT_SIZE := 22
+const COUNTER_FONT_SIZE := NelvarUiStyle.SMALL
 const COUNTER_INTERVAL := 0.25
 
 var _brightness: ColorRect
@@ -45,10 +47,9 @@ func _ready() -> void:
 	# Grows to the left from the top right corner as the numbers get longer.
 	_corner.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	_corner.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_corner.offset_right = -COUNTER_MARGIN
-	_corner.offset_top = COUNTER_MARGIN
 	_counter = _corner_label()
 	_coords = _corner_label()
+	place_counter()
 
 	GameSettings.display_changed.connect(_apply)
 	_apply()
@@ -64,14 +65,11 @@ func _corner_label() -> Label:
 	return label
 
 
-## Lines the corner shows in a run (the counter, the coordinates) and the height of one:
-## the intolerance bar sits under them.
-func corner_lines() -> int:
-	return int(GameSettings.show_fps) + int(GameSettings.show_coords)
-
-
-func line_height() -> float:
-	return _counter.get_theme_font(&"font").get_height(COUNTER_FONT_SIZE)
+## The top right corner of the counter and the coordinates under it, from the screen's
+## top right corner; with no arguments they go back to the corner itself.
+func place_counter(top := COUNTER_MARGIN, right := COUNTER_MARGIN) -> void:
+	_corner.offset_right = -right
+	_corner.offset_top = top
 
 
 func _process(delta: float) -> void:

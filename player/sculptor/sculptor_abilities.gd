@@ -13,6 +13,8 @@ extends Node
 ## идут в своём _physics_process. Пока идёт замах Молота, замах Гряды или стойка
 ## Частокола, другие способности ждут; замедление от них — speed_scale().
 
+const GameSettingsScript := preload("res://core/game_settings.gd")
+
 @export_category("Молот")
 ## Пауза между ударами, считая замах.
 @export var hammer_cooldown := 1.0
@@ -435,5 +437,5 @@ func _update_shake(delta: float) -> void:
 		camera.offset = Vector2.ZERO
 		return
 	_shake_left = maxf(_shake_left - delta, 0.0)
-	var power := _shake * _shake_left / _shake_time
+	var power := _shake * _shake_left / _shake_time * GameSettingsScript.camera_shake_scale()
 	camera.offset = Vector2(randf_range(-power, power), randf_range(-power, power)).round()

@@ -1,34 +1,43 @@
 class_name NelvarMutationInventory
 extends PanelContainer
-## The pause menu's inventory: a long, low grid of the received mutations'
-## tiles. Pointing at a tile (or moving the keyboard focus onto it) shows a
-## card under the plate with the full description — what the mutation is, its exact
-## gains and costs at the stage reached.
+## The pause menu's inventory: the received mutations' tiles on the left and, on the
+## right, the full description of the tile pointed at or in focus — what the mutation
+## is, its layer and stage, its exact gains and costs and who picked each stage. Under
+## them: the chance that the next mutation is the player's own pick and, with
+## Отвергнутое, what the cards passed over made of the enemies.
 ##
-## The card is drawn inside the panel rather than as Godot's tooltip, as in
-## the HUD strip: a tooltip waits before it appears and lives in its own
-## popup window, where the pixel font is filtered smoothly and looks blurry.
+## Every description stays in the layout and only the shown one is opaque, so the panel
+## keeps the tallest one's height and does not jump while moving over the tiles. They
+## are drawn inside the panel rather than as Godot's tooltip: a tooltip waits before it
+## appears and lives in its own popup window, where the pixel font looks blurry.
 
-const MutationText := preload("res://ui/mutations/mutation_text.gd")
-## Long and low: 21 mutations fit in two rows.
-const COLUMNS := 11
+const COLUMNS := 6
 ## 21 art pixels; with the 3x font the letter's pixels match the art's.
 const TILE_SIDE := 63.0
-const TILE_FONT_SIZE := 33
+const TILE_FONT_SIZE := NelvarUiStyle.BIG
 const TILE_GAP := 12
 ## Room around a tile for the focus frame.
 const SLOT_PADDING := 6.0
-## Space between the plate and the card, and the card's distance from screen edges.
-const CARD_OFFSET := 12.0
+const DETAILS_WIDTH := 390.0
+const LAYER_NAMES := ["Тело", "Способность", "Правило"]
+const PLACEHOLDER := "Наведи на мутацию, чтобы увидеть, что она делает."
 
 var back_button: Button
+## The rule under the title: the accent of the reality the pause belongs to.
+var accent := NelvarMutation.version_color(NelvarMutation.Version.AIR):
+	set(value):
+		accent = value
+		if _rule != null:
+			_rule.color = value
 
-var _info: Label
+var _rule: ColorRect
 var _grid: GridContainer
 var _empty: Label
+var _details: MarginContainer
+var _placeholder: Label
 ## Отвергнутое: what the cards passed over made of the enemies.
 var _enemies: Label
-var _card: PanelContainer
+var _share: Label
 var _hovered: Button
 var _shown: Button
 
@@ -36,87 +45,117 @@ var _shown: Button
 func _init() -> void:
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 12)
-	# A full row of tiles sets the panel's width, however few there are.
-	rows.custom_minimum_size.x = _grid_width(COLUMNS)
 	add_child(rows)
 
-	# The title on the left, the counts on the right of the same line.
-	var top := HBoxContainer.new()
-	rows.add_child(top)
 	var header := Label.new()
 	header.text = "Инвентарь"
-	header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_theme_font_size_override("font_size", 33)
-	top.add_child(header)
-	_info = MutationText.line("", MutationText.MUTED_COLOR)
-	_info.autowrap_mode = TextServer.AUTOWRAP_OFF
-	_info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	top.add_child(_info)
-	var rule := ColorRect.new()
-	rule.custom_minimum_size = Vector2(0.0, 3.0)
-	rule.color = NelvarMutation.version_color(NelvarMutation.Version.AIR)
-	rows.add_child(rule)
+	header.add_theme_font_size_override("font_size", NelvarUiStyle.BIG)
+	rows.add_child(header)
+	_rule = ColorRect.new()
+	_rule.custom_minimum_size = Vector2(0.0, 3.0)
+	_rule.color = accent
+	rows.add_child(_rule)
 
+	var body := HBoxContainer.new()
+	body.add_theme_constant_override("separation", 24)
+	rows.add_child(body)
+
+	# A full row of tiles sets the left side's width, however few there are.
+	var left := VBoxContainer.new()
+	left.custom_minimum_size.x = _grid_width(COLUMNS)
+	body.add_child(left)
 	_grid = GridContainer.new()
 	_grid.columns = COLUMNS
 	_grid.add_theme_constant_override("h_separation", TILE_GAP)
 	_grid.add_theme_constant_override("v_separation", TILE_GAP)
-	rows.add_child(_grid)
-	_empty = MutationText.line(
+	left.add_child(_grid)
+	_empty = NelvarMutationText.line(
 		"Мутаций пока нет. Шкала адаптации над уровнем копится от ран, убийств и времени.",
-		MutationText.MUTED_COLOR)
-	rows.add_child(_empty)
-	_enemies = MutationText.line("", MutationText.MUTED_COLOR)
+		NelvarMutationText.MUTED_COLOR)
+	_empty.custom_minimum_size.x = _grid_width(COLUMNS)
+	left.add_child(_empty)
+
+	var divider := ColorRect.new()
+	divider.custom_minimum_size.x = 3.0
+	divider.color = Color(1.0, 1.0, 1.0, 0.15)
+	body.add_child(divider)
+
+	_details = MarginContainer.new()
+	_details.custom_minimum_size.x = DETAILS_WIDTH
+	_details.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(_details)
+	_placeholder = _wrapped(PLACEHOLDER, NelvarMutationText.MUTED_COLOR)
+	_details.add_child(_placeholder)
+
+	_share = NelvarMutationText.line("", NelvarMutationText.MUTED_COLOR)
+	rows.add_child(_share)
+	_enemies = NelvarMutationText.line("", NelvarMutationText.MUTED_COLOR)
 	_enemies.visible = false
 	rows.add_child(_enemies)
 
+	# Small and in the lower left corner, like the settings' and the Wanderer choice's.
 	back_button = Button.new()
 	back_button.text = "Назад"
-	back_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	back_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	back_button.add_theme_font_size_override("font_size", 33)
+	back_button.add_theme_font_size_override("font_size", NelvarUiStyle.SMALL)
 	rows.add_child(back_button)
 
-	_card = PanelContainer.new()
-	# Out of the panel's layout, but still inheriting its theme.
-	_card.top_level = true
-	_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_card.visible = false
-	add_child(_card)
 	visibility_changed.connect(func() -> void:
 		if not visible:
 			_hovered = null
-			_show_card(null))
+			_show(null))
 
 
 ## Fills the panel from `director` (null: nothing to show).
 func refresh(director: NelvarMutationDirector) -> void:
 	_hovered = null
-	_show_card(null)
+	_shown = null
 	for child in _grid.get_children():
 		_grid.remove_child(child)
 		child.queue_free()
+	for child in _details.get_children():
+		if child != _placeholder:
+			_details.remove_child(child)
+			child.queue_free()
 	var entries: Array[Dictionary] = []
 	if director != null:
 		entries = director.owned()
 	_empty.visible = entries.is_empty()
 	_grid.visible = not entries.is_empty()
-	if director != null:
-		_info.text = "выбираешь ты: %d%%" % roundi(director.player_share() * 100.0)
-	else:
-		_info.text = ""
 	for entry in entries:
-		_grid.add_child(_slot(entry))
+		var description := _describe(entry, director)
+		description.modulate.a = 0.0
+		_details.add_child(description)
+		_grid.add_child(_slot(entry, description))
+	_share.text = _share_text(director)
+	_share.visible = director != null
 	var enemies := ""
 	if director != null:
 		enemies = NelvarEnemyMutations.describe(director.enemy_factors())
 	_enemies.text = "враги: %s" % enemies
 	_enemies.visible = not enemies.is_empty()
+	_show(null)
 
 
-## The tile the card is about (null when hidden).
+## The first tile, to put the keyboard focus on when the inventory opens; null if none.
+func first_slot() -> Button:
+	return _grid.get_child(0) as Button if _grid.get_child_count() > 0 else null
+
+
+## The tile whose description is shown (null when none is).
 func shown_slot() -> Button:
-	return _shown if _card.visible else null
+	return _shown
+
+
+## «Твой выбор — 54%»: the chance a ripening is the player's, the spontaneous ones counted.
+func _share_text(director: NelvarMutationDirector) -> String:
+	if director == null:
+		return ""
+	if director.forsaking():
+		return "Все мутации выбираешь ты."
+	var chance := (1.0 - director.spontaneous_chance) * director.player_share()
+	return "Мутацию выбираешь ты с шансом %d%%, иначе — другая версия Странника или случай. Шанс падает с каждой мутацией." \
+		% roundi(chance * 100.0)
 
 
 func _grid_width(columns: int) -> float:
@@ -125,7 +164,7 @@ func _grid_width(columns: int) -> float:
 
 # A flat button around the tile: it takes the mouse and the keyboard focus,
 # and its focus frame marks the selected tile.
-func _slot(entry: Dictionary) -> Button:
+func _slot(entry: Dictionary, description: Control) -> Button:
 	var slot := Button.new()
 	slot.custom_minimum_size = Vector2.ONE * (TILE_SIDE + SLOT_PADDING * 2.0)
 	for state in ["normal", "disabled"]:
@@ -135,6 +174,7 @@ func _slot(entry: Dictionary) -> Button:
 	for state in ["hover", "pressed", "hover_pressed"]:
 		slot.add_theme_stylebox_override(state, lit)
 	slot.set_meta(&"entry", entry)
+	slot.set_meta(&"description", description)
 
 	var icon := NelvarMutationIcon.new()
 	icon.hint = false
@@ -146,18 +186,18 @@ func _slot(entry: Dictionary) -> Button:
 
 	slot.mouse_entered.connect(func() -> void:
 		_hovered = slot
-		_update_card())
+		_update())
 	slot.mouse_exited.connect(func() -> void:
 		if _hovered == slot:
 			_hovered = null
-		_update_card())
-	slot.focus_entered.connect(_update_card)
-	slot.focus_exited.connect(_update_card.call_deferred)
+		_update())
+	slot.focus_entered.connect(_update)
+	slot.focus_exited.connect(_update.call_deferred)
 	return slot
 
 
 # The pointed-at tile wins; otherwise the focused one.
-func _update_card() -> void:
+func _update() -> void:
 	if not is_inside_tree():
 		return
 	var target := _hovered
@@ -165,45 +205,14 @@ func _update_card() -> void:
 		var focused := get_viewport().gui_get_focus_owner()
 		if focused != null and focused.get_parent() == _grid:
 			target = focused
-	_show_card(target)
+	_show(target)
 
 
-func _show_card(slot: Button) -> void:
-	if slot == _shown and (slot == null or _card.visible):
-		return
+func _show(slot: Button) -> void:
 	_shown = slot
-	for child in _card.get_children():
-		_card.remove_child(child)
-		child.queue_free()
-	if slot == null:
-		_card.hide()
-		return
-	var entry: Dictionary = slot.get_meta(&"entry")
-	_card.add_theme_stylebox_override("panel", _card_style(_owner_color(entry)))
-	_card.add_child(_describe(entry))
-	_card.show()
-	_fit_card()
-	# Wrapped lines know their height only after a layout pass.
-	_fit_card.call_deferred()
-
-
-func _fit_card() -> void:
-	_card.reset_size()
-	_place_card()
-
-
-# Opaque, unlike the theme's tooltip: the tiles and text under it must not
-# show through. The frame takes the colour of whoever picked the last stage.
-func _card_style(border: Color) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.075, 0.09, 0.12)
-	style.border_color = border
-	style.set_border_width_all(3)
-	style.content_margin_left = 18.0
-	style.content_margin_right = 18.0
-	style.content_margin_top = 15.0
-	style.content_margin_bottom = 15.0
-	return style
+	var shown: Control = slot.get_meta(&"description") if slot != null else _placeholder
+	for child: Control in _details.get_children():
+		child.modulate.a = 1.0 if child == shown else 0.0
 
 
 func _owner_color(entry: Dictionary) -> Color:
@@ -211,26 +220,42 @@ func _owner_color(entry: Dictionary) -> Color:
 	return NelvarMutation.version_color(owners[-1]) if not owners.is_empty() else Color.WHITE
 
 
-# Under the plate, so it never hides a tile; centred on the tile and kept
-# inside the screen. Above the plate when there is no room below.
-func _place_card() -> void:
-	if _shown == null or not _card.visible:
-		return
-	var tile := _shown.get_global_rect()
-	var plate := get_global_rect()
-	var card_size := _card.size
-	var screen := get_viewport_rect().size
-	# Within the plate's width when it fits, so the two line up.
-	var x := clampf(tile.get_center().x - card_size.x / 2.0, plate.position.x,
-		maxf(plate.end.x - card_size.x, plate.position.x))
-	x = clampf(x, CARD_OFFSET, maxf(screen.x - card_size.x - CARD_OFFSET, CARD_OFFSET))
-	var y := plate.end.y + CARD_OFFSET
-	if y + card_size.y > screen.y - CARD_OFFSET:
-		var above := plate.position.y - CARD_OFFSET - card_size.y
-		y = above if above >= CARD_OFFSET else screen.y - card_size.y - CARD_OFFSET
-	_card.position = Vector2(x, y).round()
-
-
-func _describe(entry: Dictionary) -> Control:
+## Title in the colour of whoever picked the last stage, the layer and stage, what it
+## does, its numbers, and who picked each stage.
+func _describe(entry: Dictionary, director: NelvarMutationDirector) -> VBoxContainer:
 	var mutation: NelvarMutation = entry["mutation"]
-	return MutationText.describe(mutation, entry["stage"], _owner_color(entry))
+	var stage: int = entry["stage"]
+	var rows := VBoxContainer.new()
+	rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rows.add_theme_constant_override("separation", 3)
+	rows.add_child(_wrapped(mutation.title, _owner_color(entry), NelvarUiStyle.BIG))
+	rows.add_child(_wrapped("%s · стадия %s" % [LAYER_NAMES[mutation.layer],
+		NelvarMutation.stage_name(stage)], NelvarMutationText.MUTED_COLOR))
+	rows.add_child(NelvarMutationText.gap())
+	rows.add_child(_wrapped(mutation.summary, Color.WHITE))
+	rows.add_child(NelvarMutationText.gap())
+	NelvarMutationText.add_effects(rows, mutation, stage, DETAILS_WIDTH)
+	rows.add_child(NelvarMutationText.gap())
+	# Who picked each stage: «выбор: I — ты · II — Земля», each in its version's colour.
+	var owners: Array = entry["owners"]
+	var picks := RichTextLabel.new()
+	picks.bbcode_enabled = true
+	picks.fit_content = true
+	picks.scroll_active = false
+	picks.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	picks.custom_minimum_size.x = DETAILS_WIDTH
+	picks.add_theme_font_size_override("normal_font_size", NelvarUiStyle.SMALL)
+	var parts: PackedStringArray = []
+	for index in owners.size():
+		var holder: int = owners[index]
+		var who := "ты" if director != null and holder == director.player_version \
+			else NelvarMutation.version_name(holder)
+		parts.append("[color=#%s]%s — %s[/color]" % [NelvarMutation.version_color(holder).to_html(false),
+			NelvarMutation.stage_name(index + 1), who])
+	picks.text = "[color=#%s]выбор:[/color] %s" % [NelvarMutationText.MUTED_COLOR.to_html(false), " · ".join(parts)]
+	rows.add_child(picks)
+	return rows
+
+
+func _wrapped(text: String, color: Color, font_size := NelvarUiStyle.SMALL) -> Label:
+	return NelvarMutationText.line(text, color, font_size, DETAILS_WIDTH)

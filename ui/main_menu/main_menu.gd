@@ -1,3 +1,4 @@
+class_name NelvarMainMenu
 extends Control
 ## Main menu: four buttons, four realities. Hovering or focusing a button sends a
 ## wave from that button across the landscape, turning it into the same place in
@@ -12,11 +13,6 @@ const PARTICLE_FADE := 0.6
 ## The pixel logo is drawn at this integer scale.
 const LOGO_SCALE := 4
 const PARTICLE_AMOUNT := 90
-const IDLE_TEXT := Color(0.78, 0.78, 0.78)
-## Text inset from the button's left edge; the highlighted text slides one art
-## pixel further (the theme's button frames are drawn at 3x).
-const TEXT_INSET := 24.0
-const TEXT_SLIDE := 3.0
 ## The menu music (looped on import) fades in on entering the menu and fades
 ## out when the game starts.
 const MUSIC_FADE_IN := 2.5
@@ -35,7 +31,7 @@ const PANEL_GAP := 24.0
 const HINT_GAP := 48.0
 ## The Wanderer choice's hint frame has room for this many lines (NelvarHintBox.lines).
 const WANDERER_HINT_LINES := 3
-const ART_PIXEL := 3.0
+const ART_PIXEL := NelvarUiStyle.ART_PIXEL
 
 @export var play_element: NelvarMenuElement
 @export var settings_element: NelvarMenuElement
@@ -55,12 +51,11 @@ var _accent_tween: Tween
 var _particle_tween: Tween
 var _button_elements: Dictionary = {}
 var _button_tweens: Dictionary = {}
-## Button -> Label drawing its text (separate node so a reality can put a shader
-## on the text alone, without touching the button frame).
+## Button -> Label drawing its text (a separate node, so the text can slide one art
+## pixel without moving the button frame).
 var _button_labels: Dictionary = {}
-## Per reality: highlighted and pressed button styles tinted with its accent.
+## Per reality: the highlighted button style tinted with its accent.
 var _highlight_styles: Dictionary = {}
-var _pressed_styles: Dictionary = {}
 var _idle_style: StyleBox
 var _particles: Dictionary = {}
 var _particle_textures: Dictionary = {}
@@ -112,20 +107,13 @@ func _ready() -> void:
 	_mutate_launch()
 	# The theme's dark pixel frames; the highlight is tinted per reality.
 	_idle_style = play_button.get_theme_stylebox("normal")
-	var base_hover := play_button.get_theme_stylebox("hover") as StyleBoxTexture
-	var base_pressed := play_button.get_theme_stylebox("pressed") as StyleBoxTexture
 	for element: NelvarMenuElement in _button_elements.values():
 		_particles[element] = _create_particles()
-		var hover := base_hover.duplicate() as StyleBoxTexture
-		hover.modulate_color = element.accent
-		_highlight_styles[element] = hover
-		var pressed := base_pressed.duplicate() as StyleBoxTexture
-		pressed.modulate_color = element.accent.darkened(0.2)
-		_pressed_styles[element] = pressed
+		_highlight_styles[element] = NelvarUiStyle.lit_plate(play_button, element.accent)
 	for button: Button in _button_elements:
-		_button_labels[button] = _make_button_label(button, _button_elements[button])
-		# The highlight below is drawn for mouse and keyboard alike.
-		button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		var element: NelvarMenuElement = _button_elements[button]
+		NelvarUiStyle.prepare_button(button, NelvarUiStyle.pressed_plate(button, element.accent))
+		_button_labels[button] = _make_button_label(button, element)
 		_set_button_highlight(button, false)
 		button.mouse_entered.connect(button.grab_focus)
 		button.focus_entered.connect(_on_button_focus_entered.bind(button))
@@ -141,10 +129,9 @@ func _ready() -> void:
 	_settings_morph = _make_morph(settings_panel, settings_button, settings_element)
 	play_button.pressed.connect(_open_morph.bind(_play_morph))
 	settings_button.pressed.connect(_open_morph.bind(_settings_morph))
-	about_button.pressed.connect(_open.bind(about_panel, about_button, about_back))
+	about_button.pressed.connect(_toggle.bind(about_panel, about_button, about_back))
+	about_back.pressed.connect(_close_panel)
 	quit_button.pressed.connect(_quit)
-	# Closing the window goes through _quit too, so the sounds stop first.
-	get_tree().auto_accept_quit = false
 	settings_panel.back_button.pressed.connect(_close_morph)
 	wanderer_panel.back_button.pressed.connect(_close_morph)
 	wanderer_panel.wanderer_shown.connect(_on_wanderer_shown)
@@ -163,12 +150,6 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	NelvarLocationCursor.apply(null)
-	get_tree().auto_accept_quit = true
-
-
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_CLOSE_REQUEST:
-		_quit()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -323,33 +304,16 @@ func _set_button_highlight(button: Button, highlighted: bool) -> void:
 	var look: StyleBox = _highlight_styles[element] if highlighted else _idle_style
 	button.add_theme_stylebox_override("normal", look)
 	button.add_theme_stylebox_override("hover", look)
-	button.add_theme_stylebox_override("pressed", _pressed_styles[element])
-	button.add_theme_stylebox_override("hover_pressed", _pressed_styles[element])
-	var label: Label = _button_labels[button]
-	label.add_theme_color_override("font_color", Color.WHITE if highlighted else IDLE_TEXT)
-	label.offset_left = TEXT_INSET + (TEXT_SLIDE if highlighted else 0.0)
+	NelvarUiStyle.light_label(_button_labels[button], highlighted)
 
 
-## Moves the button's text into a Label in the reality's stylized pixel font,
-## with the reality's optional text material (e.g. wind for air).
+## Moves the button's text into a Label of its own, so the highlighted text can slide
+## without moving the frame. In the reality's stylized font if it has one
+## (NelvarMenuElement.font), else in the theme's plain pixel font.
 func _make_button_label(button: Button, element: NelvarMenuElement) -> Label:
-	var label := Label.new()
-	label.text = button.text
-	label.add_theme_font_override("font", element.font)
-	label.add_theme_font_size_override("font_size", button.get_theme_font_size("font_size"))
-	# The stylized fonts have their own outline; no extra shadow.
-	label.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.material = element.text_material
-	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	label.offset_left = TEXT_INSET
-	button.text = ""
-	button.add_child(label)
-	# Keep the button as tall as the text plus the frame's vertical padding
-	# (measured once the label is in the tree and its font is resolved).
-	var padding := button.get_theme_stylebox("normal").get_minimum_size().y
-	button.custom_minimum_size.y = label.get_combined_minimum_size().y + padding
+	var font_size := button.get_theme_font_size("font_size")
+	var label := NelvarUiStyle.make_button_label(button, element.font, font_size)
+	NelvarUiStyle.fit_button_height(button, font_size)
 	return label
 
 
@@ -453,6 +417,14 @@ func _particle_texture(texture_size: Vector2i) -> Texture2D:
 
 
 # --- Panels ------------------------------------------------------------------
+
+## The button of an open panel closes it again.
+func _toggle(panel: NelvarMenuPanel, owner_button: Button, first_focus: Control) -> void:
+	if _open_panel == panel:
+		_close_panel()
+	else:
+		_open(panel, owner_button, first_focus)
+
 
 func _open(panel: NelvarMenuPanel, owner_button: Button, first_focus: Control) -> void:
 	if _open_panel != null and _open_panel != panel:
@@ -589,13 +561,13 @@ func _fold_menu(progress: float, morph: NelvarPanelMorph) -> void:
 		if button == morph.button:
 			continue
 		var start := (absi(i - opening_index) - 1) * FOLD_STAGGER
-		var fold := _ease_out(_phase(progress, start, start + FOLD_LENGTH))
+		var fold := NelvarUiStyle.ease_out(NelvarUiStyle.phase(progress, start, start + FOLD_LENGTH))
 		button.self_modulate.a = 1.0 - fold
 		(_button_labels[button] as Label).modulate.a = 1.0 - fold
 		button.position.x = _homes[button].x - snappedf(FOLD_SLIDE * fold, ART_PIXEL)
 	var home: Vector2 = _homes[logo]
 	var lift := maxf(0.0, menu_column.global_position.y + home.y - _logo_top())
-	var rise := _ease_out(_phase(progress, LIFT_FROM, LIFT_TO))
+	var rise := NelvarUiStyle.ease_out(NelvarUiStyle.phase(progress, LIFT_FROM, LIFT_TO))
 	logo.position.y = home.y - snappedf(lift * rise, ART_PIXEL)
 	if progress == 0.0:
 		_homes.clear()
@@ -613,14 +585,6 @@ func _on_menu_sorted() -> void:
 	_homes.clear()
 	if _morph != null and _morph.progress > 0.0:
 		_morph.refresh.call_deferred()
-
-
-static func _phase(value: float, from: float, to: float) -> float:
-	return clampf((value - from) / (to - from), 0.0, 1.0)
-
-
-static func _ease_out(x: float) -> float:
-	return 1.0 - pow(1.0 - x, 3.0)
 
 
 ## «Начать» on the Wanderer choice: a run as Wanderer `id` (already remembered on choosing).
@@ -655,11 +619,7 @@ func _enable_buttons() -> void:
 func _quit() -> void:
 	for button: Button in _button_elements:
 		button.disabled = true
-	music.stop()
-	hover_sound.stop()
-	if click_sound.playing:
-		await click_sound.finished
-	GameMusic.quit_game()
+	GameMusic.quit_game(click_sound)
 
 
 # --- Sounds ------------------------------------------------------------------

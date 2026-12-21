@@ -8,7 +8,7 @@ extends Control
 
 enum Look { PASSED, ENDED, WON, UNKNOWN, AHEAD }
 
-const ART_PIXEL := 3.0
+const ART_PIXEL := NelvarUiStyle.ART_PIXEL
 ## Half the gem's width in art pixels (tip to centre).
 const RADIUS := 9
 ## Room around the gem: its dark edge and a won gem's ring.

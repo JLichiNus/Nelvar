@@ -5,6 +5,7 @@ extends CanvasLayer
 ## drawn while one of them runs. Found by others through the group "void_screen"
 ## (see NelvarVoidFx).
 
+const GameSettingsScript := preload("res://core/game_settings.gd")
 const SHADER := preload("res://locations/void/void_screen.gdshader")
 const SHOCK_TIME := 0.75
 
@@ -46,12 +47,16 @@ func shock(at: Vector2, strength: float) -> void:
 		glitch(0.18, strength * 0.4)
 
 
+## `strength` is dimmed with the flashes (GameSettings.flash_scale()).
 func glitch(duration: float, strength: float) -> void:
+	strength *= GameSettingsScript.flash_scale()
 	_glitch_left = maxf(_glitch_left, duration)
 	_glitch_power = maxf(_glitch_power if _glitch_left > 0.0 else 0.0, strength)
 
 
+## `amount` is dimmed by GameSettings.flash_scale() (the setting «Приглушать вспышки»).
 func flash(color: Color, amount: float, duration: float) -> void:
+	amount *= GameSettingsScript.flash_scale()
 	if _flash_tween != null:
 		_flash_tween.kill()
 	_material.set_shader_parameter("flash_color", color)

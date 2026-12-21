@@ -23,22 +23,26 @@ mouse_filter = 2
 script = ExtResource("6")
 
 [node name="Adaptation" type="Control" parent="."]
-anchors_preset = 2
+anchors_preset = 3
+anchor_left = 1.0
 anchor_top = 1.0
+anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 24.0
-offset_top = -186.0
-offset_right = 360.0
-offset_bottom = -108.0
+offset_left = -333.0
+offset_top = -102.0
+offset_right = -24.0
+offset_bottom = -24.0
+grow_horizontal = 0
+grow_vertical = 0
 mouse_filter = 2
 theme = ExtResource("4")
 script = ExtResource("2")
 
-[node name="Strip" type="HFlowContainer" parent="."]
-offset_left = 27.0
-offset_top = 27.0
-offset_right = 588.0
-offset_bottom = 81.0
+[node name="Strip" type="GridContainer" parent="."]
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 141.0
+offset_bottom = 78.0
 mouse_filter = 2
 theme = ExtResource("4")
 script = ExtResource("5")
@@ -90,8 +94,3 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 24
 alignment = 1
-
-[node name="Details" type="MarginContainer" parent="Choice/Center/Panel/Rows"]
-unique_name_in_owner = true
-layout_mode = 2
-mouse_filter = 2

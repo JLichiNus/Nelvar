@@ -10,6 +10,7 @@ const ARENA := "res://tests/test_arena.tscn"
 
 var _tree: NelvarCommandTree
 var _errors: Array[String] = []
+var _infos: Array[String] = []
 
 
 func _initialize() -> void:
@@ -25,7 +26,9 @@ func _run() -> void:
 	_tree = NelvarCommandTree.new()
 	_tree.printed.connect(func(text: String, kind: int) -> void:
 		if kind == NelvarCommandTree.Output.ERROR:
-			_errors.append(text))
+			_errors.append(text)
+		elif kind == NelvarCommandTree.Output.INFO:
+			_infos.append(text))
 	NelvarConsoleCommands.new(_tree, self).register()
 
 	_check_hints()
@@ -95,6 +98,21 @@ func _check_mode_lock() -> void:
 	_check(mode.modified, "/modified again took the mode off")
 	mode.reset()
 	_check(not mode.modified and mode.counts(), "The main menu did not make the run standard again")
+	# The settings' «Команды консоли без /modified»: everything offered, the first closed
+	# command makes the run modified before it answers; an open one does not.
+	_tree.auto_unlock = true
+	_check(_texts(_tree.suggest("/")).has("hp"), "With auto_unlock a standard run is not offered /hp")
+	_run_ok("help")
+	_check(not mode.modified, "An open command made the run modified")
+	_check(not _tree.execute("/hp add abc").is_empty() and not mode.modified,
+		"A closed command that did not parse made the run modified")
+	_infos.clear()
+	_run_ok("hp full")
+	_check(mode.modified and not mode.counts(), "A closed command did not make the run modified")
+	_check(not _infos.is_empty() and _infos[0].contains("Модифицированный"),
+		"The console did not warn first: %s" % [_infos])
+	_tree.auto_unlock = false
+	mode.reset()
 	_tree.unlocked = true
 
 

@@ -270,27 +270,52 @@ func _check_hud() -> void:
 	director.add_adaptation(director.threshold)
 	_check(director.has_pending(), "HUD test: nothing ripened")
 	var toasts: Node = hud.get_node("Toasts")
-	_check(toasts.get_child_count() == 1, "No notice when the mutation ripened")
+	# The ripening has no notice of its own: the burst, the screen edges and the caption say it.
+	_check(toasts.get_child_count() == 0, "A notice came up when the mutation ripened")
 	_check(player.get_children().any(func(c: Node) -> bool: return c is NelvarMutationBurst),
 		"No burst around the player when the mutation ripened")
+	var warning: Control = hud.get_node("Warning")
+	await process_frame
+	_check(warning.call("strength") > 0.0, "The screen edges do not warn of the ripened mutation")
 	_press_action(&"mutate")
 	await process_frame
 	var choice: Control = hud.get_node("Choice")
 	_check(choice.visible and paused, "E did not open the paused choice")
-	_check(choice.call("shown_card") == 0, "The choice opens without the first card's description")
+	await process_frame
+	_check(not warning.visible, "The mutation warning stays over the paused choice")
+	_check(choice.call("shown_card") == 0, "The choice opens without the first card selected")
 	var cards: Node = choice.get_node("%Cards")
 	_check(cards.get_child_count() > 1, "HUD test: the choice offers a single card")
+	# A click right after it opens (the fight's attack, landing mid-screen) chooses nothing.
+	_click(cards.get_child(0).get_child(0))
+	await process_frame
+	_check(choice.visible and director.has_pending(), "A click right after the choice opened chose a card")
 	if cards.get_child_count() > 1:
 		var second: Button = cards.get_child(1).get_child(0)
 		second.mouse_entered.emit()
-		_check(choice.call("shown_card") == 1, "Pointing at a card does not describe it")
+		_check(choice.call("shown_card") == 1, "Pointing at a card does not select it")
 	_press_key(KEY_2)
 	await process_frame
 	_check(not choice.visible and not paused, "Choosing did not close the panel and unpause")
 	_check(director.mutation_count == 1 and not director.has_pending(), "Key 2 did not choose")
-	# The "ripened" notice gives way to the one about the chosen mutation.
-	_check(toasts.get_child_count() == 1, "No notice after the mutation, or the ripened one stays")
+	_check(not warning.visible, "The mutation warning stays after the choice")
+	_check(toasts.get_child_count() == 1, "No notice after the mutation")
 	_check(hud.get_node("Flash").visible, "The screen edges do not flare on a mutation")
+	# A boss's bar at the top centre: the toasts keep under it while it is up.
+	var toast_box := toasts as Control
+	var home := toast_box.offset_top
+	var boss_bar := Control.new()
+	boss_bar.position = Vector2(400.0, 28.0)
+	boss_bar.size = Vector2(520.0, 92.0)
+	boss_bar.hide()
+	hud.add_child(boss_bar)
+	hud.follow_boss_bar(boss_bar)
+	_check(toast_box.offset_top == home, "The toasts moved for a hidden boss's bar")
+	boss_bar.show()
+	_check(toast_box.offset_top >= boss_bar.get_global_rect().end.y,
+		"The toasts overlap the boss's bar (%s, the bar ends at %s)" % [toast_box.offset_top, boss_bar.get_global_rect().end.y])
+	boss_bar.hide()
+	_check(toast_box.offset_top == home, "The toasts did not go back once the boss's bar was gone")
 	await process_frame
 	var strip: Node = hud.get_node("Strip")
 	var icons := strip.get_children().filter(func(c: Node) -> bool: return c is NelvarMutationIcon)
@@ -317,6 +342,25 @@ func _check_hud() -> void:
 		slot.grab_focus()
 		_check(inventory.shown_slot() == slot, "Focusing an inventory tile shows no description")
 	inventory.queue_free()
+	# More mutations than the column holds: the last cell says how many more. The column
+	# starts low enough for three rows only.
+	var screen_height := root.get_visible_rect().size.y
+	hud.set_strip_top(screen_height - 162.0 - 3.0 * (NelvarMutationIcon.SIDE + 9.0))
+	var room: int = strip.call("capacity")
+	_check(room == 6, "Three rows of the column hold %d tiles, not 6" % room)
+	var given := 1
+	for mutation: NelvarMutation in director.catalog():
+		if given > room:
+			break
+		if director.grant(mutation.id, 1):
+			given += 1
+	await process_frame
+	var tiles := strip.get_children().filter(func(c: Node) -> bool: return c is NelvarMutationIcon)
+	var more := strip.get_node_or_null(^"More")
+	_check(given > room and more != null and tiles.size() == room - 1,
+		"The column does not end in «+N» when full (%d tiles, room for %d, %d owned)" % [tiles.size(), room, given])
+	_check((strip as Control).get_global_rect().end.y <= root.get_visible_rect().size.y - 150.0,
+		"The column of mutations runs into the bottom row")
 	hud.queue_free()
 	player.queue_free()
 	await process_frame
@@ -509,6 +553,25 @@ func _press_action(action: StringName) -> void:
 	event.action = action
 	event.pressed = true
 	root.push_input(event)
+
+
+## A left click, pressed and let go, in the middle of `target`.
+func _click(target: Control) -> void:
+	# Events come in window pixels: the stretched UI is scaled to the (headless) window.
+	var at := root.get_final_transform() * target.get_global_rect().get_center()
+	var motion := InputEventMouseMotion.new()
+	motion.position = at
+	motion.global_position = at
+	Input.parse_input_event(motion)
+	for pressed: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
+		event.pressed = pressed
+		event.position = at
+		event.global_position = at
+		Input.parse_input_event(event)
+	Input.flush_buffered_events()
 
 
 func _press_key(keycode: Key) -> void:

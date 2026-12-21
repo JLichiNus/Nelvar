@@ -9,8 +9,12 @@ extends Resource
 @export var id: StringName
 @export var title: String
 ## The reality the Wanderer is a version of (GDD §2): the menu turns into it while the
-## Wanderer is chosen, and its font and accent dress the Wanderer's name.
+## Wanderer is chosen.
 @export var reality: NelvarMenuElement
+## The Wanderer's own colour, close to its body's: its name on the card when its
+## reality has no font of its own (a reality's font has its colours baked in).
+## The reality's accent keeps dressing the rest of the menu.
+@export var color := Color.WHITE
 @export_file("*.tscn") var scene: String
 ## The style of play, a line or two.
 @export_multiline var style: String

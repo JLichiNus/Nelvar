@@ -56,6 +56,12 @@ closing the Wanderer choice (`main_menu.gd`) and every way back to the menu
 (`GameFlow`) call `GameMode.reset()`; «Ещё раз» and `/restart` keep it. Nothing that
 records progress (achievements, unlocks, records — none yet) may record it without
 asking `GameMode.counts()` first.
+The settings' «Команды консоли без /modified» (`GameSettings.console_without_modified`,
+off by default) skip the lock's question: the console sets the tree's `auto_unlock`, so
+a standard run is offered and may type every command, and the first closed one that
+parses emits the tree's `unlocking` before it runs; `NelvarConsoleCommands._unlock()`
+makes the run modified then and warns in the log, so the mode, the red dot and
+`counts()` work as after `/modified`.
 
 **Before a run.** On the Wanderer choice the console has the start's commands, not
 the run's: `/start <map>|random` and `/seed <n>|random` (`GameFlow.chosen_start` and
@@ -136,8 +142,8 @@ the command, so a handler on a node with children makes the rest optional.
 A command's first word says where it may be typed (`used_at()`, flags of
 `NelvarCommandTree.Place`: RUN by default, MENU) and whether a standard run
 may run it (`for_everyone()`); the tree's `place` and `unlocked` say where the
-console is open and in which mode, and hints, `/help` and parsing know only
-the commands that fit.
+console is open and in which mode (`auto_unlock`: a closed command is let through and
+emits `unlocking` first), and hints, `/help` and parsing know only the commands that fit.
 The mutation director and the player have small console-only methods
 (`grant`, `remove`, `ripen_now`; `set_health`, `set_level`,
 `reset_cooldowns`, `teleport`, `god_mode`, `no_cooldowns`, `free_zoom`). Tests:
@@ -160,6 +166,16 @@ player's numbers through a typed `setup()` and go into the scene the player
 was placed in (its `owner`), so they stay in the world as the player moves.
 LMB shots are in the `player_shots` group, where an enemy that sees shots coming (the
 Butterfly) finds them.
+
+Running (`toggle_run`, Ctrl) follows the setting «Бег» (`GameSettings.run_mode`): by
+default a press while moving switches running on or off; set to «Удерживать», the player
+runs while the key is held and moves (`_update_run_key()`). Either way stopping ends it,
+and an attack ends it until the key is pressed again (`_run_cut`). Every camera shake
+(`shake_camera()`, the Wanderers' kits, the Rejection's tear) is multiplied by
+`GameSettings.camera_shake_scale()` («Тряска камеры»). The player and the effects reach
+the settings through `game_settings.gd`'s static functions (`camera_shake_scale()`,
+`flash_scale()`, `is_run_held()`), which look the autoload up: the tests compile these
+scripts before the autoloads exist, so they cannot name `GameSettings`.
 
 `NelvarPlayer.shove(push, duration)` is how an enemy pushes the player (rule 5 of
 `ENEMIES.md`): the push rides on top of the player's own speed and dies down evenly over
@@ -218,21 +234,23 @@ them. The exports are only the base values.
 ### Wanderers
 
 Every Wanderer one can play (GDD §2) is listed in `core/wanderers.gd` (`NelvarWanderers`);
-what the menu tells of it — name, reality, scene, style, abilities with their keys and
+what the menu tells of it — name, its colour (its name on the card; the
+rest of the menu keeps the reality's accent), reality, scene, style, abilities with their keys and
 descriptions — is its `core/wanderers/<id>.tres` (`NelvarWandererInfo`). Health, armour and
 speed are not written there: the Wanderer choice reads them from the scene. Every map scene is made with the Air Wanderer at `Actors/Player`; the run
 keeps which one it plays (`NelvarRunState.wanderer`), and `NelvarLocation._enter_tree()`
 swaps that one's scene in before anything under `Actors` enters the tree (same name, place
 and order; the spawner's `player` follows). «Играть» opens the Wanderer choice
 (`ui/main_menu/wanderer_panel.tscn`, grown out of the button by `NelvarPanelMorph` like the
-settings); «Начать» saves the choice (`GameSettings.wanderer`, `[game] wanderer`) and starts
+settings); the slot chosen and «Начать» save the choice (`GameSettings.wanderer`, `[game] wanderer`,
+written once the choice rests, as a slider's setting) and «Начать» starts
 the run as it. `/restart` keeps the run's. A map opened on its own (F6, a test) plays Air unless its visit says otherwise.
 
 `NelvarPlayer` is both what every Wanderer shares and Air's own kit. Another Wanderer is a
 script extending it with a scene of its own, without Air's `Attacks`, `Sounds` and flight
 timers (those fields stay null); it overrides the kit hooks: `_ready_abilities()`,
 `_use_abilities()`, `_update_sounds()`, `_ability_stat_bases()`, `abilities()` (the HUD's
-ability bar shows Air's icons only for Air's list and hides otherwise),
+ability bar: an icon per id in `NelvarAbilityBar.ICONS`, hidden if one has none),
 `ability_cooldown_left()`, `is_ability_active()`, `reset_cooldowns()`. Its `Body` extends
 `NelvarWandererBody` (`player/wanderer_body.gd`: facing, lift, fall, death pose, `sprites()`
 for effects that copy the silhouette); its `Mutations` node sets `player_version` to its
@@ -292,8 +310,8 @@ drawn at its chest (`chest_lift()`); marks on the ground go right before the map
 (`lay_on_ground()`). Sparks, ash and soul motes are `NelvarCinders` (`fx/cinders.gd`): texel
 squares drawn by one node, freed when the last goes out; one-shot sheets (the swipe's cuts,
 the dash's ignition, Exodus' flash and soul bursts) are `NelvarFlipbook` (`fx/flipbook.gd`).
-The souls' HUD is `NelvarSoulBar` beside the HP bar: twenty cells of soul-fire drawn by
-`soul_bar.gdshader` in art pixels, like the intolerance capsule.
+The souls' HUD is `NelvarSoulBar` over the HP bar, as wide: cells of soul-fire drawn by
+`soul_bar.gdshader` in art pixels, like the intolerance meter.
 
 The Sculptor (`player/sculptor/`, GDD §2.4) is the Earth version's Wanderer, built the same way.
 Its art is a 3D model too (`tools/gen_sculptor_sprites.py`: an earth elemental with no legs —
@@ -429,7 +447,8 @@ the watch over its player's death) and lifts the curtain from the next frame. A 
 starts the new scene unpaused at normal speed (`/timescale`, the pause menu and the
 Void's slow motion stay behind). One change at a time: a request during one returns
 false, and so does a map with no scene; a scene that cannot be made under the curtain
-leaves the old one (`change_failed`; the main menu then makes itself again). The pause
+leaves the old one (`change_failed`; the main menu then makes itself again; the pause
+menu's and the summary's buttons work again, the one pressed has the focus back). The pause
 menu and the console stay shut while a change goes on.
 
 **A visit** (`NelvarVisit`, `core/visit.gd`) is what a map is given before it enters the
@@ -523,17 +542,22 @@ boss's reward kills come with `NelvarPlayer.kills_count_rejection` off, so they 
 (`foresee` takes a `NelvarLocation`), so a test can drive the class with a stand-in map.
 
 The meter is `NelvarIntoleranceBar` (`ui/location_ui/hud/intolerance_bar.gd` and its
-shader), added by `NelvarLocationUI.show_rejection()` in the top right corner, under the
-frames-per-second counter and the coordinates when they are on; one stripe under it per reality left. The
-received mutations' tiles sit in the top left corner, under the info panel when that is
-shown. Left of the meter `NelvarObjectives` (`ui/location_ui/hud/objectives.gd`, made by
+shader), added by `NelvarLocationUI.show_rejection()` in the bottom right corner, a lying
+bar with no caption and, left of it, a square per reality left; it lifts the adaptation
+meter over itself (no caption either, but «E — мутация» while a mutation waits) (`NelvarMutationHud.set_adaptation_bottom()`). The HUD's bottom row: the
+HP bar, the souls over it and the level line over them on the left
+(`NelvarLocationUI._stack_left()`), the ability bar in the middle, the adaptation and the
+intolerance meters on the right, the two columns as wide. The received mutations' tiles
+are a column two wide down the left edge, under the info panel when that is shown, ending
+over the bottom row in «+N» when they do not fit (`mutation_strip.gd`, `capacity()`). In
+the top right corner, under the frames-per-second counter when that is on, `NelvarObjectives` (`ui/location_ui/hud/objectives.gd`, made by
 `NelvarLocationUI.show_objectives()`) lists what is left to do to leave the map:
 `NelvarLocation.objectives()` gives `{id, text, done}` lines (`rejection`, and `mini_boss`
 on a map with one, named after its first fight), refreshed on `objectives_changed` and the
 Rejection's signals; a line done is ticked, struck through, flashes and chimes
-(`objective_done.wav`). On a screen too narrow for it beside the boss bar it stands below
-the bar. The boss bar (`NelvarBossHud`, `boss_hud.tscn`) is part of every map's interface
-(`NelvarLocationUI.boss_hud`), hidden until a mini-boss tracks it.
+(`objective_done.wav`). The boss bar (`NelvarBossHud`, `boss_hud.tscn`) is part of every map's interface
+(`NelvarLocationUI.boss_hud`), hidden until a mini-boss tracks it; while it is up the
+mutations' toasts stand under it (`NelvarMutationHud.follow_boss_bar()`).
 
 ### A map on its own
 
@@ -557,7 +581,7 @@ HUD of its own.
 
 Every map has an entry in the catalog: a `NelvarLocationDef` in its folder
 (`core/location_def.gd`) with its id, reality (one of `core/realities/*.tres`:
-accent and font for the pause menu, cursor, HUD colours; its id picks the music
+accent for the pause menu, cursor, HUD colours; its id picks the music
 playlist), title (the info panel's, before the seed), scene, whether «Играть» may
 start there at random. `locations/catalog.tres`
 (`NelvarLocationCatalog`, reached through `NelvarLocations.catalog()`) lists them all; the main menu asks it where «Играть» opens
@@ -567,7 +591,15 @@ that still hold its `[dev]` section lose it on the next save. A new map: its fol
 with its scene and its `.tres`, a line in the catalog.
 
 The scene's root points to its entry (`definition`) and sets `controls` (the info
-panel's keys line) and `message_hold`; the `Interface` instance may set
+panel's notes on the map for any Wanderer: what running does there), `wanderer_controls`
+(notes for one Wanderer, by id: Air's flight over the lava) and `message_hold`. The keys
+themselves are not the map's: `NelvarLocationUI.controls_text()` writes the moving keys,
+the run's Wanderer's four abilities (its `NelvarWandererInfo`), the map's notes
+(`NelvarLocation.controls_for()`) and the view's keys. Every key the interface writes —
+the info panel, the ability bar under its squares, the adaptation meter, the Wanderer
+choice — is the InputMap's (`NelvarInputLabels`, `ui/input_labels.gd`); an ability's
+action is its `NelvarAbilityInfo.action`, and the four abilities of every Wanderer sit on
+`NelvarInputLabels.ABILITY_ACTIONS` in the order of the ability bar. The `Interface` instance may set
 `message_fade` and `message_low` (the line low and large, under a boss bar). The base class takes its visit (see «The run»;
 `world_seed` is the visit's seed), puts the player at the visit's entry
 (`enter_player()`, from the map's `_entry_point(entry)`; the map takes its safe point
@@ -607,7 +639,15 @@ the autoloads `GameFlow`, `GameSettings` (also F11 and F12), `GameMusic`; the re
 in `core/realities/`; `NelvarViewRect`, the world on screen), `fx/` (the occlusion outline,
 wind streaks, the wind projectile's trail, `NelvarPixelBurst`), `ui/` (`settings/` is the
 settings panel and its widgets, shared by the main and pause menus; `location_ui/hud/`
-the HUD widgets; `NelvarButtonSounds`), `player/`, `enemies/`, `attacks/`
+the HUD widgets, with the look they share — `NelvarHudStyle` (`hud_style.gd`: square boxes
+with a dark edge and a white frame, text at 2x or 3x edged dark) and `NelvarHudGauge`
+(`hud_gauge.gd` and `hud_gauge.gdshader`: the living gauge of the HP bar and the adaptation
+meter); `NelvarUiStyle` (`ui_style.gd`: the art pixel, the font's two sizes, the shared
+palette, the theme's button plates lit in a reality's accent for the main menu, the
+Wanderer choice, the pause menu and the summary, `phase()`/`ease_out()` of staggered
+animations); `NelvarInputLabels`; `NelvarButtonSounds` (also `make_player()`, the menus'
+hover and click players); `mutations/` the mutation HUD, its cards and texts in
+`NelvarMutationText`), `player/`, `enemies/`, `attacks/`
 (`NelvarWindSheet`: the sheets' rows and mirrors), `mutations/`.
 
 ## Enemies
@@ -1155,7 +1195,47 @@ Three audio buses (`default_bus_layout.tres`): **Master**, **Music** and
 **SFX**. Every music player sends to Music and every sound to SFX; their
 volumes are set in Settings → «Аудио» (main menu and pause menu alike) and
 saved in `user://settings.cfg` (`GameSettings`). The settings panel is split
-into tabs: «Экран», «Интерфейс», «Аудио».
+into tabs: «Экран», «Интерфейс», «Аудио», «Игра».
+
+Besides the window, frame rate and brightness, «Экран» has «Тряска камеры» (0–100% in
+steps of 10%, `[display] camera_shake`) and «Приглушать вспышки» (`reduce_flashes`): the
+Void's full-screen flashes and picture tearing (`NelvarVoidScreen`), its flash lights
+(`NelvarVoidFx.flash_light`), the One's dying flares, the Rejection's flash and the
+mutation's edge flare (`mutation_flash.gd`) keep `GameSettings.FLASH_DIM` (30%) of their
+strength. «Аудио» fades the music out in the background («Выключать музыку в фоне»)
+or all the sound, the Master bus («Выключать все звуки в фоне», `mute_in_background`),
+each through its own gain over the bus volume. «Игра» has the pause on focus loss,
+«Бег» (see Player) and «Спрашивать перед выходом из забега» (`confirm_run_exit`): off,
+the pause menu's «В главное меню» and «Выйти из игры» go at the first press; and
+«Команды консоли без /modified» (`console_without_modified`, see «Console»).
+
+Its on/off switches are `NelvarToggle` (`ui/settings/toggle.gd`, a `CheckButton`):
+the switch is drawn in code in whole art pixels — a symmetric rounded track and a round knob —
+and a change slides the knob across in 0.2 s (ease-out), green filling the track behind
+it and the knob brightening. A change made out of sight or before the first frame
+shows at once. It watches its state (`set_pressed_no_signal` sends nothing) only while in
+sight. The theme's `toggle_on/off.png` (`gen_ui.py`, same colours) only give
+the row its size.
+
+The value rows with arrows (`NelvarOptionRow`, `ui/settings/option_row.gd`) animate a
+change in 0.2 s: the old value slides 8 art pixels away and fades (the first 40%, easing
+in), then the new one slides in from the side it comes from (easing out); the arrow it
+went towards pokes out an art pixel meanwhile. A wrap (Enter on the last value) slides
+forwards. The sliders (`NelvarSlider`, `ui/settings/slider.gd`) glide their fill to a new
+value in 0.15 s (ease-out, whole art pixels) when one step is at least 2% of the range
+(brightness 5%, shake and vignette 10%, frame cap 10 FPS); the 1% volume bars and the
+«Расширенные» bars follow at once. Both show a change made out of sight or before the
+first frame at once.
+
+The mouse wheel over a row (`NelvarRowWheel`, `ui/settings/row_wheel.gd`) changes it
+only over the row's right part — its right half, or from a slider's bar if that starts
+further left: up/right is more, the next value, on (switches too: down/left is off). A
+turn there is taken even at the end of the range. Over the left part, the row's name,
+the wheel is left to the page, which scrolls. The page's scroll bar is `NelvarScrollBar`
+(`ui/settings/scroll_bar.gd`), drawn in art pixels like the slider bars (framed dark
+track, light thumb); the ScrollContainer's own bar is hidden (`SCROLL_MODE_SHOW_NEVER`)
+and only keeps the range. With nothing to scroll the bar stays empty in its place, so
+the rows keep their width from page to page.
 
 ### Music
 
@@ -1165,6 +1245,12 @@ track is picked at random from `PLAYLIST` (`assets/audio/music/game/`).
 `GameFlow` starts the map's playlist when it activates a map and stops it when the
 main menu opens. It keeps playing through the pause menu and from one map to the
 next of the same playlist.
+
+Quitting goes through `GameMusic.quit_game()` everywhere — the main menu's «Выход», the
+pause menu's «Выйти из игры» and closing the window anywhere (`auto_accept_quit` is off;
+`GameMusic` takes `NOTIFICATION_WM_CLOSE_REQUEST`). It stops every sound player in the
+tree, lets the click that asked to quit finish, waits 0.1 s for the audio thread to let
+the streams go and quits: a stream still held at exit is reported as a leak.
 
 ### Effects
 
@@ -1893,7 +1979,8 @@ folder: it has a `.gdignore`). Install their dependencies with
 
 | script | writes |
 |---|---|
-| `gen_ui.py` | the pixel font `assets/fonts/nelvar_pixel.*`, its coloured variants for the menu buttons `nelvar_<element>.*`, frames, toggles, cursors and ability icons in `assets/textures/ui/` |
+| `gen_ui.py` | the pixel font `assets/fonts/nelvar_pixel.*`, its coloured variants `nelvar_<element>.*` (`NelvarMenuElement.font`: each reality's on its main menu button, its Wanderer slot and the Wanderer's name on the card), frames, toggles, cursors and ability icons in `assets/textures/ui/` |
+| `icon_art.py` | not run by itself: the second-generation skill icons' renderer for `gen_ui.py` (a large glyph drawn as vectors at 8x and reduced to 24x24 art pixels, volume, dark outline, glow on a dark tile); `gen_ui.py --art-icons [name...]` rewrites only the icons drawn with it (all Wanderers' skill icons; the Devourer's Swipe keeps its old drawing on the new tile; `--earth-icons` and `--ice-icons` rewrite only the Sculptor's or the Frostbound's) |
 | `gen_menu_backgrounds.py` | the menu backgrounds `assets/textures/menu/bg_<element>.png` and their effect masks `bg_<element>_fx.png` (R glints, G glow, B sway) |
 | `gen_menu_logo.py` | the logo `assets/textures/menu/logo.png` and its glowing layer `logo_accent.png` |
 | `gen_vortex_sprites.py` | the Air Wanderer's sheets from its 3D model, two layers: `player/sprites/vortex_<animation>.png` (the vortex: idle, move and fly each way relative to the facing) and `torso_<animation>.png` (idle, move, fly and the attacks), a row per view, a column per frame, and their `SpriteFrames` `player_vortex_frames.tres`, `player_torso_frames.tres` (uids kept); `--preview FILE` also writes both layers together in six views enlarged, `--preview-only FILE` only that |
@@ -1923,6 +2010,9 @@ godot --headless --path . --script tests/run_all.gd -- --only=void,cave --logs=/
 
 `--only` takes the tests' names without `test_`; `--logs` saves each test's full output;
 `--parallel=N` sets how many run at once (`--parallel=1`: one after another).
+Each test is started the way this Godot was: Godot run through the dynamic loader
+(`ld-linux-x86-64.so.2 --library-path ... godot`, e.g. a steam-run wrapper on NixOS) reports
+the loader as its executable, so `run_all.gd` repeats the loader's part of `/proc/self/cmdline`.
 In VS Code the same tests are in the Testing panel: install the local extension once with
 `python3 .vscode/nelvar-tests/pack.py` (it reads `TESTS` from `run_all.gd`), then reload the window.
 A long test is split into parts that run at once: `void` (its seeds, hazards and the boss) and
@@ -2048,7 +2138,8 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
 - **Giant forest** — the layout, the floor, the art, the hazards and the real scene
   (see «The giant forest»).
 - **Console** — hints, errors and every command; a standard run's lock and
-  `/modified`; the commands before a run (`/start`, `/seed`) and none of the run's
+  `/modified`, and the setting that lets every command in and turns the run modified at the
+  first closed one; the commands before a run (`/start`, `/seed`) and none of the run's
   there (see «Console»).
 - **Flow** — a run's seed reproduces its visits and its first map; `GameFlow` brings the
   curtain down before the scene changes, lets one change through at a time, refuses a
@@ -2207,8 +2298,10 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   own, `GameSettings.path`; the player's cfg is checked unchanged), a missing file
   gives the defaults, old keys carry over, bad values are clamped or ignored, a file
   that does not parse is kept aside; losing the window's focus pauses and caps the
-  frame rate; the main menu's slider and value row change their setting, Q/E switch
-  categories.
+  frame rate, and fades all the sound with «Выключать все звуки в фоне»; the run key
+  held, the camera shake turned off, a flash dimmed and the exit without its question
+  act (on the test arena's player); the main menu's slider and value row change their setting, a switch's
+  knob slides rather than jumps, Q/E switch categories.
 - **UI** — the order Esc closes things in the pause menu and the "are you sure?" of
   leaving; the console pauses and leaves the pause it found; the boss bar follows its
   boss's health and phases; `GameMusic`'s muffle, F11, `DisplayOverlay`'s brightness

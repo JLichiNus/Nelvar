@@ -28,7 +28,7 @@ const CLOSE_TIME := 0.35
 const GROW_FROM := 0.25
 const GROW_TO := 0.78
 ## Frames move and grow by whole art pixels (the UI is drawn at 3x).
-const ART_PIXEL := 3.0
+const ART_PIXEL := NelvarUiStyle.ART_PIXEL
 
 var panel: NelvarMorphPanel
 var button: Button
@@ -174,7 +174,7 @@ func _set_progress(value: float) -> void:
 	panel.size = to.size
 
 	# The button gives way to its copy as soon as the copy starts to grow.
-	var grow := _phase(progress, GROW_FROM, GROW_TO)
+	var grow := NelvarUiStyle.phase(progress, GROW_FROM, GROW_TO)
 	var growing := progress > GROW_FROM and progress < GROW_TO
 	_set_button_alpha(0.0 if progress > GROW_FROM else 1.0)
 	var eased := _ease_in_out(grow)
@@ -185,15 +185,15 @@ func _set_progress(value: float) -> void:
 		look.global_position = frame.position
 		look.size = frame.size
 	# The button's look melts into the panel's on the way.
-	_button_look.modulate.a = 1.0 - _phase(grow, 0.1, 0.6)
-	_panel_look.modulate.a = _phase(grow, 0.0, 0.5)
+	_button_look.modulate.a = 1.0 - NelvarUiStyle.phase(grow, 0.1, 0.6)
+	_panel_look.modulate.a = NelvarUiStyle.phase(grow, 0.0, 0.5)
 	panel.self_modulate.a = 1.0 if progress >= GROW_TO else 0.0
 
-	var reveal := _phase(progress, GROW_TO, 1.0)
+	var reveal := NelvarUiStyle.phase(progress, GROW_TO, 1.0)
 	panel.set_reveal(reveal)
 	if hint_rect.is_valid():
 		hint_box.place(hint_rect.call())
-	hint_box.reveal = _phase(reveal, 0.6, 1.0)
+	hint_box.reveal = NelvarUiStyle.phase(reveal, 0.6, 1.0)
 	# The button's text flies to the header and, once there, becomes it: the
 	# two look the same (see _copy_title_style), so there is nothing to fade.
 	var landed := progress >= GROW_TO
@@ -233,22 +233,19 @@ func _copy_title_style() -> void:
 		_title.text = button_label.text
 		_title.add_theme_font_override("font", button_label.get_theme_font("font"))
 		_title.add_theme_font_size_override("font_size", button_label.get_theme_font_size("font_size"))
-		_title.material = button_label.material
 	else:
 		_title.text = button.text
 		_title.add_theme_font_override("font", button.get_theme_font("font"))
 		_title.add_theme_font_size_override("font_size", button.get_theme_font_size("font_size"))
 	_title.add_theme_color_override("font_color", Color.WHITE)
 	_title.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
-	# The header wears the button's lettering (the main menu's stylized ice
-	# font, the pause menu's plain one), so the flying text lands on an exact
-	# copy of itself and is swapped for it with no change of font.
+	# The header wears the button's lettering, so the flying text lands on an
+	# exact copy of itself and is swapped for it with no change of font.
 	var header := panel.header
 	header.add_theme_font_override("font", _title.get_theme_font("font"))
 	header.add_theme_font_size_override("font_size", _title.get_theme_font_size("font_size"))
 	header.add_theme_color_override("font_color", Color.WHITE)
 	header.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
-	header.material = _title.material
 
 
 ## Hides the button without moving it out of its container. self_modulate:
@@ -270,10 +267,6 @@ func _snapped_lerp(from: Rect2, to: Rect2, weight: float) -> Rect2:
 	var position_step := ((to.position - from.position) * weight).snappedf(ART_PIXEL)
 	var size_step := ((to.size - from.size) * weight).snappedf(ART_PIXEL)
 	return Rect2(from.position + position_step, from.size + size_step)
-
-
-static func _phase(value: float, from: float, to: float) -> float:
-	return clampf((value - from) / (to - from), 0.0, 1.0)
 
 
 ## Cubic: a slow start, a fast middle and a soft landing.

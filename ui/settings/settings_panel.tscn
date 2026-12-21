@@ -1,10 +1,12 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://ui/settings/settings_panel.gd" id="1"]
 [ext_resource type="Script" path="res://ui/settings/slider.gd" id="2"]
 [ext_resource type="Script" path="res://ui/settings/volume_slider.gd" id="3"]
 [ext_resource type="AudioStream" uid="uid://cirqysvg3ccq2" path="res://assets/audio/sfx/ui_hover.wav" id="4"]
 [ext_resource type="Script" uid="uid://calolylcbdqph" path="res://ui/settings/option_row.gd" id="5"]
+[ext_resource type="Script" path="res://ui/settings/toggle.gd" id="6"]
+[ext_resource type="Script" path="res://ui/settings/scroll_bar.gd" id="7"]
 
 [sub_resource type="ButtonGroup" id="ButtonGroup_tabs"]
 
@@ -84,13 +86,22 @@ button_group = SubResource("ButtonGroup_tabs")
 text = "Игра"
 alignment = 0
 
+[node name="AdvancedTab" type="Button" parent="Rows/Body/Categories"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+toggle_mode = true
+button_group = SubResource("ButtonGroup_tabs")
+text = "Расширенные"
+alignment = 0
+
 [node name="Divider" type="ColorRect" parent="Rows/Body"]
 custom_minimum_size = Vector2(3, 0)
 layout_mode = 2
 mouse_filter = 2
 color = Color(0.62, 0.58, 0.54, 0.35)
 
-[node name="PageColumn" type="VBoxContainer" parent="Rows/Body"]
+[node name="PageColumn" type="HBoxContainer" parent="Rows/Body"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 12
@@ -98,10 +109,12 @@ theme_override_constants/separation = 12
 [node name="Scroll" type="ScrollContainer" parent="Rows/Body/PageColumn"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 size_flags_vertical = 3
 theme_override_styles/panel = SubResource("StyleBoxEmpty_scroll")
 follow_focus = true
 horizontal_scroll_mode = 0
+vertical_scroll_mode = 3
 
 [node name="Pages" type="VBoxContainer" parent="Rows/Body/PageColumn/Scroll"]
 unique_name_in_owner = true
@@ -121,6 +134,7 @@ metadata/hint = "Без рамки — на весь экран, но легко
 
 [node name="VSync" type="CheckButton" parent="Rows/Body/PageColumn/Scroll/Pages/ScreenPage"]
 unique_name_in_owner = true
+script = ExtResource("6")
 layout_mode = 2
 theme_override_font_sizes/font_size = 22
 text = "Вертикальная синхронизация"
@@ -156,8 +170,26 @@ max_value = 1.5
 step = 0.05
 metadata/hint = "Светлее или темнее средние тона; чёрное и белое не меняются"
 
+[node name="CameraShake" type="Control" parent="Rows/Body/PageColumn/Scroll/Pages/ScreenPage"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("2")
+title = "Тряска камеры"
+step = 0.1
+min_text = "выкл."
+metadata/hint = "Как сильно трясётся камера от ударов, тяжёлых шагов и разрывов реальности"
+
+[node name="ReduceFlashes" type="CheckButton" parent="Rows/Body/PageColumn/Scroll/Pages/ScreenPage"]
+unique_name_in_owner = true
+script = ExtResource("6")
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Приглушать вспышки"
+metadata/hint = "Яркие вспышки на весь экран, мерцание и рябь картинки становятся заметно слабее"
+
 [node name="ShowFps" type="CheckButton" parent="Rows/Body/PageColumn/Scroll/Pages/ScreenPage"]
 unique_name_in_owner = true
+script = ExtResource("6")
 layout_mode = 2
 theme_override_font_sizes/font_size = 22
 text = "Показывать FPS"
@@ -177,6 +209,7 @@ theme_override_constants/separation = 9
 
 [node name="InfoPanel" type="CheckButton" parent="Rows/Body/PageColumn/Scroll/Pages/InterfacePage"]
 unique_name_in_owner = true
+script = ExtResource("6")
 layout_mode = 2
 theme_override_font_sizes/font_size = 22
 text = "Панель информации"
@@ -193,6 +226,7 @@ metadata/hint = "Красный край экрана при получении 
 
 [node name="VignetteDirection" type="CheckButton" parent="Rows/Body/PageColumn/Scroll/Pages/InterfacePage"]
 unique_name_in_owner = true
+script = ExtResource("6")
 layout_mode = 2
 theme_override_font_sizes/font_size = 22
 text = "Виньетка со стороны удара"
@@ -229,10 +263,19 @@ metadata/hint = "Удары, шаги, интерфейс"
 
 [node name="MuteMusicInBackground" type="CheckButton" parent="Rows/Body/PageColumn/Scroll/Pages/AudioPage"]
 unique_name_in_owner = true
+script = ExtResource("6")
 layout_mode = 2
 theme_override_font_sizes/font_size = 22
 text = "Выключать музыку в фоне"
-metadata/hint = "Музыка затихает, пока окно игры не активно, и возвращается вместе с вами"
+metadata/hint = "Музыка затихает, пока окно игры не активно, и возвращается, когда ты в него вернёшься"
+
+[node name="MuteInBackground" type="CheckButton" parent="Rows/Body/PageColumn/Scroll/Pages/AudioPage"]
+unique_name_in_owner = true
+script = ExtResource("6")
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Выключать все звуки в фоне"
+metadata/hint = "Вся игра затихает, пока её окно не активно, и возвращается, когда ты в него вернёшься"
 
 [node name="GamePage" type="VBoxContainer" parent="Rows/Body/PageColumn/Scroll/Pages"]
 visible = false
@@ -241,10 +284,54 @@ theme_override_constants/separation = 9
 
 [node name="PauseOnFocusLoss" type="CheckButton" parent="Rows/Body/PageColumn/Scroll/Pages/GamePage"]
 unique_name_in_owner = true
+script = ExtResource("6")
 layout_mode = 2
 theme_override_font_sizes/font_size = 22
 text = "Пауза, когда окно не активно"
 metadata/hint = "Забег встаёт на паузу, если переключиться на другое окно или свернуть игру"
+
+[node name="RunMode" type="Control" parent="Rows/Body/PageColumn/Scroll/Pages/GamePage"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("5")
+title = "Бег"
+metadata/hint = "Переключать — нажатие начинает и прекращает бег. Удерживать — бежишь, пока клавиша зажата. Атака сбрасывает бег в обоих случаях"
+
+[node name="ConfirmRunExit" type="CheckButton" parent="Rows/Body/PageColumn/Scroll/Pages/GamePage"]
+unique_name_in_owner = true
+script = ExtResource("6")
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Спрашивать перед выходом из забега"
+metadata/hint = "«В главное меню» и «Выйти из игры» в паузе переспрашивают, ведь забег пропадёт"
+
+[node name="ConsoleWithoutModified" type="CheckButton" parent="Rows/Body/PageColumn/Scroll/Pages/GamePage"]
+unique_name_in_owner = true
+script = ExtResource("6")
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Команды консоли без /modified"
+metadata/hint = "Консоль сразу подсказывает все команды. Первая же из них включает модифицированный режим: забег не засчитывается"
+
+[node name="AdvancedPage" type="VBoxContainer" parent="Rows/Body/PageColumn/Scroll/Pages"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 9
+
+[node name="AdvancedNote" type="Label" parent="Rows/Body/PageColumn/Scroll/Pages/AdvancedPage"]
+custom_minimum_size = Vector2(1, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.62, 0.58, 0.54, 1)
+theme_override_font_sizes/font_size = 22
+text = "Точные значения, без шага. Включённая здесь настройка в других разделах становится серой. Enter на полосе — ввести число."
+autowrap_mode = 3
+
+[node name="ScrollBar" type="Control" parent="Rows/Body/PageColumn" node_paths=PackedStringArray("scroll")]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("7")
+scroll = NodePath("../Scroll")
 
 [node name="Footer" type="HBoxContainer" parent="Rows"]
 unique_name_in_owner = true

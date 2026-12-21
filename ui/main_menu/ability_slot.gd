@@ -5,13 +5,13 @@ extends Button
 ## frame lights in the Wanderer's accent and the panel shows the ability's description in
 ## the hint frame. A Button so the menu's hover and click sounds and the keyboard find it.
 
-const ART_PIXEL := 3.0
+const ART_PIXEL := NelvarUiStyle.ART_PIXEL
 const SQUARE := NelvarAbilityBar.SQUARE
-const KEY_FONT_SIZE := 22
+const KEY_FONT_SIZE := NelvarUiStyle.SMALL
 const KEY_GAP := 6.0
-const BACK := Color(0.05, 0.06, 0.08, 0.75)
-const FRAME := Color(0.62, 0.58, 0.54)
-const KEY_COLOR := Color(0.78, 0.78, 0.78)
+const BACK := NelvarUiStyle.BACK
+const FRAME := NelvarUiStyle.DIM
+const KEY_COLOR := NelvarUiStyle.IDLE_TEXT
 
 var ability: NelvarAbilityInfo:
 	set(value):
@@ -47,11 +47,10 @@ func _draw() -> void:
 	if ability == null:
 		return
 	var rect := Rect2(Vector2((size.x - SQUARE) / 2.0, 0.0), Vector2(SQUARE, SQUARE))
-	draw_rect(rect, BACK)
-	draw_rect(rect.grow(-ART_PIXEL / 2.0), accent if is_lit() else FRAME, false, ART_PIXEL)
+	NelvarHudStyle.draw_box(self, rect, accent if is_lit() else FRAME, BACK)
 	if ability.icon != null:
 		draw_texture_rect(ability.icon, rect.grow(-ART_PIXEL * 2.0), false)
 	var font := get_theme_font("font", "Label")
 	var baseline := SQUARE + KEY_GAP + font.get_ascent(KEY_FONT_SIZE)
-	draw_string(font, Vector2(0.0, baseline), ability.key, HORIZONTAL_ALIGNMENT_CENTER, size.x,
+	draw_string(font, Vector2(0.0, baseline), ability.key_label(), HORIZONTAL_ALIGNMENT_CENTER, size.x,
 		KEY_FONT_SIZE, Color.WHITE if is_lit() else KEY_COLOR)

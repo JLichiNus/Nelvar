@@ -4,6 +4,9 @@ extends RefCounted
 ## and for the buttons added under it later: each node's child_entered_tree is watched,
 ## not the whole tree's node_added. The menu keeps the object while it lives.
 
+## The menus' hover and click sit under the game's own sounds.
+const VOLUME_DB := -6.0
+
 var _hover: AudioStreamPlayer
 var _click: AudioStreamPlayer
 
@@ -11,6 +14,17 @@ var _click: AudioStreamPlayer
 func _init(hover: AudioStreamPlayer, click: AudioStreamPlayer) -> void:
 	_hover = hover
 	_click = click
+
+
+## A UI sound player under `parent`, on the SFX bus.
+static func make_player(parent: Node, stream: AudioStream) -> AudioStreamPlayer:
+	var player := AudioStreamPlayer.new()
+	player.stream = stream
+	player.bus = &"SFX"
+	player.volume_db = VOLUME_DB
+	player.max_polyphony = 4
+	parent.add_child(player)
+	return player
 
 
 func watch(node: Node) -> void:

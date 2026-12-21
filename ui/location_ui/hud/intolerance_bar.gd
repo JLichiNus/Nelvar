@@ -1,33 +1,32 @@
 class_name NelvarIntoleranceBar
 extends Control
-## The reality's intolerance (NelvarRejection, GDD §7.1) in the top right corner: an
-## upright capsule the Void rises in (intolerance_bar.gdshader), no number. Under it one
-## stripe per Rejection already gone through, in the colour of the reality left behind.
-## When the reality tears the capsule beats, faster and faster, and its frame breaks.
+## The reality's intolerance (NelvarRejection, GDD §7.1) in the bottom right corner, under
+## the adaptation meter: a lying bar with square corners the Void pours into from the left
+## (intolerance_bar.gdshader), no number, no caption. Left of it, one square per Rejection
+## already gone through, in the colour of the reality left behind. When the reality tears the bar beats, faster and faster, and its frame breaks.
 ## Held at a living mini-boss's cap it glows slowly and evenly instead (CAP_GLOW).
 ##
-## It sits under the frames-per-second counter and the coordinates when they are on
-## (DisplayOverlay) and moves up to the corner when they are off. Sizes are whole art pixels (the UI is drawn at 3x).
+## As wide as the HP bar across the screen (the HUD's bottom row). Sizes are whole art
+## pixels (the UI is drawn at 3x).
 
 const SHADER := preload("res://ui/location_ui/hud/intolerance_bar.gdshader")
-const ART_PIXEL := 3.0
-## The capsule, its frame included, in art pixels.
-const WIDTH := 9
-const HEIGHT := 56
-## Art pixels round the capsule for its dark edge and its glow.
+const ART_PIXEL := NelvarUiStyle.ART_PIXEL
+## The bar, its frame included, in art pixels: as wide as the HP bar.
+const WIDTH := 103
+const HEIGHT := 9
+## Art pixels round the bar for its dark edge and its glow.
 const MARGIN := 3
-## A stripe and the space above each, in art pixels.
-const STRIPE := 2
-const STRIPE_GAP := 2
-## The frame's distance from the screen's top and right edges, in screen pixels; from the
-## top with one line of the corner on (the counter or the coordinates), under it, and one
-## more line lower for each further line.
+## The frame's distance from the screen's right and bottom edges, in screen pixels.
 const INSET := 24.0
-const INSET_UNDER_COUNTER := 48.0
+## A reality gone through: a square this many art pixels, this far apart, the last this
+## far left of the bar's capsule (its glow included).
+const SQUARE := 3
+const SQUARE_GAP := 2
+const BAR_GAP := 2
 const EDGE := Color(0.02, 0.03, 0.05, 0.88)
-## Seconds the newest stripe flares on the map the Rejection brought the Wanderer to.
+## Seconds the newest square flares on the map the Rejection brought the Wanderer to.
 const GREET_TIME := 1.6
-## At the cap: the capsule's slow glow (its strength, beats a second).
+## At the cap: the bar's slow glow (its strength, beats a second).
 const CAP_GLOW := 0.22
 const CAP_RATE := 0.6
 
@@ -37,10 +36,15 @@ var state: NelvarRejectionState
 var _capsule: ColorRect
 var _material: ShaderMaterial
 var _time := 0.0
-## 1 → 0 while the newest stripe flares.
+## 1 → 0 while the newest square flares.
 var _greet := 0.0
 var _colors: Array[Color] = []
-var _height := 0.0
+
+
+## The space its frame takes over the screen's bottom edge (the adaptation meter stands
+## over it).
+static func height_on_screen() -> float:
+	return INSET + HEIGHT * ART_PIXEL
 
 
 func bind(on_map: NelvarRejection, run_state: NelvarRejectionState) -> void:
@@ -53,27 +57,25 @@ func _ready() -> void:
 	_capsule = ColorRect.new()
 	_capsule.name = "Capsule"
 	_capsule.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_capsule.size = Vector2(WIDTH + MARGIN * 2, HEIGHT + MARGIN * 2) * ART_PIXEL
+	var cells := Vector2(WIDTH + MARGIN * 2, HEIGHT + MARGIN * 2)
+	_capsule.size = cells * ART_PIXEL
 	_material = ShaderMaterial.new()
 	_material.shader = SHADER
-	_material.set_shader_parameter(&"cells", Vector2(WIDTH + MARGIN * 2, HEIGHT + MARGIN * 2))
+	_material.set_shader_parameter(&"cells", cells)
 	_material.set_shader_parameter(&"margin", float(MARGIN))
 	_capsule.material = _material
 	add_child(_capsule)
 	for id in state.passed:
 		_colors.append(_reality_color(id))
-	# Anchored to the top right corner; the frame INSET from both edges.
+	# Anchored to the bottom right corner; the frame INSET from both edges.
 	anchor_left = 1.0
 	anchor_right = 1.0
-	anchor_top = 0.0
-	anchor_bottom = 0.0
-	var stripes := _colors.size() * (STRIPE + STRIPE_GAP)
-	var full := Vector2(WIDTH + MARGIN * 2, HEIGHT + MARGIN * 2 + stripes) * ART_PIXEL
-	_height = full.y
+	anchor_top = 1.0
+	anchor_bottom = 1.0
 	offset_right = -INSET + MARGIN * ART_PIXEL
-	offset_left = offset_right - full.x
-	GameSettings.display_changed.connect(_place)
-	_place()
+	offset_left = offset_right - cells.x * ART_PIXEL
+	offset_bottom = -INSET + MARGIN * ART_PIXEL
+	offset_top = offset_bottom - cells.y * ART_PIXEL
 	if state.fresh and not _colors.is_empty():
 		state.fresh = false
 		_greet = 1.0
@@ -86,19 +88,6 @@ func _process(delta: float) -> void:
 	_update()
 	if _greet > 0.0:
 		queue_redraw()
-
-
-func _place() -> void:
-	var inset := INSET
-	# By path: the overlay is an autoload without a class.
-	var overlay := get_node_or_null(^"/root/DisplayOverlay")
-	var lines: int = overlay.call(&"corner_lines") if overlay != null else int(GameSettings.show_fps)
-	if lines > 0:
-		inset = INSET_UNDER_COUNTER
-		if overlay != null:
-			inset += (lines - 1) * float(overlay.call(&"line_height"))
-	offset_top = inset - MARGIN * ART_PIXEL
-	offset_bottom = offset_top + _height
 
 
 func _update() -> void:
@@ -117,23 +106,22 @@ func _update() -> void:
 
 
 func _draw() -> void:
-	var x := MARGIN * ART_PIXEL
-	var y := (HEIGHT + MARGIN) * ART_PIXEL
-	var width := WIDTH * ART_PIXEL
+	# The squares in a row ending left of the capsule, level with the bar, the newest last.
+	var side := SQUARE * ART_PIXEL
+	var step := (SQUARE + SQUARE_GAP) * ART_PIXEL
+	var y := (MARGIN + (HEIGHT - SQUARE) / 2.0) * ART_PIXEL
+	var x := -BAR_GAP * ART_PIXEL - ART_PIXEL - side - (_colors.size() - 1) * step
 	for i in _colors.size():
-		y += STRIPE_GAP * ART_PIXEL
-		var stripe := Rect2(x, y, width, STRIPE * ART_PIXEL)
+		var square := Rect2(x, y, side, side)
 		var color := _colors[i]
 		if i == _colors.size() - 1 and _greet > 0.0:
-			# The newest stripe comes in white-hot and wider, then settles.
+			# The newest square comes in white-hot and bigger, then settles.
 			var heat := _greet * _greet
 			color = color.lerp(Color.WHITE, heat)
-			stripe = stripe.grow_individual(heat * ART_PIXEL * 2.0, 0.0, heat * ART_PIXEL * 2.0, 0.0)
-			stripe.position.x = snappedf(stripe.position.x, ART_PIXEL)
-			stripe.size.x = snappedf(stripe.size.x, ART_PIXEL)
-		draw_rect(stripe.grow(ART_PIXEL), EDGE)
-		draw_rect(stripe, color)
-		y += STRIPE * ART_PIXEL
+			square = square.grow(snappedf(heat * ART_PIXEL, ART_PIXEL))
+		draw_rect(square.grow(ART_PIXEL), EDGE)
+		draw_rect(square, color)
+		x += step
 
 
 ## The accent of the reality `id` (core/realities/<id>.tres), white if there is none.

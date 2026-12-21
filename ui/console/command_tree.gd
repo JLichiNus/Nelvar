@@ -8,6 +8,9 @@ extends RefCounted
 
 ## A line of console output. kind: INFO, GOOD or ERROR.
 signal printed(text: String, kind: int)
+## A command closed to a standard run is about to run there, let through by auto_unlock:
+## whoever listens makes the run modified first (NelvarConsoleCommands).
+signal unlocking()
 
 enum Output { INFO, GOOD, ERROR, ECHO }
 ## Where the console is open, as flags: a command's first word lists where it may be
@@ -19,6 +22,10 @@ var place := Place.RUN
 ## The run is modified (GameMode): every command is open. In a standard one only those
 ## open to everyone are (NelvarConsoleNode.for_everyone()).
 var unlocked := true
+## The settings' «Команды консоли без /modified» (GameSettings.console_without_modified):
+## a standard run is offered every command too, and running one closed to it emits
+## unlocking first.
+var auto_unlock := false
 
 var _roots: Array[NelvarConsoleNode] = []
 
@@ -46,7 +53,7 @@ func find_root(word: String) -> NelvarConsoleNode:
 
 ## Whether command `root` may be typed now: here, and open to this run's mode.
 func available(root: NelvarConsoleNode) -> bool:
-	return (root.places & place) != 0 and (unlocked or root.open_to_all)
+	return (root.places & place) != 0 and (unlocked or auto_unlock or root.open_to_all)
 
 
 func _any_root(word: String) -> NelvarConsoleNode:
@@ -117,6 +124,8 @@ func execute(line: String) -> String:
 		var message := "Не хватает аргумента: %s" % _labels(node.children)
 		error(message)
 		return message
+	if not unlocked and not find_root(words[0]).open_to_all:
+		unlocking.emit()
 	node.handler.call(parsed["args"])
 	return ""
 

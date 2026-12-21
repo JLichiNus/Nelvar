@@ -5,7 +5,9 @@ extends RefCounted
 ## it runs, so the same commands serve the air location, the Void and the
 ## test arena, and survive a restart. Before a run (the Wanderer choice) there are the
 ## modified run's own: where and with what seed it starts. `/modified` makes the run
-## modified until the main menu (GameMode); a standard one has only it and `/help`.
+## modified until the main menu (GameMode); a standard one has only it and `/help`, unless
+## the settings let every command in (GameSettings.console_without_modified): then the first
+## closed one makes the run modified as it runs (_unlock()).
 
 const N := preload("res://ui/console/console_node.gd")
 const ENEMIES := {
@@ -80,6 +82,7 @@ func _init(tree: NelvarCommandTree, scene_tree: SceneTree) -> void:
 
 
 func register() -> void:
+	_tree.unlocking.connect(_unlock)
 	_tree.add(_help())
 	_tree.add(_modified())
 	_tree.add(_start())
@@ -132,6 +135,15 @@ func _modified() -> NelvarConsoleNode:
 			_tree.good("Модифицированный режим: все команды открыты, список — /help.")
 			_tree.info("Забег не засчитывается. Режим сбросится в главном меню."))
 	return modified.used_at(EVERYWHERE).for_everyone()
+
+
+## A closed command runs in a standard run (NelvarCommandTree.auto_unlock): the run turns
+## modified first, as /modified would, and the console warns before the command answers.
+func _unlock() -> void:
+	if _mode().modified:
+		return
+	_mode().set_modified()
+	_tree.info("Модифицированный режим включён: забег не засчитывается, до главного меню.")
 
 
 func _start() -> NelvarConsoleNode:

@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="NelvarMenuElement" load_steps=6 format=3]
+[gd_resource type="Resource" script_class="NelvarMenuElement" load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://core/realities/menu_element.gd" id="1"]
 [ext_resource type="Texture2D" path="res://assets/textures/menu/bg_earth.png" id="2"]

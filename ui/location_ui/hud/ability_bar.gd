@@ -1,10 +1,12 @@
 class_name NelvarAbilityBar
 extends Control
-## The player's four abilities as squares in a row, framed like the HP bar.
+## The player's four abilities as squares in a row, boxed like every HUD widget
+## (NelvarHudStyle: dark edge, white frame, glass), each with
+## its key over it (NelvarInputLabels).
 ## An ability on cooldown darkens and shows the whole seconds left in the
 ## middle; one in use (flight in the air) is dark without a number.
 
-const ART_PIXEL := 3.0
+const ART_PIXEL := NelvarUiStyle.ART_PIXEL
 ## Ability id (see NelvarPlayer.ability_cooldown_left) and its icon.
 const ICONS := {
 	&"primary": preload("res://assets/textures/ui/ability_primary.png"),
@@ -31,17 +33,24 @@ const ICON_SIZE := 24.0 * ICON_SCALE
 ## One square: frame + one-pixel gap (UI art pixels) around the icon.
 const SQUARE := ICON_SIZE + ART_PIXEL * 4.0
 const GAP := 12.0
-const FONT_SIZE := 33
+const FONT_SIZE := NelvarHudStyle.BIG
+## The key over a square: 2x the 11 px bitmap font, as on NelvarAbilitySlot.
+const KEY_FONT_SIZE := NelvarHudStyle.SMALL
+## The key row's height over the squares (the 2x font's line and the gap to the squares).
+const KEY_ROW := 24.0
+const KEY_COLOR := NelvarUiStyle.IDLE_TEXT
 
 @export var player: NelvarPlayer
 @export var frame_color := Color.WHITE
-@export var back_color := Color(0.05, 0.06, 0.08, 0.75)
+@export var back_color := NelvarHudStyle.BACK
 @export var dim_color := Color(0.3, 0.3, 0.36)
 @export var text_color := Color.WHITE
 
 ## Last drawn state per ability: -1 ready, 0 dark without a number, n seconds.
 var _shown: Array[int] = []
 var _abilities: Array[StringName] = []
+## The key of each ability, read once (NelvarInputLabels.ability_key).
+var _keys: Array[String] = []
 
 
 func _ready() -> void:
@@ -52,12 +61,16 @@ func _ready() -> void:
 		set_process(false)
 		return
 	_abilities = player.abilities()
-	custom_minimum_size = Vector2(SQUARE * _abilities.size() + GAP * maxi(_abilities.size() - 1, 0), SQUARE)
+	custom_minimum_size = Vector2(SQUARE * _abilities.size() + GAP * maxi(_abilities.size() - 1, 0),
+		SQUARE + KEY_ROW)
 	size = custom_minimum_size
 	_shown.resize(_abilities.size())
 	_shown.fill(-1)
+	for i in _abilities.size():
+		_keys.append(NelvarInputLabels.ability_key(i))
 	for ability in _abilities:
 		if not ICONS.has(ability):
+			push_warning("У способности %s нет иконки на панели способностей." % ability)
 			hide()
 			set_process(false)
 			return
@@ -84,9 +97,8 @@ func _state(ability: StringName) -> int:
 func _draw() -> void:
 	var font := get_theme_font("font", "Label")
 	for i in _abilities.size():
-		var rect := Rect2(Vector2((SQUARE + GAP) * i, 0.0), Vector2(SQUARE, SQUARE))
-		draw_rect(rect, back_color)
-		draw_rect(rect.grow(-ART_PIXEL / 2.0), frame_color, false, ART_PIXEL)
+		var rect := Rect2(Vector2((SQUARE + GAP) * i, KEY_ROW), Vector2(SQUARE, SQUARE))
+		NelvarHudStyle.draw_box(self, rect, frame_color, back_color)
 		var state := _shown[i]
 		var icon_rect := rect.grow(-ART_PIXEL * 2.0)
 		draw_texture_rect(ICONS[_abilities[i]], icon_rect, false, Color.WHITE if state < 0 else dim_color)
@@ -99,3 +111,13 @@ func _draw() -> void:
 			draw_string(font, origin + Vector2(0.0, ART_PIXEL), text, HORIZONTAL_ALIGNMENT_CENTER,
 				SQUARE, FONT_SIZE, Color(0.0, 0.0, 0.0, 0.6))
 			draw_string(font, origin, text, HORIZONTAL_ALIGNMENT_CENTER, SQUARE, FONT_SIZE, text_color)
+		_draw_key(font, rect, _keys[i])
+
+
+## The ability's key over its square, edged dark so it reads over snow and clouds.
+func _draw_key(font: Font, square: Rect2, key: String) -> void:
+	if key.is_empty():
+		return
+	var origin := Vector2(square.position.x, font.get_ascent(KEY_FONT_SIZE))
+	NelvarHudStyle.draw_text(self, font, origin, key, KEY_FONT_SIZE, KEY_COLOR, HORIZONTAL_ALIGNMENT_CENTER,
+		SQUARE)

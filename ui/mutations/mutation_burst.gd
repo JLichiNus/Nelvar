@@ -5,7 +5,7 @@ extends Node2D
 ## rings spread from it, and sparks fly out and drift upward. Follows the
 ## player as its child and frees itself when done.
 
-const ART_PIXEL := 3.0
+const ART_PIXEL := NelvarUiStyle.ART_PIXEL
 const LIFETIME := 1.1
 const RING_TIME := 0.6
 const RING_DELAY := 0.14
@@ -14,7 +14,7 @@ const SPARK_COUNT := 22
 const FLASH_TIME := 0.55
 ## How far the body brightens at the flash's peak (modulate goes above 1).
 const FLASH_BOOST := 2.4
-const EDGE := Color(0.05, 0.06, 0.08, 0.75)
+const EDGE := NelvarUiStyle.BACK
 
 var _color := Color.WHITE
 var _radius := 120.0

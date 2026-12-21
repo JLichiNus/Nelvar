@@ -65,6 +65,11 @@ func _check_location(location: NelvarLocationDef) -> void:
 	if location.rejection:
 		_check(game.rejection != null and bar != null and bar.get(&"rejection") == game.rejection,
 			"%s: no Rejection or no meter bound to it" % name)
+		# The bottom right column: the adaptation meter over the intolerance meter.
+		var adaptation := ui.get_node(^"MutationHud/Adaptation") as Control
+		if bar != null:
+			_check(adaptation.get_global_rect().end.y <= (bar as Control).get_global_rect().position.y,
+				"%s: the adaptation meter overlaps the intolerance meter" % name)
 	else:
 		_check(game.rejection == null and bar == null, "%s: a Rejection or a meter where there should be none" % name)
 	var mutations: NelvarMutationHud = ui.get_node(^"MutationHud")
@@ -75,7 +80,24 @@ func _check_location(location: NelvarLocationDef) -> void:
 	_check(game.reality != null and (ui.get_node(^"LocationCursor") as NelvarLocationCursor).cursor == game.reality.cursor,
 		"%s: the cursor is not the reality's" % name)
 	_check(ui.seed_label.text == "%s · СИД %d" % [game.title, SEED], "%s: the panel's title is «%s»" % [name, ui.seed_label.text])
-	_check(not ui.controls_label.text.is_empty(), "%s: no controls on the panel" % name)
+	_check(ui.controls_label.text.contains("ЛКМ — снаряд ветра") and ui.controls_label.text.contains("Shift — полёт"),
+		"%s: the panel does not show Air's abilities: «%s»" % [name, ui.controls_label.text])
+	if location.id == &"air_islands":
+		# A hit leaves a chip of the health lost on the bar; it catches up a moment later.
+		var health: NelvarHealthBar = ui.get_node(^"HUD/HealthBar")
+		var maximum: float = player.get_max_health()
+		player.health_changed.emit(maximum * 0.5, maximum)
+		_check(health._chip > 0.9, "%s: no chip of the health lost on the HP bar" % name)
+		await create_timer(NelvarHealthBar.CHIP_DELAY + NelvarHealthBar.CHIP_TIME + 0.2).timeout
+		_check(is_equal_approx(health._chip, 0.5), "%s: the HP bar's chip did not catch up (%s)" % [name, health._chip])
+		player.health_changed.emit(maximum * 0.5, maximum * 2.0)
+		_check(is_equal_approx(health._chip, 0.25), "%s: a new maximum left a chip on the HP bar" % name)
+		# Hits in a row do not hold the chip longer than the first one did.
+		player.health_changed.emit(maximum * 0.4, maximum * 2.0)
+		await create_timer(0.25).timeout
+		player.health_changed.emit(maximum * 0.2, maximum * 2.0)
+		await create_timer(NelvarHealthBar.CHIP_DELAY - 0.25 + NelvarHealthBar.CHIP_TIME + 0.15).timeout
+		_check(is_equal_approx(health._chip, 0.1), "%s: hits in a row held the HP bar's chip (%s)" % [name, health._chip])
 	game.say("проверка")
 	await process_frame
 	_check(ui.message.text == "проверка", "%s: say() shows nothing" % name)
@@ -202,6 +224,7 @@ func _check_wanderer_choice() -> void:
 	_check(ids == [&"chill", &"slash", &"spin", &"slide", &"tomb"],
 		"The card does not show the Frostbound's Стужа and its four abilities: %s" % [ids])
 	await _check_hints_fit(menu, panel)
+	await _check_card_steady(panel)
 	slot.grab_focus()
 	await _until(func() -> bool: return menu._shown.id == &"air")
 	var empty := 0
@@ -278,6 +301,20 @@ func _check_wanderer_swap(location: NelvarLocationDef) -> void:
 		_check(game.ui.get_node(widget).get(&"player") == player, "%s: %s is not bound to the Devourer" % [name, widget])
 	_check((game.ui.get_node(^"HUD/AbilityBar") as CanvasItem).visible and player.abilities() == [&"swipe", &"brand", &"dash", &"exodus"], "%s: Devourer ability bar" % name)
 	_check((game.ui.get_node(^"HUD/SoulBar") as CanvasItem).visible, "%s: Devourer soul bar hidden" % name)
+	# The bottom left column, bottom up: HP, souls, level.
+	var hp_rect := (game.ui.get_node(^"HUD/HealthBar") as Control).get_global_rect()
+	var souls_rect := (game.ui.get_node(^"HUD/SoulBar") as Control).get_global_rect()
+	var level_rect := (game.ui.get_node(^"HUD/LevelLine") as Control).get_global_rect()
+	_check(souls_rect.end.y < hp_rect.position.y and level_rect.end.y <= souls_rect.position.y
+		and is_equal_approx(souls_rect.size.x, hp_rect.size.x),
+		"%s: the souls are not between the HP bar and the level line, as wide as HP" % name)
+	# The info panel's keys are the Devourer's, and no note meant for Air's flight.
+	var controls: String = game.ui.controls_label.text
+	_check(controls.contains("ЛКМ — взмах пламени") and controls.contains("Shift — рывок сквозь пепел")
+		and not controls.contains("снаряд") and not controls.contains("Полёт"),
+		"%s: the panel's keys are not the Devourer's: «%s»" % [name, controls])
+	_check(NelvarInputLabels.ability_key(0) == "ЛКМ" and NelvarInputLabels.ability_key(2) == "Shift"
+		and NelvarInputLabels.ability_key(3) == "R", "The ability bar's keys are not the InputMap's")
 	if game.enemy_spawner != null:
 		_check(game.enemy_spawner.player == player, "%s: the spawner hunts someone else" % name)
 	_check((player.get_node(^"Mutations") as NelvarMutationDirector).player_version == NelvarMutation.Version.FIRE,
@@ -318,6 +355,21 @@ func _extends(script: Script, path: String) -> bool:
 			return true
 		script = script.get_base_script()
 	return false
+
+
+## Every Wanderer's style of play fits the lines kept for it and is as tall: the card
+## does not jump from one Wanderer to another.
+func _check_card_steady(panel: NelvarWandererPanel) -> void:
+	var heights := {}
+	for id in NelvarWanderers.ALL:
+		panel.choose(id)
+		await process_frame
+		await process_frame
+		_check(panel.style_label.get_line_count() <= NelvarWandererPanel.STYLE_LINES,
+			"%s's style takes %d lines, more than the card keeps" % [id, panel.style_label.get_line_count()])
+		heights[id] = panel.style_label.size.y
+	_check(heights.values().all(func(h: float) -> bool: return is_equal_approx(h, heights.values()[0])),
+		"The style of play is not as tall for every Wanderer: %s" % [heights])
 
 
 ## Every passive's and ability's hint on the card stays in its frame at the full font,

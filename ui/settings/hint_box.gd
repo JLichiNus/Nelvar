@@ -11,15 +11,15 @@ extends PanelContainer
 const FADE_TIME := 0.12
 ## Room for this many lines by default, so the frame never changes height (`lines`).
 const LINES := 2
-const FONT_SIZE := 22
+const FONT_SIZE := NelvarUiStyle.SMALL
 ## A hint longer than `lines` at FONT_SIZE is set smaller, down to this, so it stays in
 ## its frame instead of growing it over what lies around (or off the screen).
 const MIN_FONT_SIZE := 16
 const FONT_STEP := 2
-const TEXT_COLOR := Color(0.93, 0.9, 0.8)
+const TEXT_COLOR := NelvarUiStyle.TEXT
 ## Slides in from the right by this much while revealed (whole art pixels).
 const SLIDE := 12.0
-const ART_PIXEL := 3.0
+const ART_PIXEL := NelvarUiStyle.ART_PIXEL
 
 ## 0..1 from the settings animation.
 var reveal := 0.0:

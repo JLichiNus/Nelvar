@@ -198,6 +198,9 @@ func _check_death(game, curtain: CanvasItem):
 	var run: NelvarRunState = _flow.run
 	var director: NelvarMutationDirector = game.player.get_node("Mutations")
 	var gained: StringName = director.catalog()[0].id
+	# The meter stays where it is: on a slow machine the kills and the seconds below would
+	# ripen a mutation of their own, a second tile under the map.
+	director.threshold = 1e9
 	_check(director.grant(gained, 1), "A mutation could not be granted")
 	for i in 3:
 		game.player.register_kill()
@@ -225,7 +228,8 @@ func _check_death(game, curtain: CanvasItem):
 	# One map passed through, three realities not reached, the Void.
 	_check(summary.shards.size() == 5 and summary.ended_shard == summary.shards[0],
 		"The route is wrong: %d stops" % summary.shards.size())
-	_check(summary.tiles.size() == 1, "The mutation gained is not under its map")
+	_check(summary.tiles.size() == 1, "The mutation gained is not under its map: %d tiles, %s"
+		% [summary.tiles.size(), run.visits.map(func(visit): return visit.get("stages", {}))])
 	_check(not summary.is_revealed() and summary.again_button.focus_mode == Control.FOCUS_NONE,
 		"The buttons took keys before the summary was up")
 	summary.skip_reveal()
