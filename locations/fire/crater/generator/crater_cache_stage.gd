@@ -4,7 +4,7 @@ extends NelvarCraterThingStage
 ## map in ten lava bubbles on the rim's shore and at the broad floes' edges (one a floe at most;
 ## such a bubble floats with its floe) — humps of cooled crust right by the lava, all alike at a
 ## glance. One hides Тайник (the living tree with the fruit under it, two Линьки
-## grown into its wall), the rest are empty. Runs last: nothing else is laid where they lie,
+## standing by its rim), the rest are empty. Runs last: nothing else is laid where they lie,
 ## and the few things in their way are cleared.
 ##
 ## A bubble opens to the Fire Shark's fire only, through its three seams: the shore seam by
@@ -15,15 +15,15 @@ extends NelvarCraterThingStage
 ## cache_start_distance), the empty ones after (anywhere, bubble_apart from each other). The
 ## real one does not fit, or fewer empty ones than false_bubbles_least: no Тайник (no hint,
 ## nothing to look for). The real bubble has all three signs (ash melts on it, golden light in
-## its cracks, ember grass at its foot), each empty one lacks one or two, and every sign is
-## on some empty one: no one sign tells the real one.
+## the cracks between its plates, ember grass at its foot), each empty one lacks one or two,
+## and every sign is on some empty one: no one sign tells the real one.
 
 ## Directions round the lake tried for a bubble, and round a broad floe; points round its
 ## outline its room is judged at; radii in its outline.
 const BUBBLE_DIRECTIONS := 144
 const FLOE_DIRECTIONS := 16
 const ROOM_POINTS := 48
-const RADII := 24
+const RADII := 48
 ## Its foot on the lava side this far from the shore (negative: over the lava; it touches
 ## it), never further over than SHORE_OVER (on a floe FLOE_OVER: the next floe sways up to its
 ## edge); the rim past its foot on the far side no narrower than this (the way round it stays
@@ -53,15 +53,14 @@ const SHARK_DEPTH := 26.0
 ## and a little): by the shore the open lava is a narrow ring.
 const LUNGE_DEPTH := 16.0
 ## Under the real bubble's roof (from its middle, y down as on screen; mirrored on some maps):
-## the living tree's foot, the fruit under its crown, the two husks grown into the wall (their
-## circles shed_out below them). A husk no nearer than this to a seam (radians: the breach is
-## where the last seam burns).
+## the living tree's foot, the fruit under its crown, the two husks by the rim (their circles
+## shed_out below them). A husk no nearer than this to a seam (radians: a seam's mouth is
+## no place for one).
 const TREE_AT := Vector2(0.0, -40.0)
 const FRUIT_AT := Vector2(0.0, 12.0)
 const HUSKS: Array[Vector2] = [Vector2(-100.0, -58.0), Vector2(95.0, -35.0)]
 const HUSK_SEAM := 0.6
-## Cracks over a roof; ember grass at a foot with that sign.
-const CRACKS := Vector2i(4, 6)
+## Ember grass at a foot with that sign.
 const SPROUTS := Vector2i(5, 7)
 
 
@@ -99,8 +98,6 @@ func _cache(roll: RandomNumberGenerator, rng: RandomNumberGenerator) -> void:
 		return
 	real.real = true
 	_signs(rng, chosen)
-	for bubble in chosen:
-		_cracks(rng, bubble)
 	_data.cache = cache
 	_data.bubbles = chosen
 	_clear_bubbles()
@@ -153,17 +150,20 @@ func _bubble_spots(rng: RandomNumberGenerator) -> Array[NelvarCraterData.Bubble]
 	return found
 
 
-## A bubble's outline: bubble_radius, wobbling by bubble_wobble of it.
+## A bubble's outline: bubble_radius, lobed by bubble_wobble of it (two lobes and a third,
+## smaller bumps on them, one side flattened: no circle in it).
 func _bubble_shape(rng: RandomNumberGenerator) -> NelvarCraterData.Bubble:
 	var bubble := NelvarCraterData.Bubble.new()
 	var radius := rng.randf_range(_config.bubble_radius.x, _config.bubble_radius.y)
 	var wobble := _config.bubble_wobble
-	var phases := Vector3(rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU)
+	var phases := Vector4(rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU)
+	var third := rng.randf_range(0.6, 1.0)
+	var bumps := rng.randf_range(0.6, 1.0)
 	bubble.radii.resize(RADII)
 	for i in RADII:
 		var angle := TAU * i / RADII
-		var shape := 0.55 * sin(2.0 * angle + phases.x) + 0.3 * sin(3.0 * angle + phases.y) \
-			+ 0.15 * sin(5.0 * angle + phases.z)
+		var shape := sin(2.0 * angle + phases.x) + 0.7 * third * sin(3.0 * angle + phases.y) \
+			+ 0.38 * sin(5.0 * angle + phases.z) + 0.27 * bumps * sin(7.0 * angle + phases.w)
 		bubble.radii[i] = radius * (1.0 + wobble * shape)
 	bubble.height = _config.bubble_height
 	bubble.appearance_seed = rng.randi()
@@ -310,7 +310,7 @@ func _far_stand(stand: Vector2, floe: NelvarCraterData.Isle = null) -> bool:
 # --- The real one ---------------------------------------------------------------------
 
 ## The things under the real bubble's roof (as HUSKS, or mirrored), when they fit inside its
-## wall and no husk is by a seam; null else.
+## rim and no husk is by a seam; null else.
 func _lay_inside(rng: RandomNumberGenerator, bubble: NelvarCraterData.Bubble) -> NelvarCraterData.Cache:
 	bubble.wall = 16.0
 	var first := 1.0 if rng.randf() < 0.5 else -1.0
@@ -345,7 +345,7 @@ func _lay_inside(rng: RandomNumberGenerator, bubble: NelvarCraterData.Bubble) ->
 	return null
 
 
-# --- Signs, cracks, what is round them ------------------------------------------------------
+# --- Signs, what is round them ------------------------------------------------------
 
 ## The real bubble all three signs; each empty one lacks one or two of them, and (as long as
 ## there are two empty ones) each sign is on one of them.
@@ -367,24 +367,6 @@ func _signs(rng: RandomNumberGenerator, bubbles: Array[NelvarCraterData.Bubble])
 			bubble.sprouts = has[2]
 		if seen.all(func(on: bool) -> bool: return on):
 			return
-
-
-## Cracks over the roof: from near its top outward, wandering a little.
-func _cracks(rng: RandomNumberGenerator, bubble: NelvarCraterData.Bubble) -> void:
-	bubble.cracks.clear()
-	for k in rng.randi_range(CRACKS.x, CRACKS.y):
-		var angle := TAU * (k + rng.randf_range(-0.3, 0.3)) / CRACKS.y
-		var from := bubble.center + Vector2.from_angle(rng.randf() * TAU) * bubble.smallest() * rng.randf_range(0.05, 0.25)
-		var length := bubble.radius_at(angle) * rng.randf_range(0.55, 0.85)
-		var line := PackedVector2Array()
-		var at := from
-		var heading := angle
-		while at.distance_to(from) < length and line.size() < 40:
-			line.append(at)
-			heading += rng.randf_range(-0.35, 0.35)
-			heading = lerp_angle(heading, angle, 0.3)
-			at += Vector2.from_angle(heading) * 9.0
-		bubble.cracks.append(line)
 
 
 ## The things on and round the bubbles, on the places by their seams and on the shore seam's

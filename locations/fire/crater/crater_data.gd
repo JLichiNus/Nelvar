@@ -301,13 +301,14 @@ class Nest:
 ## rests at its place), hollow under its roof. Its outline is a table of radii round its middle (as a floe's). Three
 ## seams at its foot open it to the Fire Shark's fire only: the shore seam by the lava (its
 ## lunge), the two far seams on the land side (its spit). One of the map's bubbles hides
-## Тайник: it has all three signs (`thaw`: ash melts on it, `gold`: the light in its cracks is
+## Тайник: it has all three signs (`thaw`: ash melts on it, `gold`: the light between its plates is
 ## golden and flickers, `sprouts`: ember grass at its foot); each empty one lacks one or two.
 class Bubble:
 	enum Seam { SHORE, FAR_A, FAR_B }
 	var center := Vector2.ZERO
 	var radii := PackedFloat32Array()
-	## The hump's height over its foot; its wall's thickness once the roof is down.
+	## The hump's height over its foot; the rim of broken crust round its base once the roof is
+	## down (flat: one walks over it).
 	var height := 54.0
 	var wall := 16.0
 	var real := false
@@ -322,8 +323,6 @@ class Bubble:
 	var shore_lava := Vector2.ZERO
 	## The broad floe it stands on; null on the rim.
 	var floe: Isle
-	## Cracks over the roof: lines of points (world).
-	var cracks: Array[PackedVector2Array] = []
 	var appearance_seed := 0
 
 	func radius_at(angle: float) -> float:
@@ -355,7 +354,7 @@ class Bubble:
 	func covers(point: Vector2, margin: float = 0.0) -> bool:
 		return signed_distance(point) > -margin
 
-	## Inside its wall, once the roof is down.
+	## On its base past the rim, once the roof is down.
 	func inside(point: Vector2) -> bool:
 		return signed_distance(point) > wall
 

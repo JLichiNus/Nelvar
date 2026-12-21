@@ -5,7 +5,7 @@ extends "res://tests/support/nelvar_test.gd"
 ## far ones out of a bite's reach and in a spit's of deep lava; with a chance of 0, none. The
 ## volcano scene, forced to have one: a bubble is solid, a real shot does not burn a seam, a
 ## clot falling on a far seam burns it, a shark's lunge over the shore seam burns it and breaks
-## off there; three seams burnt, the roof falls in and one walks in through the breach, where
+## off there; three seams burnt, the roof falls in and one walks onto its flat base from any side, where
 ## Тайник is found; an empty bubble bursts with lava; the old shark does not die and comes to
 ## the bubble the Wanderer is by.
 ## Run: godot --headless --path . --script tests/test_cache_volcano.gd -- --seeds=4
@@ -167,16 +167,17 @@ func _check_scene() -> void:
 		"A lunge over the shore seam: burnt %s, the Wanderer lost %.0f, the shark is in state %d" % [
 			real.burnt[Seam.SHORE], health - player.health, shark.state()])
 	shark.queue_free()
-	# The last seam: the roof falls in after the hum; one walks in through the breach.
+	# The last seam: the roof falls in after the hum; its base is flat, one walks in from any
+	# side (here by another seam than the last).
 	real.burn(Seam.FAR_B)
 	await _wait_frames(roundi(NelvarLavaBubble.HUM_TIME * 60.0) + 10)
 	_check(real.is_dead() and game.spring.visible and not game.spring.held
 		and game.cache_sheds.all(func(shed: NelvarShed) -> bool: return not shed.held),
 		"Three seams burnt, the roof did not fall or Тайник stayed held")
-	var out := Vector2.from_angle(real.breach)
-	await _place(player, spec.center + out * (spec.radius_at(real.breach) + 30.0))
+	var out := (spec.stands[Seam.FAR_A] - spec.center).normalized()
+	await _place(player, spec.stands[Seam.FAR_A])
 	await _push(player, -out, 1.0, false, 120, func() -> bool: return game.cache.found)
-	_check(game.cache.found, "Walking in through the breach the Wanderer did not find Тайник (at %s)" % player.global_position.round())
+	_check(game.cache.found, "Walking onto the flat base the Wanderer did not find Тайник (at %s)" % player.global_position.round())
 	# An empty bubble opened bursts with lava.
 	var empty: NelvarLavaBubble = bubbles[1]
 	empty.thaw()

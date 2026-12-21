@@ -1,11 +1,13 @@
 class_name NelvarLavaBubble
 extends Node2D
-## A lava bubble of the volcano (NelvarCraterData.Bubble, GDD §3.9): a hump of cooled crust on
+## A lava bubble of the volcano (NelvarCraterData.Bubble, GDD §3.9): a lobed hump of cooled crust
+## plates (as the floes are, each plate its own facet, a little above or below the next) on
 ## the rim's shore or at a broad floe's edge right by the lava, hollow under its roof. On a floe
 ## the map moves it with the floe (its spec's points are where they are while the floe rests:
 ## shift() is how far it has gone). One of the map's bubbles hides
 ## Тайник, the rest are empty; they look alike but for three signs: ash lies grey on an empty
-## one and melts on the real one (thin steam rises off it); the light in its cracks is a
+## one in broad drifts and melts on the real one (dark wet crust, thin steam rises off it); the
+## light in the cracks between its plates is a
 ## steady red on an empty one and golden, flickering, on the real one; ember grass comes up
 ## at the real one's foot (the generator plants it: NelvarCraterCacheStage._sprouts()). Each
 ## empty one lacks one or two of them.
@@ -14,14 +16,16 @@ extends Node2D
 ## flight and the dash), and nothing the Wanderer does breaks it: a shot or a blow rings off it
 ## with sparks (an area on the Enemies layer over it, as the player's shots and waves are
 ## areas and miss static bodies). Only the Fire Shark's fire opens it, through its three
-## seams — swollen crust with a red-hot slit at its foot:
+## seams — lens-shaped splits across its foot, red-hot inside, their lips swollen, a warm haze
+## round them and lava drooling out at the ground:
 ## - the shore seam by the lava: a shark's lunge passing over it (ram_point()) slams into the
 ##   crust there instead of biting (NelvarShark), and the seam burns through;
 ## - the two far seams: a shark's clot falling on one (catch_magma(), NelvarMagmaSpit) burns
 ##   it through, and no lava is left there.
-## A burnt seam goes black and a crack runs from it up the roof. All three burnt, the bubble
-## hums HUM_TIME, then its roof falls in: a ring of wall is left with a breach where the last
-## seam was, rubble round it, dust and sparks; one walks in. The real one shows what it hid
+## A burnt seam goes black (embers die in it) and a crack runs from it up the roof. All three burnt, the bubble
+## hums HUM_TIME, then its roof falls in, dust and sparks: what is left is its flat base,
+## level with the ground (a rim of broken crust, a floor of dark plates, the roof's rubble on
+## it), nothing in the way: one walks in from any side. The real one shows what it hid
 ## (`opened`: the map lets out the tree, the Источник and the Линьки); an empty one bursts in a
 ## fountain of lava instead — fresh lava round it, a blow to whoever stands there.
 ##
@@ -35,19 +39,26 @@ enum State { SEALED, HUMMING, OPEN }
 const STEP := NelvarFireData.PIXEL
 const SHORE := NelvarCraterData.Bubble.Seam.SHORE
 ## A lunge passing this near the shore seam slams into it; a clot falling this near a far seam
-## burns it.
-const SEAM_HIT := 30.0
-const SEAM_CATCH := 36.0
+## burns it (a seam's mouth is about 72 long, 24 wide).
+const SEAM_HIT := 36.0
+const SEAM_CATCH := 40.0
+## A seam's mouth: its middle this far in from the foot; half its length and width (art pixels).
+const MOUTH_IN := 3.5
+const MOUTH := Vector2(9.0, 3.0)
+## The roof's plates: how many art pixels across; how far one stands above or below the next.
+const PLATE := 8.0
+const PLATE_STEP := 6.0
+## Of the borders between plates this share glows (none near the foot).
+const GLOWING := 0.14
 ## The roof hums this long once the last seam burns, then falls.
 const HUM_TIME := 1.5
-## The breach in the wall: half its width round the bubble (radians); the wall's height.
-const BREACH := 0.26
-const WALL_HEIGHT := 26.0
 ## A burnt seam's crack runs up the roof this long.
 const CRACK_TIME := 0.7
-## Drawn and animated only while the player is this near; its art made this near.
+## Drawn and animated only while the player is this near; its art made this near, a little
+## each frame (no more than BAKE_BUDGET microseconds of it; what is left at once by NEAR).
 const NEAR := 1100.0
 const BAKE_NEAR := 1500.0
+const BAKE_BUDGET := 3000
 ## A blow rings off it no more often than this.
 const CLANG_GAP := 0.15
 ## An empty one's fountain: blots of lava round it, their warning and blow.
@@ -56,9 +67,22 @@ const FOUNTAIN_WARN := 0.45
 const FOUNTAIN_DAMAGE := 12.0
 const FOUNTAIN_GROUP := &"bubble_lava"
 const OUTLINE := Color8(14, 8, 10)
-const CRUST: Array[Color] = [Color8(22, 14, 15), Color8(36, 23, 22), Color8(54, 35, 31), Color8(78, 54, 45), Color8(104, 74, 60)]
-const ASH: Array[Color] = [Color8(98, 92, 90), Color8(128, 121, 117), Color8(160, 152, 146)]
-const FLOOR: Array[Color] = [Color8(30, 22, 22), Color8(42, 32, 30), Color8(56, 44, 40)]
+## Crust from the dark seam to the sunlit edge; ash; ash melting (wet crust, its glint); a
+## seam's swollen lips.
+const CRUST: Array[Color] = [Color8(22, 14, 17), Color8(42, 25, 26), Color8(62, 37, 34), Color8(86, 53, 45),
+	Color8(112, 73, 59), Color8(140, 98, 78)]
+const ASH: Array[Color] = [Color8(80, 74, 77), Color8(106, 99, 99), Color8(134, 126, 121), Color8(164, 156, 146)]
+const WET := Color8(44, 34, 40)
+const WET_LIT := Color8(60, 48, 54)
+const GLOSS := Color8(120, 100, 104)
+const LIP_LIT := Color8(150, 74, 46)
+const LIP_DARK := Color8(70, 30, 26)
+const DROOL_CRUST := Color8(40, 22, 22)
+const LIGHT := Vector3(-0.5, -0.6, 0.62)
+const BAYER: Array[int] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
+## The base left once the roof is down: its sooty floor; an ember still in a border of it.
+const FLOOR: Array[Color] = [Color8(24, 16, 18), Color8(34, 24, 25), Color8(46, 33, 32), Color8(60, 43, 40)]
+const EMBER := Color8(118, 38, 24)
 const CRACK_DARK := Color8(30, 10, 10)
 const LAVA_EDGE := Color8(176, 54, 28)
 const RED := Color8(200, 58, 30)
@@ -86,8 +110,6 @@ var smoke: NelvarSmoke
 var held := false
 var state := State.SEALED
 var burnt: Array[bool] = [false, false, false]
-## Where the wall is broken once the roof is down (radians round its middle).
-var breach := 0.0
 ## The empty bubbles (on the real one, for the console's /cache).
 var others: Array[NelvarLavaBubble] = []
 
@@ -103,14 +125,44 @@ var _body: StaticBody2D
 var _hit: HitArea
 var _rumble: AudioStreamPlayer2D
 var _baked := -1
-## Per seam: its glowing slit (local cells), the crack it sends up the roof once burnt, how far
-## that crack has run (0..1).
+## The bake under way (null when none is): its image, its step (Bake: the base's floor once
+## the roof is down, else the roof), the next column or row, what glows so far, the image's
+## bytes and the pixels to outline while it outlines.
+enum Bake { FLOOR, SURFACE, OUTLINE }
+var _canvas: Image
+var _step := Bake.SURFACE
+var _column := 0
+var _bytes := PackedByteArray()
+var _edge := PackedInt32Array()
+var _glow := {}
+var _seen_mouths: Array[Dictionary] = []
+## The base left once the roof is down, baked while it hums (null till then).
+var _open_texture: Texture2D
+## Per seam: its glowing mouth (cells, as seen), the crack it sends up the roof once burnt, how
+## far that crack has run (0..1).
 var _slits: Array[PackedVector2Array] = []
 var _runs: Array[PackedVector2Array] = []
 var _run := PackedFloat32Array([0.0, 0.0, 0.0])
-## The roof's cracks (local cells, the glow drawn over them) and a phase per cell.
+## The glowing borders between the roof's plates (cells, as seen) and a phase per cell.
 var _cracks := PackedVector2Array()
 var _crack_phase := PackedFloat32Array()
+## Per seam: its mouth's middle (local) and the way out of the bubble there, the warm haze round
+## it and the lava it drools on the ground (cells).
+var _mouths: Array[Vector2] = []
+var _outs: Array[Vector2] = []
+var _halos: Array[PackedVector2Array] = []
+var _drools: Array[PackedVector2Array] = []
+## The plates' pattern's own offset; each plate's facet by its id (made as first needed).
+var _salt := 0
+var _facets := {}
+## The last _voronoi(): the distance to the border with the next plate (art pixels), the two
+## plates' ids (0..1), the nearest one's middle (art pixels). What the last _paint() drew: 0
+## crust, 1 a glowing border, 2 + i seam i's mouth.
+var _v_gap := 0.0
+var _v_id := 0.0
+var _v_id2 := 0.0
+var _v_site := Vector2.ZERO
+var _kind := 0
 
 
 func setup(bubble: NelvarCraterData.Bubble, map_data: NelvarCraterData) -> void:
@@ -119,26 +171,27 @@ func setup(bubble: NelvarCraterData.Bubble, map_data: NelvarCraterData) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = spec.appearance_seed
 	_phases = Vector3(rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU)
+	_salt = spec.appearance_seed % 4096
+	_facets.clear()
+	_mouths.clear()
+	_outs.clear()
+	for seam in spec.seams:
+		var out := (seam - spec.center).normalized()
+		_outs.append(out)
+		_mouths.append(out * (spec.radius_at(out.angle()) - MOUTH_IN * STEP))
 	var reach := ceilf((spec.largest() + 8.0) / STEP) * STEP
 	_origin = Vector2(-reach, -reach - ceilf((spec.height + 8.0) / STEP) * STEP)
 	_slits.clear()
 	_runs.clear()
+	_halos.clear()
+	_drools.clear()
 	for i in spec.seams.size():
-		_slits.append(_slit(spec.seams[i] - spec.center))
+		_slits.append(PackedVector2Array())
 		_runs.append(_run_line(rng, spec.seams[i] - spec.center))
+		_halos.append(_halo(i))
+		_drools.append(_drool(i))
 	_cracks.clear()
 	_crack_phase.clear()
-	var seen := {}
-	for line in spec.cracks:
-		for i in line.size() - 1:
-			var a := line[i] - spec.center
-			var b := line[i + 1] - spec.center
-			for s in 3:
-				var cell := _cell_of(a.lerp(b, s / 3.0))
-				if cell.x >= 0.0 and not seen.has(cell):
-					seen[cell] = true
-					_cracks.append(cell)
-					_crack_phase.append(rng.randf() * TAU)
 
 
 func _ready() -> void:
@@ -324,16 +377,16 @@ func thaw() -> void:
 func _collapse() -> void:
 	state = State.OPEN
 	_hum = 0.0
-	# The breach where the last seam burnt (a far one when the console opened it).
-	var last := 1
-	for i in burnt.size():
-		if burnt[i]:
-			last = i
-	breach = (spec.seams[last] - spec.center).angle()
 	_rumble.stop()
 	_shape_collision()
-	_baked = -1
-	_bake()
+	if _open_texture != null:
+		_sprite.texture = _open_texture
+		_open_texture = null
+		_baked = state
+	else:
+		_baked = -1
+		_canvas = null
+		_bake()
 	var center := global_position
 	if is_inside_tree():
 		NelvarOneShotSound.play(get_parent(), COLLAPSE, center, 0.0, 0.8, 0.0)
@@ -371,19 +424,17 @@ func _fountain() -> void:
 			FOUNTAIN_DAMAGE, FOUNTAIN_GROUP, FOUNTAIN_BLOTS + 1)
 
 
-## Its body and the area its hits land on: its outline while the roof stands, the ring of wall
-## with its breach after.
+## Its body and the area its hits land on: its outline while the roof stands; none once it is
+## down (the base is level with the ground).
 func _shape_collision() -> void:
 	for node in _body.get_children() + _hit.get_children():
 		node.queue_free()
+	if state == State.OPEN:
+		return
 	var solid := CollisionPolygon2D.new()
 	var hit := CollisionPolygon2D.new()
-	if state == State.OPEN:
-		solid.polygon = _ring(0.0)
-		hit.polygon = _ring(6.0)
-	else:
-		solid.polygon = _local(spec.outline(48))
-		hit.polygon = _local(spec.outline(48, 6.0))
+	solid.polygon = _local(spec.outline(48))
+	hit.polygon = _local(spec.outline(48, 6.0))
 	_body.add_child(solid)
 	_hit.add_child(hit)
 
@@ -393,20 +444,6 @@ func _local(points: PackedVector2Array) -> PackedVector2Array:
 	for point in points:
 		result.append(point - spec.center)
 	return result
-
-
-## The wall left round the breach (local), `grow` past it on both sides.
-func _ring(grow: float) -> PackedVector2Array:
-	var outer := PackedVector2Array()
-	var inner := PackedVector2Array()
-	var steps := 44
-	for i in steps + 1:
-		var angle := breach + BREACH + (TAU - 2.0 * BREACH) * i / steps
-		var out := Vector2.from_angle(angle)
-		outer.append(out * (spec.radius_at(angle) + grow))
-		inner.append(out * (spec.radius_at(angle) - spec.wall - grow))
-	inner.reverse()
-	return outer + inner
 
 
 # --- Every frame -------------------------------------------------------------------------
@@ -424,7 +461,10 @@ func _process(delta: float) -> void:
 	var player := get_tree().get_first_node_in_group(&"player") as Node2D
 	var distance := player.global_position.distance_to(global_position) if player != null else 0.0
 	if _baked < 0 and distance < BAKE_NEAR:
-		_bake()
+		# A little each frame while one comes up to it; all at once if one is by it already.
+		_bake(BAKE_BUDGET if distance > NEAR else -1)
+	elif state == State.HUMMING and _baked == State.SEALED and _open_texture == null:
+		_bake(BAKE_BUDGET, true)
 	if distance > NEAR:
 		return
 	_time += delta
@@ -482,30 +522,24 @@ func take_damage(_amount: float, from: Vector2 = Vector2.INF) -> void:
 
 # --- Shape ---------------------------------------------------------------------------------
 
-## The roof's height over a local point of its foot (-1 outside).
+## The roof's height over a local point of its foot (-1 outside): a hump steep at its foot,
+## each plate a little above or below the next, sunk along the borders. Leaves the plate there
+## in _v_* (_paint() draws by it).
 func _z(local: Vector2) -> float:
 	var angle := local.angle()
 	var u := local.length() / spec.radius_at(angle)
 	if u >= 1.0:
 		return -1.0
-	var bump := 1.0 + 0.08 * sin(3.0 * angle + _phases.x) * u + 0.05 * sin(5.0 * angle + 6.0 * u + _phases.y)
-	return spec.height * (1.0 - u * u) * bump
+	var base := spec.height * (1.0 - pow(u, 2.4)) * (1.0 + 0.06 * sin(3.0 * angle + _phases.x) * u)
+	_voronoi(local / STEP)
+	var step := (_v_id - 0.5) * PLATE_STEP * minf(1.0, (1.0 - u) * 4.0)
+	return maxf(base + step - (2.0 if _v_gap < 0.8 else 0.0), 0.0)
 
 
-## The wall's height over a local point (-1 off it: inside, outside, in the breach).
-func _wall_z(local: Vector2) -> float:
-	var angle := local.angle()
-	var edge := spec.radius_at(angle)
-	var r := local.length()
-	if r >= edge or r < edge - spec.wall:
-		return -1.0
-	var off := absf(angle_difference(angle, breach))
-	if off < BREACH:
-		return -1.0
-	var across := (edge - r) / spec.wall
-	var jag := 0.72 + 0.2 * sin(9.0 * angle + _phases.z) + 0.1 * sin(23.0 * angle + _phases.x)
-	var taper := clampf((off - BREACH) / 0.2, 0.25, 1.0)
-	return WALL_HEIGHT * pow(sin(PI * across), 0.5) * jag * taper
+## The hump without its plates (for a plate's facet).
+func _dome(local: Vector2) -> float:
+	var u := minf(local.length() / spec.radius_at(local.angle()), 1.0)
+	return spec.height * (1.0 - pow(u, 2.4))
 
 
 ## The image cell (column, row) a local point of the roof is drawn at; (-1, -1) off it.
@@ -514,20 +548,6 @@ func _cell_of(local: Vector2) -> Vector2:
 	if z < 0.0:
 		return Vector2(-1.0, -1.0)
 	return ((local - Vector2(0.0, z) - _origin) / STEP).floor()
-
-
-## The slit of a seam (local cells): up the slope from its foot, 2 pixels wide.
-func _slit(seam: Vector2) -> PackedVector2Array:
-	var cells := PackedVector2Array()
-	var normal := seam.normalized()
-	var side := normal.orthogonal()
-	var foot := normal * spec.radius_at(seam.angle()) - normal * 2.0
-	for k in 9:
-		for w: float in [-0.5, 0.5]:
-			var cell := _cell_of(foot - normal * (k * STEP * 0.7) + side * w * STEP)
-			if cell.x >= 0.0 and not cells.has(cell):
-				cells.append(cell)
-	return cells
 
 
 ## The crack a burnt seam sends up the roof (local cells, in order).
@@ -547,84 +567,336 @@ func _run_line(rng: RandomNumberGenerator, seam: Vector2) -> PackedVector2Array:
 	return cells
 
 
+## A seam's haze: the cells round its mouth (on the roof or the ground under it).
+func _halo(i: int) -> PackedVector2Array:
+	var cells := PackedVector2Array()
+	var reach := 11
+	for y in range(-reach, reach + 1):
+		for x in range(-reach, reach + 1):
+			var d := Vector2(x, y).length()
+			if d > reach or d < 3.0:
+				continue
+			var local := _mouths[i] + Vector2(x, y) * STEP
+			var cell := _cell_of(local)
+			if cell.x < 0.0:
+				cell = ((local - _origin) / STEP).floor()
+			if not cells.has(cell):
+				cells.append(cell)
+	return cells
+
+
+## The lava a seam drools onto the ground below its foot (cells).
+func _drool(i: int) -> PackedVector2Array:
+	var cells := PackedVector2Array()
+	var out := _outs[i]
+	var side := out.orthogonal()
+	var foot := out * spec.radius_at(out.angle())
+	for b in 7:
+		var along := b * 0.5
+		var half := 1.8 * (1.0 - along / 3.5) * (1.0 + 0.3 * sin(along * 2.1 + i))
+		for a in range(-6, 7):
+			var across := a * 0.5
+			if absf(across) > half:
+				continue
+			var local := foot + out * (along - 0.5) * STEP + side * across * STEP
+			if spec.radius_at(local.angle()) - local.length() > 0.0:
+				continue
+			var cell := ((local - _origin) / STEP).floor()
+			if not cells.has(cell):
+				cells.append(cell)
+	return cells
+
+
 # --- Art -----------------------------------------------------------------------------------
 
-## The crust (or, once the roof is down, the floor and the ring of wall) into an image: the
-## roof's surface drawn from north to south, so nearer slopes cover the further ones.
-func _bake() -> void:
-	var size := Vector2i(roundi(-_origin.x * 2.0 / STEP) + 1, roundi((-_origin.y + spec.largest() + 8.0) / STEP) + 1)
-	var image := Image.create(size.x, size.y, false, Image.FORMAT_RGBA8)
-	var light := Vector3(0.55, -0.55, 0.65).normalized()
-	var rng := RandomNumberGenerator.new()
-	rng.seed = spec.appearance_seed + 1
-	var open := state == State.OPEN
-	var top := -spec.largest() - 2.0
-	if open:
-		_bake_floor(image, rng)
-	for column in size.x:
-		var x := _origin.x + (column + 0.5) * STEP
-		var y := top
-		while y < spec.largest() + 2.0:
-			var local := Vector2(x, y)
-			y += STEP * 0.5
-			var z := _wall_z(local) if open else _z(local)
-			if z < 0.0:
-				continue
-			var row := floori((local.y - z - _origin.y) / STEP)
-			if row < 0 or row >= size.y:
-				continue
-			var dx := ((_wall_z(local + Vector2(2.0, 0.0)) if open else _z(local + Vector2(2.0, 0.0))) - z) * 0.5
-			var dy := ((_wall_z(local + Vector2(0.0, 2.0)) if open else _z(local + Vector2(0.0, 2.0))) - z) * 0.5
-			var normal := Vector3(-dx, -dy, 1.0).normalized()
-			var lit := clampf(normal.dot(light), 0.0, 1.0)
-			var u := local.length() / spec.radius_at(local.angle())
-			var shade := lit * 4.2 + (_hash(column, row) - 0.5) * 0.9
-			if u > 0.95:
-				shade -= 1.0
-			var color := CRUST[clampi(floori(shade), 0, CRUST.size() - 1)]
-			# Ash lies on the empty ones' roofs (thickest where it is flat); the real one's melts.
-			if not spec.thaw and not open and normal.z > 0.8 and _hash(row, column) < (normal.z - 0.8) * 4.5:
-				color = ASH[clampi(floori(lit * 3.0 + _hash(column + 7, row) * 0.8), 0, ASH.size() - 1)]
-			image.set_pixel(column, row, color)
+## The roof into an image, its surface drawn from north to south so nearer slopes cover the
+## further ones; what glows (the borders, the seams' mouths) is kept where it is seen, drawn
+## over it each frame. `open`: the flat base left once the roof is down. With a `budget`
+## (microseconds) it goes on from where it stopped and stops when that is spent; the texture
+## comes once it is all done. The base made before the roof falls is kept for the fall
+## (_open_texture).
+func _bake(budget: int = -1, open: bool = state == State.OPEN) -> void:
+	var started := Time.get_ticks_usec()
+	if _canvas == null:
+		var size := Vector2i(roundi(-_origin.x * 2.0 / STEP) + 1, roundi((-_origin.y + spec.largest() + 8.0) / STEP) + 1)
+		_canvas = Image.create(size.x, size.y, false, Image.FORMAT_RGBA8)
+		_step = Bake.FLOOR if open else Bake.SURFACE
+		_column = 0
+		_glow = {}
+		_seen_mouths = [{}, {}, {}]
+	while true:
+		if budget >= 0 and Time.get_ticks_usec() - started > budget:
+			return
+		if _step == Bake.FLOOR:
+			_bake_floor(_column)
+			_column += 1
+			if _column >= _canvas.get_height():
+				_bake_rubble()
+				_column = _canvas.get_width()
+				_step = Bake.SURFACE
+		elif _step == Bake.SURFACE:
+			if _column < _canvas.get_width():
+				_bake_column(_column)
+				_column += 1
+			else:
+				_bake_foot(_canvas)
+				_bytes = _canvas.get_data()
+				_edge = PackedInt32Array()
+				_step = Bake.OUTLINE
+				_column = 0
+		else:
+			_outline_row(_column)
+			_column += 1
+			if _column >= _canvas.get_height():
+				break
+	var dark := PackedByteArray([OUTLINE.r8, OUTLINE.g8, OUTLINE.b8, 255])
+	for i in _edge:
+		for k in 4:
+			_bytes[i + k] = dark[k]
+	_canvas.set_data(_canvas.get_width(), _canvas.get_height(), false, Image.FORMAT_RGBA8, _bytes)
 	if not open:
-		_bake_seams(image)
-		for cell in _cracks:
-			_put(image, cell, CRACK_DARK)
-	_bake_foot(image)
-	_outline(image)
-	_sprite.texture = ImageTexture.create_from_image(image)
+		_cracks.clear()
+		_crack_phase.clear()
+		for at: Vector2i in _glow:
+			_cracks.append(Vector2(at))
+			_crack_phase.append(_hash(at.x * 3 + 1, at.y * 7 + 2) * TAU)
+		for i in _slits.size():
+			_slits[i] = PackedVector2Array()
+			for at: Vector2i in _seen_mouths[i]:
+				_slits[i].append(Vector2(at))
+	var texture := ImageTexture.create_from_image(_canvas)
+	_canvas = null
+	_bytes = PackedByteArray()
+	_edge = PackedInt32Array()
+	_glow = {}
+	_seen_mouths = []
+	if open and state != State.OPEN:
+		_open_texture = texture
+		return
+	_sprite.texture = texture
 	_baked = state
 
 
-## The floor under the fallen roof: dark ash, rubble along the wall and out of the breach.
-func _bake_floor(image: Image, rng: RandomNumberGenerator) -> void:
-	for row in image.get_height():
-		for column in image.get_width():
-			var local := _origin + (Vector2(column, row) + Vector2(0.5, 0.5)) * STEP
-			var angle := local.angle()
-			var edge := spec.radius_at(angle)
-			var r := local.length()
-			var in_breach := absf(angle_difference(angle, breach)) < BREACH and r < edge + 4.0
-			if r < edge - spec.wall + 2.0 or in_breach:
-				var k := 1
-				var h := _hash(column, row)
-				if h < 0.2:
-					k = 0
-				elif h > 0.88:
-					k = 2
-				image.set_pixel(column, row, FLOOR[k])
-	# Rubble of the roof along the inside of the wall and spilled out of the breach.
+## One column of the roof into the image, from north to south.
+func _bake_column(column: int) -> void:
+	var height := _canvas.get_height()
+	var x := _origin.x + (column + 0.5) * STEP
+	var y := -spec.largest() - 2.0
+	while y < spec.largest() + 2.0:
+		var local := Vector2(x, y)
+		y += STEP * 0.5
+		var z := _z(local)
+		if z < 0.0:
+			continue
+		var row := floori((local.y - z - _origin.y) / STEP)
+		if row < 0 or row >= height:
+			continue
+		var at := Vector2i(column, row)
+		_canvas.set_pixelv(at, _paint(local, column, row))
+		_glow.erase(at)
+		for mouth in _seen_mouths:
+			mouth.erase(at)
+		if _kind == 1:
+			_glow[at] = true
+		elif _kind >= 2:
+			_seen_mouths[_kind - 2][at] = true
+
+
+## The colour of a point of the roof, by the plate _z() left in _v_*: a seam's mouth (_kind
+## 2 + i: drawn each frame), a border (dark, or _kind 1: glowing), the plate's facet in the
+## light, ash on it in a drift (or melting).
+func _paint(local: Vector2, column: int, row: int) -> Color:
+	_kind = 0
+	var mouth := _mouth(local)
+	if mouth >= 0:
+		var part := mouth % 4
+		if part == 0:
+			_kind = 2 + mouth / 4
+			return CRACK_DARK
+		if part == 3:
+			return CRUST[0]
+		return LIP_LIT if part == 1 else LIP_DARK
+	var u := local.length() / spec.radius_at(local.angle())
+	var id := _v_id
+	var facet := _facet(id, _v_site * STEP)
+	var lit := clampf(facet.dot(LIGHT.normalized()), 0.0, 1.0)
+	var drift := _drift(local, u)
+	if _v_gap < 0.8:
+		if u < 0.78 and _edge_glows():
+			_kind = 1
+			return CRACK_DARK
+		if drift > 0.8 and not spec.thaw:
+			return ASH[0]
+		return CRUST[0]
+	var crust := _ramp(CRUST, 0.2 + lit * 0.8 + (id - 0.5) * 0.15 - (0.2 if u > 0.93 else 0.0), column, row)
+	if facet.z < 0.75 or drift <= 0.0:
+		return crust
+	var edge := 0.6 + _noise(local / STEP / 3.5) * 2.0
+	return _ash(minf(_v_gap - edge, drift), lit, crust, column, row)
+
+
+## Which part of a seam's mouth a point is: seam * 4 + 0 the glowing split, 1 its swollen lip
+## in the light, 2 in shade, 3 the dark rim between; -1 off every mouth.
+func _mouth(local: Vector2) -> int:
+	var sun := Vector2(LIGHT.x, LIGHT.y).normalized()
+	for i in _mouths.size():
+		var q := local - _mouths[i]
+		if q.length_squared() > 196.0 * STEP * STEP:
+			continue
+		var out := _outs[i]
+		var a := q.dot(out.orthogonal()) / STEP
+		var b := q.dot(out) / STEP
+		var w := MOUTH.y * sqrt(maxf(0.0, 1.0 - (a / MOUTH.x) ** 2)) * (1.0 + 0.25 * sin(a * 1.3 + i * 1.7))
+		if absf(a) < MOUTH.x and absf(b) < w:
+			return i * 4
+		if absf(a) < MOUTH.x + 0.9 and absf(b) < w + 0.9:
+			return i * 4 + 3
+		if absf(a) < MOUTH.x + 2.2 and absf(b) < w + 2.4:
+			return i * 4 + (1 if q.dot(sun) > 0.0 else 2)
+	return -1
+
+
+## The plates at `p` (art pixels), PLATE across: sets _v_* (the hash inline: this runs for
+## every point of the roof).
+func _voronoi(p: Vector2) -> void:
+	var q := p / PLATE
+	var bx := floori(q.x)
+	var by := floori(q.y)
+	var d1 := 99.0
+	var d2 := 99.0
+	var s1 := Vector2.ZERO
+	var s2 := Vector2.ZERO
+	for oy in range(-1, 2):
+		for ox in range(-1, 2):
+			var ix := bx + ox + _salt
+			var iy := by + oy
+			var h := (ix * 73856093) ^ (iy * 19349663)
+			h = (h ^ (h >> 13)) * 1274126177
+			var hx := float((h ^ (h >> 16)) & 0xffff) / 65535.0
+			h = ((iy + 911) * 73856093) ^ ((ix - 377) * 19349663)
+			h = (h ^ (h >> 13)) * 1274126177
+			var hy := float((h ^ (h >> 16)) & 0xffff) / 65535.0
+			var site := Vector2(bx + ox + hx * 0.8 + 0.1, by + oy + hy * 0.8 + 0.1)
+			var d := q.distance_squared_to(site)
+			if d < d2:
+				h = ((ix * 7 + 13) * 73856093) ^ ((iy * 5 - 3) * 19349663)
+				h = (h ^ (h >> 13)) * 1274126177
+				var id := float((h ^ (h >> 16)) & 0xffff) / 65535.0
+				if d < d1:
+					d2 = d1
+					s2 = s1
+					_v_id2 = _v_id
+					d1 = d
+					s1 = site
+					_v_id = id
+				else:
+					d2 = d
+					s2 = site
+					_v_id2 = id
+	_v_site = s1 * PLATE
+	# The distance to the border between the two nearest, exact: a border is a pixel wide.
+	_v_gap = absf((q - (s1 + s2) * 0.5).dot((s2 - s1).normalized())) * PLATE
+
+
+## A plate's facet: the hump's slope at its middle, tilted a little its own way.
+func _facet(id: float, site: Vector2) -> Vector3:
+	var facet: Variant = _facets.get(id)
+	if facet != null:
+		return facet
+	var gx := (_dome(site + Vector2(3.0, 0.0)) - _dome(site - Vector2(3.0, 0.0))) / 6.0
+	var gy := (_dome(site + Vector2(0.0, 3.0)) - _dome(site - Vector2(0.0, 3.0))) / 6.0
+	var tilt := Vector2(id - 0.5, _hash(int(id * 9999.0), 5) - 0.5) * 0.5
+	var made := Vector3(-gx + tilt.x, -gy + tilt.y, 1.0).normalized()
+	_facets[id] = made
+	return made
+
+
+## The border between the last two plates glows (GLOWING of them).
+func _edge_glows() -> bool:
+	var lo := minf(_v_id, _v_id2)
+	var hi := maxf(_v_id, _v_id2)
+	return _hash(int(lo * 65535.0), int(hi * 65535.0) + 71) < GLOWING
+
+
+## Where ash lies on an empty roof (> 0, deeper inside): one to three broad drifts, more on
+## the top than down the sides.
+func _drift(local: Vector2, u: float) -> float:
+	return (_noise(local / STEP / 11.0 + Vector2(3.7, 1.3)) - 0.55 + (0.75 - u) * 0.35) * 6.0
+
+
+## Ash on an empty one, ash melting to wet crust on the real one, or `crust` where none lies;
+## `cover` > 0 where it would lie, deeper inside it.
+func _ash(cover: float, lit: float, crust: Color, column: int, row: int) -> Color:
+	if cover <= 0.0:
+		return crust
+	if spec.thaw:
+		# Melting: dark wet crust that glistens, no grey left.
+		if cover < 0.5:
+			return crust
+		return GLOSS if _hash(column * 3, row * 5) < 0.06 else (WET if lit < 0.45 else WET_LIT)
+	if cover < 0.6:
+		return ASH[0]
+	return ASH[clampi(floori(1.0 + lit * 2.6), 1, 3)]
+
+
+## Smooth noise (0..1) at `p` (art pixels).
+func _noise(p: Vector2) -> float:
+	var i := p.floor()
+	var f := p - i
+	f = f * f * (Vector2(3.0, 3.0) - 2.0 * f)
+	var x := int(i.x) + _salt
+	var y := int(i.y)
+	return lerpf(lerpf(_hash(x, y), _hash(x + 1, y), f.x), lerpf(_hash(x, y + 1), _hash(x + 1, y + 1), f.x), f.y)
+
+
+## Picks from `colors` by `level` (0..1), dithered between two neighbours.
+static func _ramp(colors: Array[Color], level: float, x: int, y: int) -> Color:
+	var t := clampf(level, 0.0, 0.9999) * (colors.size() - 1)
+	var i := int(t)
+	if (t - i) * 16.0 > BAYER[(y & 3) * 4 + (x & 3)] + 0.5:
+		i += 1
+	return colors[mini(i, colors.size() - 1)]
+
+
+## One row of the base left once the roof is down, flat on the ground: a rim of the roof's
+## broken crust round it (light plates, a dark step down inside), a floor of sooty plates, an
+## ember here and there still in a border.
+func _bake_floor(row: int) -> void:
+	for column in _canvas.get_width():
+		var local := _origin + (Vector2(column, row) + Vector2(0.5, 0.5)) * STEP
+		var r := local.length()
+		var edge := spec.radius_at(local.angle())
+		if r >= edge:
+			continue
+		_voronoi(local / STEP)
+		var rim := edge - r < spec.wall
+		var color: Color
+		if _v_gap < 0.8:
+			color = EMBER if not rim and r < edge * 0.8 and _edge_glows() else CRUST[0]
+		elif rim:
+			color = _ramp(CRUST, 0.48 + (_v_id - 0.5) * 0.25, column, row)
+		elif edge - r < spec.wall + STEP:
+			color = CRUST[1]
+		else:
+			color = _ramp(FLOOR, 0.35 + (_v_id - 0.5) * 0.3 + (_noise(local / STEP / 4.0) - 0.5) * 0.3, column, row)
+		_canvas.set_pixel(column, row, color)
+
+
+## Rubble of the roof over the floor, most of it by the rim.
+func _bake_rubble() -> void:
+	var image := _canvas
+	var rng := RandomNumberGenerator.new()
+	rng.seed = spec.appearance_seed + 1
 	for i in 70:
 		var angle := rng.randf() * TAU
 		var r := spec.radius_at(angle) - spec.wall - rng.randf_range(0.0, 34.0)
 		if i < 18:
-			angle = breach + rng.randf_range(-BREACH, BREACH)
-			r = spec.radius_at(angle) + rng.randf_range(-30.0, 28.0)
+			r = spec.radius_at(angle) * rng.randf_range(0.15, 0.7)
 		var cell := ((Vector2.from_angle(angle) * r - _origin) / STEP).floor()
 		var big := rng.randf() < 0.4
 		for dx in (3 if big else 2):
 			for dy in 2:
-				_put(image, cell + Vector2(dx, dy), CRUST[3 if dy == 0 and dx > 0 else (2 if dy == 0 else 1)])
+				_put(image, cell + Vector2(dx, dy), CRUST[4 if dy == 0 and dx > 0 else (3 if dy == 0 else 1)])
 		for dx in range(-1, (3 if big else 2) + 1):
 			_put_empty(image, cell + Vector2(dx, -1), OUTLINE)
 			_put_empty(image, cell + Vector2(dx, 2), OUTLINE)
@@ -632,25 +904,6 @@ func _bake_floor(image: Image, rng: RandomNumberGenerator) -> void:
 		_put_empty(image, cell + Vector2(-1, 1), OUTLINE)
 		_put_empty(image, cell + Vector2(3 if big else 2, 0), OUTLINE)
 		_put_empty(image, cell + Vector2(3 if big else 2, 1), OUTLINE)
-
-
-## Each seam: swollen crust round a slit with dark lips (the slit itself is drawn each frame).
-func _bake_seams(image: Image) -> void:
-	for i in spec.seams.size():
-		var seam := spec.seams[i] - spec.center
-		var normal := seam.normalized()
-		var side := normal.orthogonal()
-		var foot := normal * spec.radius_at(seam.angle()) - normal * 2.0
-		for k in 10:
-			var along := foot - normal * (k * STEP * 0.7)
-			for w: float in [-2.5, 2.5, -3.5, 3.5]:
-				var cell := _cell_of(along + side * w * STEP)
-				if cell.x >= 0.0:
-					_put(image, cell, CRUST[4] if absf(w) < 3.0 and w > 0.0 else CRUST[3])
-			for w: float in [-1.5, 1.5]:
-				var cell := _cell_of(along + side * w * STEP)
-				if cell.x >= 0.0:
-					_put(image, cell, CRACK_DARK)
 
 
 ## Where the foot touches the lava, a line of its glow.
@@ -662,28 +915,29 @@ func _bake_foot(image: Image) -> void:
 		var local := Vector2.from_angle(angle) * (spec.radius_at(angle) - 1.0)
 		if crater.land_at(spec.center + local, spec.floe) > 10.0:
 			continue
-		if state == State.OPEN and absf(angle_difference(angle, breach)) < BREACH:
-			continue
 		var cell := ((local - _origin) / STEP).floor()
 		_put(image, cell, LAVA_EDGE)
 
 
-## A dark line round the shape's edge.
-func _outline(image: Image) -> void:
-	var size := image.get_size()
-	var edge: Array[Vector2i] = []
-	for y in size.y:
-		for x in size.x:
-			if image.get_pixel(x, y).a > 0.0:
+## One row of the dark line round the shape's edge: its empty pixels by a coloured one (not
+## by the line) are kept to be darkened once every row is looked at (on the image's bytes).
+func _outline_row(y: int) -> void:
+	var width := _canvas.get_width()
+	var height := _canvas.get_height()
+	var dark := Vector3i(OUTLINE.r8, OUTLINE.g8, OUTLINE.b8)
+	for x in width:
+		var i := (y * width + x) * 4
+		if _bytes[i + 3] > 0:
+			continue
+		for d: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var nx := x + d.x
+			var ny := y + d.y
+			if nx < 0 or ny < 0 or nx >= width or ny >= height:
 				continue
-			for d: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
-				var n := Vector2i(x, y) + d
-				if n.x >= 0 and n.y >= 0 and n.x < size.x and n.y < size.y and image.get_pixelv(n).a > 0.0 \
-						and image.get_pixelv(n) != OUTLINE:
-					edge.append(Vector2i(x, y))
-					break
-	for cell in edge:
-		image.set_pixelv(cell, OUTLINE)
+			var n := (ny * width + nx) * 4
+			if _bytes[n + 3] > 0 and not (_bytes[n] == dark.x and _bytes[n + 1] == dark.y and _bytes[n + 2] == dark.z):
+				_edge.append(i)
+				break
 
 
 func _put(image: Image, cell: Vector2, color: Color) -> void:
@@ -705,14 +959,16 @@ static func _hash(a: int, b: int) -> float:
 	return float((h ^ (h >> 16)) & 0xffff) / 65535.0
 
 
-## The light over the baked crust: the cracks' glow (golden and flickering on the real one,
-## a steady red on an empty one), the seams' red-hot slits, the burnt seams' cracks running up.
+## The light over the baked crust: each seam's haze and drool, the borders' glow (golden and
+## flickering on the real one, a steady red on an empty one), the seams' red-hot mouths (black
+## once burnt, an ember or two dying in them), the burnt seams' cracks running up.
 func _draw() -> void:
 	if _baked < 0 or state == State.OPEN:
 		return
 	var cell := Vector2(STEP, STEP)
 	var shake := _sprite.position - _origin
 	var hum := 1.0 if state == State.HUMMING else 0.0
+	_draw_mouths(shake, hum)
 	for i in _cracks.size():
 		var color: Color
 		if spec.gold:
@@ -723,11 +979,14 @@ func _draw() -> void:
 		draw_rect(Rect2(_origin + shake + _cracks[i] * STEP, cell), color)
 	for i in _slits.size():
 		for k in _slits[i].size():
+			var c := _slits[i][k]
 			var color := BURNT
 			if not burnt[i]:
-				var heat := 0.5 + 0.5 * sin(_time * 5.0 + k * 0.9 + i * 2.0)
-				color = SEAM_HOT[clampi(floori(heat * 2.6), 0, 2)]
-			draw_rect(Rect2(_origin + shake + _slits[i][k] * STEP, cell), color)
+				var heat := 0.5 + 0.5 * sin(_time * 4.0 - c.y * 0.9 + c.x * 0.4 + i * 2.0)
+				color = SEAM_HOT[clampi(floori(heat * 2.6 + hum), 0, 2)]
+			elif _hash(int(c.x), int(c.y)) < 0.12:
+				color = CRACK_DARK.lerp(RED, 0.35 + 0.25 * sin(_time * 2.0 + k))
+			draw_rect(Rect2(_origin + shake + c * STEP, cell), color)
 		if burnt[i]:
 			var run := _runs[i]
 			var shown := floori(run.size() * _run[i])
@@ -736,3 +995,21 @@ func _draw() -> void:
 				if k == shown - 1 and _run[i] < 1.0:
 					color = SEAM_HOT[2]
 				draw_rect(Rect2(_origin + shake + run[k] * STEP, cell), color)
+
+
+## Each seam's warm haze (dithered, breathing) and the lava it drools at its foot; once burnt,
+## the haze is gone and the drool a dark crust.
+func _draw_mouths(shake: Vector2, hum: float) -> void:
+	var cell := Vector2(STEP, STEP)
+	for i in _halos.size():
+		if not burnt[i]:
+			var breath := 0.5 + 0.5 * sin(_time * 2.6 + i * 2.1)
+			for c in _halos[i]:
+				if (int(c.x) + int(c.y)) % 2 == 0:
+					draw_rect(Rect2(_origin + shake + c * STEP, cell), Color(1.0, 0.45, 0.14, 0.18 + 0.14 * breath + 0.1 * hum))
+		for k in _drools[i].size():
+			var c := _drools[i][k]
+			var color := DROOL_CRUST if burnt[i] else (LAVA_EDGE if k % 3 == 0 else RED_CORE)
+			if not burnt[i] and sin(_time * 3.0 + c.y * 1.3 + c.x) > 0.6:
+				color = SEAM_HOT[0]
+			draw_rect(Rect2(_origin + c * STEP, cell), color)

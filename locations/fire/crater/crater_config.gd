@@ -111,10 +111,10 @@ extends Resource
 ## living tree, and two Линьки), the rest are empty. A bubble's crust opens to the Fire Shark's
 ## fire only: its spit on the two far seams, its lunge into the seam by the lava.
 @export_range(0.0, 1.0) var cache_chance: float = 0.1
-## A bubble's radius (its outline wobbles round it by bubble_wobble of it) and how high its
+## A bubble's radius (its outline is lobed round it by bubble_wobble of it) and how high its
 ## hump stands.
 @export var bubble_radius: Vector2 = Vector2(162.0, 172.0)
-@export_range(0.0, 0.08) var bubble_wobble: float = 0.035
+@export_range(0.0, 0.2) var bubble_wobble: float = 0.13
 @export var bubble_height: float = 54.0
 ## The empty bubbles beside the real one: as many as fit of this many, never fewer than
 ## the least (else no Тайник).
