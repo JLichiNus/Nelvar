@@ -38,7 +38,6 @@ func _lake(rng: RandomNumberGenerator) -> void:
 	_data.lake_polygons.append(lake.polygon(_config.shore_vertices))
 	_data.vent = lake.center
 	_data.vent_radius = rng.randf_range(_config.vent_radius.x, _config.vent_radius.y)
-	_data.calm = _data.vent_radius + _config.vent_moat
 
 
 ## Capes along the shore, reaching into the lake.
@@ -144,9 +143,6 @@ func _boils(rng: RandomNumberGenerator) -> void:
 		var distance := rng.randf_range(_data.vent_radius + 150.0, shore - 70.0)
 		var center := _data.vent + Vector2.from_angle(angle) * distance
 		if _data.lava_depth(center) < radius + 30.0:
-			continue
-		# Not in the calm round Тайник's islet and rock (wider than the moat only there).
-		if center.distance_to(_data.vent) < _data.calm + radius + 30.0 and _data.calm > _data.vent_radius + _config.vent_moat:
 			continue
 		var apart := true
 		for other in _data.boils:
