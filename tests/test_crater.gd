@@ -120,12 +120,17 @@ func _check_layout(data: NelvarCraterData, config: NelvarCraterConfig) -> void:
 	for thing in data.things:
 		var name: String = Kind.keys()[thing.kind]
 		_check(data.rim_depth(thing.position) > thing.spread() * 0.5, context + "%s %d hangs off the edge" % [name, thing.id])
-		_check(data.lava_depth(thing.position) < -thing.spread() * 0.5, context + "%s %d stands in the lava" % [name, thing.id])
+		# Ember grass by a lava bubble at a broad floe's edge stands on that floe (and floats with it).
+		var floe := data.floe_under(thing.position)
+		_check(data.land_at(thing.position, floe) > thing.spread() * 0.5, context + "%s %d stands in the lava" % [name, thing.id])
 		if thing.kind == Kind.TREE:
 			trees += 1
 		if thing.solid:
 			solids.append(thing)
-			_check(data.distance_to_flows(thing.position) >= thing.spread() - 0.5,
+			# Тайник's tree stands under a lava bubble's roof: the bubble, not the tree, covers the road.
+			var under_roof := data.bubbles.any(func(bubble: NelvarCraterData.Bubble) -> bool:
+				return bubble.covers(thing.position))
+			_check(under_roof or data.distance_to_flows(thing.position) >= thing.spread() - 0.5,
 				context + "%s %d blocks a road" % [name, thing.id])
 			_check(thing.position.distance_to(data.spawn_position) >= config.spawn_clearance,
 				context + "something solid stands at the spawn")

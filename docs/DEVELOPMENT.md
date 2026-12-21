@@ -1909,7 +1909,7 @@ the files in place.
 
 ## Tests
 
-Run every check without opening a window, up to 10 at once (each in its own Godot), with a
+Run every check without opening a window, up to 30 at once (each in its own Godot), with a
 summary at the end (exit code 0 if all passed):
 
 ```sh

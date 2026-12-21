@@ -153,9 +153,10 @@ func set_seed(value: int) -> void:
 
 
 ## Grows the meter (scaled by the adaptation_gain stat). Nothing grows while
-## the player's mutation waits.
+## the player's mutation waits, nor from a killing blow: `damaged` comes before the
+## player dies (health already 0), and a mutation must not ripen in the run's last moment.
 func add_adaptation(amount: float) -> void:
-	if state.pending or _player == null or _player.is_dead() or amount <= 0.0:
+	if state.pending or _player == null or _player.is_dead() or _player.health <= 0.0 or amount <= 0.0:
 		return
 	adaptation += amount * _player.stats.value(&"adaptation_gain")
 	while adaptation >= threshold and not state.pending:

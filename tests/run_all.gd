@@ -63,7 +63,7 @@ const TESTS := [
 ]
 
 ## Tests running at once without --parallel.
-const PARALLEL := 10
+const PARALLEL := 30
 ## Lines of a failed test's output shown in the summary.
 const TAIL_LINES := 25
 ## Milliseconds between looks at the running tests when none of them printed anything.

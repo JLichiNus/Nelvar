@@ -6,6 +6,8 @@ extends RefCounted
 ## stop enemies but not the player, who can walk off them and fall into the clouds
 ## (islands_main.gd).
 const EDGE_LAYER := NelvarGround.EDGE_LAYER
+## See in_polygon(): across the (+x, +y) way Geometry2D.is_point_in_polygon looks.
+const RAY_NUDGE := Vector2(0.01, -0.01)
 
 class Island:
 	var id: int
@@ -124,7 +126,7 @@ func island_at(point: Vector2) -> int:
 	if chunk == null:
 		return -1
 	for id in chunk.island_ids:
-		if Geometry2D.is_point_in_polygon(point, islands[id].polygon):
+		if in_polygon(point, islands[id].polygon):
 			return id
 	return -1
 
@@ -136,12 +138,24 @@ func is_walkable(point: Vector2) -> bool:
 	if chunk == null:
 		return false
 	for id in chunk.island_ids:
-		if Geometry2D.is_point_in_polygon(point, islands[id].polygon):
+		if in_polygon(point, islands[id].polygon):
 			return true
 	for id in chunk.bridge_ids:
-		if Geometry2D.is_point_in_polygon(point, bridges[id].polygon):
+		if in_polygon(point, bridges[id].polygon):
 			return true
 	return false
+
+
+## Geometry2D.is_point_in_polygon counts crossings on a segment to a far point past the
+## polygon's (+x, +y) corner; when that segment runs through a vertex, both of its edges
+## count and the answer flips (a hairline from every vertex away from that corner: a spot
+## inside an island read as sky). A second ask RAY_NUDGE across the segment settles it: if
+## the two disagree, a third on the other side decides.
+static func in_polygon(point: Vector2, polygon: PackedVector2Array) -> bool:
+	var inside := Geometry2D.is_point_in_polygon(point, polygon)
+	if Geometry2D.is_point_in_polygon(point + RAY_NUDGE, polygon) == inside:
+		return inside
+	return Geometry2D.is_point_in_polygon(point - RAY_NUDGE, polygon)
 
 
 ## Like has_clearance, but checks only the borders of the leaves around the point:
