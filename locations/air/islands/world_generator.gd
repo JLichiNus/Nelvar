@@ -31,22 +31,53 @@ func generate(config: NelvarWorldConfig, world_seed: int) -> NelvarWorldData:
 		_shape_islands(data, config, _rng(world_seed, "shores:%d" % attempt))
 		if not _connect_islands(data, config):
 			continue
-		var island_ids: Array[int] = []
-		var bridge_ids: Array[int] = []
-		for island in data.islands:
-			island_ids.append(island.id)
-		for i in data.bridges.size():
-			bridge_ids.append(i)
-		var extent := Vector2.ONE * config.world_size
-		data.root = _build_chunk(data, config, Rect2(-extent * 0.5, extent),
-			0, island_ids, bridge_ids)
-		_build_borders(data, config)
+		rebuild(data, config)
 		data.spawn_position = data.islands[0].center
 		if data.has_clearance(data.spawn_position, config.character_width):
 			_jelly_lair(data, _rng(world_seed, "lair"))
 			return data
 	push_error("Unable to build a connected map for seed %d." % world_seed)
 	return null
+
+
+## The chunks and the borders anew from the islands and the bridges (after Тайник took some
+## bridges away and added its upper island: NelvarIslandsCacheStage).
+func rebuild(data: NelvarWorldData, config: NelvarWorldConfig) -> void:
+	data.leaves.clear()
+	data.borders.clear()
+	var island_ids: Array[int] = []
+	var bridge_ids: Array[int] = []
+	for island in data.islands:
+		island_ids.append(island.id)
+		data.bounds = island.bounds if island.id == 0 else data.bounds.merge(island.bounds)
+	for i in data.bridges.size():
+		bridge_ids.append(i)
+	var extent := Vector2.ONE * config.world_size
+	data.root = _build_chunk(data, config, Rect2(-extent * 0.5, extent),
+		0, island_ids, bridge_ids)
+	_build_borders(data, config)
+
+
+## A shore of lobes round `center` (as the islands' own), `vertices` points.
+static func shore(center: Vector2, radius: float, vertices: int, rng: RandomNumberGenerator,
+		stretch: Vector2) -> PackedVector2Array:
+	var phases := Vector3(rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU)
+	var polygon := PackedVector2Array()
+	for i in vertices:
+		var angle := TAU * float(i) / vertices
+		# Broad lobes, smaller bays, then fine shoreline detail.
+		var factor := 1.0 + 0.085 * sin(angle * 3.0 + phases.x)
+		factor += 0.045 * sin(angle * 7.0 + phases.y)
+		factor += 0.018 * sin(angle * 13.0 + phases.z)
+		polygon.append(center + Vector2.from_angle(angle) * radius * factor * stretch)
+	return polygon
+
+
+static func polygon_bounds(polygon: PackedVector2Array) -> Rect2:
+	var rect := Rect2(polygon[0], Vector2.ZERO)
+	for point in polygon:
+		rect = rect.expand(point)
+	return rect
 
 
 ## The Sky Jelly's lair: a large island other than the start's, one past LAIR_FAR first (the
@@ -166,7 +197,7 @@ func _shape_islands(data: NelvarWorldData, config: NelvarWorldConfig,
 			factor += 0.018 * sin(angle * 13.0 + phases.z)
 			island.polygon.append(island.center + Vector2.from_angle(angle)
 				* island.radius * factor * stretch)
-		island.bounds = _polygon_bounds(island.polygon)
+		island.bounds = polygon_bounds(island.polygon)
 		if island.id == 0:
 			data.bounds = island.bounds
 		else:
@@ -210,6 +241,58 @@ func _connect_islands(data: NelvarWorldData, config: NelvarWorldConfig) -> bool:
 	return true
 
 
+## The bridges anew for Тайник (NelvarIslandsCacheStage): none to the islands `left_out`,
+## a single one to `leaf` (one that `leaf_ok` takes), the rest joined as _connect_islands
+## joins them (the shortest first, then a few extra). False, the bridges left as they were,
+## when the islands do not join so.
+func reconnect(data: NelvarWorldData, config: NelvarWorldConfig, left_out: Array[int], leaf: int,
+		leaf_ok: Callable) -> bool:
+	var before := data.bridges
+	var candidates: Array[NelvarWorldData.Bridge] = []
+	for a in data.islands.size():
+		for b in range(a + 1, data.islands.size()):
+			if left_out.has(a) or left_out.has(b):
+				continue
+			var bridge := _bridge_between(data.islands[a], data.islands[b], config.bridge_width())
+			if (a == leaf or b == leaf) and not bool(leaf_ok.call(bridge)):
+				continue
+			if not _hits_other_island(bridge, data):
+				candidates.append(bridge)
+	candidates.sort_custom(func(a: NelvarWorldData.Bridge, b: NelvarWorldData.Bridge) -> bool:
+		return a.start.distance_squared_to(a.finish) < b.start.distance_squared_to(b.finish))
+	data.bridges = []
+	var groups: Array[int] = []
+	for i in data.islands.size():
+		groups.append(i)
+	var leaf_joined := false
+	for bridge in candidates:
+		var at_leaf := bridge.island_a == leaf or bridge.island_b == leaf
+		if at_leaf and leaf_joined or groups[bridge.island_a] == groups[bridge.island_b] \
+				or _hits_bridge(bridge, data):
+			continue
+		var old_group := groups[bridge.island_b]
+		var new_group := groups[bridge.island_a]
+		for i in groups.size():
+			if groups[i] == old_group:
+				groups[i] = new_group
+		data.bridges.append(bridge)
+		leaf_joined = leaf_joined or at_leaf
+	if data.bridges.size() != data.islands.size() - left_out.size() - 1:
+		data.bridges = before
+		return false
+	var extras := 0
+	for bridge in candidates:
+		if extras >= config.extra_connections:
+			break
+		if bridge.island_a == leaf or bridge.island_b == leaf or data.bridges.has(bridge) \
+				or _hop_distance(bridge.island_a, bridge.island_b, data) < 3:
+			continue
+		if not _hits_bridge(bridge, data):
+			data.bridges.append(bridge)
+			extras += 1
+	return true
+
+
 func _bridge_between(a: NelvarWorldData.Island, b: NelvarWorldData.Island,
 		width: float) -> NelvarWorldData.Bridge:
 	var bridge := NelvarWorldData.Bridge.new()
@@ -237,7 +320,7 @@ func _bridge_between(a: NelvarWorldData.Island, b: NelvarWorldData.Island,
 		bridge.start + side, bridge.finish + side,
 		bridge.finish - side, bridge.start - side,
 	])
-	bridge.bounds = _polygon_bounds(bridge.polygon)
+	bridge.bounds = polygon_bounds(bridge.polygon)
 	return bridge
 
 
@@ -435,13 +518,6 @@ func _add_border(data: NelvarWorldData, config: NelvarWorldConfig,
 				leaf = data.root.find_leaf(middle - normal)
 		if leaf != null:
 			leaf.borders.append(border)
-
-
-func _polygon_bounds(polygon: PackedVector2Array) -> Rect2:
-	var rect := Rect2(polygon[0], Vector2.ZERO)
-	for point in polygon:
-		rect = rect.expand(point)
-	return rect
 
 
 func _polygon_area(polygon: PackedVector2Array) -> float:

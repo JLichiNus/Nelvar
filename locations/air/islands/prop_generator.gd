@@ -23,7 +23,9 @@ func generate(world: NelvarWorldData, forest: NelvarForestData,
 			if tree.island_id == island.id \
 					or tree.position.distance_to(island.center) < island.radius * 1.2 + 400.0:
 				trees.append(tree)
-		_place_rocks(island, trees, world, forest_config, config, rng, result)
+		# Nothing solid in Тайник: its upper island has bushes only.
+		if world.cache == null or island.id != world.cache.sky:
+			_place_rocks(island, trees, world, forest_config, config, rng, result)
 		_place_bushes(island, trees, world, forest_config, config, rng, result)
 		if world.jelly_lair != null and world.jelly_lair.island_id == island.id:
 			_lair_bushes(island, trees, world, forest_config, config, rng, result)
@@ -68,6 +70,8 @@ static func place_shed(world: NelvarWorldData, forest: NelvarForestData, props: 
 	var preferred: Array[NelvarWorldData.Island] = []
 	var others: Array[NelvarWorldData.Island] = []
 	for island: NelvarWorldData.Island in order:
+		if world.in_cache(island.id):
+			continue
 		if island.id == start or lair != null and island.id == lair.island_id:
 			others.append(island)
 		else:
@@ -153,7 +157,7 @@ static func place_marks(world: NelvarWorldData, forest: NelvarForestData, props:
 	var large: Array[Vector2] = []
 	var island_of := {}
 	for island in world.islands:
-		if island.id == start:
+		if island.id == start or world.in_cache(island.id):
 			continue
 		# One spot an island: the first that fits.
 		for attempt in MARK_TRIES:
@@ -228,7 +232,7 @@ static func place_nests(world: NelvarWorldData, forest: NelvarForestData, props:
 	var spots: Array = [[], []]
 	var islands_of: Array = [[], []]
 	for island: NelvarWorldData.Island in order:
-		if island.id == start:
+		if island.id == start or world.in_cache(island.id):
 			continue
 		for kind in spots.size():
 			# One spot an island for each kind: the first that fits.
@@ -389,7 +393,7 @@ func _rock_fits(point: Vector2, radius: float, anchor: NelvarPropData.PropSpec,
 		return false
 	if NelvarForestGenerator.in_path(point, radius, island, world, forest_config):
 		return false
-	if NelvarForestGenerator.in_lair(point, radius, world):
+	if NelvarForestGenerator.in_lair(point, radius, world) or NelvarForestGenerator.in_cache(point, radius, world):
 		return false
 	for tree in trees:
 		if point.distance_to(tree.position) < tree.trunk_radius + radius + forest_config.passage_width:
@@ -418,7 +422,8 @@ func _bush_fits(point: Vector2, radius: float, island: NelvarWorldData.Island,
 		return false
 	if point.distance_to(world.spawn_position) < forest_config.spawn_radius * 0.75 + radius:
 		return false
-	if NelvarForestGenerator.in_path(point, radius * 0.5, island, world, forest_config):
+	if NelvarForestGenerator.in_path(point, radius * 0.5, island, world, forest_config) \
+			or NelvarForestGenerator.in_cache(point, radius * 0.5, world):
 		return false
 	for tree in trees:
 		if point.distance_to(tree.position) < tree.trunk_radius + radius * 0.7:

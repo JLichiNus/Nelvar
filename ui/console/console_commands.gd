@@ -895,7 +895,7 @@ func _cache() -> NelvarConsoleNode:
 			else "Призмы повёрнуты: свет идёт ко входу.")
 	), N.literal("next", "следующая карта с Тайниками — с Тайником").runs(func(_a: Dictionary) -> void:
 		NelvarCache.forced = true
-		_tree.good("Следующая карта с Тайниками будет с Тайником (пока они в Пещере и на Вулкане).")
+		_tree.good("Следующая карта с Тайниками будет с Тайником (пока они в Пещере, на Вулкане и на Островах).")
 	).then(N.literal("off", "отменить").runs(func(_a: Dictionary) -> void:
 		NelvarCache.forced = false
 		_tree.good("Тайник — как выпадет.")))]).used_at(EVERYWHERE)

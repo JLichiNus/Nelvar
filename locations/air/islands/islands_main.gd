@@ -28,6 +28,15 @@ const MOSQUITO_SCENE := preload("res://enemies/mosquito/mosquito.tscn")
 const RUNNER_SCENE := preload("res://enemies/runner/runner.tscn")
 const MOSQUITO_HURT := preload("res://assets/audio/sfx/mosquito_hurt.tres")
 const RUNNER_HURT := preload("res://assets/audio/sfx/runner_hurt.tres")
+## Тайник (GDD §3.9): its hint; the haze over the cluster's islands (they lie lower, in the
+## clouds); the veil the column and the way down draw over the screen, and how long.
+const HINT_CACHE := "Где-то над облаками свистит ветер"
+const CACHE_CHIME := preload("res://assets/audio/sfx/cache_chime_air.wav")
+const HAZE := Color(0.86, 0.9, 1.0, 0.26)
+const VEIL := Color(0.94, 0.96, 1.0)
+const VEIL_UP := 0.7
+const VEIL_DOWN := 0.45
+const VEIL_LIFT := 0.6
 
 @export var world_config: NelvarWorldConfig
 @export var forest_config: NelvarForestConfig = preload("res://locations/air/islands/forest_config.tres")
@@ -52,6 +61,19 @@ var shed_look: NelvarRaySkin
 var marks: Array[NelvarVersionMark] = []
 ## Гнёзда (GDD §3.8): the Mosquitoes' rain basin and the Runners' nest in tall grass, among the actors.
 var nests: Array[NelvarNest] = []
+## Тайник (GDD §3.9): its hint, the hub (vent and holes: the console's gate), the plug stones,
+## the slits; on the upper island the Источник, the two Линьки and the way down. Null and
+## empty on a map without one.
+var cache: NelvarCache
+var pipe: NelvarSkyPipe
+var plug_stones: Array[NelvarPlugStone] = []
+var slits: Array[NelvarWindSlit] = []
+var spring: NelvarSpring
+var cache_sheds: Array[NelvarShed] = []
+var sky_exit: NelvarSkyExit
+## True while the column or the way down carries the Wanderer (under the veil).
+var carried := false
+var _veil: ColorRect
 ## Hints said once on this map.
 var _hinted := {}
 ## Falls through the clouds this run.
@@ -90,6 +112,10 @@ static func _generate(world_settings: NelvarWorldConfig, forest_settings: Nelvar
 	var world := NelvarWorldGenerator.new().generate(world_settings, run_seed)
 	if world == null:
 		return null
+	# Тайник takes bridges away and adds its upper island: before the trees. The console may
+	# force it (NelvarCache.forced, /cache next).
+	NelvarIslandsCacheStage.place(world, world_settings,
+		1.0 if NelvarCache.forced else NelvarIslandsCacheStage.CHANCE)
 	var forest := NelvarForestGenerator.new().generate(world, forest_settings)
 	var props := NelvarPropGenerator.new().generate(world, forest, forest_settings, prop_settings)
 	# The console may force it (NelvarShed.forced, /shed next).
@@ -135,6 +161,7 @@ func _build() -> void:
 	_shed()
 	_marks()
 	_nests()
+	_cache()
 	_watch_cap()
 	enemy_spawner.start(ground)
 	show_seed()
@@ -148,12 +175,12 @@ func _build() -> void:
 		large, world_data.islands.size() - large, world_data.bridges.size(), tree_nodes.size(),
 		rocks, bushes]
 	var lair := world_data.jelly_lair
-	print("Nelvar seed: %d | islands: %d | bridges: %d | chunks: %d | trees: %d | groves: %d | rocks: %d | bushes: %d | jelly's lair: %s | shed: %s | marks: %d | nests: %d" % [
+	print("Nelvar seed: %d | islands: %d | bridges: %d | chunks: %d | trees: %d | groves: %d | rocks: %d | bushes: %d | jelly's lair: %s | shed: %s | marks: %d | nests: %d | cache: %s" % [
 		world_data.world_seed, world_data.islands.size(), world_data.bridges.size(),
 		world_data.leaves.size(), tree_nodes.size(), forest_data.clusters.size(), rocks, bushes,
 		str(lair.clearing.round()) if lair != null else "none",
 		str(world_data.shed.spot.round()) if world_data.shed != null else "none", world_data.marks.size(),
-		world_data.nests.size()])
+		world_data.nests.size(), str(world_data.cache.vent.round()) if world_data.cache != null else "none"])
 
 
 ## The Sky Jelly grazing over its clearing, its furrows on the grass round it; the map's
@@ -282,6 +309,174 @@ func put_nest(kind: NelvarEnemyKind, at: Vector2, appearance_seed: int) -> Nelva
 	return nest
 
 
+## Тайник: the hub's vent and holes (flat on the grass, the console's gate), a plug stone in
+## each stone island's pit, the slits; on the upper island the rain bowl (the Источник), the
+## cloud rays' skins of its two Линьки with their circles, the way down; the shadow of the
+## upper island on the clouds by the hub; the hint that the map has it. The column of the vent
+## and the way down carry the Wanderer between the hub and the upper island (_carry()).
+func _cache() -> void:
+	var spec := world_data.cache
+	if spec == null:
+		return
+	pipe = NelvarSkyPipe.new()
+	pipe.name = "Pipe"
+	pipe.position = spec.vent
+	pipe.setup(spec.holes, spec.hole_landings, spec.appearance_seed)
+	pipe.held = visit.preview
+	pipe.lifted.connect(_on_lifted)
+	add_child(pipe)
+	for slit_spec in spec.slits:
+		var slit := NelvarWindSlit.new()
+		slit.name = "Slit%d" % slits.size()
+		slit.position = slit_spec.spot
+		slit.setup(slit_spec.landing, slit_spec.target, spec.appearance_seed + slits.size())
+		slit.held = visit.preview
+		slit.add_to_group(&"wind_slits")
+		add_child(slit)
+		slits.append(slit)
+	for i in spec.stones.size():
+		var pit := NelvarPlugStone.Pit.new()
+		pit.name = "Pit%d" % i
+		pit.position = spec.homes[i]
+		add_child(pit)
+		var stone := NelvarPlugStone.new()
+		stone.name = "PlugStone%d" % i
+		stone.index = i
+		stone.setup(spec.homes[i], spec.appearance_seed + 17 * i)
+		stone.world = world_data
+		stone.forest = forest_data
+		stone.props = prop_data
+		stone.pipe = pipe
+		stone.slits = slits
+		stone.held = visit.preview
+		stone.position = actors.to_local(spec.homes[i])
+		actors.add_child(stone)
+		plug_stones.append(stone)
+	pipe.stones = plug_stones
+	if spec.shadow.is_finite():
+		var shadow := NelvarSkyShadow.new()
+		shadow.name = "SkyShadow"
+		shadow.setup(spec.appearance_seed)
+		shadow.position = spec.shadow
+		add_child(shadow)
+	var bowl := NelvarSkyBowl.new()
+	bowl.name = "Bowl"
+	bowl.setup(spec.appearance_seed)
+	spring = NelvarSpring.new()
+	spring.name = "Spring"
+	spring.radius = spec.spring_radius
+	spring.squash = NelvarIslandsCacheStage.SPRING_SQUASH
+	spring.position = spec.spring
+	spring.look = bowl
+	spring.held = visit.preview
+	spring.add_child(bowl)
+	add_child(spring)
+	for i in spec.sheds.size():
+		var shed_spec := spec.sheds[i]
+		var look := NelvarRaySkin.new()
+		look.name = "CacheSkin%d" % i
+		look.setup(shed_spec.appearance_seed)
+		look.position = shed_spec.skin
+		look.z_index = -1
+		add_child(look)
+		var made := NelvarShed.new()
+		made.name = "CacheShed%d" % i
+		made.radius = shed_spec.radius
+		made.position = shed_spec.spot
+		made.look = look
+		made.map = self
+		made.held = visit.preview
+		add_child(made)
+		cache_sheds.append(made)
+	sky_exit = NelvarSkyExit.new()
+	sky_exit.name = "SkyExit"
+	sky_exit.position = spec.exit
+	sky_exit.held = visit.preview
+	sky_exit.entered.connect(_on_exit_entered)
+	add_child(sky_exit)
+	var veil_layer := CanvasLayer.new()
+	veil_layer.name = "Veil"
+	veil_layer.layer = 60
+	_veil = ColorRect.new()
+	_veil.color = VEIL
+	_veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_veil.modulate.a = 0.0
+	_veil.visible = false
+	veil_layer.add_child(_veil)
+	add_child(veil_layer)
+	cache = NelvarCache.new()
+	cache.name = "Cache"
+	cache.map = self
+	cache.text = HINT_CACHE
+	cache.chime = CACHE_CHIME
+	var sky := spec.sky
+	cache.contains = func(point: Vector2) -> bool: return world_data.island_at(point) == sky
+	cache.where = world_data.islands[sky].center
+	cache.entrance = spec.vent
+	cache.gate = pipe
+	cache.spring = spring
+	cache.held = visit.preview
+	add_child(cache)
+	cache.taken()
+
+
+func _on_lifted() -> void:
+	_carry(world_data.cache.arrival, 300.0, VEIL_UP)
+
+
+func _on_exit_entered() -> void:
+	_carry(world_data.cache.back, 0.0, VEIL_DOWN)
+
+
+## The Wanderer carried to `to` (the column: thrown `rise` up first) under a pale veil that
+## covers the screen in `cover` seconds and lifts again; set down there softly, no harm.
+func _carry(to: Vector2, rise: float, cover: float) -> void:
+	if carried or player.is_dead():
+		return
+	carried = true
+	if rise > 0.0:
+		player.launch(Vector2.ZERO, rise, cover * 2.0)
+	_veil.visible = true
+	var veil := create_tween()
+	veil.tween_property(_veil, "modulate:a", 1.0, cover)
+	await veil.finished
+	if not is_instance_valid(player):
+		return
+	player.global_position = to
+	player.velocity = Vector2.ZERO
+	player.camera.reset_smoothing()
+	guard.safe_position = to
+	if rise <= 0.0:
+		# Dropped in from above: a little bounce as they land.
+		player.launch(Vector2.ZERO, 70.0, 0.45)
+	var lift := create_tween()
+	lift.tween_property(_veil, "modulate:a", 0.0, VEIL_LIFT)
+	await lift.finished
+	_veil.visible = false
+	carried = false
+
+
+## A Источник from the console (/cache here): the rain bowl just below `near`.
+func put_spring(near: Vector2) -> NelvarSpring:
+	var bowl := NelvarSkyBowl.new()
+	bowl.name = "ConsoleBowl"
+	bowl.setup(randi())
+	var made := NelvarSpring.put(self, bowl, near + Vector2.DOWN * 96.0, NelvarIslandsCacheStage.SPRING_RADIUS)
+	made.squash = NelvarIslandsCacheStage.SPRING_SQUASH
+	return made
+
+
+## The cluster's islands lie lower, in the haze of the clouds: their art paled.
+static func _haze(art: NelvarIslandArt) -> void:
+	for image: Image in [art.surface_image, art.underside_image]:
+		if image == null:
+			continue
+		var fog := Image.create(image.get_width(), image.get_height(), false, Image.FORMAT_RGBA8)
+		fog.fill(HAZE)
+		image.blend_rect_mask(fog, image.duplicate() as Image, Rect2i(Vector2i.ZERO, image.get_size()), Vector2i.ZERO)
+
+
 func _spawner_kind(scene: PackedScene) -> NelvarEnemyKind:
 	if enemy_spawner != null:
 		for kind in enemy_spawner.enemy_kinds:
@@ -312,6 +507,17 @@ func _let_loose() -> void:
 		mark.release()
 	for nest in nests:
 		nest.release_preview()
+	if cache != null:
+		cache.release()
+		pipe.release()
+		spring.release()
+		sky_exit.release()
+		for made in cache_sheds:
+			made.release()
+		for stone in plug_stones:
+			stone.release()
+		for slit in slits:
+			slit.release()
 	_watch_cap()
 
 
@@ -348,7 +554,11 @@ func _paint_job(job: Array) -> Variant:
 	var i: int = job[1]
 	match job[0]:
 		"island":
-			return _terrain_painter.paint_island(world_data.islands[i], world_data, style)
+			var art := _terrain_painter.paint_island(world_data.islands[i], world_data, style)
+			var spec := world_data.cache
+			if spec != null and spec.owns(i) and i != spec.sky:
+				_haze(art)
+			return art
 		"bridge":
 			return _bridge_painter.paint_bridge(world_data.bridges[i], world_data, maxi(1, style.pixel_size))
 		"tree":

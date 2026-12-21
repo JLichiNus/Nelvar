@@ -1,0 +1,365 @@
+class_name NelvarPlugStone
+extends Area2D
+## A plug stone of the islands' Тайник (NelvarWorldData.Cache, GDD §3.9): a round stone of the
+## islands' lavender rock, grooved by the wind, lying in its pit on a stone island; the same
+## stone as the rims of the hub's holes. The Wanderer rolls it by walking into it, and any
+## attack of theirs (a blow, a shot, a wave) knocks it away from them, about ROLL_REACH;
+## enemies do not move it. It rolls on islands only: off one (over the sky, onto a bridge)
+## it falls through the clouds and lies in its pit again BACK_TIME later. Trunks and rocks
+## stop it. Rolled into a slit (NelvarWindSlit) it stops there and is thrown on; rolled into an
+## open hole of the hub (NelvarSkyPipe) it seats in it for good.
+##
+## This node is what the attacks hit: an area on the Enemies layer (the player's shots and
+## waves are areas: they do not notice static bodies). It has no body: nothing bumps into it.
+
+signal seated(hole: int)
+
+enum State { REST, ROLL, CAUGHT, FLY, SEATED, FALL, GONE }
+
+const STEP := NelvarPixelArt.PIXEL
+const RADIUS := 18.0
+const HIT_RECT := Rect2(-20.0, -40.0, 40.0, 44.0)
+## The first speed of a knock and the speed it loses a second: about ROLL_REACH in all.
+const SPEED := 300.0
+const DRAG := 360.0
+const ROLL_REACH := SPEED * SPEED / (2.0 * DRAG)
+## Walked into, it rolls a little faster than the Wanderer walks, so it keeps ahead.
+const PUSH_LEAD := 1.12
+const HIT_GAP := 0.2
+## A hole or a slit this near its middle takes it.
+const CATCH := 26.0
+const FALL_TIME := 0.7
+const BACK_TIME := 3.0
+const STONE := NelvarPropPainter.STONE
+const OUTLINE := NelvarPropPainter.STONE_OUTLINE
+const GROOVE := NelvarPropPainter.STONE_CRACK
+## The wind's grooves: a dark furrow with a worn bright lip over it (what tells it from a rock).
+const GROOVE_LIP := Color("eef0f8")
+const PIT := Color(0.33, 0.3, 0.4, 0.55)
+const PIT_RIM := Color("8a8072")
+const SHADOW := NelvarPixelArt.SHADOW
+const CHIP := Color("b0b6c6")
+const ROLL_SOUND := preload("res://assets/audio/sfx/boulder_roll.tres")
+const LAND_SOUND := preload("res://assets/audio/sfx/boulder_land.tres")
+
+## Which hole's stone island it lies on (NelvarWorldData.Cache.stones), and its pit.
+var index := 0
+var home := Vector2.ZERO
+var world: NelvarWorldData
+var forest: NelvarForestData
+var props: NelvarPropData
+## The hub (NelvarSkyPipe) and the slits (NelvarWindSlit).
+var pipe: Node
+var slits: Array = []
+var state := State.REST
+var velocity := Vector2.ZERO
+## The hole it stops (-1: none).
+var hole := -1
+## A preview's (NelvarVisit.preview): it does not move until release().
+var held := false
+## Times it fell through the clouds (tests).
+var falls := 0
+
+var _slit: Node
+var _timer := 0.0
+var _from := Vector2.ZERO
+var _to := Vector2.ZERO
+var _fly_time := 1.0
+var _fly_height := 100.0
+var _flown := 0.0
+var _gap := 0.0
+## How far it has rolled (turns its grooves), how high it is drawn, how far sunk (cells).
+var _spin := 0.0
+var _lift := 0.0
+var _sunk := 0
+var _grooves: Array[int] = []
+
+
+func setup(at: Vector2, seed_value: int) -> void:
+	home = at
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	_grooves.clear()
+	for i in 3:
+		_grooves.append(rng.randi_range(0, 5))
+
+
+func _ready() -> void:
+	collision_layer = NelvarEnemyHurtbox.LAYER
+	collision_mask = 0
+	monitoring = false
+	var circle := CircleShape2D.new()
+	circle.radius = RADIUS
+	var foot := CollisionShape2D.new()
+	foot.shape = circle
+	add_child(foot)
+	var rect := RectangleShape2D.new()
+	rect.size = HIT_RECT.size
+	var body := CollisionShape2D.new()
+	body.shape = rect
+	body.position = HIT_RECT.get_center()
+	add_child(body)
+
+
+func release() -> void:
+	held = false
+
+
+func is_dead() -> bool:
+	return false
+
+
+## Any attack of the player: rolls away from them. Seated, in the air or in a slit it only
+## chips.
+func take_damage(_amount: float, _from_point: Vector2 = Vector2.INF) -> void:
+	if held or _gap > 0.0:
+		return
+	_gap = HIT_GAP
+	if state != State.REST and state != State.ROLL:
+		if state == State.SEATED or state == State.CAUGHT:
+			_chips(2)
+		return
+	var player := get_tree().get_first_node_in_group(&"player") as Node2D
+	var away := Vector2.from_angle(randf() * TAU)
+	if player != null and player.global_position.distance_to(global_position) > 1.0:
+		away = player.global_position.direction_to(global_position)
+	push(away * SPEED)
+
+
+## Rolls off at `push` (world units a second).
+func push(push_velocity: Vector2) -> void:
+	if state != State.REST and state != State.ROLL:
+		return
+	var fresh := state == State.REST or velocity.length() < SPEED * 0.5
+	state = State.ROLL
+	velocity = push_velocity
+	if fresh:
+		_chips(3)
+		if is_inside_tree():
+			NelvarOneShotSound.play(get_parent(), ROLL_SOUND, global_position, -6.0, randf_range(0.9, 1.05), 0.15)
+
+
+## Into hole `index` at once, quietly (the console's /cache solve, the tests).
+func seat(at_hole: int) -> void:
+	state = State.SEATED
+	velocity = Vector2.ZERO
+	hole = at_hole
+	_sunk = 4
+	_lift = 0.0
+	visible = true
+	modulate.a = 1.0
+	global_position = pipe.call(&"hole_at", at_hole)
+	queue_redraw()
+	seated.emit(at_hole)
+
+
+## Thrown from a slit to `to` (global): over `time` seconds, `height` up at the top.
+func fly(to: Vector2, time: float, height: float) -> void:
+	state = State.FLY
+	_from = global_position
+	_to = to
+	_fly_time = time
+	_fly_height = height
+	_flown = 0.0
+	velocity = Vector2.ZERO
+
+
+func _physics_process(delta: float) -> void:
+	_gap = maxf(_gap - delta, 0.0)
+	if held:
+		return
+	match state:
+		State.REST:
+			_walked_into()
+		State.ROLL:
+			_walked_into()
+			_roll(delta)
+		State.CAUGHT:
+			_timer -= delta
+			if _timer <= 0.0 and is_instance_valid(_slit):
+				_slit.call(&"throw_stone", self)
+		State.FLY:
+			_fly(delta)
+		State.FALL:
+			_timer -= delta
+			_lift = -(1.0 - _timer / FALL_TIME) * 60.0
+			modulate.a = clampf(_timer / FALL_TIME, 0.0, 1.0)
+			queue_redraw()
+			if _timer <= 0.0:
+				state = State.GONE
+				_timer = BACK_TIME
+				visible = false
+		State.GONE:
+			_timer -= delta
+			if _timer <= 0.0:
+				_back_home()
+
+
+## The Wanderer walking into it (on foot) rolls it ahead of them.
+func _walked_into() -> void:
+	var player := get_tree().get_first_node_in_group(&"player") as NelvarPlayer
+	if player == null or player.is_dead() or player.is_falling() or player.is_airborne():
+		return
+	var off := global_position - player.global_position
+	var touch := NelvarPlayer.BODY_RADIUS + RADIUS
+	if off.length() >= touch or off.length() < 0.5:
+		return
+	var walk := player.velocity
+	if walk.length() < 10.0 or walk.dot(off) <= 0.0:
+		return
+	var way := off.normalized()
+	var speed := maxf(velocity.dot(way), walk.length() * PUSH_LEAD)
+	global_position = player.global_position + way * touch
+	push(way * speed)
+
+
+func _roll(delta: float) -> void:
+	var speed := maxf(velocity.length() - DRAG * delta, 0.0)
+	velocity = velocity.normalized() * speed if speed > 0.0 else Vector2.ZERO
+	var step := velocity * delta
+	var next := global_position + step
+	if not _clear(next):
+		# A trunk or a rock: it stops against it.
+		velocity = Vector2.ZERO
+		state = State.REST
+		return
+	global_position = next
+	_spin += step.length()
+	queue_redraw()
+	if world != null and world.island_at(global_position) < 0:
+		_fall()
+		return
+	if pipe != null:
+		var at: int = pipe.call(&"free_hole_near", global_position, CATCH)
+		if at >= 0:
+			_seat_now(at)
+			return
+	for slit: Node in slits:
+		if bool(slit.call(&"catches", global_position)):
+			_catch(slit)
+			return
+	if speed <= 0.0:
+		state = State.REST
+
+
+func _clear(point: Vector2) -> bool:
+	return (forest == null or forest.has_clearance(point, RADIUS * 0.6)) \
+		and (props == null or props.has_clearance(point, RADIUS * 0.6))
+
+
+func _seat_now(at_hole: int) -> void:
+	NelvarOneShotSound.play(get_parent(), LAND_SOUND, global_position, -3.0, 1.1, 0.05)
+	seat(at_hole)
+	_chips(5)
+	pipe.call(&"plug", at_hole)
+
+
+func _catch(slit: Node) -> void:
+	state = State.CAUGHT
+	velocity = Vector2.ZERO
+	_slit = slit
+	_timer = float(slit.call(&"take_stone", self))
+	global_position = slit.global_position
+	queue_redraw()
+
+
+func _fly(delta: float) -> void:
+	_flown += delta
+	var progress := clampf(_flown / _fly_time, 0.0, 1.0)
+	global_position = _from.lerp(_to, progress)
+	_lift = sin(PI * progress) * _fly_height
+	_spin += delta * 260.0
+	queue_redraw()
+	if progress < 1.0:
+		return
+	_lift = 0.0
+	state = State.REST
+	if world != null and world.island_at(global_position) < 0:
+		_fall()
+		return
+	NelvarOneShotSound.play(get_parent(), LAND_SOUND, global_position, -4.0, 0.95, 0.05)
+	NelvarPixelBurst.spawn(get_parent(), global_position, CHIP, 6, Vector2(40.0, 100.0), 0.45, 120.0)
+	if pipe != null:
+		var at: int = pipe.call(&"free_hole_near", global_position, CATCH)
+		if at >= 0:
+			_seat_now(at)
+
+
+func _fall() -> void:
+	state = State.FALL
+	falls += 1
+	_timer = FALL_TIME
+	velocity = Vector2.ZERO
+
+
+func _back_home() -> void:
+	state = State.REST
+	global_position = home
+	_lift = 0.0
+	visible = true
+	modulate.a = 0.0
+	create_tween().tween_property(self, "modulate:a", 1.0, 0.4)
+	queue_redraw()
+
+
+func _chips(count: int) -> void:
+	if is_inside_tree():
+		NelvarPixelBurst.spawn(get_parent(), global_position + Vector2.UP * 10.0, CHIP, count,
+			Vector2(30.0, 80.0), 0.4, 80.0)
+
+
+func _px(x: int, y: int, color: Color) -> void:
+	draw_rect(Rect2(Vector2(x, y) * STEP - Vector2(STEP * 0.5, 0.0), Vector2(STEP, STEP)), color)
+
+
+## A round stone nine art pixels across, lit from the upper right, its wind grooves turning
+## as it rolls; its shadow on the ground under it (smaller the higher it flies); seated, only
+## its top shows over the hole's rim.
+func _draw() -> void:
+	var up := roundi(_lift / STEP)
+	if state != State.FALL and state != State.GONE:
+		var shrink := clampi(roundi(_lift / 60.0), 0, 2)
+		for x in range(-4 + shrink, 5 - shrink):
+			_px(x, 0, SHADOW)
+			if absi(x) < 3 - shrink:
+				_px(x, -1, SHADOW)
+	var turn := int(_spin / (STEP * 1.6))
+	for y in range(-9, 0):
+		if y >= -_sunk:
+			continue
+		var half := 4 if y in [-7, -6, -5, -4, -3] else (3 if y in [-8, -2] else 2)
+		for x in range(-half, half + 1):
+			var local := Vector2(x / 4.5, (y + 5.0) / 4.5)
+			var color: Color
+			if absi(x) == half or y == -9:
+				color = OUTLINE
+			else:
+				var level := 0.55 + 0.3 * local.x - 0.35 * local.y
+				color = NelvarPixelArt.ramp(STONE, level, Vector2i(x, y))
+				# The grooves the wind wore in it, sliding round as it rolls.
+				for groove in _grooves:
+					var row := posmod(y + turn + groove, 6)
+					if absi(x) < half - 1 and (row == 0 or row == 5 and x > -half + 1):
+						color = GROOVE if row == 0 else GROOVE_LIP
+			_px(x, y - up, color)
+
+
+## The shallow pit a plug stone lies in at first (NelvarWorldData.Cache.homes): bare earth in
+## the grass, a lip of pale soil round it. Flat on the ground, under the actors.
+class Pit:
+	extends Node2D
+
+	func _ready() -> void:
+		z_index = -1
+
+	func _draw() -> void:
+		for y in range(-3, 4):
+			for x in range(-7, 8):
+				var local := Vector2(x / 7.0, y / 3.2)
+				var out := local.length()
+				if out > 1.0:
+					continue
+				var color := PIT if out < 0.72 else PIT_RIM
+				if out >= 0.72 and y < 0:
+					color = color.darkened(0.15)
+				draw_rect(Rect2(Vector2(x, y) * STEP - Vector2.ONE * STEP * 0.5, Vector2(STEP, STEP)), color)

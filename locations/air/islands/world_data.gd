@@ -78,6 +78,89 @@ class Nest:
 	var appearance_seed: int
 
 
+## Тайник (GDD §3.9, NelvarIslandsCacheStage): «Остров-свирель». A hub island with a dead vent
+## in its middle and three side holes on its edge, each a geyser facing one of three stone
+## islands round it; on each stone island a plug stone in its pit and one or two slits that
+## throw stones (and the Wanderer) to another island. The three plugs in the holes, the vent
+## blows a column up to the upper island, out past the map: the Источник and two Линьки.
+class Cache:
+	## A slit in the rock of a stone island: it throws what stands in it to `landing`, on
+	## island `target` (the hub, another stone island, or one out of the cluster: a dead end).
+	class Slit:
+		var island: int
+		var spot: Vector2
+		var target: int
+		var landing: Vector2
+
+	var hub: int
+	## The stone islands, hole i facing stones[i]; its plug stone lies in homes[i] at first.
+	var stones: Array[int] = []
+	var sky: int
+	var vent: Vector2
+	var holes := PackedVector2Array()
+	## Where hole i throws the Wanderer, on stones[i].
+	var hole_landings := PackedVector2Array()
+	var homes := PackedVector2Array()
+	var slits: Array[Slit] = []
+	## The upper island: where the column sets one down, the Источник, its two Линьки, the way
+	## down, and where that sets one down on the hub (by the vent).
+	var arrival: Vector2
+	var spring: Vector2
+	var spring_radius := 44.0
+	var sheds: Array[Shed] = []
+	var exit: Vector2
+	var back: Vector2
+	## The upper island's shadow on the clouds by the hub.
+	var shadow: Vector2
+	var appearance_seed: int
+	## Kept clear of trees, rocks and bushes: a lane from `lane_from[i]` to `lane_to[i]`,
+	## `lane_width[i]` either side of it.
+	var lane_from := PackedVector2Array()
+	var lane_to := PackedVector2Array()
+	var lane_width := PackedFloat32Array()
+
+	## True for the islands of the cluster and the upper one.
+	func owns(island_id: int) -> bool:
+		return island_id == hub or island_id == sky or stones.has(island_id)
+
+	func keep(from: Vector2, to: Vector2, width: float) -> void:
+		lane_from.append(from)
+		lane_to.append(to)
+		lane_width.append(width)
+
+	## True when a circle of `radius` at `point` reaches into a lane.
+	func blocks(point: Vector2, radius: float) -> bool:
+		for i in lane_from.size():
+			var closest := Geometry2D.get_closest_point_to_segment(point, lane_from[i], lane_to[i])
+			if point.distance_to(closest) < lane_width[i] + radius:
+				return true
+		return false
+
+	## The slits on island `island_id`.
+	func slits_on(island_id: int) -> Array[Slit]:
+		var result: Array[Slit] = []
+		for slit in slits:
+			if slit.island == island_id:
+				result.append(slit)
+		return result
+
+	## Throws the stone from stones[i]'s pit needs to reach the hub by the slits (the fewest),
+	## or -1 when it cannot.
+	func throws_to_hub(i: int) -> int:
+		var seen := {stones[i]: 0}
+		var queue: Array[int] = [stones[i]]
+		while not queue.is_empty():
+			var island: int = queue.pop_front()
+			for slit in slits_on(island):
+				if seen.has(slit.target):
+					continue
+				seen[slit.target] = seen[island] + 1
+				if slit.target == hub:
+					return seen[slit.target]
+				queue.append(slit.target)
+		return -1
+
+
 class Chunk:
 	var rect: Rect2
 	var depth: int
@@ -116,6 +199,14 @@ var shed: Shed
 var marks: Array[Mark] = []
 ## The nests (GDD §3.8), each of another kind. Placed after the marks.
 var nests: Array[Nest] = []
+## Тайник; null on a map without one (most). Placed after the lair, before the trees.
+var cache: Cache
+
+
+## True for an island of Тайник's cluster or its upper island: Линька, the marks and the
+## nests keep off them.
+func in_cache(island_id: int) -> bool:
+	return cache != null and cache.owns(island_id)
 
 
 ## The island the point is on (its id), or -1 on a bridge or over the sky.

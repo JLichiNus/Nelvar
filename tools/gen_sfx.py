@@ -730,6 +730,66 @@ def cache_chime_fire(_variant: int) -> np.ndarray:
     return soft_edges(finish(sound, -5.0), 0.002, 0.5)
 
 
+def cache_chime_air(_variant: int) -> np.ndarray:
+    """The islands' hint that they hide a Тайник: wind high over the clouds —
+    a far gust swelling and sinking, a hollow breathy howl riding on it, a
+    thin whistle at its top. No direction, nothing like an enemy: a sound of
+    the place."""
+    rng = np.random.default_rng(98400)
+    t = seconds(3.4)
+    swell = np.sin(np.pi * np.clip(t / t[-1], 0, 1)) ** 1.5
+    gust = svf(pink_noise(t.size, rng), glide(t, [(0.0, 500.0), (1.4, 1400.0), (3.4, 600.0)]), 0.8, "low")
+    gust /= np.max(np.abs(gust))
+    howl = bandpass(pink_noise(t.size, rng), glide(t, [(0.0, 420.0), (1.5, 610.0), (3.4, 470.0)]) * 1.02 ** wander(t, rng, 1.2), 12.0)
+    howl /= np.max(np.abs(howl))
+    whistle = bandpass(pink_noise(t.size, rng), 1850.0 * 1.015 ** wander(t, rng, 2.0), 30.0)
+    whistle /= np.max(np.abs(whistle))
+    whistle *= np.clip(swell - 0.55, 0.0, None) * 2.2
+    sound = (0.6 * gust + 0.55 * howl) * swell + 0.22 * whistle
+    return soft_edges(finish(highpass(sound, 90.0), -6.0), 0.05, 0.6)
+
+
+def pipe_whistle(_variant: int) -> np.ndarray:
+    """An open side hole of the islands' hub, looped (4 s): wind blown out of a
+    round hole in the stone — a breathy reedy tone like a pipe, wavering a
+    little, over a soft rush of air. The game plays it at three pitches, one a
+    hole, so the hub whistles in a chord."""
+    rng = np.random.default_rng(98200)
+    t = seconds(4.6)
+    pitch = 740.0 * 1.012 ** wander(t, rng, 0.8)
+    tone = bandpass(pink_noise(t.size, rng), pitch, 22.0)
+    tone /= np.max(np.abs(tone))
+    over = bandpass(pink_noise(t.size, rng), pitch * 2.0, 18.0)
+    over /= np.max(np.abs(over))
+    air = bandpass(pink_noise(t.size, rng), 2600.0, 0.9)
+    air /= np.max(np.abs(air))
+    sound = (0.7 * tone + 0.18 * over + 0.3 * air) * (0.8 + 0.2 * wander(t, rng, 0.5))
+    return finish(seamless(sound, 0.5), -9.0)
+
+
+def pipe_wake(_variant: int) -> np.ndarray:
+    """The islands' hub stopped up, its dead vent wakes: a deep breath drawn in
+    under the stone, a hollow thump, then a roaring column of wind rushing up
+    and thinning away — big, but a place, not a beast."""
+    rng = np.random.default_rng(98300)
+    t = seconds(3.6)
+    rise = np.clip(t / 1.4, 0, 1)
+    growl_freq = 46.0 + 34.0 * rise
+    growl = np.sin(2 * np.pi * np.cumsum(growl_freq) / RATE) * rise * np.exp(-np.clip(t - 1.4, 0, None) / 0.6)
+    breath = svf(pink_noise(t.size, rng), glide(t, [(0.0, 200.0), (1.4, 900.0)]), 0.7, "low")
+    breath /= np.max(np.abs(breath))
+    breath *= rise * np.exp(-np.clip(t - 1.4, 0, None) / 0.3)
+    burst_at = 1.45
+    local = np.clip(t - burst_at, 0.0, None)
+    on = (t >= burst_at).astype(float)
+    thump = np.sin(2 * np.pi * 60.0 * local) * on * np.exp(-local / 0.14)
+    roar = svf(pink_noise(t.size, rng), glide(t, [(0.0, 800.0), (1.45, 800.0), (2.0, 3200.0), (3.6, 1500.0)]), 0.8, "low")
+    roar /= np.max(np.abs(roar))
+    roar *= on * np.clip(local / 0.08, 0, 1) * np.exp(-local / 1.2)
+    sound = 0.45 * growl / max(np.max(np.abs(growl)), 1e-6) + 0.35 * breath + 0.8 * thump + 0.75 * roar
+    return soft_edges(finish(sound, -3.0, 0.3), 0.002, 0.6)
+
+
 # --- Version Marks (every map) ------------------------------------------------
 
 def mark_hum(_variant: int) -> np.ndarray:
@@ -3504,6 +3564,9 @@ SOUNDS = {
     "beam_hiss": (beam_hiss, 0),
     "cache_thaw": (cache_thaw, 0),
     "cache_chime_fire": (cache_chime_fire, 0),
+    "cache_chime_air": (cache_chime_air, 0),
+    "pipe_whistle": (pipe_whistle, 0),
+    "pipe_wake": (pipe_wake, 0),
     "mark_wake": (mark_wake, 0),
     "mark_claim": (mark_claim, 0),
     "nest_hum": (nest_hum, 0),
