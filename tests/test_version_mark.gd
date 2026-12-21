@@ -6,8 +6,8 @@ extends "res://tests/support/nelvar_test.gd"
 ## (none on its own map, no pushers, nothing bound to lava, sky or ceiling), and they come out
 ## of its light only while its trial holds. Every map puts four, one a version, far from the
 ## start, the lair and each other, on open ground reached on foot: the forest at the giants'
-## roots and on the clearings, the islands one an island, the volcano on the rock clear of
-## the lava's splashes, the cave in its halls (not the start's nor the beast's).
+## roots and on the clearings, the islands one an island, the volcano on the rock or a broad
+## floe clear of the lava's splashes, the cave in its halls (not the start's nor the beast's).
 ## Run: godot --headless --path . --script tests/test_version_mark.gd -- --seeds=3
 
 const PLAYER_SCENE := preload("res://player/player.tscn")
@@ -232,6 +232,7 @@ func _check_crater(count: int) -> void:
 	var config := NelvarCraterConfig.new()
 	var generator := NelvarCraterGenerator.new()
 	var wrong: Array[String] = []
+	var on_floes := 0
 	for index in count:
 		var data := generator.generate(config, 20261127 + index * 7919)
 		if data == null:
@@ -239,14 +240,18 @@ func _check_crater(count: int) -> void:
 			continue
 		var lair := data.giant_lair.rest if data.giant_lair != null else Vector2.INF
 		var why := _spread(data.marks, data.spawn_position, config.mark_start_distance, config.mark_apart, lair)
+		on_floes += data.marks.filter(func(mark: NelvarCraterData.Mark) -> bool: return mark.floe != null).size()
 		for mark in data.marks:
-			if not data.is_open_ground(mark.spot, mark.radius) or data.hits_solid(mark.spot, mark.radius) \
-					or data.lava_depth(mark.spot) > -(mark.radius + NelvarCraterGenerator.MARK_LAVA) \
+			var ground := data.is_open_ground(mark.spot, mark.radius) if mark.floe == null \
+				else mark.floe.broad and not mark.floe.sinks()
+			if not ground or data.hits_solid(mark.spot, mark.radius) \
+					or data.land_at(mark.spot, mark.floe) < mark.radius + NelvarCraterGenerator.MARK_LAVA \
 					or data.geyser_at(mark.spot, mark.radius) != null:
-				why = "not on open rock clear of the lava"
+				why = "not on open rock or a broad floe clear of the lava"
 		if why != "":
 			wrong.append("%d (%s)" % [data.world_seed, why])
 	_check(wrong.is_empty(), "Version Marks misplaced on the volcano: %s" % ", ".join(wrong))
+	_check(on_floes > 0, "No Version Mark on a floe of the volcano in %d maps" % count)
 
 
 func _check_cave(count: int) -> void:

@@ -26,6 +26,9 @@ const SHED_HUSK := 52.0
 ## under the rim toward the tip (the furthest that fits is taken); spots tried on a
 ## terrace; spare spots round the rim.
 const MARK_LAVA := 24.0
+## On a floe the circle keeps this far from its edge (the lava all round, the splashes coming
+## over a floe's edge too).
+const MARK_FLOE_LAVA := 40.0
 const MARK_ALONG: Array[float] = [0.6, 0.45, 0.3, 0.15, 0.0, -0.15, -0.3]
 const MARK_TERRACE_TRIES := 6
 const MARK_RIM_SPOTS := 48
@@ -349,36 +352,54 @@ func _scatter(rng: RandomNumberGenerator, kind: Kind, count: int, radius_range: 
 
 # --- Линька ---------------------------------------------------------------------------
 
-## Линька (NelvarCraterData.Shed): an empty stone husk on the rim, off the roads, its circle
-## shed_out straight below it (as seen on screen), both on the rock away from the lava (the
+## Линька (NelvarCraterData.Shed): an empty stone husk on the rim (off the roads) or on a broad
+## floe, its circle shed_out straight below it (as seen on screen), both away from the lava (the
 ## splashes reach no further than SHED_LAVA), the summit's edge, the geysers and the fumarole
 ## fields; away from the start and from where the Fire Giant lies (shed_start_distance,
-## shed_lair_distance; 3/4 and then half of them when nothing fits). Never on a cape nor a
-## floe: the rim is one ring the ring road runs round, so the place is reached on foot. Runs
-## after the things: those on the husk and between it and the circle's far rim are cleared.
-## None fits (rarely): no Линька.
+## shed_lair_distance; 3/4 and then half of them when nothing fits). On about half the maps
+## the floes are tried first, on the rest the rim. Never on a cape: the rim is one ring the
+## ring road runs round and every floe is a step from it or from another, so the place is
+## reached on foot. Runs after the things: those on the husk and between it and the circle's
+## far rim are cleared. None fits (rarely): no Линька.
 func _shed(rng: RandomNumberGenerator) -> void:
-	var radius := _config.shed_radius
+	var floes := _broad_floes(rng)
+	var first := rng.randf() < 0.5
 	for share: float in [1.0, 0.75, 0.5]:
-		for attempt in 240:
-			var husk := _rim_point(rng.randf() * TAU, rng.randf_range(0.25, 0.75))
-			var spot := husk + Vector2.DOWN * _config.shed_out
-			if spot.distance_to(_data.spawn_position) < _config.shed_start_distance * share:
+		for on_floes: bool in [first, not first]:
+			if on_floes and floes.is_empty():
 				continue
-			var lair := _data.giant_lair
-			if lair != null and (spot.distance_to(lair.rest) < _config.shed_lair_distance * share
-					or lair.covers(spot, radius) or lair.covers(husk, SHED_HUSK)):
-				continue
-			if not _shed_room(spot, radius) or not _shed_room(husk, SHED_HUSK):
-				continue
-			var shed := NelvarCraterData.Shed.new()
-			shed.husk = husk
-			shed.spot = spot
-			shed.radius = radius
-			shed.appearance_seed = rng.randi()
-			_data.shed = shed
-			_clear_shed(shed)
-			return
+			for attempt in 240 if not on_floes else 120:
+				var floe: NelvarCraterData.Isle = floes[attempt % floes.size()] if on_floes else null
+				var husk := _floe_point(rng, floe, SHED_HUSK + SHED_LAVA, 1) if on_floes \
+					else _rim_point(rng.randf() * TAU, rng.randf_range(0.25, 0.75))
+				if husk.is_finite() and _try_shed(rng, husk, floe, share):
+					return
+
+
+## Линька with its husk at `husk` (on `floe`, or on the rim when null), if it fits.
+func _try_shed(rng: RandomNumberGenerator, husk: Vector2, floe: NelvarCraterData.Isle, share: float) -> bool:
+	var radius := _config.shed_radius
+	var spot := husk + Vector2.DOWN * _config.shed_out
+	if spot.distance_to(_data.spawn_position) < _config.shed_start_distance * share:
+		return false
+	var lair := _data.giant_lair
+	if lair != null and (spot.distance_to(lair.rest) < _config.shed_lair_distance * share
+			or lair.covers(spot, radius) or lair.covers(husk, SHED_HUSK)):
+		return false
+	if floe != null:
+		if _floe_inset(floe, spot) < radius + SHED_LAVA or _floe_inset(floe, husk) < SHED_HUSK + SHED_LAVA:
+			return false
+	elif not _shed_room(spot, radius) or not _shed_room(husk, SHED_HUSK):
+		return false
+	var shed := NelvarCraterData.Shed.new()
+	shed.husk = husk
+	shed.spot = spot
+	shed.floe = floe
+	shed.radius = radius
+	shed.appearance_seed = rng.randi()
+	_data.shed = shed
+	_clear_shed(shed)
+	return true
 
 
 func _shed_room(point: Vector2, radius: float) -> bool:
@@ -414,17 +435,25 @@ func _clear_shed(shed: NelvarCraterData.Shed) -> void:
 # --- Следы версий ---------------------------------------------------------------------
 
 ## Следы версий (NelvarCraterData.Mark): four, one a version, out on the capes (as far toward
-## the tip as the circle fits on the rock; not the Fire Giant's cape) and on the terraces
-## (not the start's); spots round the rim fill in only when these leave no room. Away from
-## the start, from each other and from where the giant lies (mark_start_distance,
-## mark_apart; 3/4 and then half of them when four do not fit), on the rock away from the
-## edge, the geysers, the fumarole fields and Линька; never on a floe. The rim is one ring
-## the ring road runs round, so every place is reached on foot. Runs last: the things on a
+## the tip as the circle fits on the rock; not the Fire Giant's cape), on the terraces (not the
+## start's) and on as many broad floes (one spot each, well in from its edge); spots round the
+## rim and on the other broad floes fill in only when these leave no room. Away from the start,
+## from each other and from where the giant lies (mark_start_distance, mark_apart; 3/4 and then
+## half of them when four do not fit), away from the lava, the summit's edge, the geysers, the
+## fumarole fields and Линька. The rim is one ring the ring road runs round and every floe is a
+## step from it or from another, so every place is reached on foot. Runs last: the things on a
 ## circle and the trees whose crowns would hide it are cleared.
 func _marks(rng: RandomNumberGenerator) -> void:
 	var radius := _config.mark_radius
 	var lair := _data.giant_lair
 	var preferred: Array[Vector2] = []
+	var on_floes: Array[Vector2] = []
+	var floe_of := {}
+	for floe in _broad_floes(rng):
+		var spot := _floe_point(rng, floe, radius + MARK_FLOE_LAVA)
+		if spot.is_finite() and _mark_clear(spot, radius):
+			on_floes.append(spot)
+			floe_of[spot] = floe
 	for i in _data.capes.size():
 		if lair != null and lair.cape == i:
 			continue
@@ -446,6 +475,10 @@ func _marks(rng: RandomNumberGenerator) -> void:
 		var spot := _rim_point(TAU * (i + rng.randf_range(-0.3, 0.3)) / MARK_RIM_SPOTS, rng.randf_range(0.3, 0.7))
 		if _mark_room(spot, radius):
 			spare.append(spot)
+	# As many floes among the preferred as there are capes and terraces (two at least).
+	var floe_share := mini(on_floes.size(), maxi(2, preferred.size()))
+	preferred.append_array(on_floes.slice(0, floe_share))
+	spare.append_array(on_floes.slice(floe_share))
 	var away: Array[Vector2] = []
 	if lair != null:
 		away.append(lair.rest)
@@ -456,6 +489,7 @@ func _marks(rng: RandomNumberGenerator) -> void:
 		var mark := NelvarCraterData.Mark.new()
 		mark.version = versions[i]
 		mark.spot = picked[i]
+		mark.floe = floe_of.get(picked[i])
 		mark.radius = radius
 		mark.appearance_seed = rng.randi()
 		_data.marks.append(mark)
@@ -465,6 +499,11 @@ func _marks(rng: RandomNumberGenerator) -> void:
 func _mark_room(spot: Vector2, radius: float) -> bool:
 	if _data.rim_depth(spot) < radius + 40.0 or _data.lava_depth(spot) > -(radius + MARK_LAVA):
 		return false
+	return _mark_clear(spot, radius)
+
+
+## Off the giant's lair, Линька, the geysers and the fumarole fields.
+func _mark_clear(spot: Vector2, radius: float) -> bool:
 	var lair := _data.giant_lair
 	if lair != null and lair.covers(spot, radius):
 		return false
@@ -507,18 +546,32 @@ const NEST_SNAG_HEIGHT := 170.0
 const NEST_SHORE_SPOTS := 96
 const NEST_RELEASE := 34.0
 const NEST_SWIM := 40.0
+## On a floe the snag keeps this far from its edge; directions round a floe tried for a clutch
+## by it.
+const NEST_FLOE_LAVA := 60.0
+const NEST_FLOE_SPOTS := 24
 
 
 ## Гнёзда (NelvarCraterData.Nest): one or two, each of another kind (NelvarNestPlaces: away
 ## from the start, where the Fire Giant lies, the marks, Линька and each other). The
-## Pterodactyls' snag on the rock out on the capes and the terraces first, else round the
-## rim, off the roads; the Fire Sharks' clutch in the lava right by the shore, open lava
-## behind it for the sharks and firm rock before it to stand on, clear of the floes, the
-## boils, the vent and the geysers. The rim is one ring, so every place is reached on foot.
+## Pterodactyls' snag on the rock (the capes and the terraces first, then round the rim, off the
+## roads) or on a broad floe, in turn; the Fire Sharks' clutch in
+## the lava right by the rim's shore or by a broad floe's edge (in turn), open lava behind it
+## for the sharks and firm ground before it to stand on, clear of the other floes, the boils,
+## the vent and the geysers. The rim is one ring and every floe is a step from it or from
+## another, so every place is reached on foot. A nest on a floe or by one floats with it.
 ## Runs last: the things round them and the trees whose crowns would hide the snag are
 ## cleared.
 func _nests(rng: RandomNumberGenerator) -> void:
 	var snags: Array[Vector2] = []
+	var floe_of := {}
+	var floes := _broad_floes(rng)
+	var on_floes: Array[Vector2] = []
+	for floe in floes:
+		var spot := _floe_point(rng, floe, _config.snag_nest_radius + NEST_FLOE_LAVA)
+		if spot.is_finite() and _nest_clear(spot, _config.snag_nest_radius):
+			on_floes.append(spot)
+			floe_of[spot] = floe
 	var lair := _data.giant_lair
 	var capes: Array[Vector2] = []
 	for i in _data.capes.size():
@@ -533,9 +586,9 @@ func _nests(rng: RandomNumberGenerator) -> void:
 	for i in MARK_RIM_SPOTS:
 		rim.append(_rim_point(TAU * (i + rng.randf_range(-0.3, 0.3)) / MARK_RIM_SPOTS, rng.randf_range(0.3, 0.7)))
 	NelvarVersionMarkPlaces.shuffle(rim, rng)
-	for spot: Vector2 in capes + rim:
-		if _snag_nest_room(spot, _config.snag_nest_radius):
-			snags.append(spot)
+	var open_capes := capes.filter(func(spot: Vector2) -> bool: return _snag_nest_room(spot, _config.snag_nest_radius))
+	var open_rim := rim.filter(func(spot: Vector2) -> bool: return _snag_nest_room(spot, _config.snag_nest_radius))
+	snags.assign(_interleave(open_capes + open_rim, on_floes, rng))
 	var clutches: Array[Vector2] = []
 	var shores: Array[Vector2] = []
 	var turn := rng.randf() * TAU
@@ -552,6 +605,21 @@ func _nests(rng: RandomNumberGenerator) -> void:
 				clutches.append(spot)
 				shores.append(_stand_by(spot, out, radius))
 				break
+	var by_floes := _floe_clutches(rng, floes)
+	var mixed := _interleave(range(clutches.size()), range(clutches.size(), clutches.size() + by_floes.size()), rng)
+	var all_clutches: Array[Vector2] = []
+	var all_shores: Array[Vector2] = []
+	for i: int in mixed:
+		if i < clutches.size():
+			all_clutches.append(clutches[i])
+			all_shores.append(shores[i])
+		else:
+			var by: Array = by_floes[i - clutches.size()]
+			all_clutches.append(by[0])
+			all_shores.append(by[1])
+			floe_of[by[0]] = by[2]
+	clutches = all_clutches
+	shores = all_shores
 	var lairs: Array[Vector2] = []
 	if lair != null:
 		lairs.append(lair.rest)
@@ -565,6 +633,7 @@ func _nests(rng: RandomNumberGenerator) -> void:
 		nest.kind = picked[0] as NelvarCraterData.Nest.Kind
 		var of_snag := nest.kind == NelvarCraterData.Nest.Kind.PTERODACTYL
 		nest.spot = snags[picked[1]] if of_snag else clutches[picked[1]]
+		nest.floe = floe_of.get(nest.spot)
 		if not of_snag:
 			nest.shore = shores[picked[1]]
 		nest.radius = _config.snag_nest_radius if of_snag else _config.clutch_radius
@@ -600,6 +669,73 @@ func _clutch_room(spot: Vector2, out: Vector2, radius: float) -> bool:
 		if spot.distance_to(Vector2(boil.x, boil.y)) < boil.z + radius + 40.0:
 			return false
 	return _nest_clear(spot, radius)
+
+
+## Clutches by the broad floes' edges: [the clutch, where one stands on the floe before it,
+## the floe] each, one a floe at most. The clutch floats with its floe, so the lava under it
+## and behind it is judged from that floe as it is, and from everything else however the swell
+## moves them.
+func _floe_clutches(rng: RandomNumberGenerator, floes: Array[NelvarCraterData.Isle]) -> Array:
+	var found := []
+	var radius := _config.clutch_radius
+	for floe in floes:
+		var turn := rng.randf() * TAU
+		for k in NEST_FLOE_SPOTS:
+			var angle := turn + TAU * k / NEST_FLOE_SPOTS
+			# `out` points from the clutch to the floe (to the ground one stands on), as on the rim.
+			var out := -Vector2.from_angle(angle)
+			var edge := floe.center - out * floe.radius_at(angle)
+			var placed := false
+			for step in 8:
+				var spot := edge - out * (radius * 0.6 + step * 8.0)
+				if not _floe_clutch_room(floe, spot, out, radius):
+					continue
+				var stand := _floe_stand_by(floe, spot, out, radius)
+				if stand.is_finite():
+					found.append([spot, stand, floe])
+					placed = true
+					break
+			if placed:
+				break
+	return found
+
+
+## Lava under a clutch by `floe` (not too deep in it), open lava behind it for the sharks, clear
+## of the rim, the other floes, the boils, the vent and the geysers however the swell moves them.
+func _floe_clutch_room(floe: NelvarCraterData.Isle, spot: Vector2, out: Vector2, radius: float) -> bool:
+	var depth := -floe.signed_distance(spot - floe.center)
+	if depth < radius * 0.5 or depth > radius + 16.0:
+		return false
+	if spot.distance_to(_data.vent) < _data.vent_radius + 300.0:
+		return false
+	var release := spot - out * (radius + NEST_RELEASE)
+	var reach := floe.drift_reach()
+	if -floe.signed_distance(release - floe.center) < NEST_SWIM:
+		return false
+	if _data.lava_depth(spot) < radius + 40.0 + reach or _data.lava_depth(release) < NEST_SWIM + reach:
+		return false
+	for other in _data.floes:
+		if other == floe:
+			continue
+		var sway := other.drift_reach() + reach
+		if spot.distance_to(other.center) > other.outer + radius + 40.0 + sway + NEST_RELEASE + NEST_SWIM:
+			continue
+		if -other.signed_distance(spot - other.center) < radius + 40.0 + sway \
+				or -other.signed_distance(release - other.center) < NEST_SWIM + sway:
+			return false
+	for boil in _data.boils:
+		if spot.distance_to(Vector2(boil.x, boil.y)) < boil.z + radius + 40.0 + reach:
+			return false
+	return _nest_clear(spot, radius)
+
+
+## Where one stands on `floe` before a clutch by it: INF when it has no firm ground within reach.
+func _floe_stand_by(floe: NelvarCraterData.Isle, spot: Vector2, out: Vector2, radius: float) -> Vector2:
+	for step in 6:
+		var stand := spot + out * (radius + 20.0 + step * 8.0)
+		if _floe_inset(floe, stand) > 16.0:
+			return stand
+	return Vector2.INF
 
 
 ## Where one stands on the rock before the clutch (out from it toward the rim): INF when

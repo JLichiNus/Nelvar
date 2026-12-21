@@ -177,8 +177,9 @@ func _check_islands(count: int) -> void:
 	_check(wrong.is_empty(), "Линька misplaced on the islands, seeds %s" % ", ".join(wrong))
 
 
-## The volcano puts Линька on the rim: far from the start and the giant, on rock well away
-## from the lava and the edge, out of the lair, nothing solid in its circle nor on the husk.
+## The volcano puts Линька on the rim or on a broad floe: far from the start and the giant, on
+## rock (or the floe) well away from the lava and the edge, out of the lair, nothing solid in its
+## circle nor on the husk.
 func _check_crater(count: int) -> void:
 	var config := NelvarCraterConfig.new()
 	config.shed_chance = 1.0
@@ -194,8 +195,10 @@ func _check_crater(count: int) -> void:
 		var lair := data.giant_lair
 		var near := shed.spot.distance_to(data.spawn_position) < config.shed_start_distance * 0.5 \
 			or lair != null and (shed.spot.distance_to(lair.rest) < config.shed_lair_distance * 0.5 or lair.covers(shed.spot, shed.radius))
-		if near or not data.is_open_ground(shed.spot, shed.radius) or not data.is_open_ground(shed.husk, 20.0) \
-				or data.lava_depth(shed.spot) > -(shed.radius + 100.0) or data.hits_solid(shed.spot, shed.radius) \
+		var floe := shed.floe
+		var ground := data.is_open_ground(shed.spot, shed.radius) and data.is_open_ground(shed.husk, 20.0) if floe == null \
+			else floe.broad and not floe.sinks() and data.land_at(shed.husk, floe) >= 20.0
+		if near or not ground or data.land_at(shed.spot, floe) < shed.radius + 100.0 or data.hits_solid(shed.spot, shed.radius) \
 				or data.hits_solid(shed.husk, 20.0) or data.geyser_at(shed.spot, shed.radius) != null:
 			wrong.append("%d" % data.world_seed)
 	_check(placed == count, "The volcano has no Линька on %d of %d seeds" % [count - placed, count])

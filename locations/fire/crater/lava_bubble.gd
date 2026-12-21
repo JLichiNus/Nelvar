@@ -1,7 +1,9 @@
 class_name NelvarLavaBubble
 extends Node2D
 ## A lava bubble of the volcano (NelvarCraterData.Bubble, GDD §3.9): a hump of cooled crust on
-## the rim's shore right by the lava, hollow under its roof. One of the map's bubbles hides
+## the rim's shore or at a broad floe's edge right by the lava, hollow under its roof. On a floe
+## the map moves it with the floe (its spec's points are where they are while the floe rests:
+## shift() is how far it has gone). One of the map's bubbles hides
 ## Тайник, the rest are empty; they look alike but for three signs: ash lies grey on an empty
 ## one and melts on the real one (thin steam rises off it); the light in its cracks is a
 ## steady red on an empty one and golden, flickering, on the real one; ember grass comes up
@@ -186,6 +188,18 @@ func release() -> void:
 	held = false
 
 
+# --- Where it is -----------------------------------------------------------------------
+
+## How far it stands from its spec's place: the swell's sway of its floe (zero on the rim).
+func shift() -> Vector2:
+	return (global_position if is_inside_tree() else position) - spec.center
+
+
+## The lava a Fire Shark comes up in by the shore seam, where it is now.
+func shore_lava() -> Vector2:
+	return spec.shore_lava + shift()
+
+
 # --- What opens it ---------------------------------------------------------------------
 
 ## Where a Fire Shark's lunge from `from` to `to` slams into the shore seam (the nearest point
@@ -193,7 +207,7 @@ func release() -> void:
 func ram_point(from: Vector2, to: Vector2) -> Vector2:
 	if held or state != State.SEALED or burnt[SHORE]:
 		return Vector2.INF
-	var seam := spec.seams[SHORE]
+	var seam := spec.seams[SHORE] + shift()
 	var near := Geometry2D.get_closest_point_to_segment(seam, from, to)
 	return near if near.distance_to(seam) <= SEAM_HIT else Vector2.INF
 
@@ -209,7 +223,7 @@ func catch_magma(at: Vector2, _radius: float) -> bool:
 	if held or state != State.SEALED:
 		return false
 	for i in range(1, spec.seams.size()):
-		if not burnt[i] and at.distance_to(spec.seams[i]) <= SEAM_CATCH:
+		if not burnt[i] and at.distance_to(spec.seams[i] + shift()) <= SEAM_CATCH:
 			burn(i)
 			return true
 	return false
@@ -221,7 +235,7 @@ func burn(index: int) -> void:
 	if burnt[index] or state != State.SEALED:
 		return
 	burnt[index] = true
-	var at := spec.seams[index]
+	var at := spec.seams[index] + shift()
 	if is_inside_tree():
 		NelvarOneShotSound.play(get_parent(), BURN_SOUND, at, -2.0, randf_range(0.9, 1.05), 0.0)
 		NelvarPixelBurst.spawn(get_parent(), at + Vector2.UP * 10.0, SPARK, 8, Vector2(50.0, 130.0), 0.6, 60.0, 220.0)
@@ -320,17 +334,18 @@ func _collapse() -> void:
 	_shape_collision()
 	_baked = -1
 	_bake()
+	var center := global_position
 	if is_inside_tree():
-		NelvarOneShotSound.play(get_parent(), COLLAPSE, spec.center, 0.0, 0.8, 0.0)
+		NelvarOneShotSound.play(get_parent(), COLLAPSE, center, 0.0, 0.8, 0.0)
 		var reach := spec.smallest()
 		for i in 14:
-			var at := spec.center + Vector2.from_angle(TAU * i / 14.0) * reach * randf_range(0.3, 0.95)
+			var at := center + Vector2.from_angle(TAU * i / 14.0) * reach * randf_range(0.3, 0.95)
 			NelvarPixelBurst.spawn(get_parent(), at + Vector2.UP * 8.0, DUST, 5, Vector2(30.0, 90.0), 0.9, 80.0, 120.0)
 	if smoke != null:
 		for i in 8:
-			smoke.puff(spec.center + Vector2.from_angle(TAU * i / 8.0) * spec.smallest() * 0.6, 3)
+			smoke.puff(center + Vector2.from_angle(TAU * i / 8.0) * spec.smallest() * 0.6, 3)
 	if embers != null:
-		embers.burst(spec.center, 30 if spec.real else 16, 1.6)
+		embers.burst(center, 30 if spec.real else 16, 1.6)
 	if not spec.real:
 		_fountain()
 	opened.emit()
@@ -339,18 +354,19 @@ func _collapse() -> void:
 
 ## An empty bubble bursts: a fountain of lava, blots of fresh lava round it and in it.
 func _fountain() -> void:
+	var center := global_position
 	if is_inside_tree():
-		NelvarOneShotSound.play(get_parent(), FOUNTAIN_SOUND, spec.center, 2.0, 0.7, 0.0)
-		NelvarPixelBurst.spawn(get_parent(), spec.center + Vector2.UP * 20.0, RED_CORE, 24, Vector2(120.0, 280.0), 1.1, 50.0, 360.0)
+		NelvarOneShotSound.play(get_parent(), FOUNTAIN_SOUND, center, 2.0, 0.7, 0.0)
+		NelvarPixelBurst.spawn(get_parent(), center + Vector2.UP * 20.0, RED_CORE, 24, Vector2(120.0, 280.0), 1.1, 50.0, 360.0)
 	if embers != null:
-		embers.flame(spec.center, 10, spec.smallest() * 0.5)
+		embers.flame(center, 10, spec.smallest() * 0.5)
 	if splashes == null:
 		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = spec.appearance_seed + 7
 	for i in FOUNTAIN_BLOTS:
 		var angle := TAU * (i + rng.randf_range(-0.3, 0.3)) / FOUNTAIN_BLOTS
-		var at := spec.center + Vector2.from_angle(angle) * spec.radius_at(angle) * rng.randf_range(0.2, 1.15)
+		var at := center + Vector2.from_angle(angle) * spec.radius_at(angle) * rng.randf_range(0.2, 1.15)
 		splashes.add_blot(at, rng.randf_range(34.0, 46.0), FOUNTAIN_WARN + rng.randf() * 0.25, self,
 			FOUNTAIN_DAMAGE, FOUNTAIN_GROUP, FOUNTAIN_BLOTS + 1)
 
@@ -406,7 +422,7 @@ func _physics_process(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	var player := get_tree().get_first_node_in_group(&"player") as Node2D
-	var distance := player.global_position.distance_to(spec.center) if player != null else 0.0
+	var distance := player.global_position.distance_to(global_position) if player != null else 0.0
 	if _baked < 0 and distance < BAKE_NEAR:
 		_bake()
 	if distance > NEAR:
@@ -418,7 +434,7 @@ func _process(delta: float) -> void:
 	if state == State.HUMMING:
 		_sprite.position = _origin + Vector2(1.0 if int(_time * 30.0) % 2 == 0 else -1.0, 0.0)
 		if randf() < delta * 12.0 and embers != null:
-			embers.burst(spec.center + Vector2.from_angle(randf() * TAU) * spec.smallest() * 0.5, 1, 0.8)
+			embers.burst(global_position + Vector2.from_angle(randf() * TAU) * spec.smallest() * 0.5, 1, 0.8)
 	else:
 		_sprite.position = _origin
 	if state != State.OPEN:
@@ -433,7 +449,7 @@ func _puffs(delta: float) -> void:
 		if _steam <= 0.0:
 			_steam = randf_range(0.25, 0.5)
 			var local := Vector2.from_angle(randf() * TAU) * spec.smallest() * randf_range(0.0, 0.7)
-			NelvarPixelBurst.spawn(get_parent(), spec.center + local - Vector2(0.0, _z(local)), STEAM, 2,
+			NelvarPixelBurst.spawn(get_parent(), global_position + local - Vector2(0.0, _z(local)), STEAM, 2,
 				Vector2(10.0, 30.0), 1.1, 20.0, -40.0)
 	_spark -= delta
 	if _spark <= 0.0:
@@ -443,7 +459,7 @@ func _puffs(delta: float) -> void:
 			if not burnt[i]:
 				open.append(i)
 		if not open.is_empty():
-			var seam := spec.seams[open[randi() % open.size()]]
+			var seam := spec.seams[open[randi() % open.size()]] + shift()
 			NelvarPixelBurst.spawn(get_parent(), seam + Vector2.UP * 6.0, SPARK, 1, Vector2(40.0, 90.0), 0.5, 30.0, 200.0)
 
 
@@ -454,10 +470,10 @@ func take_damage(_amount: float, from: Vector2 = Vector2.INF) -> void:
 	if _gap > 0.0:
 		return
 	_gap = CLANG_GAP
-	var at := spec.center
-	if from.is_finite() and from.distance_to(spec.center) > 1.0:
-		var angle := (from - spec.center).angle()
-		at = spec.center + Vector2.from_angle(angle) * spec.radius_at(angle)
+	var at := global_position
+	if from.is_finite() and from.distance_to(at) > 1.0:
+		var angle := (from - at).angle()
+		at += Vector2.from_angle(angle) * spec.radius_at(angle)
 	if not is_inside_tree():
 		return
 	NelvarPixelBurst.spawn(get_parent(), at + Vector2.UP * 12.0, SPARK, 5, Vector2(50.0, 120.0), 0.4, 70.0, 260.0)
@@ -644,7 +660,7 @@ func _bake_foot(image: Image) -> void:
 	for i in 160:
 		var angle := TAU * i / 160.0
 		var local := Vector2.from_angle(angle) * (spec.radius_at(angle) - 1.0)
-		if -crater.lava_depth(spec.center + local) > 10.0:
+		if crater.land_at(spec.center + local, spec.floe) > 10.0:
 			continue
 		if state == State.OPEN and absf(angle_difference(angle, breach)) < BREACH:
 			continue

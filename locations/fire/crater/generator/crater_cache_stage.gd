@@ -1,8 +1,9 @@
 class_name NelvarCraterCacheStage
 extends NelvarCraterThingStage
 ## The volcano's generator, Тайник (GDD §3.9; NelvarCraterData.Bubble, Cache): on about one
-## map in ten lava bubbles on the rim's shore — humps of cooled crust right by the lava, all
-## alike at a glance. One hides Тайник (the living tree with the fruit under it, two Линьки
+## map in ten lava bubbles on the rim's shore and at the broad floes' edges (one a floe at most;
+## such a bubble floats with its floe) — humps of cooled crust right by the lava, all alike at a
+## glance. One hides Тайник (the living tree with the fruit under it, two Линьки
 ## grown into its wall), the rest are empty. Runs last: nothing else is laid where they lie,
 ## and the few things in their way are cleared.
 ##
@@ -17,16 +18,19 @@ extends NelvarCraterThingStage
 ## its cracks, ember grass at its foot), each empty one lacks one or two, and every sign is
 ## on some empty one: no one sign tells the real one.
 
-## Directions round the lake tried for a bubble; points round its outline its room is judged
-## at; radii in its outline.
+## Directions round the lake tried for a bubble, and round a broad floe; points round its
+## outline its room is judged at; radii in its outline.
 const BUBBLE_DIRECTIONS := 144
+const FLOE_DIRECTIONS := 16
 const ROOM_POINTS := 48
 const RADII := 24
 ## Its foot on the lava side this far from the shore (negative: over the lava; it touches
-## it), never further over than SHORE_OVER; the rim past its foot on the far side no
-## narrower than this (the way round it stays open).
+## it), never further over than SHORE_OVER (on a floe FLOE_OVER: the next floe sways up to its
+## edge); the rim past its foot on the far side no narrower than this (the way round it stays
+## open).
 const SHORE_GAP := Vector2(-6.0, 6.0)
 const SHORE_OVER := 14.0
+const FLOE_OVER := 2.0
 const OUTER_ROOM := 70.0
 ## The shore seam's foot this far from the lava (rock to stand on before it, the lava in a
 ## bite's reach); a far seam no nearer than this (past a bite's reach, NelvarShark.bite_reach);
@@ -116,10 +120,11 @@ func _cache(roll: RandomNumberGenerator, rng: RandomNumberGenerator) -> void:
 
 # --- Where bubbles fit -----------------------------------------------------------------
 
-## Every place round the lake's shore a bubble fits with its seams, in a shuffled order,
-## none two nearer than bubble_apart is not asked here (the caller picks).
+## Every place round the lake's shore and at the broad floes' edges (one a floe) a bubble
+## fits with its seams, the shore's and the floes' in turn, each in a shuffled order; none two
+## nearer than bubble_apart is not asked here (the caller picks).
 func _bubble_spots(rng: RandomNumberGenerator) -> Array[NelvarCraterData.Bubble]:
-	var found: Array[NelvarCraterData.Bubble] = []
+	var on_rim: Array[NelvarCraterData.Bubble] = []
 	var start := rng.randf() * TAU
 	for k in BUBBLE_DIRECTIONS:
 		var angle := start + TAU * k / BUBBLE_DIRECTIONS
@@ -128,8 +133,23 @@ func _bubble_spots(rng: RandomNumberGenerator) -> Array[NelvarCraterData.Bubble]
 		bubble.center = _data.vent + out * (_data.lake.radius_at(angle) + bubble.radius_at(angle + PI)
 			+ rng.randf_range(SHORE_GAP.x, SHORE_GAP.y))
 		if _bubble_room(bubble) and _seams(rng, bubble):
-			found.append(bubble)
-	NelvarVersionMarkPlaces.shuffle(found, rng)
+			on_rim.append(bubble)
+	NelvarVersionMarkPlaces.shuffle(on_rim, rng)
+	var on_floes: Array[NelvarCraterData.Bubble] = []
+	for floe in _broad_floes(rng):
+		var turn := rng.randf() * TAU
+		for k in FLOE_DIRECTIONS:
+			# Its foot at the floe's edge on the lava side, the rest of it on the floe.
+			var angle := turn + TAU * k / FLOE_DIRECTIONS
+			var bubble := _bubble_shape(rng)
+			bubble.floe = floe
+			bubble.center = floe.center + Vector2.from_angle(angle) * (floe.radius_at(angle) - bubble.radius_at(angle)
+				- rng.randf_range(SHORE_GAP.x, SHORE_GAP.y))
+			if _bubble_room(bubble) and _seams(rng, bubble):
+				on_floes.append(bubble)
+				break
+	var found: Array[NelvarCraterData.Bubble] = []
+	found.assign(_interleave(on_rim, on_floes, rng))
 	return found
 
 
@@ -150,18 +170,19 @@ func _bubble_shape(rng: RandomNumberGenerator) -> NelvarCraterData.Bubble:
 	return bubble
 
 
-## On the rim by the lava: its foot on rock all round, touching the shore on one side, the rim
-## wide enough past it; off the geysers, the fumarole fields, the Fire Giant's lair, Линька,
-## the marks, the nests and the start's own ground.
+## By the lava on the rim or on its floe: its foot on the ground all round, touching the lava
+## on one side, the rim wide enough past it; off the geysers, the fumarole fields, the Fire
+## Giant's lair, Линька, the marks, the nests and the start's own ground.
 func _bubble_room(bubble: NelvarCraterData.Bubble) -> bool:
 	var center := bubble.center
 	var reach := bubble.largest()
 	if center.distance_to(_data.spawn_position) < reach + 400.0:
 		return false
 	var touches := false
+	var over := FLOE_OVER if bubble.floe != null else SHORE_OVER
 	for point in bubble.outline(ROOM_POINTS):
-		var land := -_data.lava_depth(point)
-		if land < -SHORE_OVER or _data.rim_depth(point) < OUTER_ROOM:
+		var land := _data.land_at(point, bubble.floe)
+		if land < -over or bubble.floe == null and _data.rim_depth(point) < OUTER_ROOM:
 			return false
 		if land <= SHORE_GAP.y + 6.0:
 			touches = true
@@ -221,7 +242,7 @@ func _seams(rng: RandomNumberGenerator, bubble: NelvarCraterData.Bubble) -> bool
 		var out := Vector2.from_angle(angle)
 		var foot := bubble.center + out * bubble.radius_at(angle)
 		var seam := bubble.center + out * (bubble.radius_at(angle) - SEAM_IN)
-		var land := -_data.lava_depth(foot)
+		var land := _data.land_at(foot, bubble.floe)
 		if shore < 0.0 and land >= SHORE_SEAM_LAVA.x and land <= SHORE_SEAM_LAVA.y:
 			var way := _shore_way(rng, bubble, foot)
 			if not way.is_empty():
@@ -231,7 +252,7 @@ func _seams(rng: RandomNumberGenerator, bubble: NelvarCraterData.Bubble) -> bool
 				stands[0] = way[1]
 		elif land >= FAR_SEAM_LAVA and far.size() < 2:
 			var stand := bubble.center + out * (bubble.radius_at(angle) + STAND_OUT)
-			if not _far_stand(stand):
+			if not _far_stand(stand, bubble.floe):
 				continue
 			var apart := true
 			for other in far:
@@ -257,7 +278,8 @@ func _seams(rng: RandomNumberGenerator, bubble: NelvarCraterData.Bubble) -> bool
 ## seam and slams into the crust there instead of biting (NelvarLavaBubble.ram_point()).
 func _shore_way(rng: RandomNumberGenerator, bubble: NelvarCraterData.Bubble, foot: Vector2) -> Array:
 	var stand := foot + bubble.center.direction_to(foot) * STAND_OUT
-	if not _data.is_open_ground(stand, 16.0) or _data.geyser_at(stand, 40.0) != null \
+	var ground := _floe_inset(bubble.floe, stand) >= 16.0 if bubble.floe != null else _data.is_open_ground(stand, 16.0)
+	if not ground or _data.geyser_at(stand, 40.0) != null \
 			or bubble.signed_distance(stand) > -(NelvarPlayer.BODY_RADIUS + 4.0):
 		return []
 	var turn := rng.randf() * TAU
@@ -270,11 +292,13 @@ func _shore_way(rng: RandomNumberGenerator, bubble: NelvarCraterData.Bubble, foo
 	return []
 
 
-## A place to stand on a far seam: rock, out of a bite's reach, deep lava in a spit's.
-func _far_stand(stand: Vector2) -> bool:
-	if not _data.is_open_ground(stand, 16.0) or _data.rim_depth(stand) < 40.0 or _data.geyser_at(stand, 60.0) != null:
-		return false
-	if -_data.lava_depth(stand) < FAR_SEAM_LAVA:
+## A place to stand on a far seam: rock (or `floe`), out of a bite's reach, deep lava in a spit's.
+func _far_stand(stand: Vector2, floe: NelvarCraterData.Isle = null) -> bool:
+	if floe != null:
+		if _floe_inset(floe, stand) < FAR_SEAM_LAVA:
+			return false
+	elif not _data.is_open_ground(stand, 16.0) or _data.rim_depth(stand) < 40.0 or _data.geyser_at(stand, 60.0) != null \
+			or -_data.lava_depth(stand) < FAR_SEAM_LAVA:
 		return false
 	for distance in [SPIT_LAVA.x, (SPIT_LAVA.x + SPIT_LAVA.y) * 0.5, SPIT_LAVA.y]:
 		for k in 32:
@@ -399,7 +423,10 @@ func _sprouts(rng: RandomNumberGenerator, bubble: NelvarCraterData.Bubble) -> vo
 		var out := Vector2.from_angle(angle)
 		var radius := rng.randf_range(9.0, 13.0)
 		var at := bubble.center + out * (bubble.radius_at(angle) + rng.randf_range(2.0, 14.0) + radius * 0.5)
-		if -_data.lava_depth(at) < 50.0 or not _data.is_open_ground(at, radius):
+		if bubble.floe != null:
+			if _data.land_at(at, bubble.floe) < 50.0:
+				continue
+		elif -_data.lava_depth(at) < 50.0 or not _data.is_open_ground(at, radius):
 			continue
 		var fits := true
 		for seam in bubble.seams:

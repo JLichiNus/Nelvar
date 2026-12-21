@@ -4,7 +4,8 @@ extends "res://tests/support/nelvar_test.gd"
 ## kind beside it; broken, it counts as five kills for the level and the adaptation, none
 ## for the Rejection. Every map puts one or two (the cave one), each of another kind, far from the start
 ## and the lair, on open ground reached on foot (the ants' hill off the trails, the sharks'
-## clutch in the lava by a shore, the Snowballs' drift under a hole in the roof); every look
+## clutch in the lava by a shore or a broad floe's edge, the Snowballs' drift under a hole in
+## the roof); every look
 ## draws, wounds and breaks. The player coming near finds a few of its kind round it,
 ## waiting blind, out of the crowd, until the player is close: then all wake.
 ## Run: godot --headless --path . --script tests/test_nest.gd -- --seeds=3
@@ -312,13 +313,18 @@ func _check_crater(count: int) -> void:
 			continue
 		var why := _spread(data.nests, data.spawn_position, data.giant_lair.rest if data.giant_lair != null else Vector2.INF)
 		for nest in data.nests:
+			var floe := nest.floe
+			if floe != null and (not floe.broad or floe.sinks()):
+				why = "on a floe that is not broad or sinks"
 			if nest.kind == NelvarCraterData.Nest.Kind.PTERODACTYL:
-				if not data.is_open_ground(nest.spot, nest.radius) or data.hits_solid(nest.spot, nest.radius):
-					why = "the snag not on open rock"
+				var ground := data.is_open_ground(nest.spot, nest.radius) if floe == null else data.land_at(nest.spot, floe) >= nest.radius
+				if not ground or data.hits_solid(nest.spot, nest.radius):
+					why = "the snag not on open rock or a floe"
 				continue
-			# The clutch: in the lava, firm rock before it, open lava behind it for the sharks.
+			# The clutch: in the lava, firm ground before it, open lava behind it for the sharks.
 			var out := nest.spot.direction_to(nest.shore) if nest.shore.is_finite() else Vector2.ZERO
-			if data.lava_depth(nest.spot) <= 0.0 or out == Vector2.ZERO or not data.is_open_ground(nest.shore, 16.0) \
+			var shore := data.is_open_ground(nest.shore, 16.0) if floe == null else data.land_at(nest.shore, floe) >= 16.0
+			if data.land_at(nest.spot, floe) >= 0.0 or data.lava_depth(nest.spot) <= 0.0 or out == Vector2.ZERO or not shore \
 					or data.hits_solid(nest.shore, NelvarPlayer.BODY_RADIUS) \
 					or not data.can_swim_at(nest.spot - out * (nest.radius + NelvarNest.RELEASE_OUT), 28.0):
 				why = "the clutch not by the shore in open lava"

@@ -31,17 +31,20 @@ func _check_generator(count: int) -> void:
 	config.cache_chance = 1.0
 	var generator := NelvarCraterGenerator.new()
 	var placed := 0
+	var on_floes := 0
 	var wrong: Array[String] = []
 	for index in count:
 		var data := generator.generate(config, 20261127 + index * 7919)
 		if data == null or data.cache == null:
 			continue
 		placed += 1
+		on_floes += data.bubbles.filter(func(bubble: NelvarCraterData.Bubble) -> bool: return bubble.floe != null).size()
 		var why := _misplaced(data)
 		if why != "":
 			wrong.append("%d (%s)" % [data.world_seed, why])
 	_check(placed == count, "Тайник missing on %d of %d seeds with a chance of 1" % [count - placed, count])
 	_check(wrong.is_empty(), "Тайник misplaced: %s" % ", ".join(wrong))
+	_check(on_floes > 0, "No lava bubble at a floe's edge in %d maps" % count)
 	config.cache_chance = 0.0
 	var none := generator.generate(config, 20261127)
 	_check(none != null and none.cache == null and none.bubbles.is_empty(), "Тайник came with a chance of 0")
@@ -58,16 +61,21 @@ func _misplaced(data: NelvarCraterData) -> String:
 		return "%d empty bubbles" % (data.bubbles.size() - 1)
 	if real.signs() != 3:
 		return "the real bubble has %d signs" % real.signs()
+	var floes := {}
 	for bubble in data.bubbles:
 		if not bubble.real and bubble.signs() > 2:
 			return "an empty bubble has every sign"
-		var land := -data.lava_depth(bubble.seams[Seam.SHORE])
+		if bubble.floe != null:
+			if not bubble.floe.broad or bubble.floe.sinks() or floes.has(bubble.floe):
+				return "a bubble on a floe that is not broad, sinks or holds another"
+			floes[bubble.floe] = true
+		var land := data.land_at(bubble.seams[Seam.SHORE], bubble.floe)
 		if land > 66.0 or _deep_lava(data, bubble.stands[Seam.SHORE], 0.0, 110.0, 12.0) == 0:
 			return "the shore seam is %.0f from the lava, no lava to lunge from" % land
 		for far in [Seam.FAR_A, Seam.FAR_B]:
 			var stand := bubble.stands[far]
-			if -data.lava_depth(stand) < 140.0 or _deep_lava(data, stand, 220.0, 480.0, 24.0) == 0:
-				return "a far seam's place is %.0f from the lava or no spit reaches it" % -data.lava_depth(stand)
+			if data.land_at(stand, bubble.floe) < 140.0 or _deep_lava(data, stand, 220.0, 480.0, 24.0) == 0:
+				return "a far seam's place is %.0f from the lava or no spit reaches it" % data.land_at(stand, bubble.floe)
 		for other in data.bubbles:
 			if other != bubble and other.center.distance_to(bubble.center) < 600.0:
 				return "two bubbles %.0f apart" % other.center.distance_to(bubble.center)

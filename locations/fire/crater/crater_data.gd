@@ -120,8 +120,11 @@ class Isle:
 	var outer := 0.0
 
 	func position_at(time: float) -> Vector2:
-		return center + Vector2(drift.x * sin(drift.z * time + drift_phase.x),
-			drift.y * sin(drift.w * time + drift_phase.y))
+		return center + offset_at(time)
+
+	## How far the swell has taken it from its place at `time`: what stands on it moves as much.
+	func offset_at(time: float) -> Vector2:
+		return Vector2(drift.x * sin(drift.z * time + drift_phase.x), drift.y * sin(drift.w * time + drift_phase.y))
 
 	func sinks() -> bool:
 		return sink_period > 0.0
@@ -252,12 +255,15 @@ class Lair:
 		return point.distance_to(arena) < arena_radius + margin or point.distance_to(rest) < 90.0 + margin
 
 
-## Линька (GDD §3.6): an empty stone husk in cooled ash on the rim, and the circle before it
-## (on screen: below) where the Wanderer sheds.
+## Линька (GDD §3.6): an empty stone husk in cooled ash on the rim or on a broad floe, and the
+## circle before it (on screen: below) where the Wanderer sheds.
 class Shed:
-	## The husk's foot (its origin) and the circle's middle out from it.
+	## The husk's foot (its origin) and the circle's middle out from it; on a floe, where they
+	## are while it rests at its place.
 	var husk := Vector2.ZERO
 	var spot := Vector2.ZERO
+	## The broad floe it stands on and floats with; null on the rim.
+	var floe: Isle
 	var radius := 40.0
 	var appearance_seed := 0
 
@@ -266,7 +272,10 @@ class Shed:
 class Mark:
 	## NelvarMutation.Version.
 	var version := 0
+	## On a floe, where it is while the floe rests at its place.
 	var spot := Vector2.ZERO
+	## The broad floe it lies on and floats with; null on the rim.
+	var floe: Isle
 	var radius := 40.0
 	var appearance_seed := 0
 
@@ -275,16 +284,21 @@ class Mark:
 class Nest:
 	enum Kind { PTERODACTYL, SHARK }
 	var kind := Kind.PTERODACTYL
-	## The body's middle: the snag's foot on the rock, or the clutch in the lava by the shore.
+	## The body's middle: the snag's foot on the rock, or the clutch in the lava by the shore
+	## (on a floe or by one, where it is while the floe rests at its place).
 	var spot := Vector2.ZERO
 	## Where one stands on the shore to break the clutch (INF for the snag).
 	var shore := Vector2.INF
+	## The broad floe the snag stands on, or whose edge the clutch lies by, and floats with;
+	## null on the rim.
+	var floe: Isle
 	var radius := 40.0
 	var appearance_seed := 0
 
 
-## A lava bubble (GDD §3.9): a hump of cooled crust on the rim's shore by the lava, hollow
-## under its roof. Its outline is a table of radii round its middle (as a floe's). Three
+## A lava bubble (GDD §3.9): a hump of cooled crust by the lava, on the rim's shore or at a
+## broad floe's edge (it floats with the floe: its points are where they are while the floe
+## rests at its place), hollow under its roof. Its outline is a table of radii round its middle (as a floe's). Three
 ## seams at its foot open it to the Fire Shark's fire only: the shore seam by the lava (its
 ## lunge), the two far seams on the land side (its spit). One of the map's bubbles hides
 ## Тайник: it has all three signs (`thaw`: ash melts on it, `gold`: the light in its cracks is
@@ -306,6 +320,8 @@ class Bubble:
 	var seams: Array[Vector2] = []
 	var stands: Array[Vector2] = []
 	var shore_lava := Vector2.ZERO
+	## The broad floe it stands on; null on the rim.
+	var floe: Isle
 	## Cracks over the roof: lines of points (world).
 	var cracks: Array[PackedVector2Array] = []
 	var appearance_seed := 0
@@ -562,18 +578,32 @@ func steady_floe_at(point: Vector2, margin: float = 0.0) -> Isle:
 ## The lava bubbles: no enemy appears, lands or is dropped on or in one (`margin` round it);
 ## no blot of lava comes there (a clot of the Fire Shark falling on a seam burns it instead).
 func _sealed_off(point: Vector2, margin: float) -> bool:
-	for bubble in bubbles:
-		if bubble.covers(point, margin):
-			return true
-	return false
+	return bubble_at(point, margin) != null
 
 
-## The lava bubble covering the point (`margin` beyond its foot), or null.
+## The lava bubble covering the point (`margin` beyond its foot) at `now`, or null.
 func bubble_at(point: Vector2, margin: float = 0.0) -> Bubble:
 	for bubble in bubbles:
-		if bubble.covers(point, margin):
+		var at := point - bubble.floe.offset_at(now) if bubble.floe != null else point
+		if bubble.covers(at, margin):
 			return bubble
 	return null
+
+
+## The broad floe a point lies on while the floes rest at their places (what stands there
+## floats with it), or null.
+func floe_under(point: Vector2) -> Isle:
+	for floe: Isle in _floes_near(point):
+		if floe.broad and floe.signed_distance(point - floe.center) > 0.0:
+			return floe
+	return null
+
+
+## How far in from the lava a point lies while the floes rest at their places: on the rim
+## (`floe` null; capes count) or on `floe` (along the ray from its place, as its outline).
+## Negative over the lava.
+func land_at(point: Vector2, floe: Isle = null) -> float:
+	return floe.signed_distance(point - floe.center) if floe != null else -lava_depth(point)
 
 
 func _in_fresh_lava(point: Vector2, margin: float) -> bool:

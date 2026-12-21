@@ -121,6 +121,10 @@ var keeper: NelvarShark
 var _hidden: Array[Node2D] = []
 var _held_keeper := false
 var _hinted := {}
+## What stands on a broad floe and floats with it (Линька, the marks, the nests, the lava
+## bubbles and what the real one hides, the things there): [node, floe, its global place while
+## the floe rests at its place] each.
+var _riders: Array = []
 
 @onready var below: NelvarCloudSea = $Below
 @onready var ground: NelvarCloudSea = $Ground
@@ -177,6 +181,7 @@ func _build() -> void:
 	_marks()
 	_nests()
 	_cache()
+	_float_riders()
 	_watch_cap()
 	enemy_spawner.start(data)
 	show_seed()
@@ -242,6 +247,8 @@ func _shed() -> void:
 	shed.held = visit.preview
 	add_child(shed)
 	shed.taken()
+	_ride(shed_look, spec.floe, spec.husk)
+	_ride(shed, spec.floe, spec.spot)
 
 
 ## A Линька from the console (/shed here): the husk and its circle just south of `near`
@@ -274,6 +281,8 @@ func _marks() -> void:
 		mark.held = visit.preview
 		add_child(mark)
 		marks.append(mark)
+		_ride(look, spec.floe, spec.spot)
+		_ride(mark, spec.floe, spec.spot)
 
 
 ## Гнёзда: each nest among the actors at its spot, its look the snag or the clutch, its kind the
@@ -281,7 +290,9 @@ func _marks() -> void:
 func _nests() -> void:
 	for spec in data.nests:
 		var first := spec.kind == NelvarCraterData.Nest.Kind.PTERODACTYL
-		put_nest(_spawner_kind(PTERO_SCENE if first else SHARK_SCENE), spec.spot, spec.appearance_seed)
+		var nest := put_nest(_spawner_kind(PTERO_SCENE if first else SHARK_SCENE), spec.spot, spec.appearance_seed)
+		if nest != null:
+			_ride(nest, spec.floe, spec.spot)
 
 
 ## A nest of `kind` (the Pterodactyls' or the Fire Sharks'; null for any other) at `at` among the actors, hit over
@@ -342,6 +353,8 @@ func _cache() -> void:
 		bubble.position = bubble_spec.center
 		world_layer.add_child(bubble)
 		bubbles.append(bubble)
+		_ride(bubble, bubble_spec.floe, bubble_spec.center)
+	var floe := spec.bubble.floe
 	var real := bubbles[0]
 	real.others.assign(bubbles.slice(1))
 	real.opened.connect(_on_cache_opened)
@@ -354,6 +367,7 @@ func _cache() -> void:
 		look.visible = false
 		actors.add_child(look)
 		_hidden.append(look)
+		_ride(look, floe, shed_spec.husk)
 		var made := NelvarShed.new()
 		made.name = "CacheShed%d" % i
 		made.radius = shed_spec.radius
@@ -364,6 +378,7 @@ func _cache() -> void:
 		made.visible = false
 		add_child(made)
 		cache_sheds.append(made)
+		_ride(made, floe, shed_spec.spot)
 	for node in thing_nodes:
 		if node.thing.kind == NelvarFireData.Kind.TREE and node.thing.position == spec.tree:
 			node.visible = false
@@ -381,6 +396,7 @@ func _cache() -> void:
 	spring.visible = false
 	spring.add_child(fruit)
 	add_child(spring)
+	_ride(spring, floe, spec.spring)
 	_keeper()
 	cache = NelvarCache.new()
 	cache.name = "Cache"
@@ -446,12 +462,12 @@ func _tend_keeper() -> void:
 	var near: NelvarLavaBubble = null
 	var best := config.keeper_call
 	for bubble in bubbles:
-		var distance := bubble.spec.center.distance_to(player.global_position)
+		var distance := bubble.global_position.distance_to(player.global_position)
 		if not bubble.is_dead() and distance < best:
 			best = distance
 			near = bubble
 	if near != null:
-		keeper.tether_to(near.spec.shore_lava)
+		keeper.tether_to(near.shore_lava())
 	elif keeper.tether.is_finite():
 		keeper.tether_to(Vector2.INF)
 
@@ -560,21 +576,24 @@ func _draw_outlines(on: NelvarDebugOutlines) -> void:
 		on.draw_polyline(outline, Color.RED, 2.0)
 	if shed != null:
 		on.draw_arc(shed.global_position, shed.radius, 0.0, TAU, 32, Color.WHEAT, 2.0)
-		on.draw_line(data.shed.husk, shed.global_position, Color.WHEAT, 1.0)
+		on.draw_line(shed_look.global_position, shed.global_position, Color.WHEAT, 1.0)
 	for mark in marks:
 		on.draw_arc(mark.global_position, mark.radius, 0.0, TAU, 32, mark.color(), 2.0)
 		on.draw_arc(mark.global_position, mark.zone, 0.0, TAU, 96, Color(mark.color(), 0.5), 1.0)
 	for bubble in bubbles:
 		var spec := bubble.spec
+		var shift := bubble.shift()
 		var tint := (Color.GOLD if cache.found else Color.ORANGE) if spec.real else Color.ORANGE_RED
 		var outline := spec.outline(64)
 		outline.append(outline[0])
+		for i in outline.size():
+			outline[i] += shift
 		on.draw_polyline(outline, tint, 2.0)
 		for i in spec.seams.size():
 			var reach := NelvarLavaBubble.SEAM_HIT if i == NelvarLavaBubble.SHORE else NelvarLavaBubble.SEAM_CATCH
-			on.draw_arc(spec.seams[i], reach, 0.0, TAU, 16, Color.DIM_GRAY if bubble.burnt[i] else Color.LIME, 2.0)
-			on.draw_arc(spec.stands[i], NelvarPlayer.BODY_RADIUS, 0.0, TAU, 12, Color.LIME, 1.0)
-		on.draw_line(spec.shore_lava, spec.stands[0], Color(Color.YELLOW, 0.6), 1.0)
+			on.draw_arc(spec.seams[i] + shift, reach, 0.0, TAU, 16, Color.DIM_GRAY if bubble.burnt[i] else Color.LIME, 2.0)
+			on.draw_arc(spec.stands[i] + shift, NelvarPlayer.BODY_RADIUS, 0.0, TAU, 12, Color.LIME, 1.0)
+		on.draw_line(bubble.shore_lava(), spec.stands[0] + shift, Color(Color.YELLOW, 0.6), 1.0)
 		if keeper != null and is_instance_valid(keeper) and keeper.tether.is_finite():
 			on.draw_arc(keeper.tether, keeper.tether_radius, 0.0, TAU, 64, Color(Color.CYAN, 0.4), 1.0)
 	for nest in nests:
@@ -610,6 +629,8 @@ func _paint_world() -> void:
 		node.setup(thing)
 		actors.add_child(node)
 		thing_nodes.append(node)
+		# The living tree and the ember grass of a lava bubble at a floe's edge float with it.
+		_ride(node, data.floe_under(thing.position), node.global_position)
 		var size := maxf(thing.radius, maxf(thing.size.x, thing.size.y))
 		_queue.add(["thing", thing, node], thing.position.distance_to(data.spawn_position) - size)
 	_queue.start(READY_REACH)
@@ -831,6 +852,7 @@ func _physics_process(delta: float) -> void:
 	_carry(next)
 	clock = next
 	data.now = clock
+	_float_riders()
 	_sinking(delta)
 	_geysers()
 	splashes.step(clock, player.global_position)
@@ -888,6 +910,24 @@ func _carry(next: float) -> void:
 		var carrier := data.carrier_at(enemy.global_position, clock, 0.0)
 		if carrier != null:
 			enemy.global_position += carrier.position_at(next) - carrier.position_at(clock)
+
+
+## `node` stands at `at` (global) on `floe` while it rests at its place, and floats with it;
+## nothing to do on the rim (`floe` null).
+func _ride(node: Node2D, floe: NelvarCraterData.Isle, at: Vector2) -> void:
+	if floe != null:
+		_riders.append([node, floe, at])
+
+
+## What stands on the floes goes where they are at `clock`, on whole art pixels as the floes
+## are drawn (NelvarCraterIsland.sync): it keeps its place on the crust's pattern.
+func _float_riders() -> void:
+	for rider: Array in _riders:
+		var node: Node2D = rider[0]
+		if not is_instance_valid(node):
+			continue
+		var floe: NelvarCraterData.Isle = rider[1]
+		node.global_position = rider[2] + (floe.position_at(clock) / STEP).round() * STEP - floe.center
 
 
 ## Firm ground: the rim, away from the lava, the edge, the geysers and any splash.
