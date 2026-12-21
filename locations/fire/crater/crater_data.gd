@@ -44,6 +44,9 @@ const COOL := 2.0
 const WARN := 3.0
 const DESCENT := 1.2
 
+## Nothing lands (a hopper, a blot of lava) this near a lava bubble's foot.
+const BUBBLE_KEEP := 48.0
+
 ## What an enemy goes down into (fall_at): off the summit's edge, the lava.
 enum Fall { NONE, EDGE, LAVA }
 
@@ -280,42 +283,83 @@ class Nest:
 	var appearance_seed := 0
 
 
-## Тайник (GDD §3.9): an islet of rock in the very middle of the lake (on the vent), under a
-## dome of heat that lets no one in while the geyser on the rock by it sleeps. The geyser's
-## pressure leaks out through vents on its veins; slag plugs stop them. In the islet the
-## Источник (the fruit under a living tree) and two Линьки.
+## A lava bubble (GDD §3.9): a hump of cooled crust on the rim's shore by the lava, hollow
+## under its roof. Its outline is a table of radii round its middle (as a floe's). Three
+## seams at its foot open it to the Fire Shark's fire only: the shore seam by the lava (its
+## lunge), the two far seams on the land side (its spit). One of the map's bubbles hides
+## Тайник: it has all three signs (`thaw`: ash melts on it, `gold`: the light in its cracks is
+## golden and flickers, `sprouts`: ember grass at its foot); each empty one lacks one or two.
+class Bubble:
+	enum Seam { SHORE, FAR_A, FAR_B }
+	var center := Vector2.ZERO
+	var radii := PackedFloat32Array()
+	## The hump's height over its foot; its wall's thickness once the roof is down.
+	var height := 54.0
+	var wall := 16.0
+	var real := false
+	var thaw := false
+	var gold := false
+	var sprouts := false
+	## The seams' middles on the crust at its foot, by Seam; where one stands outside each
+	## (the spit falls there; for the shore seam where the lunge's strip ends past it);
+	## lava a Fire Shark comes up in by the shore seam (it lunges from there).
+	var seams: Array[Vector2] = []
+	var stands: Array[Vector2] = []
+	var shore_lava := Vector2.ZERO
+	## Cracks over the roof: lines of points (world).
+	var cracks: Array[PackedVector2Array] = []
+	var appearance_seed := 0
+
+	func radius_at(angle: float) -> float:
+		var count := radii.size()
+		var t := fposmod(angle, TAU) / TAU * count
+		var i := int(t) % count
+		return lerpf(radii[i], radii[(i + 1) % count], t - floorf(t))
+
+	func smallest() -> float:
+		var best := INF
+		for radius in radii:
+			best = minf(best, radius)
+		return best
+
+	func largest() -> float:
+		var best := 0.0
+		for radius in radii:
+			best = maxf(best, radius)
+		return best
+
+	## Positive inside its outline, world units (along the ray from its middle).
+	func signed_distance(point: Vector2) -> float:
+		var local := point - center
+		if local.length_squared() < 0.0001:
+			return radii[0]
+		return radius_at(local.angle()) - local.length()
+
+	## Under its crust (`margin` beyond its foot).
+	func covers(point: Vector2, margin: float = 0.0) -> bool:
+		return signed_distance(point) > -margin
+
+	## Inside its wall, once the roof is down.
+	func inside(point: Vector2) -> bool:
+		return signed_distance(point) > wall
+
+	## The outline (world), `count` points evenly round, `grow` past the foot.
+	func outline(count: int, grow: float = 0.0) -> PackedVector2Array:
+		var points := PackedVector2Array()
+		for i in count:
+			var angle := TAU * i / count
+			points.append(center + Vector2.from_angle(angle) * (radius_at(angle) + grow))
+		return points
+
+	## How many of the three signs it has.
+	func signs() -> int:
+		return int(thaw) + int(gold) + int(sprouts)
+
+
+## Тайник (GDD §3.9): the real lava bubble; under its roof the living tree, the Источник (the
+## fruit under it) and two Линьки (husks grown into its wall, the circles before them).
 class Cache:
-	## The islet (a disc of rock) and its dome.
-	var islet := Vector2.ZERO
-	var islet_radius := 200.0
-	var dome_radius := 224.0
-	## The rock with the puzzle (a disc of rock), and where its ford to a broad floe is.
-	var rock := Vector2.ZERO
-	var rock_radius := 190.0
-	var ford := Vector2.ZERO
-	## The sleeping geyser on the rock and the islet's own, their mouths' radius; where each
-	## throws to (on the islet, on the rock).
-	var geyser := Vector2.ZERO
-	var back := Vector2.ZERO
-	var geyser_radius := 20.0
-	var landing := Vector2.ZERO
-	var return_landing := Vector2.ZERO
-	## The vents, and whether each is on the geyser's veins.
-	var vents: Array[Vector2] = []
-	var live: Array[bool] = []
-	var vent_radius := 16.0
-	## The hot cracks at the rock's edge the two webs of veins come from: the geyser's (live)
-	## first.
-	var sources: Array[Vector2] = []
-	## The veins: each a line from its source's side outward; whether it is the geyser's;
-	## the vent it ends in (-1: the trunk to the geyser on the live web, a stretch of the
-	## other web on to its next vent's branch).
-	var veins: Array[PackedVector2Array] = []
-	var vein_live: Array[bool] = []
-	var vein_vent: Array[int] = []
-	## Where the slag plugs lie at first (and come back to from the lava).
-	var plugs: Array[Vector2] = []
-	var plug_radius := 15.0
+	var bubble: Bubble
 	## The living tree's foot (its thing is among the things), the fruit under it.
 	var tree := Vector2.ZERO
 	var spring := Vector2.ZERO
@@ -323,13 +367,9 @@ class Cache:
 	var sheds: Array[Shed] = []
 	var appearance_seed := 0
 
-	## Under the dome (`margin` beyond its edge).
-	func in_dome(point: Vector2, margin: float = 0.0) -> bool:
-		return point.distance_to(islet) < dome_radius + margin
-
-	## On the islet's rock.
-	func on_islet(point: Vector2) -> bool:
-		return point.distance_to(islet) < islet_radius
+	## Inside the bubble's wall.
+	func contains(point: Vector2) -> bool:
+		return bubble.inside(point)
 
 
 ## The summit's outer edge (the same object as `basin`) and the crater lake (`lakes[0]`).
@@ -337,14 +377,10 @@ var summit: Profile
 var lake: NelvarRadial
 var vent := Vector2.ZERO
 var vent_radius := 72.0
-## Open lava round the vent the floes keep out of (its radius from the vent): the vent's moat;
-## on a map with Тайник wide enough for the islet and the rock by it.
-var calm := 212.0
 var capes: Array[Cape] = []
-## Rock standing in the lake itself, blended in as the capes are: Тайник's islet and rock.
-var rocks: Array[Cape] = []
-## Тайник; null when the map has none.
+## Тайник; null when the map has none. Its bubble first, then the empty ones (none without it).
 var cache: Cache
+var bubbles: Array[Bubble] = []
 var geysers: Array[Geyser] = []
 ## Patches of boiling lava: centre and radius (z).
 var boils: Array[Vector3] = []
@@ -387,8 +423,6 @@ func lava_depth(point: Vector2) -> float:
 		return -ground
 	for cape in capes:
 		ground = smooth_max(ground, cape.signed_distance(point), CAPE_BLEND)
-	for rock in rocks:
-		ground = smooth_max(ground, rock.signed_distance(point), CAPE_BLEND)
 	return -ground
 
 
@@ -491,9 +525,10 @@ func is_open_ground(point: Vector2, margin: float = 0.0) -> bool:
 	return geyser_at(point, margin) == null
 
 
-## Where a hopper may come down: firm ground or a floe that never sinks, out of fresh lava.
+## Where a hopper may come down: firm ground or a floe that never sinks, out of fresh lava;
+## not on or by a lava bubble (a Fire Shark's clot falling on a seam leaves no lava there).
 func is_safe_landing(point: Vector2) -> bool:
-	if _sealed_off(point, 22.0):
+	if _sealed_off(point, BUBBLE_KEEP):
 		return false
 	if not is_open_ground(point, 22.0) and steady_floe_at(point, 22.0) == null:
 		return false
@@ -524,9 +559,21 @@ func steady_floe_at(point: Vector2, margin: float = 0.0) -> Isle:
 	return null
 
 
-## Тайник's islet: no enemy appears, lands or is dropped there (`margin` round its dome).
+## The lava bubbles: no enemy appears, lands or is dropped on or in one (`margin` round it);
+## no blot of lava comes there (a clot of the Fire Shark falling on a seam burns it instead).
 func _sealed_off(point: Vector2, margin: float) -> bool:
-	return cache != null and cache.in_dome(point, margin)
+	for bubble in bubbles:
+		if bubble.covers(point, margin):
+			return true
+	return false
+
+
+## The lava bubble covering the point (`margin` beyond its foot), or null.
+func bubble_at(point: Vector2, margin: float = 0.0) -> Bubble:
+	for bubble in bubbles:
+		if bubble.covers(point, margin):
+			return bubble
+	return null
 
 
 func _in_fresh_lava(point: Vector2, margin: float) -> bool:

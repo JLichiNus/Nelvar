@@ -101,14 +101,16 @@ a scene change began).
   `/nest kill` breaks the nearest whole one, its reward counted;
 - `/cache` — the map's Тайник (GDD §3.9): where it is and how far, whether it is found, its
   way in and whether it is open (else how much of its ice is left, or on the volcano how many
-  of the sleeping geyser's vents are still open), how much its Источник holds (its two
+  of the real bubble's seams are still whole), on the volcano also each lava bubble as a link,
+  real or empty, with the signs it has, how much its Источник holds (its two
   Линьки: `/shed`); `/cache here` puts a Источник just below the player (the map's look from
   `put_spring()`, else a warm ring); `/cache open` opens its way in (the cave: the ice thaws
-  at once; the volcano: the geyser wakes, the dome falls); `/cache solve` solves its puzzle
+  at once; the volcano: the real bubble's roof falls in at once); `/cache solve` solves its puzzle
   (the cave: the prisms turned the right way, the light then melts the way in by itself; the
-  volcano: plugs in the geyser's vents, it then wakes); F3 shows the mouth and each prism's
-  right turn, on the volcano the islet, the dome, the rock and its ford, each vent (green:
-  the geyser's) and where each plug comes back to; `/cache next` makes the next map that has
+  volcano: the three seams burn through, it then hums and falls in as in play); F3 shows the
+  mouth and each prism's right turn, on the volcano each bubble's outline (the real one
+  orange, gold once found; empty ones red), its seams (green while whole), where one stands
+  for each, the shore seam's lava and the old shark's tether; `/cache next` makes the next map that has
   Тайники (so far the cave and the volcano) have one whatever the roll
   (`NelvarCache.forced`, kept past the maps without them, dropped in the main menu),
   `/cache next off` takes it back;

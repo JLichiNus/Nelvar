@@ -730,55 +730,6 @@ def cache_chime_fire(_variant: int) -> np.ndarray:
     return soft_edges(finish(sound, -5.0), 0.002, 0.5)
 
 
-def vent_whistle(_variant: int) -> np.ndarray:
-    """An open vent of the volcano's sleeping geyser, looped (4 s): steam
-    whistling out of a narrow hole in the rock — a breathy reedy tone that
-    wavers a little, over a hiss, now and then a sputter."""
-    rng = np.random.default_rng(98200)
-    t = seconds(4.6)
-    pitch = 1650.0 * 1.04 ** wander(t, rng, 0.8)
-    hiss = pink_noise(t.size, rng)
-    tone = bandpass(hiss, pitch, 9.0)
-    tone /= np.max(np.abs(tone))
-    air = bandpass(pink_noise(t.size, rng), 3600.0, 0.9)
-    air /= np.max(np.abs(air))
-    sputter = np.zeros_like(t)
-    at = 0.3
-    while at < t[-1] - 0.2:
-        start = int(at * RATE)
-        length = int(0.06 * RATE)
-        local = np.arange(length) / RATE
-        sputter[start:start + length] += rng.standard_normal(length) * np.exp(-local / 0.015) * rng.uniform(0.3, 0.8)
-        at += rng.uniform(0.6, 1.4)
-    sputter = bandpass(sputter, 1200.0, 1.0)
-    sound = (0.55 * tone + 0.35 * air) * (0.75 + 0.25 * wander(t, rng, 0.6)) + 0.3 * sputter
-    return finish(seamless(sound, 0.5), -9.0)
-
-
-def geyser_wake(_variant: int) -> np.ndarray:
-    """The sleeping geyser wakes (the volcano's Тайник): a deep growl of
-    pressure rising under the rock, a thump as it breaks through, then a
-    roaring column of steam that thins away — big, but a place, not a beast."""
-    rng = np.random.default_rng(98300)
-    t = seconds(3.6)
-    rise = np.clip(t / 0.9, 0, 1)
-    growl_freq = 48.0 + 30.0 * rise
-    growl = np.sin(2 * np.pi * np.cumsum(growl_freq) / RATE) * rise * np.exp(-np.clip(t - 0.9, 0, None) / 0.6)
-    growl += 0.4 * lowpass(rng.standard_normal(t.size), 160.0) / 0.05 * rise * np.exp(-np.clip(t - 0.9, 0, None) / 0.5)
-    burst_at = 0.9
-    local = np.clip(t - burst_at, 0.0, None)
-    on = (t >= burst_at).astype(float)
-    thump = np.sin(2 * np.pi * 62.0 * local) * on * np.exp(-local / 0.15)
-    roar = lowpass(pink_noise(t.size, rng), 2400.0)
-    roar /= np.max(np.abs(roar))
-    roar *= on * np.clip(local / 0.05, 0, 1) * np.exp(-local / 1.1)
-    steam = bandpass(pink_noise(t.size, rng), 4200.0, 0.9)
-    steam /= np.max(np.abs(steam))
-    steam *= on * np.clip(local / 0.15, 0, 1) * np.exp(-local / 1.5)
-    sound = 0.5 * growl / max(np.max(np.abs(growl)), 1e-6) + 0.8 * thump + 0.7 * roar + 0.35 * steam
-    return soft_edges(finish(sound, -3.0, 0.3), 0.002, 0.6)
-
-
 # --- Version Marks (every map) ------------------------------------------------
 
 def mark_hum(_variant: int) -> np.ndarray:
@@ -3553,8 +3504,6 @@ SOUNDS = {
     "beam_hiss": (beam_hiss, 0),
     "cache_thaw": (cache_thaw, 0),
     "cache_chime_fire": (cache_chime_fire, 0),
-    "vent_whistle": (vent_whistle, 0),
-    "geyser_wake": (geyser_wake, 0),
     "mark_wake": (mark_wake, 0),
     "mark_claim": (mark_claim, 0),
     "nest_hum": (nest_hum, 0),

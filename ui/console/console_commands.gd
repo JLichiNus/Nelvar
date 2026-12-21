@@ -859,6 +859,10 @@ func _cache() -> NelvarConsoleNode:
 			closed = str(gate.call(&"state_text")) if gate.has_method(&"state_text") \
 				else "закрыт, льда осталось %d%%" % roundi(float(gate.call(&"health_share")) * 100.0)
 		_tree.info("Вход: %s — %s." % [NelvarCommandTree.point(cache.entrance), closed if gate != null else "открыт"])
+		# The volcano: each bubble, the real one and the empty ones, with its signs.
+		if is_instance_valid(cache.gate) and cache.gate.has_method(&"details"):
+			for line: String in cache.gate.call(&"details"):
+				_tree.info(line)
 		if cache.spring != null:
 			_tree.info("Источник: %s." % ("иссяк" if cache.spring.spent
 				else "осталось %d%% максимума здоровья" % roundi(cache.spring.left * 100.0)))

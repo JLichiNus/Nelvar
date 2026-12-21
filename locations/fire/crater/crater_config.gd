@@ -106,23 +106,30 @@ extends Resource
 @export var clutch_radius: float = 44.0
 
 @export_group("Cache")
-## Тайник (GDD §3.9): on about one map in ten an islet of rock in the very middle of the lake,
-## where the vent is, under a dome of heat that lets no one in until the sleeping geyser on
-## the rock by it wakes; in it the Источник (the fruit under a living tree) and two Линьки.
+## Тайник (GDD §3.9): on about one map in ten lava bubbles — humps of cooled crust by the lava on
+## the rim's shore, all alike at a glance; one hides Тайник (the Источник, the fruit under a
+## living tree, and two Линьки), the rest are empty. A bubble's crust opens to the Fire Shark's
+## fire only: its spit on the two far seams, its lunge into the seam by the lava.
 @export_range(0.0, 1.0) var cache_chance: float = 0.1
-@export var islet_radius: float = 200.0
-## The rock with the puzzle: its radius and the open lava between it and the islet (too wide
-## to cross but for the geyser's throw).
-@export var cache_rock_radius: float = 190.0
-@export var cache_gap: Vector2 = Vector2(120.0, 260.0)
-## Vents on the geyser's own veins (each must be stopped) and on the other veins (stopping
-## them does nothing); slag plugs lying about, one for each vent that matters.
-@export_range(2, 4) var cache_live_vents: int = 3
-@export_range(1, 3) var cache_dead_vents: int = 2
+## A bubble's radius (its outline wobbles round it by bubble_wobble of it) and how high its
+## hump stands.
+@export var bubble_radius: Vector2 = Vector2(162.0, 172.0)
+@export_range(0.0, 0.08) var bubble_wobble: float = 0.035
+@export var bubble_height: float = 54.0
+## The empty bubbles beside the real one: as many as fit of this many, never fewer than
+## the least (else no Тайник).
+@export var false_bubbles: Vector2i = Vector2i(3, 4)
+@export var false_bubbles_least: int = 2
+## No two bubbles nearer than this; the real one no nearer than this to the start.
+@export var bubble_apart: float = 600.0
+@export var cache_start_distance: float = 1500.0
+## The old Fire Shark that keeps to the bubbles: the Wanderer this near a bubble's middle draws
+## it there; it keeps this near the bubble; down at no health, it comes back this much later.
+@export var keeper_call: float = 650.0
+@export var keeper_leash: float = 400.0
+@export var keeper_away: float = 10.0
 ## The fruit under the living tree where the Wanderer heals (its radius).
 @export var fruit_radius: float = 60.0
-## Seconds between the woken geysers' eruptions.
-@export var cache_geyser_period: float = 5.0
 
 @export_group("Things")
 ## Roads of cooled lava: the ring along the rim and spurs to the capes and terraces.

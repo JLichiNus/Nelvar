@@ -108,15 +108,18 @@ var shed_look: NelvarStoneHusk
 var marks: Array[NelvarVersionMark] = []
 ## Гнёзда (GDD §3.8): the Pterodactyls' snag and the Fire Sharks' clutch in the lava, among the actors.
 var nests: Array[NelvarNest] = []
-## Тайник (GDD §3.9): its hint, the sleeping geyser with its veins and vents and the slag plugs
-## on its rock, the dome of heat over the islet, the Источник (the fruit under the living tree)
-## and its two Линьки (held until the geyser wakes). Null and empty on a map without one.
+## Тайник (GDD §3.9): its hint, the lava bubbles on the shore (the real one first, its
+## `gate`), the Источник (the fruit under the living tree) and the two Линьки under the real
+## one's roof (hidden and held until it falls in), and the old Fire Shark that keeps to the
+## bubbles. Null and empty on a map without one.
 var cache: NelvarCache
-var sleeper: NelvarSleepingGeyser
-var cache_plugs: Array[NelvarSlagPlug] = []
-var dome: NelvarHeatDome
+var bubbles: Array[NelvarLavaBubble] = []
 var spring: NelvarSpring
 var cache_sheds: Array[NelvarShed] = []
+var keeper: NelvarShark
+## What the real bubble hides until its roof falls: the living tree and the husks.
+var _hidden: Array[Node2D] = []
+var _held_keeper := false
 var _hinted := {}
 
 @onready var below: NelvarCloudSea = $Below
@@ -183,7 +186,7 @@ func _build() -> void:
 		data.capes.size(), data.geysers.size(), data.boils.size(),
 		str(data.giant_lair.rest.round()) if data.giant_lair != null else "none",
 		str(data.shed.spot.round()) if data.shed != null else "none", data.marks.size(), data.nests.size(),
-		str(data.cache.rock.round()) if data.cache != null else "none", data.things.size(), Time.get_ticks_msec() - started])
+		str(data.cache.bubble.center.round()) if data.cache != null else "none", data.things.size(), Time.get_ticks_msec() - started])
 
 
 func _exit_tree() -> void:
@@ -320,38 +323,37 @@ func _spawner_kind(scene: PackedScene) -> NelvarEnemyKind:
 	return null
 
 
-## Тайник: the slag plugs among the actors, the sleeping geyser's veins, vents and mouths on
-## the rock, the husks of its two Линьки and the fruit under the living tree on the islet (held:
-## silent until the geyser wakes), the dome of heat over the islet, and the hint that the map
-## has it.
+## Тайник: the lava bubbles on the shore (on the world layer, under the actors); under the real
+## one's roof the husks of its two Линьки, the living tree and the fruit under it (hidden and
+## silent until the roof falls in); the old Fire Shark that keeps to the bubbles; the hint
+## that the map has it.
 func _cache() -> void:
 	var spec := data.cache
 	if spec == null:
 		return
-	for i in spec.plugs.size():
-		var plug := NelvarSlagPlug.new()
-		plug.name = "Plug%d" % i
-		plug.setup(spec.plugs[i], spec.appearance_seed + i)
-		plug.held = visit.preview
-		actors.add_child(plug)
-		plug.global_position = spec.plugs[i]
-		cache_plugs.append(plug)
-	sleeper = NelvarSleepingGeyser.new()
-	sleeper.name = "SleepingGeyser"
-	sleeper.geysers = geysers
-	sleeper.embers = embers
-	sleeper.period = config.cache_geyser_period
-	sleeper.held = visit.preview
-	sleeper.setup(spec, cache_plugs)
-	sleeper.woke.connect(_on_cache_woke)
-	world_layer.add_child(sleeper)
+	for bubble_spec in data.bubbles:
+		var bubble := NelvarLavaBubble.new()
+		bubble.name = "Bubble%d" % bubbles.size()
+		bubble.setup(bubble_spec, data)
+		bubble.splashes = splashes
+		bubble.embers = embers
+		bubble.smoke = smoke
+		bubble.held = visit.preview
+		bubble.position = bubble_spec.center
+		world_layer.add_child(bubble)
+		bubbles.append(bubble)
+	var real := bubbles[0]
+	real.others.assign(bubbles.slice(1))
+	real.opened.connect(_on_cache_opened)
 	for i in spec.sheds.size():
 		var shed_spec := spec.sheds[i]
 		var look := NelvarStoneHusk.new()
 		look.name = "CacheHusk%d" % i
 		look.setup(shed_spec.appearance_seed)
 		look.position = actors.to_local(shed_spec.husk)
+		look.visible = false
 		actors.add_child(look)
+		_hidden.append(look)
 		var made := NelvarShed.new()
 		made.name = "CacheShed%d" % i
 		made.radius = shed_spec.radius
@@ -359,8 +361,13 @@ func _cache() -> void:
 		made.look = look
 		made.map = self
 		made.held = true
+		made.visible = false
 		add_child(made)
 		cache_sheds.append(made)
+	for node in thing_nodes:
+		if node.thing.kind == NelvarFireData.Kind.TREE and node.thing.position == spec.tree:
+			node.visible = false
+			_hidden.append(node)
 	var fruit := NelvarEmberFruit.new()
 	fruit.name = "Fruit"
 	fruit.setup(spec.spring_radius, spec.appearance_seed)
@@ -371,40 +378,82 @@ func _cache() -> void:
 	spring.position = spec.spring
 	spring.look = fruit
 	spring.held = true
+	spring.visible = false
 	spring.add_child(fruit)
 	add_child(spring)
-	dome = NelvarHeatDome.new()
-	dome.name = "HeatDome"
-	dome.radius = spec.dome_radius
-	dome.smoke = smoke
-	dome.position = spec.islet
-	add_child(dome)
+	_keeper()
 	cache = NelvarCache.new()
 	cache.name = "Cache"
 	cache.map = self
 	cache.text = HINT_CACHE
 	cache.chime = CACHE_CHIME
-	cache.contains = spec.on_islet
-	cache.where = spec.islet
-	cache.entrance = spec.geyser
-	cache.gate = sleeper
+	cache.contains = spec.contains
+	cache.where = spec.bubble.center
+	cache.entrance = spec.bubble.center
+	cache.gate = real
 	cache.spring = spring
 	cache.held = visit.preview
 	add_child(cache)
 	cache.taken()
 
 
-## The geyser woke (only on a map in play: a preview's sleeps held): the dome falls, the
-## Линьки and the Источник come to life.
-func _on_cache_woke() -> void:
-	dome.fall()
-	_release_cache()
+## The real bubble's roof fell in: what it hid shows, the Линьки and the Источник come to life
+## (on a preview, at _let_loose()).
+func _on_cache_opened() -> void:
+	for node in _hidden:
+		node.visible = true
+	spring.visible = true
+	for made in cache_sheds:
+		made.visible = true
+	if not visit.preview or not cache.held:
+		_release_cache()
 
 
 func _release_cache() -> void:
 	spring.release()
 	for made in cache_sheds:
 		made.release()
+
+
+## The old Fire Shark of the bubbles: its own, one on the map, not the spawner's, in the lava
+## by one of them (held out of the tree on a preview).
+func _keeper() -> void:
+	var start := data.bubbles[data.cache.appearance_seed % data.bubbles.size()].shore_lava
+	keeper = SHARK_SCENE.instantiate() as NelvarShark
+	keeper.name = "OldShark"
+	keeper.keeper = true
+	keeper.crusted = true
+	keeper.pixel_size = 4
+	keeper.max_health = 90.0
+	keeper.away_time = config.keeper_away
+	keeper.tether_radius = config.keeper_leash
+	keeper.ground = data
+	keeper.position = actors.to_local(start)
+	if enemy_spawner != null:
+		keeper.location_number = enemy_spawner.map_number()
+		enemy_spawner.dress(keeper, _spawner_kind(SHARK_SCENE))
+	if visit.preview:
+		_held_keeper = true
+	else:
+		actors.add_child(keeper)
+
+
+## The old shark goes to the bubble the Wanderer is near (keeper_call of its middle, not open
+## yet): down and up again in the lava by it, and stays there. Near none, it lives as any.
+func _tend_keeper() -> void:
+	if keeper == null or _held_keeper or not is_instance_valid(keeper):
+		return
+	var near: NelvarLavaBubble = null
+	var best := config.keeper_call
+	for bubble in bubbles:
+		var distance := bubble.spec.center.distance_to(player.global_position)
+		if not bubble.is_dead() and distance < best:
+			best = distance
+			near = bubble
+	if near != null:
+		keeper.tether_to(near.spec.shore_lava)
+	elif keeper.tether.is_finite():
+		keeper.tether_to(Vector2.INF)
 
 
 ## A Источник from the console (/cache here): fruit just below `near` (global).
@@ -415,23 +464,6 @@ func put_spring(near: Vector2) -> NelvarSpring:
 	var made := NelvarSpring.put(self, fruit, near + Vector2.DOWN * config.fruit_radius * 1.2, config.fruit_radius)
 	made.squash = NelvarEmberFruit.SQUASH
 	return made
-
-
-## While the geyser sleeps the dome is a wall round the islet for the Wanderer on foot, in
-## flight and thrown (not in a Pterodactyl's claws: it carries over and never drops there):
-## pulled back out along the radius, the push inward dropped.
-func _hold_off_dome() -> void:
-	if sleeper == null or sleeper.awake or player.is_grabbed():
-		return
-	var spec := data.cache
-	var offset := player.global_position - spec.islet
-	if offset.length() >= spec.dome_radius:
-		return
-	var out := offset.normalized() if offset.length_squared() > 0.01 else spec.islet.direction_to(spec.rock)
-	player.global_position = spec.islet + out * spec.dome_radius
-	var inward := -player.velocity.dot(out)
-	if inward > 0.0:
-		player.velocity += out * inward
 
 
 ## The meter stops at the cap: the map says why (once).
@@ -458,16 +490,22 @@ func _let_loose() -> void:
 		nest.release_preview()
 	if cache != null:
 		cache.release()
-		sleeper.release()
-		if sleeper.awake:
+		for bubble in bubbles:
+			bubble.release()
+		if bubbles[0].is_dead():
 			_release_cache()
+		if _held_keeper:
+			_held_keeper = false
+			actors.add_child(keeper)
 	_watch_cap()
 
 
-## A preview dropped before it was played: its giant was never in the tree.
+## A preview dropped before it was played: its giant and old shark were never in the tree.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE and _held_giant and is_instance_valid(giant):
 		giant.free()
+	if what == NOTIFICATION_PREDELETE and _held_keeper and is_instance_valid(keeper):
+		keeper.free()
 
 
 func _update_status() -> void:
@@ -526,19 +564,19 @@ func _draw_outlines(on: NelvarDebugOutlines) -> void:
 	for mark in marks:
 		on.draw_arc(mark.global_position, mark.radius, 0.0, TAU, 32, mark.color(), 2.0)
 		on.draw_arc(mark.global_position, mark.zone, 0.0, TAU, 96, Color(mark.color(), 0.5), 1.0)
-	if data.cache != null:
-		var spec := data.cache
-		on.draw_arc(spec.islet, spec.islet_radius, 0.0, TAU, 64, Color.GOLD if cache.found else Color.ORANGE, 2.0)
-		if dome.up:
-			on.draw_arc(spec.islet, spec.dome_radius, 0.0, TAU, 64, Color(Color.ORANGE, 0.5), 1.0)
-		on.draw_arc(spec.rock, spec.rock_radius, 0.0, TAU, 64, Color.ORANGE, 2.0)
-		on.draw_arc(spec.ford, 12.0, 0.0, TAU, 16, Color.ORANGE, 2.0)
-		on.draw_line(spec.geyser, spec.landing, Color(Color.YELLOW, 0.5), 1.0)
-		for i in spec.vents.size():
-			on.draw_arc(spec.vents[i], NelvarSlagPlug.CATCH, 0.0, TAU, 16,
-				Color.LIME if spec.live[i] else Color.GRAY, 2.0)
-		for plug in cache_plugs:
-			on.draw_line(plug.global_position, plug.home, Color(Color.SADDLE_BROWN, 0.6), 1.0)
+	for bubble in bubbles:
+		var spec := bubble.spec
+		var tint := (Color.GOLD if cache.found else Color.ORANGE) if spec.real else Color.ORANGE_RED
+		var outline := spec.outline(64)
+		outline.append(outline[0])
+		on.draw_polyline(outline, tint, 2.0)
+		for i in spec.seams.size():
+			var reach := NelvarLavaBubble.SEAM_HIT if i == NelvarLavaBubble.SHORE else NelvarLavaBubble.SEAM_CATCH
+			on.draw_arc(spec.seams[i], reach, 0.0, TAU, 16, Color.DIM_GRAY if bubble.burnt[i] else Color.LIME, 2.0)
+			on.draw_arc(spec.stands[i], NelvarPlayer.BODY_RADIUS, 0.0, TAU, 12, Color.LIME, 1.0)
+		on.draw_line(spec.shore_lava, spec.stands[0], Color(Color.YELLOW, 0.6), 1.0)
+		if keeper != null and is_instance_valid(keeper) and keeper.tether.is_finite():
+			on.draw_arc(keeper.tether, keeper.tether_radius, 0.0, TAU, 64, Color(Color.CYAN, 0.4), 1.0)
 	for nest in nests:
 		var tint := Color.SADDLE_BROWN if not nest.broken else Color(0.5, 0.4, 0.3, 0.5)
 		on.draw_arc(nest.global_position, nest.radius, 0.0, TAU, 32, tint, 2.0)
@@ -557,14 +595,11 @@ func _paint_world() -> void:
 	for geyser in data.geysers:
 		wisps.append(geyser.position + Vector2(0.0, -4.0))
 	embers.setup(data, PackedVector2Array())
-	# Тайник's islet lies on the vent: it spits no lava and no flames come out of the rock.
-	if data.cache == null:
-		embers.flame_spots.append(Vector3(data.vent.x, data.vent.y, data.vent_radius + 30.0))
+	embers.flame_spots.append(Vector3(data.vent.x, data.vent.y, data.vent_radius + 30.0))
 	embers.flame_spots.append_array(data.boils)
 	smoke.setup(data, wisps, PackedVector2Array([data.vent]))
 	critters.setup(data, player, embers)
 	geysers.setup(data, embers)
-	geysers.vent_stopped = data.cache != null
 	# The ground map first, its rows on all the painters (none of the queue's run yet).
 	_field = NelvarCraterField.build_crater(data)
 	_queue = NelvarPaintQueue.new(_paint_job, _lay, "Volcano art")
@@ -652,11 +687,11 @@ func _setup_ground() -> void:
 	mat.set_shader_parameter("edge_count", _field.edge.size())
 	var lines: Array[Vector4] = []
 	var forms: Array[Vector4] = []
-	for cape in data.capes + data.rocks:
+	for cape in data.capes:
 		lines.append(Vector4(cape.base.x, cape.base.y, cape.tip.x, cape.tip.y))
 		forms.append(Vector4(cape.half_width, cape.tip_width, cape.wobble, cape.wobble_phase))
 	mat.set_shader_parameter("cape_count", lines.size())
-	while lines.size() < 9:
+	while lines.size() < 6:
 		lines.append(Vector4.ZERO)
 		forms.append(Vector4.ZERO)
 	mat.set_shader_parameter("cape_line", lines)
@@ -724,9 +759,8 @@ func _process(delta: float) -> void:
 	if _queue.busy():
 		_queue.lay_in()
 	time += delta
-	# After the player's own move this frame: never drawn past the edge nor under the dome.
+	# After the player's own move this frame: never drawn past the edge.
 	_hold_on_summit()
-	_hold_off_dome()
 	var view := view_rect(200.0)
 	sway.update(time, view)
 	# Floes off screen wait (there are a couple of hundred); they only drift. Judged by the
@@ -763,10 +797,6 @@ func _process(delta: float) -> void:
 	# Lava boiling round a Fire Shark before it strikes; the Fire Giant's seams and steam.
 	for flare in NelvarShark.flares() + NelvarFireGiant.flares():
 		flares.append(Vector4(flare.x / STEP, flare.y / STEP, flare.z / STEP, flare.w))
-	# The dome of heat over Тайник's islet shimmers while it stands.
-	if dome != null and dome.up:
-		flares.append(Vector4(data.cache.islet.x / STEP, (data.cache.islet.y - dome.radius * 0.5) / STEP,
-			dome.radius / STEP, 0.8))
 	while states.size() < MAX_GEYSERS:
 		states.append(Vector4.ZERO)
 	var mat := ground.backdrop_material()
@@ -798,7 +828,6 @@ func _physics_process(delta: float) -> void:
 		return
 	var next := clock + delta
 	_hold_on_summit()
-	_hold_off_dome()
 	_carry(next)
 	clock = next
 	data.now = clock
@@ -808,6 +837,7 @@ func _physics_process(delta: float) -> void:
 	data.fresh_lava = splashes.rim_hazards(clock)
 	_splash_warnings()
 	_enemies(delta)
+	_tend_keeper()
 	_fresh_lava(delta)
 	if guard.is_down():
 		return
