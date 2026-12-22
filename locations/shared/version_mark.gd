@@ -1,9 +1,10 @@
 class_name NelvarVersionMark
 extends Node2D
-## След версии (GDD §3.7): the place where one of the four versions of the Wanderer (Air,
-## Earth, Fire, Ice; the player's own among them) touched this reality. Its trial gives the
-## next mutation's turn to that version (NelvarMutationDirector.claim_turn()): the queue's
-## first owner becomes it. Four on a map, one a version, each once.
+## След версии (GDD §3.7): the place where another version of the Wanderer (Air, Earth,
+## Fire, Ice; the player's own among them) touched this reality from its own. Its trial gives
+## the next mutation's turn to that version (NelvarMutationDirector.claim_turn()): the
+## queue's first owner becomes it. Three on a map, one for each version but the map's own
+## (that one lives here), each once.
 ##
 ## This node is the circle on the ground; the light over it (`look`, a
 ## NelvarVersionMarkLook the map puts among its actors) is told set_dim(), set_active() and
@@ -12,8 +13,8 @@ extends Node2D
 ## (never back), and the spawner brings its wave from round the mark
 ## (NelvarEnemySpawner.set_focus()). Run down: the turn is the version's, the mark is spent.
 ##
-## The mark lets its version's reality in: the wave holds its guests (NelvarGuestKinds, none
-## for the map's own version), and every emerge_every seconds in the zone a group of them
+## The mark lets its version's reality in: the wave holds its guests (NelvarGuestKinds; none
+## for the map's own version, which only `/mark` puts), and every emerge_every seconds in the zone a group of them
 ## comes out of the light itself, after EMERGE_WARN of the circle flickering.
 ##
 ## The circle is dim and starts nothing while it cannot (state()): a mini-boss's bar on

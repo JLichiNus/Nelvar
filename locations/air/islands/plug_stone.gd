@@ -29,6 +29,8 @@ const PUSH_LEAD := 1.12
 const HIT_GAP := 0.2
 ## A geyser or an earth spout this near its middle takes it.
 const CATCH := 26.0
+## Seated, it sits this many art px down in the earth spout's crack, its foot hidden in it.
+const SEAT_SINK := 3
 const FALL_TIME := 0.7
 const BACK_TIME := 3.0
 const STONE := NelvarPropPainter.STONE
@@ -69,7 +71,8 @@ var _fly_time := 1.0
 var _fly_height := 100.0
 var _flown := 0.0
 var _gap := 0.0
-## How far it has rolled (turns its grooves), how high it is drawn, how far sunk (cells).
+## How far it has rolled (turns its grooves), how high it is drawn, how far down in a
+## crack (art px; 0: whole on the ground).
 var _spin := 0.0
 var _lift := 0.0
 var _sunk := 0
@@ -145,7 +148,7 @@ func seat(at_socket: int) -> void:
 	state = State.SEATED
 	velocity = Vector2.ZERO
 	socket = at_socket
-	_sunk = 4
+	_sunk = SEAT_SINK
 	_lift = 0.0
 	visible = true
 	modulate.a = 1.0
@@ -311,15 +314,18 @@ func _chips(count: int) -> void:
 
 
 func _px(x: int, y: int, color: Color) -> void:
-	draw_rect(Rect2(Vector2(x, y) * STEP - Vector2(STEP * 0.5, 0.0), Vector2(STEP, STEP)), color)
+	# Seated, on the earth spout's own grid (its crack's middle column is x 0).
+	var half := 0.0 if _sunk > 0 else STEP * 0.5
+	draw_rect(Rect2(Vector2(x, y) * STEP - Vector2(half, 0.0), Vector2(STEP, STEP)), color)
 
 
 ## A round stone nine art pixels across, lit from the upper right, its wind grooves turning
-## as it rolls; its shadow on the ground under it (smaller the higher it flies); seated, only
-## its top shows out of the earth spout's crack.
+## as it rolls; its shadow on the ground under it (smaller the higher it flies); seated, it is
+## wedged in the earth spout's crack, in front of the mound: its foot down in the crack, its
+## bottom on the water there.
 func _draw() -> void:
 	var up := roundi(_lift / STEP)
-	if state != State.FALL and state != State.GONE:
+	if state != State.FALL and state != State.GONE and _sunk == 0:
 		var shrink := clampi(roundi(_lift / 60.0), 0, 2)
 		for x in range(-4 + shrink, 5 - shrink):
 			_px(x, 0, SHADOW)
@@ -327,7 +333,7 @@ func _draw() -> void:
 				_px(x, -1, SHADOW)
 	var turn := int(_spin / (STEP * 1.6))
 	for y in range(-9, 0):
-		if y >= -_sunk:
+		if y + _sunk > 0:
 			continue
 		var half := 4 if y in [-7, -6, -5, -4, -3] else (3 if y in [-8, -2] else 2)
 		for x in range(-half, half + 1):
@@ -343,7 +349,7 @@ func _draw() -> void:
 					var row := posmod(y + turn + groove, 6)
 					if absi(x) < half - 1 and (row == 0 or row == 5 and x > -half + 1):
 						color = GROOVE if row == 0 else GROOVE_LIP
-			_px(x, y - up, color)
+			_px(x, y + _sunk - up, color)
 
 
 ## The shallow pit a plug stone lies in at first (NelvarWorldData.Cache.homes): bare earth in

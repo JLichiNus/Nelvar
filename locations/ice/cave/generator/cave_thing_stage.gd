@@ -602,10 +602,11 @@ func _clear_shed(shed: NelvarCaveData.Shed) -> void:
 const MARK_TRIES := 12
 
 
-## Следы версий (NelvarCaveData.Mark): four, one a version, in the grottos at the ends of the
+## Следы версий (NelvarCaveData.Mark): three, one for each version but the
+## map's own, in the grottos at the ends of the
 ## dead ends; the other halls fill in only when the grottos leave no room. Never in the
 ## start's hall nor the Frozen Beast's. Away from the start, from each other and from where
-## the beast lands (mark_start_distance, mark_apart; 3/4 and then half of them when four
+## the beast lands (mark_start_distance, mark_apart; 3/4 and then half of them when three
 ## do not fit), on open floor reached on foot, off the drops, the lakes, the geysers' mouths
 ## and Линька. Runs last: the things on a circle and the pines whose crowns would hide it
 ## are cleared.
@@ -632,7 +633,7 @@ func _marks(rng: RandomNumberGenerator) -> void:
 		away.append(lair.rest)
 	var picked := NelvarVersionMarkPlaces.pick(grottos, halls, _data.spawn_position,
 		_config.mark_start_distance, _config.mark_apart, away, rng)
-	var versions := NelvarVersionMarkPlaces.versions(rng)
+	var versions := NelvarVersionMarkPlaces.versions(rng, NelvarMutation.Version.ICE)
 	for i in picked.size():
 		var mark := NelvarCaveData.Mark.new()
 		mark.hall = hall_of[picked[i]]

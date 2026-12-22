@@ -3,14 +3,15 @@ extends "res://tests/support/nelvar_test.gd"
 ## stone islands no nearer the start than 1500; the hub keeps one geyser link, the stone islands
 ## none, and the rest of the map is still one piece; every plug stone reaches the hub by the
 ## slits, one only in two throws, and one slit throws to a dead end; every landing is on firm
-## ground; the upper island lies far off with the Источник and two Линьки; no tree nor rock on
-## the puzzle's ways; Линька, the marks and the nests keep off the cluster; with a chance of 0,
+## ground; the upper island hangs over the hub (north of the vent), open sky round it, with the
+## Источник and two Линьки; no tree nor rock on the puzzle's ways; Линька, the marks and the
+## nests keep off the cluster; with a chance of 0,
 ## none. The islands scene, forced to have one: a real shot knocks a stone away from the
 ## Wanderer, walking into one rolls it; a stone rolled off the island comes back to its pit;
 ## a slit throws a stone to its landing, and the Wanderer stepping into a hole is thrown onto
 ## its stone island; a stone rolled into an earth spout by the vent stops it, three wake the
 ## vent, its column carries the Wanderer to the upper island (Тайник found, no enemy may come
-## there) and the way down sets them by the vent.
+## there), and off its shore the vent catches them and sets them by itself.
 ## Run: godot --headless --path . --script tests/test_cache_islands.gd -- --seeds=4
 
 const SHOT_SCENE := preload("res://attacks/wind_projectile/wind_projectile.tscn")
@@ -105,10 +106,16 @@ func _misplaced(world: NelvarWorldData, forest: NelvarForestData, props: NelvarP
 		if world.island_at(point) < 0 or world.nearest_border(point, 60.0) != Vector2.INF:
 			return "a landing at %s is not firm ground" % point.round()
 	var sky := world.islands[cache.sky]
+	var over := cache.vent - sky.center
+	if over.y < NelvarIslandsCacheStage.SKY_HEIGHT.x - 1.0 or absf(over.x) > 481.0:
+		return "the upper island is not over the hub (%s from the vent)" % (-over).round()
+	var grown := Geometry2D.offset_polygon(sky.polygon, NelvarIslandsCacheStage.SKY_MARGIN - 1.0)[0]
 	for island in world.islands:
-		if island != sky and island.center.distance_to(sky.center) < island.radius * 1.2 + sky.radius * 1.2 + 2000.0:
-			return "the upper island lies %.0f from island %d" % [island.center.distance_to(sky.center), island.id]
-	var inside: Array[Vector2] = [cache.spring, cache.arrival, cache.exit]
+		if island != sky and not Geometry2D.intersect_polygons(grown, island.polygon).is_empty():
+			return "the upper island comes near island %d" % island.id
+	if absf(cache.arrival.x - cache.vent.x) > 0.5:
+		return "the arrival is %.0f aside of the vent" % (cache.arrival.x - cache.vent.x)
+	var inside: Array[Vector2] = [cache.spring, cache.arrival]
 	for shed in cache.sheds:
 		inside.append(shed.spot)
 	if cache.sheds.size() != 2 or inside.any(func(point: Vector2) -> bool: return world.island_at(point) != sky.id):
@@ -151,7 +158,7 @@ func _check_scene() -> void:
 	var stones: Array = game.plug_stones
 	_check(pipe != null and stones.size() == 3 and game.slits.size() == spec.slits.size()
 		and pipe.spouts.size() == 3 and game.spring != null
-		and game.cache_sheds.size() == 2 and game.sky_exit != null and game.cache != null
+		and game.cache_sheds.size() == 2 and game.cache != null
 		and pipe.state == NelvarSkyPipe.State.SILENT and not NelvarCache.forced,
 		"The islands did not build their Тайник whole and silent, or left the next one forced")
 	var player: NelvarPlayer = game.player
@@ -221,16 +228,25 @@ func _check_scene() -> void:
 	pipe.solve()
 	await _wait_frames(roundi(NelvarSkyPipe.HUM_TIME * 60.0) + 10)
 	_check(pipe.is_dead(), "Three stones in the holes did not wake the vent")
-	# The column carries the Wanderer up; the way down sets them by the vent.
+	# The column throws the Wanderer up and over to the upper island; off its shore the vent
+	# catches them and sets them by itself, unhurt.
 	await _place(player, spec.vent + Vector2(0.0, 30.0))
-	await _wait_frames(roundi((game.VEIL_UP + game.VEIL_LIFT) * 60.0) + 70)
-	_check(world.island_at(player.global_position) == spec.sky and game.cache.found and not game.carried,
+	await _wait_frames(roundi((game.LIFT_RISE.y + game.LIFT_LAND) * 60.0) + 30)
+	_check(world.island_at(player.global_position) == spec.sky and game.up and game.cache.found
+		and not game.carried and not player.is_grabbed(),
 		"The column did not carry the Wanderer to the upper island (on %d)" % world.island_at(player.global_position))
 	_check(not game.enemy_spawner.get_ground().can_spawn_at(spec.arrival, 16.0), "An enemy may come on the upper island")
-	await _place(player, spec.exit)
-	await _wait_frames(roundi((game.VEIL_DOWN + game.VEIL_LIFT) * 60.0) + 50)
-	_check(player.global_position.distance_to(spec.back) < 40.0 and game.falls == 0,
-		"The way down did not set the Wanderer by the vent (%.0f off)" % player.global_position.distance_to(spec.back))
+	var health := player.health
+	var off := _shore(world, spec.arrival)
+	await _place(player, off)
+	var seaward := world.islands[spec.sky].center.direction_to(off)
+	await _push(player, seaward, 1.0, false, 90, func() -> bool: return game.carried)
+	_release()
+	await _wait_frames(roundi((game.DROP_TIME.y + game.CATCH_TIME) * 60.0) + 30)
+	_check(player.global_position.distance_to(spec.back) < 40.0 and game.falls == 0
+		and player.health == health and not game.up and not game.carried,
+		"Off the upper island the vent did not set the Wanderer by itself unhurt (%.0f off, falls %d)" % [
+			player.global_position.distance_to(spec.back), game.falls])
 	game.queue_free()
 	await _silence()
 

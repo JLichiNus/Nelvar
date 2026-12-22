@@ -34,7 +34,8 @@ static var _cache := {}
 
 
 ## The guests a mark of `version` brings on a map whose own version is `home` (-1: none
-## known): none when the two are the same — the map's own mark brings only its own enemies.
+## known): none when the two are the same. Maps put no mark of their own version (GDD §3.7);
+## one `/mark` puts brings only the map's own enemies.
 static func for_mark(version: int, home: int) -> Array[NelvarEnemyKind]:
 	var result: Array[NelvarEnemyKind] = []
 	if version < 0 or version >= TABLE.size() or version == home:

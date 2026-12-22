@@ -434,12 +434,13 @@ func _clear_shed(shed: NelvarCraterData.Shed) -> void:
 
 # --- Следы версий ---------------------------------------------------------------------
 
-## Следы версий (NelvarCraterData.Mark): four, one a version, out on the capes (as far toward
+## Следы версий (NelvarCraterData.Mark): three, one for each version but the
+## map's own, out on the capes (as far toward
 ## the tip as the circle fits on the rock; not the Fire Giant's cape), on the terraces (not the
 ## start's) and on as many broad floes (one spot each, well in from its edge); spots round the
 ## rim and on the other broad floes fill in only when these leave no room. Away from the start,
 ## from each other and from where the giant lies (mark_start_distance, mark_apart; 3/4 and then
-## half of them when four do not fit), away from the lava, the summit's edge, the geysers, the
+## half of them when three do not fit), away from the lava, the summit's edge, the geysers, the
 ## fumarole fields and Линька. The rim is one ring the ring road runs round and every floe is a
 ## step from it or from another, so every place is reached on foot. Runs last: the things on a
 ## circle and the trees whose crowns would hide it are cleared.
@@ -484,7 +485,7 @@ func _marks(rng: RandomNumberGenerator) -> void:
 		away.append(lair.rest)
 	var picked := NelvarVersionMarkPlaces.pick(preferred, spare, _data.spawn_position,
 		_config.mark_start_distance, _config.mark_apart, away, rng)
-	var versions := NelvarVersionMarkPlaces.versions(rng)
+	var versions := NelvarVersionMarkPlaces.versions(rng, NelvarMutation.Version.FIRE)
 	for i in picked.size():
 		var mark := NelvarCraterData.Mark.new()
 		mark.version = versions[i]

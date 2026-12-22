@@ -11,7 +11,8 @@ extends Node2D
 ##
 ## The pool and the rocks behind it lie flat under the actors (the Base child, z -1); the
 ## column, the spray and the rocks in front stand among the actors, y-sorted at the pool's
-## middle. Both are drawn only while on screen.
+## middle. Both are drawn only while on screen. Behind a tree's crown it shows through as an
+## outline (NelvarOcclusionOutline: the pool, its rocks and the column).
 
 ## The Wanderer stepped into the pool on foot (the big one: also when it throws nothing).
 signal stepped_in
@@ -39,6 +40,9 @@ const WET := Color(0.2, 0.28, 0.42, 0.22)
 const BASIN: Array[Color] = [Color("2c3048"), Color("40465e"), Color("5a607a")]
 const VAPOUR := Color(0.93, 0.96, 1.0, 0.5)
 const THROW_SOUND := preload("res://assets/audio/sfx/flight_lift.tres")
+## Its outline through a crown in front of it.
+const SEEN_OUTLINE := Color(0.8, 0.92, 1.0, 0.85)
+const SEEN_FILL := Color(0.7, 0.86, 1.0, 0.14)
 
 ## Where it throws (global; INF: nowhere) and the island there.
 var landing := Vector2.INF
@@ -66,6 +70,8 @@ var _inside := false
 var _stone: Node
 var _base: Node2D
 var _notifier: VisibleOnScreenNotifier2D
+## Where it is drawn at the most (local): the notifier's and the outline's.
+var _extent := Rect2()
 ## Baked: wet ground, the pool (or the empty basin) and the rocks behind it; the rocks in front.
 var _back: ImageTexture
 var _front: ImageTexture
@@ -101,8 +107,15 @@ func _ready() -> void:
 	add_child(_base)
 	_notifier = VisibleOnScreenNotifier2D.new()
 	var reach := Vector2(_pool.x + 14.0, _pool.y + 10.0) * STEP
-	_notifier.rect = Rect2(-reach.x, -(_jet.y * 1.7 + 8.0) * STEP, reach.x * 2.0, (_jet.y * 1.7 + 8.0) * STEP + reach.y)
+	_extent = Rect2(-reach.x, -(_jet.y * 1.7 + 8.0) * STEP, reach.x * 2.0, (_jet.y * 1.7 + 8.0) * STEP + reach.y)
+	_notifier.rect = _extent
 	add_child(_notifier)
+	var outline := NelvarOcclusionOutline.new()
+	outline.name = "Outline"
+	outline.sources.append(self)
+	outline.outline_color = SEEN_OUTLINE
+	outline.fill_color = SEEN_FILL
+	add_child(outline)
 
 
 func release() -> void:
@@ -145,7 +158,7 @@ func throw_stone(stone: Node) -> void:
 	_stone = null
 	thrown_stones += 1
 	stone.call(&"fly", landing, throw_time(), throw_height() + 40.0)
-	_gush()
+	gush()
 
 
 ## True when the point (feet) is in the pool.
@@ -177,12 +190,13 @@ func _physics_process(delta: float) -> void:
 			thrown_player += 1
 			var time := throw_time()
 			player.launch((landing - player.global_position) / time, throw_height(), time)
-			_gush()
+			gush()
 	# Thrown, the Wanderer is in the air: out of it at once.
 	_inside = inside and not player.is_airborne()
 
 
-func _gush() -> void:
+## The column leaps with a splash and a whoosh (a throw; the vent catching the Wanderer).
+func gush() -> void:
 	surge()
 	NelvarOneShotSound.play(get_parent(), THROW_SOUND, global_position, -2.0, 0.8, 0.1)
 	NelvarPixelBurst.spawn(get_parent(), global_position + Vector2(0.0, -_jet.y * STEP * 0.5),
@@ -375,9 +389,26 @@ func _draw() -> void:
 	_tex(self, _front, shift)
 
 
-## The column: a wide body of water, ragged at the edges, lit from the right, streaks and
-## pockets running up it, swelling into a crown on top; it leans the way it throws.
-func _draw_column(height: float, shift: float) -> void:
+## Its outline's source (NelvarOcclusionOutline): where it is drawn, and its silhouette: the
+## pool with the rocks round it, the column.
+func outline_rect() -> Rect2:
+	return _extent
+
+
+func draw_outline(on: CanvasItem) -> void:
+	_tex(on, _back, 0.0)
+	_tex(on, _front, 0.0)
+	var height := _height()
+	if height <= 0.0:
+		return
+	var spans: Array[Vector2] = _column(height, 0.0)[0]
+	for r in spans.size():
+		if spans[r].x <= spans[r].y:
+			_span(on, spans[r].x, spans[r].y, -r, Color.WHITE)
+
+
+## The column's rows, bottom up: [the spans (from, to; from > to: none), their middles].
+func _column(height: float, shift: float) -> Array:
 	var rows := ceili(height)
 	var width := _jet.x * (1.0 + 0.3 * _surge)
 	var lean := _way.x * height * 0.2
@@ -396,6 +427,15 @@ func _draw_column(height: float, shift: float) -> void:
 		var right := width * profile * (1.0 + (NelvarPixelArt.value_noise(flow, 9.5, _salt) - 0.5) * ragged)
 		spans.append(Vector2(roundf(middle - left), roundf(middle + right)) if left + right >= 1.2 else Vector2(1.0, 0.0))
 		middles.append(middle)
+	return [spans, middles]
+
+
+## The column: a wide body of water, ragged at the edges, lit from the right, streaks and
+## pockets running up it, swelling into a crown on top; it leans the way it throws.
+func _draw_column(height: float, shift: float) -> void:
+	var column := _column(height, shift)
+	var spans: Array[Vector2] = column[0]
+	var middles: PackedFloat32Array = column[1]
 	for r in spans.size():
 		var span := spans[r]
 		if span.x > span.y:

@@ -28,14 +28,34 @@ const RUNNER_SCENE := preload("res://enemies/runner/runner.tscn")
 const MOSQUITO_HURT := preload("res://assets/audio/sfx/mosquito_hurt.tres")
 const RUNNER_HURT := preload("res://assets/audio/sfx/runner_hurt.tres")
 ## Тайник (GDD §3.9): its hint; the haze over the cluster's islands (they lie lower, in the
-## clouds); the veil the column and the way down draw over the screen, and how long.
+## clouds).
 const HINT_CACHE := "Где-то над облаками свистит ветер"
 const CACHE_CHIME := preload("res://assets/audio/sfx/cache_chime_air.wav")
 const HAZE := Color(0.86, 0.9, 1.0, 0.26)
-const VEIL := Color(0.94, 0.96, 1.0)
-const VEIL_UP := 0.7
-const VEIL_DOWN := 0.45
-const VEIL_LIFT := 0.6
+## The upper island hangs high over the hub (drawn up the screen, north of the vent), its own
+## level over everything (SKY_Z): its art, then what stands on it, then the Wanderer while they
+## are up there (`up`). It is seen only from up there: from the ground it is not drawn at all
+## (only its shadow on the hub). Going up it fades in and the level below goes under a haze
+## (SKY_HAZE), going down the other way round, over SKY_FADE.
+const SKY_Z := 50
+const SKY_HAZE := Color(0.84, 0.89, 1.0, 0.62)
+const SKY_FADE := 0.8
+## The vent's column throws the Wanderer up to it (_lift()): straight up from the vent's middle
+## (the arrival is right over it), sharply, fastest at once, the camera on the body, LIFT_OVER
+## past the arrival's height in LIFT_RISE (by how high: its bounds), then down onto the
+## arrival in LIFT_LAND.
+const LIFT_SPEED := 1600.0
+const LIFT_RISE := Vector2(1.0, 2.1)
+const LIFT_OVER := 110.0
+const LIFT_LAND := 0.55
+## Off its shore the Wanderer falls down to the hub, the camera on
+## the body, drifting over the vent and into its column (_drop(): DROP_SPEED of fall, DROP_TIME
+## its bounds); the column catches them and sets them by the vent along a hop CATCH_HOP high,
+## CATCH_TIME long.
+const DROP_SPEED := 1100.0
+const DROP_TIME := Vector2(0.9, 2.0)
+const CATCH_HOP := 70.0
+const CATCH_TIME := 0.6
 
 @export var world_config: NelvarWorldConfig
 @export var forest_config: NelvarForestConfig = preload("res://locations/air/islands/forest_config.tres")
@@ -64,17 +84,23 @@ var nests: Array[NelvarNest] = []
 var geysers: Array[NelvarGeyser] = []
 ## Тайник (GDD §3.9): its hint, the hub (vent and holes: the console's gate), the plug stones,
 ## the slits (geysers of the stone islands); on the upper island the Источник, the two
-## Линьки and the way down. Null and empty on a map without one.
+## Линьки. Null and empty on a map without one.
 var cache: NelvarCache
 var pipe: NelvarSkyPipe
 var plug_stones: Array[NelvarPlugStone] = []
 var slits: Array[NelvarGeyser] = []
 var spring: NelvarSpring
 var cache_sheds: Array[NelvarShed] = []
-var sky_exit: NelvarSkyExit
-## True while the column or the way down carries the Wanderer (under the veil).
+## True while the column carries the Wanderer up, or the vent catches them coming down.
 var carried := false
-var _veil: ColorRect
+## True while the Wanderer is on the upper island's level (from the throw up to the step off).
+var up := false
+## The upper island's level (SKY_Z): its art and what stands on it; the haze over the level
+## below.
+var sky_level: Node2D
+var sky_stage: Node2D
+var _sky_haze: Node2D
+var _camera_rest := Vector2.ZERO
 ## Hints said once on this map.
 var _hinted := {}
 ## Falls through the clouds this run.
@@ -135,6 +161,7 @@ func _build() -> void:
 	forest_data = made[1]
 	prop_data = made[2]
 	_paint_world()
+	world_view.hidden_island = world_data.cache.sky if world_data.cache != null else -1
 	world_view.build(world_data, _island_arts)
 	cloud_sea.texel_size = world_view.terrain_style.pixel_size
 	cloud_sea.set_world_seed(world_data.world_seed)
@@ -334,9 +361,10 @@ func put_nest(kind: NelvarEnemyKind, at: Vector2, appearance_seed: int) -> Nelva
 
 ## Тайник: the hub's vent, holes and earth spouts (the console's gate), a plug stone in each
 ## stone island's pit, the slits (geysers); on the upper island the rain bowl (the Источник), the
-## cloud rays' skins of its two Линьки with their circles, the way down; the shadow of the
+## cloud rays' skins of its two Линьки with their circles; the shadow of the
 ## upper island on the clouds by the hub; the hint that the map has it. The column of the vent
-## and the way down carry the Wanderer between the hub and the upper island (_carry()).
+## throws the Wanderer up to the upper island (_lift()); off its shore the vent catches them
+## (_drop()).
 func _cache() -> void:
 	var spec := world_data.cache
 	if spec == null:
@@ -381,6 +409,7 @@ func _cache() -> void:
 		shadow.setup(spec.appearance_seed)
 		shadow.position = spec.shadow
 		add_child(shadow)
+	_sky_level(spec.sky)
 	var bowl := NelvarSkyBowl.new()
 	bowl.name = "Bowl"
 	bowl.setup(spec.appearance_seed)
@@ -392,7 +421,7 @@ func _cache() -> void:
 	spring.look = bowl
 	spring.held = visit.preview
 	spring.add_child(bowl)
-	add_child(spring)
+	sky_stage.add_child(spring)
 	for i in spec.sheds.size():
 		var shed_spec := spec.sheds[i]
 		var look := NelvarRaySkin.new()
@@ -400,7 +429,7 @@ func _cache() -> void:
 		look.setup(shed_spec.appearance_seed)
 		look.position = shed_spec.skin
 		look.z_index = -1
-		add_child(look)
+		sky_stage.add_child(look)
 		var made := NelvarShed.new()
 		made.name = "CacheShed%d" % i
 		made.radius = shed_spec.radius
@@ -408,32 +437,15 @@ func _cache() -> void:
 		made.look = look
 		made.map = self
 		made.held = visit.preview
-		add_child(made)
+		sky_stage.add_child(made)
 		cache_sheds.append(made)
-	sky_exit = NelvarSkyExit.new()
-	sky_exit.name = "SkyExit"
-	sky_exit.position = spec.exit
-	sky_exit.held = visit.preview
-	sky_exit.entered.connect(_on_exit_entered)
-	add_child(sky_exit)
-	var veil_layer := CanvasLayer.new()
-	veil_layer.name = "Veil"
-	veil_layer.layer = 60
-	_veil = ColorRect.new()
-	_veil.color = VEIL
-	_veil.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_veil.modulate.a = 0.0
-	_veil.visible = false
-	veil_layer.add_child(_veil)
-	add_child(veil_layer)
 	cache = NelvarCache.new()
 	cache.name = "Cache"
 	cache.map = self
 	cache.text = HINT_CACHE
 	cache.chime = CACHE_CHIME
 	var sky := spec.sky
-	cache.contains = func(point: Vector2) -> bool: return world_data.island_at(point) == sky
+	cache.contains = func(point: Vector2) -> bool: return up and world_data.island_at(point) == sky
 	cache.where = world_data.islands[sky].center
 	cache.entrance = spec.vent
 	cache.gate = pipe
@@ -443,39 +455,156 @@ func _cache() -> void:
 	cache.taken()
 
 
+## The upper island's level over everything: its art (taken out of the world's view), its
+## bushes, the haze for the level below; all of it unseen until the Wanderer goes up. What
+## stands on it goes in `sky_stage`.
+func _sky_level(sky: int) -> void:
+	var art: NelvarIslandArt = world_view.terrain_art[sky]
+	_sky_haze = Node2D.new()
+	_sky_haze.name = "SkyHaze"
+	_sky_haze.z_index = SKY_Z - 1
+	_sky_haze.modulate.a = 0.0
+	_sky_haze.visible = false
+	var extent := Vector2.ONE * world_config.world_size
+	_sky_haze.draw.connect(func() -> void: _sky_haze.draw_rect(Rect2(-extent, extent * 2.0), SKY_HAZE))
+	add_child(_sky_haze)
+	sky_level = Node2D.new()
+	sky_level.name = "SkyLevel"
+	sky_level.z_index = SKY_Z
+	sky_level.modulate.a = 0.0
+	sky_level.visible = false
+	add_child(sky_level)
+	var ground := Node2D.new()
+	ground.name = "Ground"
+	ground.draw.connect(func() -> void:
+		ground.draw_texture_rect(art.underside_texture, art.world_rect, false)
+		ground.draw_texture_rect(art.surface_texture, art.world_rect, false))
+	sky_level.add_child(ground)
+	sky_stage = Node2D.new()
+	sky_stage.name = "Stage"
+	sky_stage.z_index = 2
+	sky_stage.y_sort_enabled = true
+	sky_level.add_child(sky_stage)
+	for prop in prop_nodes:
+		if prop.prop_data.island_id == sky:
+			prop.reparent(sky_stage)
+			# Unseen from below: it hides nobody there.
+			NelvarOcclusionOutline.remove_occluder(prop)
+	_camera_rest = player.camera.position
+	child_entered_tree.connect(_on_child_entered)
+
+
 func _on_lifted() -> void:
-	_carry(world_data.cache.arrival, 300.0, VEIL_UP)
+	_lift()
 
 
-func _on_exit_entered() -> void:
-	_carry(world_data.cache.back, 0.0, VEIL_DOWN)
-
-
-## The Wanderer carried to `to` (the column: thrown `rise` up first) under a pale veil that
-## covers the screen in `cover` seconds and lifts again; set down there softly, no harm.
-func _carry(to: Vector2, rise: float, cover: float) -> void:
-	if carried or player.is_dead():
-		return
+## The vent's column throws the Wanderer (held by it: NelvarPlayer.grab()) straight up past
+## the upper island's edge, the camera on the body, and sets them down on its arrival (right
+## over the vent): from
+## the throw they are on its level (`up`). False when they cannot be taken up now (they are
+## tried again next frame).
+func _lift() -> bool:
+	if carried or up or not player.grab(pipe):
+		return false
 	carried = true
-	if rise > 0.0:
-		player.launch(Vector2.ZERO, rise, cover * 2.0)
-	_veil.visible = true
-	var veil := create_tween()
-	veil.tween_property(_veil, "modulate:a", 1.0, cover)
-	await veil.finished
-	if not is_instance_valid(player):
-		return
-	player.global_position = to
-	player.velocity = Vector2.ZERO
-	player.camera.reset_smoothing()
+	_go_up(true)
+	var from := player.global_position
+	var to := world_data.cache.arrival
+	var vent := pipe.global_position
+	# How far up the screen the body goes: to the arrival, and past it.
+	var rise := from.y - to.y + LIFT_OVER
+	var time := clampf(rise / LIFT_SPEED, LIFT_RISE.x, LIFT_RISE.y)
+	pipe.vent.gush()
+	var flight := _flight()
+	flight.tween_method(func(t: float) -> void:
+		var risen := 1.0 - pow(1.0 - t, 3.0)
+		# Into the column's middle at once, then only up.
+		_carry_body(Vector2(lerpf(from.x, vent.x, minf(t * 6.0, 1.0)), from.y), rise * risen), 0.0, 1.0, time)
+	# The same place on screen: its ground on the upper island now, under it.
+	flight.tween_method(func(t: float) -> void:
+		_carry_body(Vector2(lerpf(vent.x, to.x, t), to.y), LIFT_OVER * (1.0 - t * t)), 0.0, 1.0, LIFT_LAND)
+	flight.tween_callback(_set_down.bind(to))
+	return true
+
+
+## The Wanderer off the upper island (over its shore): back on the level
+## below at once, they fall, the camera on the body, drifting over the vent
+## and into its column, which catches them and sets them by the vent (`back`), unhurt. False
+## when they cannot be taken now (they are tried again).
+func _drop() -> bool:
+	if carried or not up:
+		return false
+	player.aloft = false
+	if not player.grab(pipe):
+		player.aloft = true
+		return false
+	carried = true
+	_go_up(false)
+	var from := player.global_position
+	# Off the near side (down the screen) the body falls in front of the island; off the far
+	# side, behind it.
+	if from.y > world_data.islands[world_data.cache.sky].center.y:
+		player.z_index = SKY_Z + 3
+	var vent := pipe.global_position
+	var to := world_data.cache.back
+	var fall := vent.y - from.y
+	var time := clampf(sqrt(absf(fall) / DROP_SPEED) * 1.2, DROP_TIME.x, DROP_TIME.y)
+	var flight := _flight()
+	flight.tween_method(func(t: float) -> void:
+		# Falling faster and faster down the screen, drifting over the vent.
+		_carry_body(Vector2(lerpf(from.x, vent.x, smoothstep(0.0, 1.0, t)), vent.y), fall * (1.0 - t * t)),
+		0.0, 1.0, time)
+	flight.tween_callback(pipe.vent.gush)
+	flight.tween_method(func(t: float) -> void: _carry_body(vent.lerp(to, t), CATCH_HOP * sin(PI * t)),
+		0.0, 1.0, CATCH_TIME)
+	flight.tween_callback(_set_down.bind(to))
+	return true
+
+
+## Onto the upper island's level (`on`) or back on the level below: the Wanderer over or under
+## the island, the island and the haze over the level below fading in or out, nothing below
+## reaching them. What the Wanderer looses up there (their shots, their bursts) goes over it
+## too (_on_child_entered()).
+func _go_up(on: bool) -> void:
+	up = on
+	player.aloft = on
+	player.z_index = SKY_Z + 3 if on else 0
+	var outline := player.get_node_or_null(^"OcclusionOutline") as CanvasItem
+	if outline != null:
+		outline.visible = false
+		outline.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
+	for layer: CanvasItem in [_sky_haze, sky_level]:
+		layer.visible = true
+		var fade := create_tween()
+		fade.tween_property(layer, "modulate:a", 1.0 if on else 0.0, SKY_FADE)
+		if not on:
+			fade.tween_callback(layer.hide)
+
+
+func _on_child_entered(node: Node) -> void:
+	if up and node is CanvasItem and node != _sky_haze and node != sky_level:
+		(node as CanvasItem).z_index = SKY_Z + 4
+
+
+## The body `height` up the screen over `ground` (the player's ground point), the camera on it.
+func _carry_body(ground: Vector2, height: float) -> void:
+	player.carry_to(ground, height)
+	player.camera.position = _camera_rest + Vector2(0.0, -height)
+
+
+## The map's own tween, on the physics frames (the player is moved there): if the map is left
+## meanwhile, it goes with it.
+func _flight() -> Tween:
+	return create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+
+
+## Set down at `to` softly, no harm; it is where a fall brings them back now.
+func _set_down(to: Vector2) -> void:
+	_carry_body(to, 0.0)
+	if not up:
+		player.z_index = 0
+	player.release(0.01, 0.0)
 	guard.safe_position = to
-	if rise <= 0.0:
-		# Dropped in from above: a little bounce as they land.
-		player.launch(Vector2.ZERO, 70.0, 0.45)
-	var lift := create_tween()
-	lift.tween_property(_veil, "modulate:a", 0.0, VEIL_LIFT)
-	await lift.finished
-	_veil.visible = false
 	carried = false
 
 
@@ -532,10 +661,12 @@ func _let_loose() -> void:
 	for nest in nests:
 		nest.release_preview()
 	if cache != null:
+		# Back in the shown tree, the upper island's bushes registered again: unseen from below.
+		for prop in sky_stage.get_children():
+			NelvarOcclusionOutline.remove_occluder(prop)
 		cache.release()
 		pipe.release()
 		spring.release()
-		sky_exit.release()
 		for made in cache_sheds:
 			made.release()
 		for stone in plug_stones:
@@ -609,8 +740,16 @@ func _physics_process(delta: float) -> void:
 	var feet := player.global_position
 	var flying := player.is_airborne()
 	var walkable := world_data.is_walkable(feet)
+	if world_data.cache != null:
+		# The upper island holds only who is up there; up there, nothing else does.
+		walkable = walkable and (world_data.island_at(feet) == world_data.cache.sky) == up
 	if guard.update(delta, flying or walkable,
 			walkable and not flying and world_data.is_firm(feet, SAFE_CLEARANCE)):
+		if up:
+			# Off the upper island: the vent below catches them (or will next time, if they
+			# cannot be taken now).
+			_drop()
+			return
 		# Nothing underfoot: through the clouds, back on the ground last stood on firmly.
 		guard.fall(FALL_TINT, FALL_DAMAGE)
 
@@ -625,3 +764,4 @@ func _set_debug(shown: bool) -> bool:
 		prop.show_collision = shown
 		prop.queue_redraw()
 	return true
+

@@ -1,8 +1,9 @@
 class_name NelvarSkyShadow
 extends Node2D
-## The shadow of the islands' upper island (GDD §3.9) on the clouds by the hub of Тайник: a
-## broad soft blot of the island's shape, drifting a little as the sun's light shifts, under
-## the islands (it falls on the clouds only). A sign that there is something over them.
+## The shadow of the islands' upper island (GDD §3.9) on the hub of Тайник, straight under the
+## island hanging over it: a broad soft blot of the island's shape, drifting a little as the
+## sun's light shifts, on the ground (over the islands' art, under everything on it). A sign
+## that there is something over the hub.
 
 const STEP := NelvarPixelArt.PIXEL
 const AXES := Vector2(64.0, 26.0)
@@ -19,8 +20,8 @@ func setup(appearance_seed: int) -> void:
 
 
 func _ready() -> void:
-	# Under the islands (NelvarWorldView is at -10), over the clouds (their own layer).
-	z_index = -11
+	# Over the islands' art (NelvarWorldView is at -10), under what lies flat on them (-1).
+	z_index = -5
 
 
 func _process(delta: float) -> void:

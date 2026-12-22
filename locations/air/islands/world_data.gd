@@ -120,15 +120,15 @@ class Cache:
 	var sockets := PackedVector2Array()
 	var homes := PackedVector2Array()
 	var slits: Array[Slit] = []
-	## The upper island: where the column sets one down, the Источник, its two Линьки, the way
-	## down, and where that sets one down on the hub (by the vent).
+	## The upper island (high over the hub: drawn north of the vent): where the column sets one
+	## down (straight over the vent), the Источник, its two Линьки, and where the vent sets one
+	## down on the hub coming back.
 	var arrival: Vector2
 	var spring: Vector2
 	var spring_radius := 44.0
 	var sheds: Array[Shed] = []
-	var exit: Vector2
 	var back: Vector2
-	## The upper island's shadow on the clouds by the hub.
+	## The upper island's shadow on the hub, straight under it.
 	var shadow: Vector2
 	var appearance_seed: int
 	## Kept clear of trees, rocks and bushes: a lane from `lane_from[i]` to `lane_to[i]`,

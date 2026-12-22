@@ -2,11 +2,12 @@ class_name NelvarIslandsGround
 extends NelvarGround
 ## The ground of the air islands for enemies: the islands (NelvarWorldData)
 ## with the trees (NelvarForestData) and rocks (NelvarPropData) standing on them. Nothing
-## comes on Тайник's upper island nor in the sky round it (SKY_QUIET).
+## comes on Тайник's upper island nor in the sky SKY_QUIET round it (it hangs high over the
+## hub: the level below does not reach it), and nobody rests on its bushes.
 
 enum Fall { NONE, SKY }
 
-const SKY_QUIET := 1800.0
+const SKY_QUIET := 240.0
 
 var world: NelvarWorldData
 var forest: NelvarForestData
@@ -66,8 +67,10 @@ func is_firm(point: Vector2, radius: float) -> bool:
 func resting_spots(point: Vector2, radius: float) -> PackedVector2Array:
 	var spots := PackedVector2Array()
 	var reach := radius * radius
+	var sky := world.cache.sky if world.cache != null else -1
 	for prop in props.props:
-		if prop.kind == NelvarPropData.Kind.BUSH and prop.position.distance_squared_to(point) <= reach:
+		if prop.kind == NelvarPropData.Kind.BUSH and prop.island_id != sky \
+				and prop.position.distance_squared_to(point) <= reach:
 			spots.append(prop.position)
 	return spots
 
@@ -80,4 +83,7 @@ func can_spawn_at(point: Vector2, radius: float) -> bool:
 
 ## Near Тайник's upper island (none on a map without it).
 func _by_upper_island(point: Vector2) -> bool:
-	return world.cache != null and point.distance_to(world.islands[world.cache.sky].center) < SKY_QUIET
+	if world.cache == null:
+		return false
+	var sky := world.islands[world.cache.sky]
+	return point.distance_to(sky.center) < sky.radius * 1.1 + SKY_QUIET

@@ -138,7 +138,7 @@ static func _shed_fits(spot: Vector2, island: NelvarWorldData.Island, share: flo
 
 
 ## Следы версий (GDD §3.7): at least this far from the start, from each other and from the
-## Sky Jelly's clearing (3/4 and then half of it when four do not fit); the circle; the
+## Sky Jelly's clearing (3/4 and then half of it when three do not fit); the circle; the
 ## sign over it (NelvarVersionMarkLook.SIGN_AT), kept out from under the crowns.
 const MARK_START := 1200.0
 const MARK_APART := 1000.0
@@ -147,7 +147,8 @@ const MARK_SIGN := NelvarVersionMarkLook.SIGN_AT * NelvarVersionMarkLook.STEP
 const MARK_TRIES := 32
 
 
-## Следы версий (NelvarWorldData.Mark): four, one a version, each on an island of its own:
+## Следы версий (NelvarWorldData.Mark): three, one for each version but the
+## map's own, each on an island of its own:
 ## the small islands first, the large ones only when the small leave no room; never the
 ## start's island. On firm ground clear of the shores, trunks, crowns,
 ## rocks and bushes, away from Линька. Every island is reached by the geysers.
@@ -175,7 +176,7 @@ static func place_marks(world: NelvarWorldData, forest: NelvarForestData, props:
 		away.append(world.jelly_lair.clearing)
 	var picked := NelvarVersionMarkPlaces.pick(small, large, world.spawn_position,
 		MARK_START, MARK_APART, away, rng)
-	var versions := NelvarVersionMarkPlaces.versions(rng)
+	var versions := NelvarVersionMarkPlaces.versions(rng, NelvarMutation.Version.AIR)
 	for i in picked.size():
 		var mark := NelvarWorldData.Mark.new()
 		mark.island_id = island_of[picked[i]]

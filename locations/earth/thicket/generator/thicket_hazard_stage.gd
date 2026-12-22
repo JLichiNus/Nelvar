@@ -445,12 +445,13 @@ func _clear_shed(shed: NelvarThicketData.Shed) -> void:
 	_data.things = kept
 
 
-## Следы версий (NelvarThicketData.Mark): four, one a version, at the roots of the giants
+## Следы версий (NelvarThicketData.Mark): three, one for each version but the
+## map's own, at the roots of the giants
 ## (mark_out below the south of the bark) and on the clearings, away from the start, from
 ## each other and from the lair's spots (mark_start_distance, mark_apart; 3/4 and then half
-## of them when four do not fit), on dry floor reached on foot, off the webs, the puffballs,
+## of them when three do not fit), on dry floor reached on foot, off the webs, the puffballs,
 ## the Mushrooms, the fallen giant and Линька. Runs last: the things on a circle are
-## cleared. Fewer than four only when even half the distances leave no room.
+## cleared. Fewer than three only when even half the distances leave no room.
 func _marks(rng: RandomNumberGenerator) -> void:
 	var reach := _reach()
 	var radius := _config.mark_radius
@@ -472,7 +473,7 @@ func _marks(rng: RandomNumberGenerator) -> void:
 		away.append(_data.beetle_lair.spots[0])
 	var best := NelvarVersionMarkPlaces.pick(open, [], _data.spawn_position,
 		_config.mark_start_distance, _config.mark_apart, away, rng)
-	var versions := NelvarVersionMarkPlaces.versions(rng)
+	var versions := NelvarVersionMarkPlaces.versions(rng, NelvarMutation.Version.EARTH)
 	for i in best.size():
 		var mark := NelvarThicketData.Mark.new()
 		mark.version = versions[i]

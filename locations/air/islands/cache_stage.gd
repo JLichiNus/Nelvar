@@ -15,9 +15,11 @@ extends RefCounted
 ## island throws to the hub, one throws only to that one (two throws: it cannot reach the hub
 ## in one), the third throws to the hub too, and one slit somewhere throws to an island out of
 ## the cluster (a dead end). Round the vent three earth spouts (NelvarEarthSpout): a stone
-## rolled into each stops it, all three wake the vent. Then the
-## upper island, out past every other one (no geyser throws there): the Источник in
-## its middle, two Линьки, the way down. None fits: no Тайник (no hint either).
+## rolled into each stops it, all three wake the vent. Then the upper island, high over the
+## hub: as the map draws height (up the screen), it hangs straight north of the vent, over
+## open sky, clear of every other island (no geyser throws there): the Источник in its
+## middle, two Линьки, where the column sets one down (straight over the vent). None fits: no
+## Тайник (no hint either).
 ##
 ## The roll and the places draw from streams of their own: a map without Тайник is as it was.
 
@@ -67,12 +69,17 @@ const NEIGHBOURS := 5
 ## Lanes kept clear of trees and rocks (half widths): round a place, along a roll.
 const KEEP_SPOT := 64.0
 const KEEP_ROLL := 52.0
-## Round the vent (its ring, the column, where the way down sets one).
+## Round the vent (its ring, the column, where the vent sets one coming back).
 const VENT_KEEP := 170.0
-## The upper island: its radius, how far past the others, the Источник (an oval this wide,
-## squashed), its Линьки (as the map's own: NelvarPropGenerator), the way down.
+## The upper island: its radius; how high over the vent (drawn that far up the screen: the
+## lowest that fits, in steps), how far aside at most, and the open sky kept between it and
+## every other island; the Источник (an oval this wide, squashed), its Линьки (as the map's
+## own: NelvarPropGenerator).
 const SKY_RADIUS := 440.0
-const SKY_GAP := 2600.0
+const SKY_HEIGHT := Vector2(1500.0, 3400.0)
+const SKY_STEP := 50.0
+const SKY_ASIDE: Array[float] = [0.0, -120.0, 120.0, -240.0, 240.0, -360.0, 360.0, -480.0, 480.0]
+const SKY_MARGIN := 110.0
 const SPRING_RADIUS := 60.0
 const SPRING_SQUASH := 0.6
 
@@ -111,11 +118,13 @@ static func place(world: NelvarWorldData, config: NelvarWorldConfig, chance: flo
 			if cache == null:
 				continue
 			if not _sky(world, config, cache, rng):
-				return
+				# No room over this hub (whatever the stone islands): the next hub.
+				break
 			cache.appearance_seed = int(rng.randi())
 			world.cache = cache
 			NelvarWorldGenerator.new().rebuild(world, config)
-			cache.shadow = _shadow_spot(world, hub)
+			# Its shadow straight under it, on the hub.
+			cache.shadow = cache.vent + Vector2(world.islands[cache.sky].center.x - cache.vent.x, 0.0)
 			return
 
 
@@ -409,20 +418,18 @@ static func _lanes(cache: NelvarWorldData.Cache) -> void:
 			cache.keep(slit.landing, next.spot, KEEP_ROLL)
 
 
-## The upper island out past every other (no geyser throws there), and on it the Источник, the two
-## Линьки, where one arrives and the way down; false when it fits nowhere in the world.
+## The upper island high over the hub (no geyser throws there): north of the vent, the
+## lowest that keeps SKY_MARGIN of open sky from every other island; on it the Источник, the
+## two Линьки, where one arrives (straight over the vent). False when it fits nowhere.
 static func _sky(world: NelvarWorldData, config: NelvarWorldConfig, cache: NelvarWorldData.Cache,
 		rng: RandomNumberGenerator) -> bool:
-	var bounds := world.bounds
-	var reach := SKY_GAP + SKY_RADIUS
 	var edge := config.world_size * 0.5 - SKY_RADIUS * 1.2 - 128.0
-	for center: Vector2 in [Vector2(bounds.end.x + reach, bounds.get_center().y),
-			Vector2(bounds.position.x - reach, bounds.get_center().y),
-			Vector2(bounds.get_center().x, bounds.end.y + reach),
-			Vector2(bounds.get_center().x, bounds.position.y - reach)]:
-		if absf(center.x) > edge or absf(center.y) > edge:
-			continue
-		for attempt in 8:
+	var height := SKY_HEIGHT.x
+	while height <= SKY_HEIGHT.y:
+		for aside in SKY_ASIDE:
+			var center := cache.vent + Vector2(aside, -height)
+			if absf(center.x) > edge or absf(center.y) > edge:
+				continue
 			var island := NelvarWorldData.Island.new()
 			island.id = world.islands.size()
 			island.large = false
@@ -431,21 +438,34 @@ static func _sky(world: NelvarWorldData, config: NelvarWorldConfig, cache: Nelva
 			island.polygon = NelvarWorldGenerator.shore(center, SKY_RADIUS, config.shore_vertices, rng,
 				Vector2(rng.randf_range(0.96, 1.0), rng.randf_range(0.9, 0.96)))
 			island.bounds = NelvarWorldGenerator.polygon_bounds(island.polygon)
-			if not _sky_fits(cache, island, rng):
+			if not _sky_clear(world, island) or not _sky_fits(cache, island, rng):
 				continue
 			world.islands.append(island)
 			cache.sky = island.id
 			return true
+		height += SKY_STEP
 	return false
+
+
+## SKY_MARGIN of open sky between `island` and every island of the world.
+static func _sky_clear(world: NelvarWorldData, island: NelvarWorldData.Island) -> bool:
+	var grown := Geometry2D.offset_polygon(island.polygon, SKY_MARGIN)
+	if grown.is_empty():
+		return false
+	var reach := island.bounds.grow(SKY_MARGIN)
+	for other in world.islands:
+		if other.bounds.intersects(reach) and not Geometry2D.intersect_polygons(grown[0], other.polygon).is_empty():
+			return false
+	return true
 
 
 static func _sky_fits(cache: NelvarWorldData.Cache, island: NelvarWorldData.Island,
 		rng: RandomNumberGenerator) -> bool:
 	var at := island.center
 	var spring := at + Vector2(0.0, -90.0)
-	var arrival := at + Vector2(0.0, 150.0)
-	var exit := at + Vector2(210.0, 200.0)
-	var points: Array[Vector2] = [spring, arrival, exit]
+	# Straight over the vent: the column throws one straight up onto it.
+	var arrival := Vector2(cache.vent.x, at.y + 150.0)
+	var points: Array[Vector2] = [spring, arrival]
 	var sheds: Array[NelvarWorldData.Shed] = []
 	for side: float in [-1.0, 1.0]:
 		var shed := NelvarWorldData.Shed.new()
@@ -454,6 +474,8 @@ static func _sky_fits(cache: NelvarWorldData.Cache, island: NelvarWorldData.Isla
 		shed.spot = at + Vector2(side * 190.0, 40.0)
 		shed.skin = NelvarPropGenerator.shed_skin(shed.spot, shed.radius)
 		sheds.append(shed)
+		if arrival.distance_to(shed.spot) < shed.radius + 60.0:
+			return false
 		var size := NelvarPropGenerator.SHED_SKIN
 		points.append_array([shed.spot, shed.skin + Vector2(-size.x, -size.y), shed.skin + Vector2(size.x, -size.y)])
 	for point in points:
@@ -462,11 +484,10 @@ static func _sky_fits(cache: NelvarWorldData.Cache, island: NelvarWorldData.Isla
 	cache.spring = spring
 	cache.spring_radius = SPRING_RADIUS
 	cache.arrival = arrival
-	cache.exit = exit
 	cache.sheds = sheds
 	for shed in sheds:
 		shed.appearance_seed = int(rng.randi())
-	# Where the way down sets one on the hub: by the vent, clear of the holes.
+	# Where the vent sets one on the hub coming back: by it, clear of the holes.
 	for k in 8:
 		var back := cache.vent + Vector2.DOWN.rotated(TAU * k / 8.0) * 110.0
 		var clear := true
@@ -481,17 +502,6 @@ static func _sky_fits(cache: NelvarWorldData.Cache, island: NelvarWorldData.Isla
 			break
 	cache.keep(at, at, SKY_RADIUS * 0.68)
 	return true
-
-
-## Where the upper island's shadow lies on the clouds: open sky off the hub's shore, the
-## nearest such of a few ways round (INF when none: no shadow).
-static func _shadow_spot(world: NelvarWorldData, hub: NelvarWorldData.Island) -> Vector2:
-	for out: float in [1.25, 1.5]:
-		for k in 16:
-			var at := hub.center + Vector2.from_angle(TAU * k / 16.0 + 0.3) * hub.radius * out
-			if not world.is_walkable(at) and world.nearest_border(at, 140.0) == Vector2.INF:
-				return at
-	return Vector2.INF
 
 
 ## Out of the start's reach.

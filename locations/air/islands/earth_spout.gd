@@ -9,6 +9,8 @@ extends Node2D
 ##
 ## The mound lies flat under the actors (the Base child, z -1); the blade, the froth and the
 ## spray stand among the actors, y-sorted at the crack. Both are drawn only while on screen.
+## Behind a tree's crown it shows through as an outline (NelvarOcclusionOutline: the mound and
+## the blade).
 
 const STEP := NelvarPixelArt.PIXEL
 ## The mound's half axes and the crack's half length (art px); the middle of the crack, where
@@ -48,6 +50,8 @@ var _time := 0.0
 var _stopped := INF
 var _base: Node2D
 var _notifier: VisibleOnScreenNotifier2D
+## Where it is drawn at the most (local): the notifier's and the outline's.
+var _extent := Rect2()
 var _mound: ImageTexture
 var _corner := Vector2i.ZERO
 ## The crack's row at each x from -CRACK_HALF (art px).
@@ -83,8 +87,15 @@ func _ready() -> void:
 	_notifier = VisibleOnScreenNotifier2D.new()
 	var top := (BLADE_HEIGHT * 1.2 + 10.0) * STEP
 	var reach := Vector2(MOUND.x + 18.0, MOUND.y + 8.0) * STEP
-	_notifier.rect = Rect2(-reach.x, -top, reach.x * 2.0, top + reach.y)
+	_extent = Rect2(-reach.x, -top, reach.x * 2.0, top + reach.y)
+	_notifier.rect = _extent
 	add_child(_notifier)
+	var outline := NelvarOcclusionOutline.new()
+	outline.name = "Outline"
+	outline.sources.append(self)
+	outline.outline_color = NelvarGeyser.SEEN_OUTLINE
+	outline.fill_color = NelvarGeyser.SEEN_FILL
+	add_child(outline)
 
 
 ## A stone wedged in the crack: the blade sinks. `at_once`: no sinking (the console, a
@@ -257,9 +268,25 @@ func _draw_froth(rise: float) -> void:
 			_px(self, x, row - k, FOAM if k == up else JET_WATER[3])
 
 
-## The blade of water out of the crack: narrow, ragged at the edges, lit from the right,
-## streaks running up it, breaking into blobs at the top.
-func _draw_blade(height: float) -> void:
+## Its outline's source (NelvarOcclusionOutline): where it is drawn, and its silhouette: the
+## mound, the blade.
+func outline_rect() -> Rect2:
+	return _extent
+
+
+func draw_outline(on: CanvasItem) -> void:
+	on.draw_texture_rect(_mound, Rect2(Vector2(_corner) * STEP, _mound.get_size() * STEP), false)
+	var height := _height()
+	if height <= 0.5:
+		return
+	var spans: Array[Vector2] = _blade(height)[0]
+	for r in spans.size():
+		if spans[r].x <= spans[r].y:
+			on.draw_rect(Rect2(Vector2(spans[r].x, -r) * STEP, Vector2(spans[r].y - spans[r].x + 1.0, 1.0) * STEP), Color.WHITE)
+
+
+## The blade's rows, bottom up: [the spans (from, to; from > to: none), their middles].
+func _blade(height: float) -> Array:
 	var rows := ceili(height)
 	var spans: Array[Vector2] = []
 	var middles := PackedFloat32Array()
@@ -276,6 +303,15 @@ func _draw_blade(height: float) -> void:
 		var gap := t > 0.86 and NelvarPixelArt.value_noise(r * 0.6, _time * 6.0, _salt + 4) > 0.62
 		spans.append(Vector2(roundf(middle - left), roundf(middle + right)) if left + right >= 1.2 and not gap else Vector2(1.0, 0.0))
 		middles.append(middle)
+	return [spans, middles]
+
+
+## The blade of water out of the crack: narrow, ragged at the edges, lit from the right,
+## streaks running up it, breaking into blobs at the top.
+func _draw_blade(height: float) -> void:
+	var blade := _blade(height)
+	var spans: Array[Vector2] = blade[0]
+	var middles: PackedFloat32Array = blade[1]
 	for r in spans.size():
 		var span := spans[r]
 		if span.x > span.y:

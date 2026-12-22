@@ -10,6 +10,8 @@ const WorldDetails = preload("res://locations/air/islands/world_details.gd")
 var world: NelvarWorldData
 var terrain_art: Array[NelvarIslandArt] = []
 var details: Node2D
+## An island drawn elsewhere (Тайник's upper island, over everything: the map's own), or -1.
+var hidden_island := -1
 
 
 ## `islands`: their art, baked (in the order of the data's islands).
@@ -40,5 +42,6 @@ func show_chunks(shown: bool) -> void:
 func _draw() -> void:
 	if world == null:
 		return
-	for art in terrain_art:
-		draw_texture_rect(art.underside_texture, art.world_rect, false)
+	for i in terrain_art.size():
+		if i != hidden_island:
+			draw_texture_rect(terrain_art[i].underside_texture, terrain_art[i].world_rect, false)

@@ -201,6 +201,9 @@ var _is_dead := false
 var _landing_pending := false
 # Пустота: тело проваливается в пропасть, управление отключено.
 var _is_falling := false
+## Above the map's own level (the islands' upper island, GDD §3.9): nothing of the level below
+## reaches them (no damage, no shove, no grab). The map sets it.
+var aloft := false
 # Бросок (гейзер вулкана): тело летит по дуге, управление ослаблено.
 var _launch_time := 0.0
 var _launch_duration := 0.0
@@ -542,7 +545,7 @@ func is_launched() -> bool:
 ## From then the player stands firm for SHOVE_GUARD (and the stretch): another shove in that time does
 ## nothing. In the air, falling, dead or held, nothing happens. True if it shoved.
 func shove(push: Vector2, duration: float) -> bool:
-	if _is_dead or _is_falling or held or is_airborne() or duration <= 0.0 \
+	if _is_dead or _is_falling or held or aloft or is_airborne() or duration <= 0.0 \
 			or _shove_guard_left > 0.0 or _tethered:
 		return false
 	var stretched := duration * clampf(1.0 / maxf(traction, 0.01), 1.0, SHOVE_ICE_STRETCH)
@@ -653,7 +656,7 @@ func carry_to(point: Vector2, height: float) -> void:
 ## Can be taken up now (grab() would take): on the ground, not standing firm after a shove,
 ## not on a tongue (tether() takes on the same terms).
 func is_grabbable() -> bool:
-	return not (_is_dead or _is_falling or held or rejected or is_airborne() or _shove_guard_left > 0.0
+	return not (_is_dead or _is_falling or held or rejected or aloft or is_airborne() or _shove_guard_left > 0.0
 		or _tethered)
 
 
@@ -853,7 +856,7 @@ func recover_at(point: Vector2) -> void:
 ## `lingering`: a burn that ticks (a sting puddle): it gives no invulnerability, so it does
 ## not shield the player from the next real hit.
 func take_damage(amount: float, from: Vector2 = Vector2.INF, piercing := false, lingering := false) -> void:
-	if _is_dead or god_mode or rejected or held or is_flight_protected() \
+	if _is_dead or god_mode or rejected or held or aloft or is_flight_protected() \
 			or (_invulnerability_left > 0.0 and not piercing) or amount <= 0.0:
 		return
 	amount *= _damage_taken_multiplier()

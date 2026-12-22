@@ -100,7 +100,8 @@ a scene change began).
   the main menu), `/shed next off` takes it back;
 - `/mark` — the map's Version Marks (GDD §3.7): whose, where, how far, and whether a trial
   would start now (or how long the one going has left); `/mark <air|earth|fire|ice>` puts a
-  new one of that version (the circle and its light) just below the player;
+  new one of that version (the circle and its light) just below the player — the map's own
+  version too, which no map puts (it brings no guests);
 - `/nest` — the map's nests (GDD §3.8): whose, where, how far, how whole and whether the
   player is near enough for its kind to come more often; `/nest <enemy>` puts a new one of a
   kind of the map (its own look, from the map's `put_nest()`) just below the player;
@@ -1496,15 +1497,47 @@ it throws; on a throw the column surges. Stopped (`flowing` off) the water stand
 The pool and the rocks behind it are baked once and drawn under the actors (its `Base`
 child, z −1); the column, the spray and the rocks in front are drawn among the actors,
 y-sorted at the pool's middle. Both are drawn only while on screen
-(`VisibleOnScreenNotifier2D`). The map builds two a link (`_geysers()`, `put_geyser()`);
+(`VisibleOnScreenNotifier2D`). Behind a tree's crown it shows through as an outline: a
+`NelvarOcclusionOutline` child whose source is the geyser itself (`outline_rect()`,
+`draw_outline()`: the baked pool and rocks, the column's rows as plain spans; the outline also
+takes such self-drawn sources besides sprites, and outlines nothing in a map drawn off
+screen); earth spouts do the same. The map builds two a link (`_geysers()`, `put_geyser()`);
 Тайник's holes, slits and vent are geysers too (GDD §3.9); a hole or a slit throws a plug
 stone rolled into it as well (`catches()`, `take_stone()`, `throw_stone()`, called by
 `NelvarPlugStone`). Round the vent stand the three earth spouts (`earth_spout.gd`,
 `NelvarEarthSpout`, built by `NelvarSkyPipe`): a mound of earth split by a crack, baked once
 and drawn under the actors, a tall narrow blade of water out of the crack among them. They
 throw nothing; a stone rolled into one seats in it (`NelvarSkyPipe.free_socket_near()`,
-`plug()`) and `stop()` sinks the blade. The generator (`NelvarIslandsCacheStage._sockets()`)
+`plug()`) and `stop()` sinks the blade; the seated stone is drawn `SEAT_SINK` art px down, on
+the spout's grid, its bottom on the crack's water and its foot hidden: wedged in front of the
+mound. The generator (`NelvarIslandsCacheStage._sockets()`)
 turns a ring of three round the vent until all fit. F3 draws a line from each geyser to its landing.
+
+The upper island hangs over the hub (`NelvarIslandsCacheStage._sky()`: height is drawn up the
+screen, so it lies north of the vent, the lowest of `SKY_HEIGHT` in `SKY_STEP`s and up to
+480 aside that keeps `SKY_MARGIN` of open sky from every island; its shadow lies on the hub
+under it, z −5). The map draws it as a level of its own (`_sky_level()`): `NelvarWorldView`
+leaves it out (`hidden_island`, chunks and undersides), the `SkyLevel` node at `SKY_Z` draws
+its art, its `Stage` (y-sorted) holds its bushes (taken out of the occluders), the Источник and
+the Линьки. The level is not drawn from the ground at all (hidden, alpha 0): it fades in with
+the haze as the Wanderer goes up and out as they come down (`SKY_FADE`). `up` says whether the Wanderer is on its
+level: then they are drawn over it (`SKY_Z + 3`), their own outline is off, `NelvarPlayer.aloft`
+keeps the level below from reaching them (no damage, shove or grab), whatever the map gets
+as a child (their shots, bursts) goes over it too, and a haze (`SkyHaze`, `SKY_Z − 1`) covers
+the level below. The map's footing check takes the upper island as ground only while `up`,
+and nothing else then; `NelvarCache.contains` too.
+
+Stepping into the open column the Wanderer is taken up (`NelvarPlayer.grab()` with the pipe as
+carrier: airborne, placed every physics frame through `carry_to()`) by `_lift()`: sharply (cubic
+ease-out) straight up the screen from the vent's middle (the arrival lies right over the vent:
+`Cache.arrival`), with the camera on the body (`_carry_body()` moves `camera.position` by the body's
+height), `LIFT_OVER` past the arrival's height, then the ground point moves onto the arrival
+(the body stays where it is on screen) and it comes down in `LIFT_LAND`, `release()`d unhurt.
+Off the upper island — a fall the guard calls for while `up` — `_drop()` instead: back on the level below at once (off its near side the
+body stays drawn over the island while it falls), the body falls down the screen faster and
+faster, drifting over the vent, the column `gush()`es and it hops out to `Cache.back`; no
+damage, not counted in `falls`. Both run on a physics-frame tween of the map's (`_flight()`),
+`carried` set meanwhile.
 
 ### Sky and wind
 

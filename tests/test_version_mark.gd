@@ -4,8 +4,8 @@ extends "res://tests/support/nelvar_test.gd"
 ## timer stands while the Wanderer is out of the zone and runs on when they are back; a
 ## mini-boss's bar keeps it from starting. A mark brings guests of its version's reality
 ## (none on its own map, no pushers, nothing bound to lava, sky or ceiling), and they come out
-## of its light only while its trial holds. Every map puts four, one a version, far from the
-## start, the lair and each other, on open ground reached on foot: the forest at the giants'
+## of its light only while its trial holds. Every map puts three, one for each version but its
+## own, far from the start, the lair and each other, on open ground reached on foot: the forest at the giants'
 ## roots and on the clearings, the islands one an island, the volcano on the rock or a broad
 ## floe clear of the lava's splashes, the cave in its halls (not the start's nor the beast's).
 ## Run: godot --headless --path . --script tests/test_version_mark.gd -- --seeds=3
@@ -34,7 +34,7 @@ func _run() -> void:
 	_check_islands(seeds)
 	_check_crater(seeds)
 	_check_cave(seeds)
-	_finish("%d checks; a mark's trial gives the next turn to its version, and every map places four" % _checks)
+	_finish("%d checks; a mark's trial gives the next turn to its version, and every map places three" % _checks)
 
 
 func _check_director() -> void:
@@ -168,9 +168,10 @@ func _check_thicket(count: int) -> void:
 			wrong.append("no map")
 			continue
 		var versions := {}
-		var bad := data.marks.size() != NelvarMutation.Version.size()
+		var bad := data.marks.size() != NelvarVersionMarkPlaces.COUNT
 		for mark in data.marks:
 			versions[mark.version] = true
+			bad = bad or mark.version == NelvarMutation.Version.EARTH
 			var lair := data.beetle_lair
 			bad = bad or mark.spot.distance_to(data.spawn_position) < config.mark_start_distance * 0.5 \
 				or lair != null and mark.spot.distance_to(lair.spots[0]) < config.mark_apart * 0.5 \
@@ -182,19 +183,22 @@ func _check_thicket(count: int) -> void:
 	_check(wrong.is_empty(), "Version Marks misplaced in the forest on seeds %s" % ", ".join(wrong))
 
 
-## Four, one a version, far enough from the start, the lair and each other (half the
-## distances at the least); "" when so, else what is wrong.
-func _spread(marks: Array, start: Vector2, start_distance: float, apart: float, lair: Vector2) -> String:
+## Three, one for each version but `home`, far enough from the start, the lair and each other
+## (half the distances at the least); "" when so, else what is wrong.
+func _spread(marks: Array, start: Vector2, start_distance: float, apart: float, lair: Vector2,
+		home: int) -> String:
 	var versions := {}
 	for mark: Object in marks:
 		var spot: Vector2 = mark.get(&"spot")
 		versions[mark.get(&"version")] = true
+		if mark.get(&"version") == home:
+			return "the map's own version"
 		if spot.distance_to(start) < start_distance * 0.5 or lair.is_finite() and spot.distance_to(lair) < apart * 0.5:
 			return "near the start or the lair"
 		for other: Object in marks:
 			if other != mark and spot.distance_to(other.get(&"spot")) < apart * 0.5:
 				return "two together"
-	if marks.size() != NelvarMutation.Version.size() or versions.size() != marks.size():
+	if marks.size() != NelvarVersionMarkPlaces.COUNT or versions.size() != marks.size():
 		return "%d marks, %d versions" % [marks.size(), versions.size()]
 	return ""
 
@@ -214,7 +218,8 @@ func _check_islands(count: int) -> void:
 		NelvarPropGenerator.place_shed(world, forest, props, 1.0)
 		NelvarPropGenerator.place_marks(world, forest, props)
 		var lair := world.jelly_lair.clearing if world.jelly_lair != null else Vector2.INF
-		var why := _spread(world.marks, world.spawn_position, NelvarPropGenerator.MARK_START, NelvarPropGenerator.MARK_APART, lair)
+		var why := _spread(world.marks, world.spawn_position, NelvarPropGenerator.MARK_START, NelvarPropGenerator.MARK_APART, lair,
+			NelvarMutation.Version.AIR)
 		var islands := {world.island_at(world.spawn_position): true}
 		for mark in world.marks:
 			if islands.has(mark.island_id) or world.island_at(mark.spot) != mark.island_id:
@@ -239,7 +244,8 @@ func _check_crater(count: int) -> void:
 			wrong.append("no map")
 			continue
 		var lair := data.giant_lair.rest if data.giant_lair != null else Vector2.INF
-		var why := _spread(data.marks, data.spawn_position, config.mark_start_distance, config.mark_apart, lair)
+		var why := _spread(data.marks, data.spawn_position, config.mark_start_distance, config.mark_apart, lair,
+			NelvarMutation.Version.FIRE)
 		on_floes += data.marks.filter(func(mark: NelvarCraterData.Mark) -> bool: return mark.floe != null).size()
 		for mark in data.marks:
 			var ground := data.is_open_ground(mark.spot, mark.radius) if mark.floe == null \
@@ -265,7 +271,7 @@ func _check_cave(count: int) -> void:
 			continue
 		var lair := data.beast_lair
 		var why := _spread(data.marks, data.spawn_position, config.mark_start_distance, config.mark_apart,
-			lair.rest if lair != null else Vector2.INF)
+			lair.rest if lair != null else Vector2.INF, NelvarMutation.Version.ICE)
 		var walked := _cave_walked(data)
 		for mark in data.marks:
 			if mark.hall == data.start_hall or lair != null and mark.hall == lair.hall:
