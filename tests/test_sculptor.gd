@@ -8,12 +8,13 @@ extends "res://tests/support/enemy_test.gd"
 ## ridge of spikes hits along its line, once each, and not past its length; the roots hold
 ## the enemies in the row (no moving, no push), hurt them every tick, and a new row withers
 ## the old one. The Palisade does nothing with no enemy around, stands still and vulnerable,
-## then kills those inside at once and spares those outside. Mutations of its kit, the
-## body's animations and the HUD.
+## then hits those inside (a mini-boss through its hurtbox, once) and spares those outside.
+## Mutations of its kit, the body's animations and the HUD.
 ## Run: godot --headless --path . --script tests/test_sculptor.gd
 
 const SCULPTOR_SCENE := preload("res://player/sculptor/sculptor.tscn")
 const HOPPER_SCENE := preload("res://enemies/hopper/hopper.tscn")
+const RHINO_SCENE := preload("res://enemies/rhino_beetle/rhino_beetle.tscn")
 
 
 func _initialize() -> void:
@@ -26,11 +27,12 @@ func _run() -> void:
 	await _check_spikes()
 	await _check_roots()
 	await _check_palisade()
+	await _check_palisade_mini_boss()
 	_check_mutations()
 	await _check_look()
 	if is_instance_valid(_world):
 		_world.free()
-	_finish("%d sculptor checks; hammer: windup, sector, reach, stun; fault: lay, fade, limit, spikes through a network, wave, roots; regen; spikes; roots: hold, push, tick, wither; palisade; mutations; look." % _checks)
+	_finish("%d sculptor checks; hammer: windup, sector, reach, stun; fault: lay, fade, limit, spikes through a network, wave, roots; regen; spikes; roots: hold, push, tick, wither; palisade, a mini-boss under it; mutations; look." % _checks)
 
 
 func _sculptor() -> NelvarSculptor:
@@ -279,6 +281,27 @@ func _check_palisade() -> void:
 	_check(body.attack == &"palisade_release", "The body does not slam the hammer down (%s)" % body.attack)
 	await _wait(1.2)
 	_check(_count(NelvarPalisade) == 0, "The Palisade stayed in the world")
+
+
+## The Palisade takes a mini-boss like any enemy: one spike of its damage, through the
+## hurtbox the boss is hit by (its own body is off the Enemies layer).
+func _check_palisade_mini_boss() -> void:
+	var sculptor := _sculptor()
+	var beetle := RHINO_SCENE.instantiate() as NelvarRhinoBeetle
+	beetle.position = Vector2(220.0, 60.0)
+	beetle.location_number = 1
+	_world.add_child(beetle)
+	beetle.begin_fight()
+	beetle.set_physics_process(false)
+	beetle.set_process(false)
+	await _wait(0.05)
+	var health := beetle.health
+	sculptor.kit.try_palisade()
+	await _wait(0.8)
+	var spike := sculptor.attack_damage(sculptor.kit.palisade_damage_percent)
+	_check(is_equal_approx(health - beetle.health, spike),
+		"The Palisade did %s to a mini-boss, not one spike of %s" % [health - beetle.health, spike])
+	beetle.queue_free()
 
 
 func _check_mutations() -> void:
