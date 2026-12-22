@@ -1,11 +1,13 @@
 extends NelvarLocation
-## The air map: islands over a sea of clouds, joined by pairs of geysers (NelvarGeyser,
-## NelvarWorldData.Link): stepping into one throws the Wanderer to the island across.
+## The air map: islands over a sea of clouds, joined by wind currents
+## (NelvarWindCurrent, NelvarWorldData.Link): stepping into one's mouth by either shore, or
+## coming down on it over the sky, the Wanderer is carried to the island across (_ride()),
+## steering a little; out of its width over the sky they fall.
 ##
 ## Shores do not stop the player (NelvarWorldData.EDGE_LAYER): off the ground they keep
 ## going for a moment (COYOTE_TIME), longer is a fall through the clouds. They come back
 ## where they last stood firmly, a little worse for it. Flight carries them over the sky,
-## even from island to island; landing in it is a fall too. The brinks stop enemies, but a Runner's dash carries it past them: an enemy
+## even from island to island; landing in it is a fall too, but on a current. The brinks stop enemies, but a Runner's dash carries it past them: an enemy
 ## on the ground over the sky goes down (NelvarEnemy.fall()).
 ##
 ## The Sky Jelly, the map's mini-boss, grazes over its clearing on the farthest large island
@@ -19,6 +21,9 @@ const FALL_DAMAGE := 10.0
 const SAFE_CLEARANCE := NelvarPlayer.BODY_RADIUS + 10.0
 ## The body fades into the pale clouds below.
 const FALL_TINT := Color(0.86, 0.92, 1.0, 0.0)
+## A current takes the Wanderer, sets them down.
+const RIDE_TAKE := preload("res://assets/audio/sfx/flight_lift.tres")
+const RIDE_LAND := preload("res://assets/audio/sfx/flight_land.tres")
 const JELLY_SCENE := preload("res://enemies/sky_jelly/sky_jelly.tscn")
 const BOSS_HUD_STYLE := preload("res://locations/air/islands/boss_hud_style.tres")
 ## The meter stopped at the cap while the Sky Jelly lives.
@@ -39,22 +44,14 @@ const HAZE := Color(0.86, 0.9, 1.0, 0.26)
 const SKY_Z := 50
 const SKY_HAZE := Color(0.84, 0.89, 1.0, 0.62)
 const SKY_FADE := 0.8
-## The vent's column throws the Wanderer up to it (_lift()): straight up from the vent's middle
-## (the arrival is right over it), sharply, fastest at once, the camera on the body, LIFT_OVER
-## past the arrival's height in LIFT_RISE (by how high: its bounds), then down onto the
-## arrival in LIFT_LAND.
-const LIFT_SPEED := 1600.0
-const LIFT_RISE := Vector2(1.0, 2.1)
-const LIFT_OVER := 110.0
-const LIFT_LAND := 0.55
-## Off its shore the Wanderer falls down to the hub, the camera on
-## the body, drifting over the vent and into its column (_drop(): DROP_SPEED of fall, DROP_TIME
-## its bounds); the column catches them and sets them by the vent along a hop CATCH_HOP high,
-## CATCH_TIME long.
-const DROP_SPEED := 1100.0
-const DROP_TIME := Vector2(0.9, 2.0)
-const CATCH_HOP := 70.0
-const CATCH_TIME := 0.6
+## The hub's plate (NelvarLiftPlate) carries the Wanderer up to it and back (_carry()): they
+## stand on it loose for STAND_TIME (once off it since it last set them down), it goes straight
+## up the screen (the arrival is right over the vent) or down, slowly at first and last, the
+## camera on the body, at PLATE_SPEED within PLATE_TIME.
+const STAND_TIME := 1.0
+const PLATE_SPEED := 1000.0
+const PLATE_TIME := Vector2(1.8, 3.4)
+const PLATE_SOUND := preload("res://assets/audio/sfx/boulder_roll.tres")
 
 @export var world_config: NelvarWorldConfig
 @export var forest_config: NelvarForestConfig = preload("res://locations/air/islands/forest_config.tres")
@@ -79,18 +76,24 @@ var shed_look: NelvarRaySkin
 var marks: Array[NelvarVersionMark] = []
 ## Гнёзда (GDD §3.8): the Mosquitoes' rain basin and the Runners' nest in tall grass, among the actors.
 var nests: Array[NelvarNest] = []
-## The geysers of the links between the islands, two a link (start's, finish's).
-var geysers: Array[NelvarGeyser] = []
+## The wind currents of the links between the islands, one a link, under the actors; the one
+## carrying the Wanderer now (null: none) and which way (NelvarWindCurrent.sense_at()).
+var currents: Array[NelvarWindCurrent] = []
+var riding: NelvarWindCurrent
+var riding_sense := 1.0
 ## Тайник (GDD §3.9): its hint, the hub (vent and earth spouts: the console's gate), the plug
-## stones (thrown by the links' geysers); on the upper island the Источник, the two Линьки.
+## stones (carried over by the links' currents); on the upper island the Источник, the two Линьки.
 ## Null and empty on a map without one.
 var cache: NelvarCache
 var pipe: NelvarSkyPipe
 var plug_stones: Array[NelvarPlugStone] = []
 var spring: NelvarSpring
 var cache_sheds: Array[NelvarShed] = []
-## True while the column carries the Wanderer up, or the vent catches them coming down.
+## True while the plate carries the Wanderer up or down; how long they have stood on it, and
+## whether they have been off it since it last set them down.
 var carried := false
+var _stood := 0.0
+var _off_plate := true
 ## True while the Wanderer is on the upper island's level (from the throw up to the step off).
 var up := false
 ## The upper island's level (SKY_Z): its art and what stands on it; the haze over the level
@@ -180,7 +183,7 @@ func _build() -> void:
 	guard = NelvarFallGuard.new(self, player, COYOTE_TIME, FALL_TIME, 0.35)
 	guard.safe_position = enter_player()
 	var ground := NelvarIslandsGround.new(world_data, forest_data, prop_data)
-	_geysers()
+	_currents()
 	_jelly(ground)
 	_shed()
 	_marks()
@@ -195,8 +198,8 @@ func _build() -> void:
 			large += 1
 	var rocks := prop_data.count(NelvarPropData.Kind.ROCK)
 	var bushes := prop_data.count(NelvarPropData.Kind.BUSH)
-	status_label.text = "%d крупных · %d малых · %d гейзеров · %d деревьев · %d камней · %d кустов" % [
-		large, world_data.islands.size() - large, geysers.size(), tree_nodes.size(),
+	status_label.text = "%d крупных · %d малых · %d потоков · %d деревьев · %d камней · %d кустов" % [
+		large, world_data.islands.size() - large, currents.size(), tree_nodes.size(),
 		rocks, bushes]
 	var lair := world_data.jelly_lair
 	print("Nelvar seed: %d | islands: %d | links: %d | chunks: %d | trees: %d | groves: %d | rocks: %d | bushes: %d | jelly's lair: %s | shed: %s | marks: %d | nests: %d | cache: %s" % [
@@ -207,28 +210,21 @@ func _build() -> void:
 		world_data.nests.size(), str(world_data.cache.vent.round()) if world_data.cache != null else "none"])
 
 
-## The geysers of the links, each throwing to the landing on the island across.
-func _geysers() -> void:
+## The wind currents of the links, under the actors (over the islands' ground).
+func _currents() -> void:
+	var layer := Node2D.new()
+	layer.name = "Currents"
+	layer.z_index = -1
+	add_child(layer)
+	move_child(layer, actors.get_index())
 	for i in world_data.links.size():
 		var link := world_data.links[i]
-		for end in 2:
-			var from := link.island_a if end == 0 else link.island_b
-			var to := link.other(from)
-			var geyser := put_geyser(link.geyser_on(from), link.landing_on(to), to,
-				hash([world_data.world_seed, i, end]))
-			geyser.name = "Geyser%d_%d" % [i, end]
-			geysers.append(geyser)
-
-
-## A geyser among the actors at `at` (global, on the pixel grid) throwing to `landing` (on
-## island `target`). Held while the map is a preview.
-func put_geyser(at: Vector2, landing: Vector2, target: int, appearance_seed: int) -> NelvarGeyser:
-	var geyser := NelvarGeyser.new()
-	geyser.position = actors.to_local(at)
-	geyser.setup(landing, target, appearance_seed)
-	geyser.held = visit.preview
-	actors.add_child(geyser)
-	return geyser
+		var current := NelvarWindCurrent.new()
+		current.name = "Current%d" % i
+		current.setup(link.flow, link.island_a, link.island_b, world_data, world_data.world_seed + 977 * i)
+		current.held = visit.preview
+		layer.add_child(current)
+		currents.append(current)
 
 
 ## The Sky Jelly grazing over its clearing, its furrows on the grass round it; the map's
@@ -358,11 +354,10 @@ func put_nest(kind: NelvarEnemyKind, at: Vector2, appearance_seed: int) -> Nelva
 
 
 ## Тайник: the hub's vent and earth spouts (the console's gate), a plug stone in each pit (on
-## islands of the map: the links' geysers throw them on); on the upper island the rain bowl (the Источник), the
+## islands of the map: the links' currents carry them over); on the upper island the rain bowl (the Источник), the
 ## cloud rays' skins of its two Линьки with their circles; the shadow of the
-## upper island on the clouds by the hub; the hint that the map has it. The column of the vent
-## throws the Wanderer up to the upper island (_lift()); off its shore the vent catches them
-## (_drop()).
+## upper island on the clouds by the hub; the hint that the map has it. The hub's plate, loose,
+## carries the Wanderer up to the upper island and back (_carry()).
 func _cache() -> void:
 	var spec := world_data.cache
 	if spec == null:
@@ -373,7 +368,6 @@ func _cache() -> void:
 	pipe.setup(spec.sockets, spec.appearance_seed)
 	pipe.held = visit.preview
 	pipe.stage = actors
-	pipe.lifted.connect(_on_lifted)
 	add_child(pipe)
 	for i in spec.stones.size():
 		var pit := NelvarPlugStone.Pit.new()
@@ -388,7 +382,7 @@ func _cache() -> void:
 		stone.forest = forest_data
 		stone.props = prop_data
 		stone.pipe = pipe
-		stone.geysers.append_array(geysers)
+		stone.currents.append_array(currents)
 		stone.held = visit.preview
 		stone.position = actors.to_local(spec.homes[i])
 		actors.add_child(stone)
@@ -485,70 +479,69 @@ func _sky_level(sky: int) -> void:
 	child_entered_tree.connect(_on_child_entered)
 
 
-func _on_lifted() -> void:
-	_lift()
+## The loose plate under the Wanderer: stood on for STAND_TIME (on foot, once off it since it
+## last set them down), it carries them up or down.
+func _watch_plate(feet: Vector2, delta: float) -> void:
+	if pipe == null or not pipe.is_dead() or carried or pipe.plate == null:
+		return
+	# Only stepping off it lets it go again: not the hop of being set down on it.
+	if not pipe.plate.carries(feet):
+		_stood = 0.0
+		_off_plate = true
+		return
+	if not _off_plate or player.is_airborne() or player.is_dead() or player.is_falling() or player.held:
+		_stood = 0.0
+		return
+	_stood += delta
+	if _stood >= STAND_TIME:
+		_carry(not up)
 
 
-## The vent's column throws the Wanderer (held by it: NelvarPlayer.grab()) straight up past
-## the upper island's edge, the camera on the body, and sets them down on its arrival (right
-## over the vent): from
-## the throw they are on its level (`up`). False when they cannot be taken up now (they are
-## tried again next frame).
-func _lift() -> bool:
-	if carried or up or not player.grab(pipe):
+## The plate (holding the Wanderer: NelvarPlayer.grab()) goes straight up the screen from the
+## vent to the arrival on the upper island, or down from there; the Wanderer keeps their place
+## on it, the camera on the body. Going up they are on the upper level (`up`) from the start;
+## going down, from the end on the level below. False when they cannot be taken now.
+func _carry(rise: bool) -> bool:
+	if carried:
 		return false
-	carried = true
-	_go_up(true)
-	var from := player.global_position
-	var to := world_data.cache.arrival
-	var vent := pipe.global_position
-	# How far up the screen the body goes: to the arrival, and past it.
-	var rise := from.y - to.y + LIFT_OVER
-	var time := clampf(rise / LIFT_SPEED, LIFT_RISE.x, LIFT_RISE.y)
-	pipe.vent.gush()
-	var flight := _flight()
-	flight.tween_method(func(t: float) -> void:
-		var risen := 1.0 - pow(1.0 - t, 3.0)
-		# Into the column's middle at once, then only up.
-		_carry_body(Vector2(lerpf(from.x, vent.x, minf(t * 6.0, 1.0)), from.y), rise * risen), 0.0, 1.0, time)
-	# The same place on screen: its ground on the upper island now, under it.
-	flight.tween_method(func(t: float) -> void:
-		_carry_body(Vector2(lerpf(vent.x, to.x, t), to.y), LIFT_OVER * (1.0 - t * t)), 0.0, 1.0, LIFT_LAND)
-	flight.tween_callback(_set_down.bind(to))
-	return true
-
-
-## The Wanderer off the upper island (over its shore): back on the level
-## below at once, they fall, the camera on the body, drifting over the vent
-## and into its column, which catches them and sets them by the vent (`back`), unhurt. False
-## when they cannot be taken now (they are tried again).
-func _drop() -> bool:
-	if carried or not up:
-		return false
+	# Up there nothing takes them (aloft): the plate does.
+	var was_aloft := player.aloft
 	player.aloft = false
 	if not player.grab(pipe):
-		player.aloft = true
+		player.aloft = was_aloft
 		return false
 	carried = true
-	_go_up(false)
-	var from := player.global_position
-	# Off the near side (down the screen) the body falls in front of the island; off the far
-	# side, behind it.
-	if from.y > world_data.islands[world_data.cache.sky].center.y:
+	_stood = 0.0
+	_off_plate = false
+	var plate := pipe.plate
+	var vent := world_data.cache.vent
+	var arrival := world_data.cache.arrival
+	var offset := player.global_position - plate.global_position
+	var span := vent.y - arrival.y
+	var time := clampf(span / PLATE_SPEED, PLATE_TIME.x, PLATE_TIME.y)
+	if rise:
+		_go_up(true)
+	else:
+		_go_up(false)
 		player.z_index = SKY_Z + 3
-	var vent := pipe.global_position
-	var to := world_data.cache.back
-	var fall := vent.y - from.y
-	var time := clampf(sqrt(absf(fall) / DROP_SPEED) * 1.2, DROP_TIME.x, DROP_TIME.y)
+	# From the vent, `height` up the screen: up there the same place on screen is the arrival.
+	plate.position = vent
+	plate.docked_up = false
+	plate.aloft = true
+	plate.height = span if not rise else 0.0
+	NelvarOneShotSound.play(self, PLATE_SOUND, plate.global_position, -2.0, 0.6, 0.05)
+	player.shake_camera(4.0, 0.4)
 	var flight := _flight()
 	flight.tween_method(func(t: float) -> void:
-		# Falling faster and faster down the screen, drifting over the vent.
-		_carry_body(Vector2(lerpf(from.x, vent.x, smoothstep(0.0, 1.0, t)), vent.y), fall * (1.0 - t * t)),
-		0.0, 1.0, time)
-	flight.tween_callback(pipe.vent.gush)
-	flight.tween_method(func(t: float) -> void: _carry_body(vent.lerp(to, t), CATCH_HOP * sin(PI * t)),
-		0.0, 1.0, CATCH_TIME)
-	flight.tween_callback(_set_down.bind(to))
+		var h := span * smoothstep(0.0, 1.0, t if rise else 1.0 - t)
+		plate.height = h
+		_carry_body(vent + offset, h), 0.0, 1.0, time)
+	flight.tween_callback(func() -> void:
+		plate.height = 0.0
+		plate.docked_up = rise
+		plate.aloft = rise
+		plate.position = arrival if rise else vent
+		_set_down((arrival if rise else vent) + offset))
 	return true
 
 
@@ -643,8 +636,8 @@ func _let_loose() -> void:
 	if _held_jelly:
 		_held_jelly = false
 		actors.add_child(jelly)
-	for geyser in geysers:
-		geyser.release()
+	for current in currents:
+		current.release()
 	if shed != null:
 		shed.release()
 	for mark in marks:
@@ -725,22 +718,50 @@ func _physics_process(delta: float) -> void:
 		if not world_data.is_walkable(enemy.global_position):
 			enemy.fall()
 	if guard.is_down():
+		if riding != null:
+			riding.rider = Vector2.INF
+			riding = null
 		return
 	var feet := player.global_position
-	var flying := player.is_airborne()
 	var walkable := world_data.is_walkable(feet)
 	if world_data.cache != null:
 		# The upper island holds only who is up there; up there, nothing else does.
 		walkable = walkable and (world_data.island_at(feet) == world_data.cache.sky) == up
+	_ride(feet, walkable)
+	_watch_plate(feet, delta)
+	var flying := player.is_airborne() or riding != null
 	if guard.update(delta, flying or walkable,
 			walkable and not flying and world_data.is_firm(feet, SAFE_CLEARANCE)):
-		if up:
-			# Off the upper island: the vent below catches them (or will next time, if they
-			# cannot be taken now).
-			_drop()
-			return
-		# Nothing underfoot: through the clouds, back on the ground last stood on firmly.
+		# Nothing underfoot (up there too: the plate is the only way down): through the clouds, back on the ground last stood on firmly.
 		guard.fall(FALL_TINT, FALL_DAMAGE)
+
+
+## The current carrying the Wanderer: it holds them while they stay in it, short of the end they
+## go to, and sets them down there; otherwise one takes them in a mouth or over the sky, the way
+## it goes from where they came in. Not in
+## a flight of their own, a throw, claws, a tongue, nor up on the upper island.
+func _ride(feet: Vector2, walkable: bool) -> void:
+	var free := not (player.is_dead() or player.is_falling() or player.held or up or carried \
+		or player.is_launched() or player.is_grabbed() or player.is_ability_active(&"flight"))
+	if riding != null:
+		var there := riding.ends(riding.locate(feet).x, riding_sense)
+		if not free or there or not riding.holds(feet):
+			if free and there:
+				riding.carried += 1
+				NelvarOneShotSound.play(self, RIDE_LAND, feet, -6.0, 1.0, 0.1)
+			riding.rider = Vector2.INF
+			riding = null
+	if riding == null and free:
+		for current in currents:
+			if current.takes(feet, not walkable):
+				riding = current
+				riding_sense = current.sense_at(feet, player.velocity)
+				NelvarOneShotSound.play(self, RIDE_TAKE, feet, -4.0, 1.0, 0.1)
+				break
+	if riding != null:
+		riding.rider = feet
+		riding.blow(riding_sense)
+		player.ride(riding.flow(feet, riding_sense))
 
 
 ## F3: the chunks, the trunks' and the rocks' colliders.

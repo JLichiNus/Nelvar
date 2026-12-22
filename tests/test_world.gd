@@ -36,7 +36,7 @@ func _run() -> void:
 	print("Generation: %d seeds in %.2f s" % [
 		count, float(Time.get_ticks_msec() - started) / 1000.0])
 	await _check_gameplay()
-	_finish("%d checks, including movement, coasts, geysers and camera." % _checks)
+	_finish("%d checks, including movement, coasts, wind currents and camera." % _checks)
 
 
 ## The Sky Jelly's lair: there, on a large island other than the start's, its clearing firm,
@@ -95,18 +95,23 @@ func _check_world(data: NelvarWorldData, config: NelvarWorldConfig) -> void:
 			for point in polygon:
 				_check(chunk.rect.grow(0.02).has_point(point), context + "geometry outside its chunk")
 	_check(assigned == data.borders.size(), context + "missing or duplicated chunk colliders")
-	# Each geyser and each landing on firm ground of its own island, a throw lands by the
-	# other end's geyser but out of its pool.
+	# Each current runs from where it sets one down on the one island to there on the other, both
+	# on firm ground; its mouths lie on their islands, short of there.
+	var off_ground := 0
+	var close := 0
 	for link in data.links:
+		if link.flow[0] != link.landing_a or link.flow[link.flow.size() - 1] != link.landing_b:
+			off_ground += 1
 		for id in [link.island_a, link.island_b]:
-			var geyser := link.geyser_on(id)
+			var mouth := link.mouth_on(id)
 			var landing := link.landing_on(id)
-			_check(data.island_at(geyser) == id and data.has_clearance(geyser, NelvarWorldGenerator.GEYSER_ROOM - 1.0)
-				and data.island_at(landing) == id and data.has_clearance(landing, NelvarWorldGenerator.LANDING_ROOM - 1.0),
-				context + "a geyser or its landing off firm ground")
-			var reach := geyser.distance_to(landing)
-			_check(reach > NelvarGeyser.POOL.x * NelvarGeyser.STEP + NelvarPlayer.BODY_RADIUS and reach < 160.0,
-				context + "a throw lands in a geyser or far from it (%.0f)" % reach)
+			if data.island_at(mouth) != id or data.island_at(landing) != id \
+					or not data.has_clearance(landing, NelvarWorldGenerator.LANDING_ROOM - 1.0):
+				off_ground += 1
+			if mouth.distance_to(landing) < NelvarWindCurrent.MOUTH + NelvarWindCurrent.END:
+				close += 1
+	_check(off_ground == 0, context + "%d currents off their mouths or landings" % off_ground)
+	_check(close == 0, context + "%d mouths by a landing" % close)
 	for border in data.borders:
 		var middle := (border.start + border.finish) * 0.5
 		var normal := border.start.direction_to(border.finish).orthogonal() * 0.15
@@ -184,9 +189,9 @@ func _check_gameplay() -> void:
 		# Firm footing (main.gd SAFE_CLEARANCE), so the fall comes back right here.
 		if not data.is_firm(inside, NelvarPlayer.BODY_RADIUS + 11.0):
 			continue
-		# The walk to the coast must not run into a rock nor a geyser instead.
+		# The walk to the coast must not run into a rock nor a current instead.
 		if not game.prop_data.has_clearance(inside, NelvarPlayer.BODY_RADIUS + 40.0) \
-				or data.near_geyser(inside, 0.0, 120.0):
+				or data.near_link(inside, 0.0, 120.0) or _in_current(game, shore_middle, normal):
 			continue
 		player.position = inside
 		player.velocity = Vector2.ZERO
@@ -219,30 +224,59 @@ func _check_gameplay() -> void:
 	if not tested_shore:
 		game.queue_free()
 		return
-	# Walking into a geyser throws the Wanderer across at once, to the landing by the geyser
-	# there; walking into that one throws them back.
-	_check(game.geysers.size() == data.links.size() * 2, "Not two geysers a link")
+	# Walking into a current's mouth, the Wanderer is carried across to where it sets one down,
+	# and back by the same one from the other side; steered out of the longest over the sky,
+	# they fall.
+	_check(game.currents.size() == data.links.size(), "Not one current a link")
 	var link := data.links[0]
+	var current: NelvarWindCurrent = game.currents[0]
 	for way in 2:
 		var from := link.island_a if way == 0 else link.island_b
 		var to := link.other(from)
-		var geyser: NelvarGeyser = game.geysers[way]
-		await _place(player, link.landing_on(from))
-		var falls_thrown: int = game.falls
-		_press(link.landing_on(from).direction_to(link.geyser_on(from)))
+		# On the way kept clear from the island's middle to the mouth.
+		var mouth := link.mouth_on(from)
+		var walk_from := mouth + mouth.direction_to(data.islands[from].center) * 90.0
+		await _place(player, walk_from)
+		var falls_carried: int = game.falls
+		_press(walk_from.direction_to(mouth))
 		var frames := 0
-		while not player.is_launched() and frames < 40:
+		while not player.is_riding() and frames < 90:
 			await physics_frame
 			frames += 1
 		_release()
-		_check(player.is_launched() and geyser.thrown_player == 1,
-			"Walking into a geyser did not throw the Wanderer at once")
-		for frame in ceili(geyser.throw_time() * Engine.physics_ticks_per_second) + 20:
+		_check(player.is_riding() and game.riding == current, "Walking into a mouth did not take the Wanderer")
+		frames = 0
+		while player.is_riding() and frames < ceili(current.length / NelvarWindCurrent.SPEED * 60.0) + 60:
 			await physics_frame
-		_check(data.island_at(player.position) == to and player.position.distance_to(link.landing_on(to)) < 40.0
-			and game.falls == falls_thrown and not player.is_launched(),
-			"A geyser did not throw the Wanderer to its landing (%.0f off, on %d)" % [
-				player.position.distance_to(link.landing_on(to)), data.island_at(player.position)])
+			frames += 1
+		await _wait_frames(20)
+		_check(data.island_at(player.position) == to and player.position.distance_to(link.landing_on(to)) < 60.0
+			and game.falls == falls_carried and current.carried == way + 1,
+			"A current did not carry the Wanderer to its landing (%.0f off, on %d, %d falls)" % [
+				player.position.distance_to(link.landing_on(to)), data.island_at(player.position),
+				game.falls - falls_carried])
+	var longest: NelvarWindCurrent = game.currents[0]
+	for other: NelvarWindCurrent in game.currents:
+		if other.shore_b - other.shore_a > longest.shore_b - longest.shore_a:
+			longest = other
+	# Come down on it over the sky, they go the way they moved, or away from the nearer shore.
+	var early := longest.point_at(lerpf(longest.shore_a, longest.shore_b, 0.3))
+	var late := longest.point_at(lerpf(longest.shore_a, longest.shore_b, 0.7))
+	var onward := (late - early).normalized() * 200.0
+	_check(longest.sense_at(early, Vector2.ZERO) == 1.0 and longest.sense_at(late, Vector2.ZERO) == -1.0
+		and longest.sense_at(early, -onward) == -1.0 and longest.sense_at(late, onward) == 1.0,
+		"Over the sky a current does not carry the way one came")
+	var falls_steered: int = game.falls
+	player.global_position = longest.point_at(longest.shore_a + 20.0)
+	player.velocity = Vector2.ZERO
+	await physics_frame
+	await physics_frame
+	_press(longest.way_at(longest.shore_a + 20.0).orthogonal())
+	for frame in 90:
+		await physics_frame
+	_release()
+	_check(game.falls == falls_steered + 1, "Steered out of a current over the sky, the Wanderer did not fall")
+	await _wait_recovered(player)
 	# A Butterfly's shove toward the nearest brink: a fall.
 	var drop: Vector2 = game.enemy_spawner.get_ground().nearest_drop(coast, 220.0)
 	player.position = coast
@@ -273,6 +307,15 @@ func _check_gameplay() -> void:
 	await process_frame
 
 
+## True when a current takes a point on the way off the coast at `shore` toward `out`.
+func _in_current(game: Node, shore: Vector2, out: Vector2) -> bool:
+	for current: NelvarWindCurrent in game.currents:
+		for k in 5:
+			if current.takes(shore + out * (k * 30.0), true):
+				return true
+	return false
+
+
 ## Waits out a fall; false if the player is still falling after a few seconds.
 func _wait_recovered(player: NelvarPlayer) -> bool:
 	for frame in 240:
@@ -287,7 +330,7 @@ func _fingerprint(data: NelvarWorldData) -> int:
 	for island in data.islands:
 		parts.append(island.polygon)
 	for link in data.links:
-		parts.append([link.start, link.finish, link.landing_a, link.landing_b])
+		parts.append([link.start, link.finish, link.landing_a, link.landing_b, link.flow])
 	for chunk in data.leaves:
 		parts.append(chunk.rect)
 	return hash(parts)

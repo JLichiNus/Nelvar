@@ -1,6 +1,6 @@
 class_name NelvarWorldGenerator
 extends RefCounted
-## Bounded deterministic pipeline: layout -> shores -> geyser links -> chunks -> borders ->
+## Bounded deterministic pipeline: layout -> shores -> wind links -> chunks -> borders ->
 ## the Sky Jelly's lair.
 
 const LAYOUT_ATTEMPTS := 16
@@ -9,18 +9,21 @@ const SHORE_ENVELOPE := 1.17
 const GEOMETRY_EPSILON := 0.01
 ## Edge pieces shorter than this (cut by the chunk grid) are numerical slivers.
 const MIN_BORDER_LENGTH := 0.5
-## A link's geyser (NelvarGeyser): this far in from the shore toward the other island, moved
-## further in LINK_STEP at a time (up to LINK_TRIES) until GEYSER_ROOM clear of the shore;
-## the throw to it lands LANDING_BEYOND further in, LANDING_ROOM clear. Two geysers of an
-## island at least GEYSER_APART apart, a geyser this far from another link's landing.
-const GEYSER_IN := 90.0
-const GEYSER_ROOM := 64.0
-const LINK_STEP := 20.0
-const LINK_TRIES := 8
-const LANDING_BEYOND := 100.0
+## A link's current (NelvarWindCurrent): along the line between the islands' middles, bowed
+## aside by BOW of its length (within BOW_LIMIT), from LANDING_IN in from the one shore to
+## LANDING_IN in from the other: its ends, where it sets one down, LANDING_ROOM clear of the
+## shore; a point every FLOW_STEP. Its mouths lie on it MOUTH_IN in from each shore, MOUTH_ROOM
+## clear of it. Two mouths of an island at least MOUTH_APART apart, a mouth this far from
+## another link's landing.
+const MOUTH_IN := 30.0
+const MOUTH_ROOM := 18.0
+const BOW := 0.08
+const BOW_LIMIT := Vector2(16.0, 70.0)
+const LANDING_IN := 110.0
 const LANDING_ROOM := 56.0
-const GEYSER_APART := 220.0
-const GEYSER_LANDING := 110.0
+const FLOW_STEP := 24.0
+const MOUTH_APART := 220.0
+const MOUTH_LANDING := 110.0
 ## The Sky Jelly's clearing: no shore this near its middle, looked for on a grid this fine;
 ## its island is wanted this far from the start.
 const LAIR_RADIUS := 240.0
@@ -256,7 +259,7 @@ func reconnect(data: NelvarWorldData, config: NelvarWorldConfig, left_out: Array
 
 
 ## Every link that fits between two islands (none of `left_out`; one at `leaf` only if
-## `leaf_ok` takes it), the shortest throw first.
+## `leaf_ok` takes it), the shortest first.
 func _candidates(data: NelvarWorldData, left_out: Array, leaf: int,
 		leaf_ok: Callable) -> Array[NelvarWorldData.Link]:
 	var candidates: Array[NelvarWorldData.Link] = []
@@ -271,7 +274,7 @@ func _candidates(data: NelvarWorldData, left_out: Array, leaf: int,
 				continue
 			candidates.append(link)
 	candidates.sort_custom(func(p: NelvarWorldData.Link, q: NelvarWorldData.Link) -> bool:
-		return p.start.distance_squared_to(p.finish) < q.start.distance_squared_to(q.finish))
+		return p.length() < q.length())
 	return candidates
 
 
@@ -297,32 +300,73 @@ func _extras(data: NelvarWorldData, config: NelvarWorldConfig, candidates: Array
 		extras += 1
 
 
-## The geysers on `a` and `b` facing each other, each at its island's shore toward the other,
-## and where their throws land; null when either finds no room.
+## The current between `a` and `b`; null when an end or a mouth finds no room or it runs over
+## a shore more than once.
 func _link_between(a: NelvarWorldData.Island, b: NelvarWorldData.Island) -> NelvarWorldData.Link:
 	var way := a.center.direction_to(b.center)
 	var link := NelvarWorldData.Link.new()
 	link.island_a = a.id
 	link.island_b = b.id
-	link.start = _geyser_spot(a, way)
-	link.finish = _geyser_spot(b, -way)
-	if not link.start.is_finite() or not link.finish.is_finite():
+	link.landing_a = _landing(a, way)
+	link.landing_b = _landing(b, -way)
+	if not link.landing_a.is_finite() or not link.landing_b.is_finite():
 		return null
-	link.landing_a = _on_grid(link.start - way * LANDING_BEYOND)
-	link.landing_b = _on_grid(link.finish + way * LANDING_BEYOND)
-	if not NelvarForestGenerator.inside_shore(link.landing_a, a, LANDING_ROOM) \
-			or not NelvarForestGenerator.inside_shore(link.landing_b, b, LANDING_ROOM):
-		return null
-	return link
+	link.flow = _flow(link.landing_a, link.landing_b, way.orthogonal())
+	var back := link.flow.duplicate()
+	back.reverse()
+	link.start = _mouth(link.flow, a)
+	link.finish = _mouth(back, b)
+	return link if link.start.is_finite() and link.finish.is_finite() else null
 
 
-## Where a geyser of `island` facing `way` stands (on the pixel grid), or INF.
-func _geyser_spot(island: NelvarWorldData.Island, way: Vector2) -> Vector2:
-	var shore := _shore_point(island, way)
-	for k in LINK_TRIES:
-		var at := _on_grid(shore - way * (GEYSER_IN + k * LINK_STEP))
-		if NelvarForestGenerator.inside_shore(at, island, GEYSER_ROOM):
-			return at
+## Where a current sets one down on `island`, `toward` the island across (on the pixel grid),
+## or INF.
+func _landing(island: NelvarWorldData.Island, toward: Vector2) -> Vector2:
+	var at := _on_grid(_shore_point(island, toward) - toward * LANDING_IN)
+	return at if NelvarForestGenerator.inside_shore(at, island, LANDING_ROOM) else Vector2.INF
+
+
+## A current's points from `from` to `to`, bowed out to `side`.
+static func _flow(from: Vector2, to: Vector2, side: Vector2) -> PackedVector2Array:
+	var length := from.distance_to(to)
+	var bend := (from + to) * 0.5 + side * clampf(length * BOW, BOW_LIMIT.x, BOW_LIMIT.y)
+	var steps := maxi(2, ceili(length / FLOW_STEP))
+	var points := PackedVector2Array()
+	for i in steps + 1:
+		var t := float(i) / steps
+		points.append(from.lerp(bend, t).lerp(bend.lerp(to, t), t))
+	# Its ends exactly where it sets one down.
+	points[0] = from
+	points[steps] = to
+	return points
+
+
+## The mouth on `island` of a current starting there (`points`): on it, MOUTH_IN short of the
+## shore. INF when it runs over the shore more than once or the mouth finds no room.
+static func _mouth(points: PackedVector2Array, island: NelvarWorldData.Island) -> Vector2:
+	var polygon := island.polygon
+	var shore := -1.0
+	var along := 0.0
+	for i in points.size() - 1:
+		var span := points[i].distance_to(points[i + 1])
+		if island.bounds.intersects(Rect2(points[i], Vector2.ZERO).expand(points[i + 1]), true):
+			for j in polygon.size():
+				var hit: Variant = Geometry2D.segment_intersects_segment(points[i], points[i + 1],
+					polygon[j], polygon[(j + 1) % polygon.size()])
+				if hit is Vector2:
+					if shore >= 0.0:
+						return Vector2.INF
+					shore = along + points[i].distance_to(hit)
+		along += span
+	var left := shore - MOUTH_IN
+	if left <= 0.0:
+		return Vector2.INF
+	for i in points.size() - 1:
+		var span := points[i].distance_to(points[i + 1])
+		if left <= span:
+			var at := points[i].move_toward(points[i + 1], left)
+			return at if NelvarForestGenerator.inside_shore(at, island, MOUTH_ROOM) else Vector2.INF
+		left -= span
 	return Vector2.INF
 
 
@@ -330,6 +374,7 @@ static func _on_grid(point: Vector2) -> Vector2:
 	return (point / NelvarPixelArt.PIXEL).round() * NelvarPixelArt.PIXEL
 
 
+## The first point of the island's shore from its middle toward `direction`.
 func _shore_point(island: NelvarWorldData.Island, direction: Vector2) -> Vector2:
 	var finish := island.center + direction * island.radius * 2.0
 	var nearest := finish
@@ -342,31 +387,35 @@ func _shore_point(island: NelvarWorldData.Island, direction: Vector2) -> Vector2
 	return nearest
 
 
-## True when the throw from one geyser to the other passes over a third island.
+## True when the current passes over a third island.
 func _hits_other_island(link: NelvarWorldData.Link, data: NelvarWorldData) -> bool:
-	var reach := Rect2(link.start, Vector2.ZERO).expand(link.finish)
+	var points := link.flow
+	var reach := polygon_bounds(points)
 	for island in data.islands:
 		if link.joins(island.id) or not reach.intersects(island.bounds):
 			continue
 		var polygon := island.polygon
-		for i in polygon.size():
-			if Geometry2D.segment_intersects_segment(link.start, link.finish,
-					polygon[i], polygon[(i + 1) % polygon.size()]) != null:
-				return true
+		for i in points.size() - 1:
+			if not island.bounds.intersects(Rect2(points[i], Vector2.ZERO).expand(points[i + 1]), true):
+				continue
+			for j in polygon.size():
+				if Geometry2D.segment_intersects_segment(points[i], points[i + 1],
+						polygon[j], polygon[(j + 1) % polygon.size()]) != null:
+					return true
 	return false
 
 
-## True when a geyser of `candidate` comes too near one of another link on the same island
+## True when a mouth of `candidate` comes too near one of another link on the same island
 ## (or its landing).
 func _crowded(candidate: NelvarWorldData.Link, data: NelvarWorldData) -> bool:
 	for other in data.links:
 		for id in [candidate.island_a, candidate.island_b]:
 			if not other.joins(id):
 				continue
-			var mine := candidate.geyser_on(id)
-			if mine.distance_to(other.geyser_on(id)) < GEYSER_APART \
-					or mine.distance_to(other.landing_on(id)) < GEYSER_LANDING \
-					or candidate.landing_on(id).distance_to(other.geyser_on(id)) < GEYSER_LANDING:
+			var mine := candidate.mouth_on(id)
+			if mine.distance_to(other.mouth_on(id)) < MOUTH_APART \
+					or mine.distance_to(other.landing_on(id)) < MOUTH_LANDING \
+					or candidate.landing_on(id).distance_to(other.mouth_on(id)) < MOUTH_LANDING:
 				return true
 	return false
 

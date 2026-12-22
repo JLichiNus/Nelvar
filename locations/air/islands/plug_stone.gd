@@ -2,21 +2,22 @@ class_name NelvarPlugStone
 extends Area2D
 ## A plug stone of the islands' Тайник (NelvarWorldData.Cache, GDD §3.9): a round stone of the
 ## islands' lavender rock, grooved by the wind, lying in its pit on a stone island; the same
-## stone as the boulders round the hub's geysers. The Wanderer rolls it by walking into it, and any
+## stone as the boulders round the hub's vent. The Wanderer rolls it by walking into it, and any
 ## attack of theirs (a blow, a shot, a wave) knocks it away from them, about ROLL_REACH;
 ## enemies do not move it. It rolls on islands only: off one (over the sky) it falls through
-## the clouds and lies in its pit again BACK_TIME later. Trunks and rocks stop it. Rolled into
-## a geyser of a link it stops there and is thrown across, as the Wanderer is; rolled into a
-## running earth spout by the hub's vent (NelvarEarthSpout, NelvarSkyPipe) it wedges in its
-## crack for good. Behind a tree's crown it shows through as an outline (NelvarOcclusionOutline),
-## as the geysers and the enemies do.
+## the clouds and lies in its pit again BACK_TIME later, unless a wind current of a link takes
+## it (NelvarWindCurrent: rolled into its mouth or off the shore into it): it rides it across, as
+## the Wanderer does, and rolls on where the current sets it down. Trunks and rocks stop it.
+## Rolled into a running earth spout by the hub's vent (NelvarEarthSpout, NelvarSkyPipe) it
+## wedges in its crack for good. Behind a tree's crown it shows through as an outline
+## (NelvarOcclusionOutline), as the earth spouts and the enemies do.
 ##
 ## This node is what the attacks hit: an area on the Enemies layer (the player's shots and
 ## waves are areas: they do not notice static bodies). It has no body: nothing bumps into it.
 
 signal seated(socket: int)
 
-enum State { REST, ROLL, CAUGHT, FLY, SEATED, FALL, GONE }
+enum State { REST, ROLL, CARRIED, SEATED, FALL, GONE }
 
 const STEP := NelvarPixelArt.PIXEL
 const RADIUS := 27.0
@@ -32,8 +33,11 @@ const ROLL_REACH := SPEED * SPEED / (2.0 * DRAG)
 ## Walked into, it rolls a little faster than the Wanderer walks, so it keeps ahead.
 const PUSH_LEAD := 1.12
 const HIT_GAP := 0.2
-## A geyser or an earth spout this near its middle takes it.
+## An earth spout this near its middle takes it.
 const CATCH := 26.0
+## In a current: how high it hangs; the share of the current's speed it rolls on with, set down.
+const RIDE_LIFT := 14.0
+const RIDE_KEEP := 0.35
 ## Seated, it sits this many art px down in the earth spout's crack, its foot hidden in it.
 const SEAT_SINK := 4
 const FALL_TIME := 0.7
@@ -56,9 +60,9 @@ var home := Vector2.ZERO
 var world: NelvarWorldData
 var forest: NelvarForestData
 var props: NelvarPropData
-## The hub (NelvarSkyPipe) and the geysers that throw it (NelvarGeyser: the links').
+## The hub (NelvarSkyPipe) and the currents that carry it (NelvarWindCurrent: the links').
 var pipe: Node
-var geysers: Array = []
+var currents: Array = []
 var state := State.REST
 var velocity := Vector2.ZERO
 ## The earth spout it stops (-1: none).
@@ -68,13 +72,12 @@ var held := false
 ## Times it fell through the clouds (tests).
 var falls := 0
 
-var _geyser: Node
 var _timer := 0.0
-var _from := Vector2.ZERO
-var _to := Vector2.ZERO
-var _fly_time := 1.0
-var _fly_height := 100.0
-var _flown := 0.0
+## The current carrying it, which way, how far along it, how far off its middle.
+var _current: NelvarWindCurrent
+var _sense := 1.0
+var _along := 0.0
+var _off := 0.0
 var _gap := 0.0
 ## How far it has rolled (turns its grooves), how high it is drawn, how far down in a
 ## crack (art px; 0: whole on the ground).
@@ -111,8 +114,8 @@ func _ready() -> void:
 	var outline := NelvarOcclusionOutline.new()
 	outline.name = "Outline"
 	outline.sources.append(self)
-	outline.outline_color = NelvarGeyser.SEEN_OUTLINE
-	outline.fill_color = NelvarGeyser.SEEN_FILL
+	outline.outline_color = NelvarEarthSpout.SEEN_OUTLINE
+	outline.fill_color = NelvarEarthSpout.SEEN_FILL
 	add_child(outline)
 
 
@@ -124,14 +127,13 @@ func is_dead() -> bool:
 	return false
 
 
-## Any attack of the player: rolls away from them. Seated, in the air or in a geyser it only
-## chips.
+## Any attack of the player: rolls away from them. Seated or in a current it only chips.
 func take_damage(_amount: float, _from_point: Vector2 = Vector2.INF) -> void:
 	if held or _gap > 0.0:
 		return
 	_gap = HIT_GAP
 	if state != State.REST and state != State.ROLL:
-		if state == State.SEATED or state == State.CAUGHT:
+		if state == State.SEATED or state == State.CARRIED:
 			_chips(2)
 		return
 	var player := get_tree().get_first_node_in_group(&"player") as Node2D
@@ -168,15 +170,16 @@ func seat(at_socket: int) -> void:
 	seated.emit(at_socket)
 
 
-## Thrown from a geyser to `to` (global): over `time` seconds, `height` up at the top.
-func fly(to: Vector2, time: float, height: float) -> void:
-	state = State.FLY
+## Taken by `current` (a link's wind current) where it is: it rides it to the end away from
+## where it rolled in.
+func ride(current: NelvarWindCurrent) -> void:
+	var at := current.locate(global_position)
+	state = State.CARRIED
+	_current = current
+	_sense = current.sense_at(global_position, velocity)
+	_along = at.x
+	_off = at.y
 	_sunk = 0
-	_from = global_position
-	_to = to
-	_fly_time = time
-	_fly_height = height
-	_flown = 0.0
 	velocity = Vector2.ZERO
 
 
@@ -190,12 +193,8 @@ func _physics_process(delta: float) -> void:
 		State.ROLL:
 			_walked_into()
 			_roll(delta)
-		State.CAUGHT:
-			_timer -= delta
-			if _timer <= 0.0 and is_instance_valid(_geyser):
-				_geyser.call(&"throw_stone", self)
-		State.FLY:
-			_fly(delta)
+		State.CARRIED:
+			_ride(delta)
 		State.FALL:
 			_timer -= delta
 			_lift = -(1.0 - _timer / FALL_TIME) * 60.0
@@ -242,17 +241,18 @@ func _roll(delta: float) -> void:
 	global_position = next
 	_spin += step.length()
 	queue_redraw()
-	if world != null and world.island_at(global_position) < 0:
+	var over_sky := world != null and world.island_at(global_position) < 0
+	for current: NelvarWindCurrent in currents:
+		if current.takes(global_position, over_sky):
+			ride(current)
+			return
+	if over_sky:
 		_fall()
 		return
 	if pipe != null:
 		var at: int = pipe.call(&"free_socket_near", global_position, CATCH)
 		if at >= 0:
 			_seat_now(at)
-			return
-	for geyser: Node in geysers:
-		if bool(geyser.call(&"catches", global_position)):
-			_catch(geyser)
 			return
 	if speed <= 0.0:
 		state = State.REST
@@ -270,35 +270,31 @@ func _seat_now(at_socket: int) -> void:
 	pipe.call(&"plug", at_socket)
 
 
-func _catch(geyser: Node) -> void:
-	state = State.CAUGHT
-	velocity = Vector2.ZERO
-	_geyser = geyser
-	_timer = float(geyser.call(&"take_stone", self))
-	global_position = geyser.global_position
-	queue_redraw()
-
-
-func _fly(delta: float) -> void:
-	_flown += delta
-	var progress := clampf(_flown / _fly_time, 0.0, 1.0)
-	global_position = _from.lerp(_to, progress)
-	_lift = sin(PI * progress) * _fly_height
+## Along its current, drawn to its middle, hanging over it; at its end it is set down and
+## rolls on (into an earth spout, too).
+func _ride(delta: float) -> void:
+	if not is_instance_valid(_current):
+		_fall()
+		return
+	_along += NelvarWindCurrent.SPEED * _sense * delta
+	_current.blow(_sense)
+	_off = move_toward(_off, 0.0, NelvarWindCurrent.SPEED * 0.1 * delta)
+	var way := _current.way_at(_along)
+	global_position = _current.point_at(_along) - way.orthogonal() * _off
+	_lift = move_toward(_lift, RIDE_LIFT, 60.0 * delta)
 	_spin += delta * 260.0
 	queue_redraw()
-	if progress < 1.0:
+	if not _current.ends(_along, _sense):
 		return
+	_current = null
 	_lift = 0.0
-	state = State.REST
 	if world != null and world.island_at(global_position) < 0:
 		_fall()
 		return
 	NelvarOneShotSound.play(get_parent(), LAND_SOUND, global_position, -4.0, 0.95, 0.05)
 	NelvarPixelBurst.spawn(get_parent(), global_position, CHIP, 6, Vector2(40.0, 100.0), 0.45, 120.0)
-	if pipe != null:
-		var at: int = pipe.call(&"free_socket_near", global_position, CATCH)
-		if at >= 0:
-			_seat_now(at)
+	state = State.ROLL
+	velocity = way * NelvarWindCurrent.SPEED * _sense * RIDE_KEEP
 
 
 func _fall() -> void:

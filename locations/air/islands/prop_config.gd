@@ -1,7 +1,7 @@
 class_name NelvarPropConfig
 extends Resource
 ## Rocks (solid) and bushes (walk-through) scattered over the islands after the forest.
-## Hubs, geyser routes, the spawn area and passage widths come from NelvarForestConfig,
+## Hubs, current routes, the spawn area and passage widths come from NelvarForestConfig,
 ## so trees, rocks and bushes keep the same routes open.
 
 @export_group("Rocks")

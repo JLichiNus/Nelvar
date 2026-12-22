@@ -34,11 +34,15 @@ const CRACK := Color("241c24")
 const CRACK_WALL := Color("3e3036")
 const STONE := NelvarPropPainter.STONE
 const STONE_OUTLINE := NelvarPropPainter.STONE_OUTLINE
-const JET_WATER := NelvarGeyser.JET_WATER
-const OUTLINE := NelvarGeyser.OUTLINE
-const POOL_WATER := NelvarGeyser.POOL_WATER
-const FOAM := NelvarGeyser.FOAM
-const SPRAY := NelvarGeyser.SPRAY
+## The blade, dark to light, and its outline; the water in the crack; foam and spray.
+const JET_WATER: Array[Color] = [Color("3a66a8"), Color("5a92d0"), Color("84bce8"), Color("b4dcf6"), Color("e6f6ff")]
+const OUTLINE := Color("28447a")
+const POOL_WATER: Array[Color] = [Color("2c4c86"), Color("3c68a8"), Color("5a90cc"), Color("86b8e4"), Color("b8dcf4")]
+const FOAM := Color("f2faff")
+const SPRAY := Color("cfeafb")
+## Its outline through a crown in front of it (the plug stones' too).
+const SEEN_OUTLINE := Color(0.8, 0.92, 1.0, 0.85)
+const SEEN_FILL := Color(0.7, 0.86, 1.0, 0.14)
 const WET := Color(0.12, 0.14, 0.28, 0.32)
 
 ## The blade runs (off: a stone stops it).
@@ -93,8 +97,8 @@ func _ready() -> void:
 	var outline := NelvarOcclusionOutline.new()
 	outline.name = "Outline"
 	outline.sources.append(self)
-	outline.outline_color = NelvarGeyser.SEEN_OUTLINE
-	outline.fill_color = NelvarGeyser.SEEN_FILL
+	outline.outline_color = SEEN_OUTLINE
+	outline.fill_color = SEEN_FILL
 	add_child(outline)
 
 

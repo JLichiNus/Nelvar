@@ -17,10 +17,11 @@ class Island:
 	var bounds: Rect2
 
 
-## Two islands joined by a pair of geysers (NelvarGeyser; NelvarWorldGenerator._link_between):
-## the one on island_a at `start` throws the Wanderer to `landing_b` on island_b, the one on
-## island_b at `finish` throws back to `landing_a`. Each landing lies a little inland of the
-## other end's geyser, on the line between the islands' middles.
+## Two islands joined by a wind current (NelvarWindCurrent; NelvarWorldGenerator._link_between):
+## `flow`, its points from `landing_a` on island_a to `landing_b` on island_b. It blows either
+## way: away from the end one steps into it at. Its mouths (`start` on island_a, `finish` on
+## island_b) lie on it just in from the shores; one crossing is set down at the far end, a
+## little further inland than the mouth there.
 class Link:
 	var island_a: int
 	var island_b: int
@@ -28,13 +29,19 @@ class Link:
 	var finish: Vector2
 	var landing_a: Vector2
 	var landing_b: Vector2
+	var flow := PackedVector2Array()
 
-	## The geyser on island `id` (one of the two), and where a throw to `id` lands.
-	func geyser_on(id: int) -> Vector2:
+	## The current's mouth on island `id` (one of the two), and where it sets down one coming
+	## to `id`.
+	func mouth_on(id: int) -> Vector2:
 		return start if id == island_a else finish
 
 	func landing_on(id: int) -> Vector2:
 		return landing_a if id == island_a else landing_b
+
+	## How far it crosses, for ordering (the shortest first).
+	func length() -> float:
+		return landing_a.distance_to(landing_b)
 
 	func joins(id: int) -> bool:
 		return id == island_a or id == island_b
@@ -94,31 +101,29 @@ class Nest:
 	var appearance_seed: int
 
 
-## Тайник (GDD §3.9, NelvarIslandsCacheStage): «Остров-свирель». A hub island with a dead vent
-## in its middle and three earth spouts round it; three plug stones lie in pits on islands of
-## the map, each at least MIN_THROWS throws of the links' geysers from the hub. The three
-## stones in the spouts, the vent blows a column up to the upper island, out past the map: the
-## Источник and two Линьки.
+## Тайник (GDD §3.9, NelvarIslandsCacheStage): «Остров-свирель». A hub island with a plate over a
+## dead vent in its middle and three earth spouts round it; three plug stones lie in pits on
+## islands of the map, each at least MIN_CROSSINGS crossings by the links' currents from the hub.
+## The three stones in the spouts, the plate breaks loose and carries one up to the upper island,
+## out past the map: the Источник and two Линьки.
 class Cache:
 	var hub: int
 	## The islands the plug stones lie on (stone i in homes[i], on stones[i]).
 	var stones: Array[int] = []
 	var homes := PackedVector2Array()
-	## Each stone's way to the hub over the links (the fewest throws): its island first, the
+	## Each stone's way to the hub over the links (the fewest crossings): its island first, the
 	## hub last.
 	var routes: Array[PackedInt32Array] = []
 	var sky: int
 	var vent: Vector2
 	## The earth spouts round the vent (NelvarEarthSpout): a plug stone in each wakes it.
 	var sockets := PackedVector2Array()
-	## The upper island (high over the hub: drawn north of the vent): where the column sets one
-	## down (straight over the vent), the Источник, its two Линьки, and where the vent sets one
-	## down on the hub coming back.
+	## The upper island (high over the hub: drawn north of the vent): where the plate docks
+	## (straight over the vent), the Источник, its two Линьки.
 	var arrival: Vector2
 	var spring: Vector2
 	var spring_radius := 44.0
 	var sheds: Array[Shed] = []
-	var back: Vector2
 	## The upper island's shadow on the hub, straight under it.
 	var shadow: Vector2
 	var appearance_seed: int
@@ -168,8 +173,8 @@ class Chunk:
 
 var world_seed: int
 var islands: Array[Island] = []
-## The geyser pairs between the islands: every island but Тайник's upper one is reached from
-## the start by them.
+## The wind currents between the islands, one a link: every island but Тайник's upper one
+## is reached from the start by them.
 var links: Array[Link] = []
 var borders: Array[Border] = []
 var root: Chunk
@@ -188,9 +193,9 @@ var nests: Array[Nest] = []
 var cache: Cache
 
 
-## True when a circle of `radius` at `point` reaches within `gap` of a link's geyser or of
-## where one throws: Линька and the marks keep off them.
-func near_geyser(point: Vector2, radius: float, gap: float) -> bool:
+## True when a circle of `radius` at `point` reaches within `gap` of a current's mouth or of
+## where one sets down: Линька and the marks keep off them.
+func near_link(point: Vector2, radius: float, gap: float) -> bool:
 	for link in links:
 		for spot: Vector2 in [link.start, link.finish, link.landing_a, link.landing_b]:
 			if point.distance_to(spot) < radius + gap:
@@ -203,9 +208,9 @@ func in_cache(island_id: int) -> bool:
 	return cache != null and cache.owns(island_id)
 
 
-## The fewest throws of the links' geysers from each island reached from `from` (its id: the
-## count; `from` itself 0).
-func throws_from(from: int) -> Dictionary:
+## The fewest crossings by the links' currents from each island reached from `from` (its id:
+## the count; `from` itself 0).
+func crossings_from(from: int) -> Dictionary:
 	var seen := {from: 0}
 	var queue: Array[int] = [from]
 	while not queue.is_empty():

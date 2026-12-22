@@ -88,6 +88,13 @@ const AIR_STATS: Array[StringName] = [
 @export var flight_lift_duration: float = 0.12
 ## Share of the usual steering left while thrown through the air (launch()).
 @export var launch_control: float = 0.35
+## In a wind current (ride()): the share of their own speed they move across it, the share of
+## its speed they add or take away along it, how high the body hangs, and the share of the
+## speed kept when it sets them down.
+@export var ride_across: float = 0.5
+@export var ride_along: float = 0.25
+@export var ride_lift: float = 3.0
+@export var ride_keep: float = 0.5
 
 ## Slippery ground does not make it slide (the Frostbound, GDD §2.5.1): it ignores traction.
 @export var sure_footed: bool = false
@@ -209,6 +216,11 @@ var _launch_time := 0.0
 var _launch_duration := 0.0
 var _launch_push := Vector2.ZERO
 var _launch_height := 0.0
+# Ветер (поток островов, ride()): несёт, пока карта просит об этом каждый шаг.
+var _ride_flow := Vector2.ZERO
+var _ride_asked := false
+var _riding := false
+var _ride_time := 0.0
 # Толчок (shove()): добавка к скорости, которая гаснет к концу толчка.
 var _shove_push := Vector2.ZERO
 var _shove_time := 0.0
@@ -365,6 +377,10 @@ func _physics_process(delta: float) -> void:
 	# Slows asked before this step (by nodes stepped earlier) or after the last one count.
 	move_scale = _slow_asked
 	_slow_asked = 1.0
+	var riding := _ride_asked and not (_is_dead or _is_falling or held or is_grabbed() or _tethered)
+	_ride_asked = false
+	if riding != _riding:
+		_set_riding(riding)
 	if _is_dead or _is_falling:
 		return
 	if held:
@@ -393,6 +409,9 @@ func _physics_process(delta: float) -> void:
 	)
 	if is_launched():
 		_update_launch(direction, delta)
+		return
+	if _riding:
+		_update_ride(direction, delta)
 		return
 	# Бег возможен только в движении: остановка его сбрасывает.
 	if direction == Vector2.ZERO:
@@ -530,7 +549,7 @@ func slow_down(factor: float) -> void:
 
 
 func is_airborne() -> bool:
-	return _speed_boost_state == SpeedBoostState.ACTIVE or is_launched() or is_grabbed()
+	return _speed_boost_state == SpeedBoostState.ACTIVE or is_launched() or is_grabbed() or _riding
 
 
 ## True while thrown through the air (launch()).
@@ -620,6 +639,51 @@ func _update_launch(direction: Vector2, delta: float) -> void:
 		body_visual.position.y = body_visual.rest_position.y - lift
 		if _speed_boost_state != SpeedBoostState.ACTIVE:
 			set_collision_mask_value(LOW_OBSTACLE_LAYER_NUMBER, true)
+	_update_animation(direction)
+
+
+## Carried by a wind current (the islands' NelvarWindCurrent) this physics step at `flow` (world
+## units a second): the map asks every step it holds them, before the player moves. In it the
+## player is airborne (enemies below and low stones do not touch them), aims and attacks, and
+## steers a little: across it at ride_across of their speed, along it faster or slower by
+## ride_along of its speed. The first step it is not asked they are down, keeping ride_keep of
+## the speed.
+func ride(flow: Vector2) -> void:
+	_ride_flow = flow
+	_ride_asked = true
+
+
+## True while a wind current carries them (ride()).
+func is_riding() -> bool:
+	return _riding
+
+
+func _set_riding(on: bool) -> void:
+	_riding = on
+	_ride_time = 0.0
+	var lift := flight_height if _speed_boost_state == SpeedBoostState.ACTIVE else 0.0
+	if on:
+		_end_shove()
+		_is_running = false
+		set_collision_mask_value(LOW_OBSTACLE_LAYER_NUMBER, false)
+		body_visual.stop_tween()
+		return
+	velocity *= ride_keep
+	body_visual.position.y = body_visual.rest_position.y - lift
+	if _speed_boost_state != SpeedBoostState.ACTIVE and not is_grabbed():
+		set_collision_mask_value(LOW_OBSTACLE_LAYER_NUMBER, true)
+
+
+func _update_ride(direction: Vector2, delta: float) -> void:
+	_ride_time += delta
+	var speed := stats.value(&"move_speed") * move_scale
+	var own := direction * speed
+	var axis := _ride_flow.normalized()
+	var ahead := own.dot(axis)
+	var push := clampf(ahead / maxf(speed, 1.0), -1.0, 1.0) * ride_along * _ride_flow.length()
+	velocity = _ride_flow + axis * push + (own - axis * ahead) * ride_across
+	move_and_slide()
+	body_visual.position.y = body_visual.rest_position.y - ride_lift - sin(_ride_time * 5.0) * 2.0
 	_update_animation(direction)
 
 

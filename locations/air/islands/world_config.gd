@@ -11,10 +11,10 @@ extends Resource
 @export var small_radius: Vector2 = Vector2(300.0, 420.0)
 @export var island_gap: Vector2 = Vector2(180.0, 370.0)
 
-@export_group("Geysers")
+@export_group("Links")
 ## How wide the Wanderer is: the spawn must have this much room round it.
 @export var character_width: float = 28.0
-## Geyser pairs (NelvarWorldData.Link) beyond the fewest that join every island.
+## Wind links (NelvarWorldData.Link) beyond the fewest that join every island.
 @export_range(0, 8) var extra_connections: int = 2
 
 @export_group("Chunks")

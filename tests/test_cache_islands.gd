@@ -1,16 +1,16 @@
 extends "res://tests/support/nelvar_test.gd"
 ## Тайник of the islands (GDD §3.9, "Остров-свирель"): the generator puts the vent and its earth
-## spouts no nearer the start than 1500; the hub keeps one geyser link and the rest of the map
+## spouts no nearer the start than 1500; the hub keeps one wind link and the rest of the map
 ## is still one piece; the three plug stones lie on three islands of the map, each at least
-## three throws of the links' geysers from the hub, its way there the fewest throws; the upper
-## island hangs over the hub (north of the vent), open sky round it, with the Источник and two
-## Линьки; no tree nor rock on the stones' ways; Линька, the marks and the nests keep off the
-## hub and the upper island; with a chance of 0, none. The islands scene, forced to have one: a
-## real shot knocks a stone away from the Wanderer, walking into one rolls it; a stone rolled
-## off the island comes back to its pit; a link's geyser throws a stone to its landing; a stone
-## rolled into an earth spout by the vent stops it, three wake the vent, its column carries the
-## Wanderer to the upper island (Тайник found, no enemy may come there), and off its shore the
-## vent catches them and sets them by itself.
+## three crossings by the links' currents from the hub, its way there the fewest crossings; the
+## upper island hangs over the hub (north of the vent), open sky round it, with the Источник, two
+## Линьки and room for the plate; no tree nor rock on the stones' ways; Линька, the marks and the
+## nests keep off the hub and the upper island; with a chance of 0, none. The islands scene,
+## forced to have one: a real shot knocks a stone away from the Wanderer, walking into one rolls
+## it; a stone rolled off the island comes back to its pit; a current carries a stone rolled into
+## its mouth to its landing; a stone rolled into an earth spout by the vent stops it, three wake
+## the plate; stood on, it carries the Wanderer up to the upper island (Тайник found, no enemy may
+## come there); stood on up there, it carries them back down to the vent, unhurt.
 ## Run: godot --headless --path . --script tests/test_cache_islands.gd -- --seeds=4
 
 const SHOT_SCENE := preload("res://attacks/wind_projectile/wind_projectile.tscn")
@@ -23,7 +23,7 @@ func _initialize() -> void:
 func _run() -> void:
 	_check_generator(maxi(1, arg_int("seeds", 4)))
 	await _check_scene()
-	_finish("%d checks; the islands' Тайник: three stones from across the map into the earth spouts by the vent, the column up to the upper island" % _checks)
+	_finish("%d checks; the islands' Тайник: three stones from across the map into the earth spouts by the vent, the plate up to the upper island and back" % _checks)
 
 
 func _check_generator(count: int) -> void:
@@ -73,11 +73,11 @@ func _misplaced(world: NelvarWorldData, forest: NelvarForestData, props: NelvarP
 		for id in [link.island_a, link.island_b]:
 			links[id] = links.get(id, 0) + 1
 	if links.get(cache.hub, 0) != 1 or links.has(cache.sky):
-		return "the hub has %d geyser links, or the upper island has any" % links.get(cache.hub, 0)
-	var reached := world.throws_from(world.island_at(start))
+		return "the hub has %d links, or the upper island has any" % links.get(cache.hub, 0)
+	var reached := world.crossings_from(world.island_at(start))
 	if reached.size() != world.islands.size() - 1:
-		return "%d of %d islands reached by the geysers" % [reached.size(), world.islands.size() - 1]
-	var throws := world.throws_from(cache.hub)
+		return "%d of %d islands reached by the currents" % [reached.size(), world.islands.size() - 1]
+	var throws := world.crossings_from(cache.hub)
 	var lair := world.jelly_lair.island_id if world.jelly_lair != null else -1
 	var seen := {}
 	for i in cache.stones.size():
@@ -87,7 +87,7 @@ func _misplaced(world: NelvarWorldData, forest: NelvarForestData, props: NelvarP
 			return "stone %d is not in a pit of its own island %d" % [i, id]
 		seen[id] = true
 		if throws.get(id, 0) < 3 or route.size() - 1 != throws[id] or route[0] != id or route[route.size() - 1] != cache.hub:
-			return "stone %d is %d throws from the hub (its way %s)" % [i, throws.get(id, 0), str(route)]
+			return "stone %d is %d crossings from the hub (its way %s)" % [i, throws.get(id, 0), str(route)]
 	if cache.stones.size() != 3:
 		return "%d plug stones" % cache.stones.size()
 	var sky := world.islands[cache.sky]
@@ -105,6 +105,8 @@ func _misplaced(world: NelvarWorldData, forest: NelvarForestData, props: NelvarP
 		inside.append(shed.spot)
 	if cache.sheds.size() != 2 or inside.any(func(point: Vector2) -> bool: return world.island_at(point) != sky.id):
 		return "the Источник, the Линьки or the ways are not on the upper island"
+	if not NelvarForestGenerator.inside_shore(cache.arrival, sky, NelvarIslandsCacheStage.DOCK_ROOM - 1.0):
+		return "no room for the plate where it docks"
 	for tree in forest.trees:
 		if cache.blocks(tree.position, tree.trunk_radius) or tree.island_id == sky.id:
 			return "a tree at %s on the puzzle's ways or the upper island" % tree.position.round()
@@ -176,18 +178,24 @@ func _check_scene() -> void:
 	await _fast_wait(NelvarPlugStone.FALL_TIME + NelvarPlugStone.BACK_TIME)
 	_check(stone.state == NelvarPlugStone.State.REST and stone.global_position == stone.home,
 		"A fallen stone did not come back to its pit")
-	# A link's geyser throws a stone to its landing: the first of the stone's way.
-	var geyser := _geyser_toward(game, spec.routes[0])
-	var toward := geyser.global_position.direction_to(world.islands[spec.stones[0]].center)
+	# A current carries a stone rolled into its mouth to its landing: the first of the stone's way.
+	var link := _link(world, spec.routes[0][0], spec.routes[0][1])
+	var mouth := link.mouth_on(spec.routes[0][0])
+	var toward := mouth.direction_to(world.islands[spec.stones[0]].center)
 	stone.state = NelvarPlugStone.State.REST
 	stone.visible = true
-	stone.global_position = geyser.global_position + toward * 50.0
+	stone.global_position = mouth + toward * 60.0
 	stone.push(-toward * NelvarPlugStone.SPEED)
-	await _wait_frames(roundi((NelvarGeyser.STONE_WAIT + geyser.throw_time()) * 60.0) + 30)
-	_check(geyser.thrown_stones == 1 and stone.global_position.distance_to(geyser.landing) < 4.0
+	var current: NelvarWindCurrent = null
+	for made: NelvarWindCurrent in game.currents:
+		if made.points == link.flow:
+			current = made
+	await _wait_frames(roundi(current.length / NelvarWindCurrent.SPEED * 60.0) + 90)
+	var landing := link.landing_on(spec.routes[0][1])
+	_check(world.island_at(stone.global_position) == spec.routes[0][1] and stone.global_position.distance_to(landing) < 80.0
 		and stone.state == NelvarPlugStone.State.REST,
-		"The geyser threw %d stones; the stone is %.0f from its landing" % [geyser.thrown_stones,
-			stone.global_position.distance_to(geyser.landing)])
+		"The current did not carry the stone to its landing (%.0f off, on %d)" % [
+			stone.global_position.distance_to(landing), world.island_at(stone.global_position)])
 	# A stone rolled into an earth spout by the vent stops it; three wake the vent.
 	var first: NelvarPlugStone = stones[2]
 	var socket := pipe.socket_at(2)
@@ -201,35 +209,36 @@ func _check_scene() -> void:
 		"A stone rolled into an earth spout did not stop it")
 	pipe.solve()
 	await _wait_frames(roundi(NelvarSkyPipe.HUM_TIME * 60.0) + 10)
-	_check(pipe.is_dead(), "Three stones in the holes did not wake the vent")
-	# The column throws the Wanderer up and over to the upper island; off its shore the vent
-	# catches them and sets them by itself, unhurt.
-	await _place(player, spec.vent + Vector2(0.0, 30.0))
-	await _wait_frames(roundi((game.LIFT_RISE.y + game.LIFT_LAND) * 60.0) + 30)
+	_check(pipe.is_dead() and pipe.plate.loose, "Three stones in the holes did not wake the plate")
+	# Stood on, the plate carries the Wanderer up to the upper island; stood on up there, back
+	# down to the vent, unhurt.
+	var trip := roundi((game.STAND_TIME + game.PLATE_TIME.y) * 60.0) + 40
+	await _place(player, spec.vent + Vector2(0.0, 12.0))
+	await _wait_frames(trip)
 	_check(world.island_at(player.global_position) == spec.sky and game.up and game.cache.found
-		and not game.carried and not player.is_grabbed(),
-		"The column did not carry the Wanderer to the upper island (on %d)" % world.island_at(player.global_position))
+		and not game.carried and not player.is_grabbed() and pipe.plate.docked_up,
+		"The plate did not carry the Wanderer to the upper island (on %d)" % world.island_at(player.global_position))
 	_check(not game.enemy_spawner.get_ground().can_spawn_at(spec.arrival, 16.0), "An enemy may come on the upper island")
+	# Still on it after it set them down: it waits for them to step off and on again.
+	await _wait_frames(roundi(game.STAND_TIME * 60.0) + 20)
+	_check(game.up and not game.carried, "The plate went back down under the Wanderer it had just set down")
 	var health := player.health
-	var off := _shore(world, spec.arrival)
-	await _place(player, off)
-	var seaward := world.islands[spec.sky].center.direction_to(off)
-	await _push(player, seaward, 1.0, false, 90, func() -> bool: return game.carried)
-	_release()
-	await _wait_frames(roundi((game.DROP_TIME.y + game.CATCH_TIME) * 60.0) + 30)
-	_check(player.global_position.distance_to(spec.back) < 40.0 and game.falls == 0
-		and player.health == health and not game.up and not game.carried,
-		"Off the upper island the vent did not set the Wanderer by itself unhurt (%.0f off, falls %d)" % [
-			player.global_position.distance_to(spec.back), game.falls])
+	await _place(player, spec.arrival + Vector2(0.0, 120.0))
+	await _place(player, spec.arrival + Vector2(0.0, 12.0))
+	await _wait_frames(trip)
+	_check(player.global_position.distance_to(spec.vent + Vector2(0.0, 12.0)) < 20.0 and game.falls == 0
+		and player.health == health and not game.up and not game.carried and not pipe.plate.docked_up,
+		"The plate did not carry the Wanderer back down to the vent unhurt (%.0f off, falls %d)" % [
+			player.global_position.distance_to(spec.vent), game.falls])
 	game.queue_free()
 	await _silence()
 
 
-## The geyser on the first island of `route` throwing to the second.
-func _geyser_toward(game: Node, route: PackedInt32Array) -> NelvarGeyser:
-	for geyser: NelvarGeyser in game.geysers:
-		if geyser.target == route[1] and game.world_data.island_at(geyser.global_position) == route[0]:
-			return geyser
+## The link between islands `a` and `b`.
+func _link(world: NelvarWorldData, a: int, b: int) -> NelvarWorldData.Link:
+	for link in world.links:
+		if link.joins(a) and link.other(a) == b:
+			return link
 	return null
 
 

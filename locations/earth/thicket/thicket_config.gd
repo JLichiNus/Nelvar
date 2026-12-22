@@ -7,18 +7,18 @@ extends Resource
 
 @export_group("Floor")
 ## Half-size of the forest floor inside the ring of giants.
-@export var floor_radius: Vector2 = Vector2(2300.0, 1900.0)
+@export var floor_radius: Vector2 = Vector2(3220.0, 2660.0)
 @export_range(0.0, 0.2, 0.01) var floor_wobble: float = 0.07
 @export_range(64, 512) var boundary_vertices: int = 256
 
 @export_group("Giants")
 ## Giants standing inside, besides the one north of the start.
-@export var giants: Vector2i = Vector2i(4, 6)
+@export var giants: Vector2i = Vector2i(7, 9)
 @export var giant_radius: Vector2 = Vector2(220.0, 420.0)
 ## Smallest ground between the bark of two giants.
 @export var giant_gap: float = 700.0
 ## Giants standing shoulder to shoulder round the floor (none on the south side).
-@export var ring_giants: Vector2i = Vector2i(10, 14)
+@export var ring_giants: Vector2i = Vector2i(14, 19)
 ## Seen height of a trunk, in its diameters, and its cap.
 @export var trunk_height: Vector2 = Vector2(1.3, 1.8)
 @export var trunk_height_cap: float = 1100.0
@@ -27,19 +27,21 @@ extends Resource
 
 @export_group("Clearings and trails")
 ## Clearings besides the one with the start.
-@export var clearings: Vector2i = Vector2i(5, 7)
+@export var clearings: Vector2i = Vector2i(9, 12)
+## Small sunny windows in the crowns besides the clearings (at most).
+@export var sun_windows: int = 16
 @export var clearing_radius: Vector2 = Vector2(220.0, 420.0)
 @export var start_clearing_radius: Vector2 = Vector2(210.0, 250.0)
 @export var trail_half_width: Vector2 = Vector2(20.0, 34.0)
 ## Loops added to the tree of ant trails.
-@export var extra_trails: Vector2i = Vector2i(2, 3)
+@export var extra_trails: Vector2i = Vector2i(3, 5)
 ## Free ground kept between any two solid things (more than a hopper is wide).
 @export var passage_width: float = 46.0
 ## Free ground beside a trail, in addition to its half width.
 @export var trail_clearance: float = 26.0
 
 @export_group("Ponds")
-@export var ponds: Vector2i = Vector2i(1, 2)
+@export var ponds: Vector2i = Vector2i(2, 3)
 @export var pond_radius: Vector2 = Vector2(260.0, 460.0)
 @export var lilies_per_pond: Vector2i = Vector2i(4, 7)
 @export var lily_radius: Vector2 = Vector2(70.0, 140.0)
@@ -56,16 +58,16 @@ extends Resource
 @export var breaches: Vector2i = Vector2i(1, 3)
 
 @export_group("Hazards")
-@export var puffball_groups: Vector2i = Vector2i(5, 8)
+@export var puffball_groups: Vector2i = Vector2i(10, 16)
 @export var puffballs_per_group: Vector2i = Vector2i(2, 5)
 @export var puffball_radius: Vector2 = Vector2(24.0, 60.0)
-@export var ambers: Vector2i = Vector2i(3, 6)
+@export var ambers: Vector2i = Vector2i(6, 12)
 ## Hazards keep this far from the start.
 @export var start_clearance: float = 300.0
 
 @export_group("Mushrooms")
 ## Mushrooms asleep among the puffballs (NelvarMushroom), each in a group of its own.
-@export var mushrooms: Vector2i = Vector2i(3, 4)
+@export var mushrooms: Vector2i = Vector2i(5, 7)
 ## The puffball it passes for: its radius.
 @export var mushroom_radius: float = 34.0
 ## From the edge of a puffball of its group.
@@ -78,7 +80,7 @@ extends Resource
 
 @export_group("Spiders")
 ## Giants with a spider in the crown and its webs at their feet.
-@export var spiders: Vector2i = Vector2i(2, 3)
+@export var spiders: Vector2i = Vector2i(3, 5)
 @export var webs_per_spider: Vector2i = Vector2i(1, 2)
 ## A web's roots: how far they reach out of the trunk, and the chord between them at the bark.
 @export var web_root_length: Vector2 = Vector2(100.0, 150.0)
@@ -166,19 +168,19 @@ extends Resource
 @export var cache_mushroom_gap: float = 450.0
 
 @export_group("Things")
-@export var acorns: Vector2i = Vector2i(20, 35)
-@export var mushroom_groups: Vector2i = Vector2i(6, 12)
-@export var grass_clumps: Vector2i = Vector2i(60, 90)
-@export var clovers: Vector2i = Vector2i(15, 25)
-@export var flowers: Vector2i = Vector2i(6, 10)
-@export var leaves: Vector2i = Vector2i(40, 60)
-@export var twigs: Vector2i = Vector2i(3, 6)
-@export var shells: Vector2i = Vector2i(2, 4)
-@export var feathers: Vector2i = Vector2i(1, 3)
-@export var dew_drops: Vector2i = Vector2i(30, 50)
-@export var statues: Vector2i = Vector2i(2, 3)
-@export var bones: Vector2i = Vector2i(6, 10)
-@export var rocks: Vector2i = Vector2i(2, 5)
+@export var acorns: Vector2i = Vector2i(40, 70)
+@export var mushroom_groups: Vector2i = Vector2i(12, 24)
+@export var grass_clumps: Vector2i = Vector2i(120, 180)
+@export var clovers: Vector2i = Vector2i(30, 50)
+@export var flowers: Vector2i = Vector2i(12, 20)
+@export var leaves: Vector2i = Vector2i(80, 120)
+@export var twigs: Vector2i = Vector2i(6, 12)
+@export var shells: Vector2i = Vector2i(4, 8)
+@export var feathers: Vector2i = Vector2i(2, 6)
+@export var dew_drops: Vector2i = Vector2i(60, 100)
+@export var statues: Vector2i = Vector2i(3, 5)
+@export var bones: Vector2i = Vector2i(12, 20)
+@export var rocks: Vector2i = Vector2i(4, 10)
 @export var reeds_per_pond: Vector2i = Vector2i(5, 8)
 
 

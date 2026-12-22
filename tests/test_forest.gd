@@ -29,7 +29,7 @@ func _run() -> void:
 				"Tree trunk is too close to the shore")
 			var island := data.islands[tree.island_id]
 			_check(not NelvarForestGenerator.in_path(tree.position, tree.trunk_radius - 0.1, island, data, config),
-				"A trunk obstructs a geyser or the route to it")
+				"A trunk obstructs a current's mouth, landing or the route to them")
 			for other in layout.trees:
 				if other.id <= tree.id:
 					continue
