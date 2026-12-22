@@ -35,7 +35,7 @@ const FAR_GUST_SCRIPT := preload("res://enemies/butterfly/butterfly_far_gust.gd"
 ## Art canvas in texels; PIVOT is the body's middle on it, at the Visual's origin.
 const CANVAS := Vector2i(40, 32)
 const PIVOT := Vector2(20.0, 17.0)
-## Turns tried to bring the approach point back over land (a narrow bridge, a cape).
+## Turns tried to bring the approach point back over land (a narrow cape).
 const LAND_TURNS: Array[float] = [0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6]
 
 enum State { IDLE, APPROACH, WINDUP, FLAP, STALL, DODGE, TUMBLE }

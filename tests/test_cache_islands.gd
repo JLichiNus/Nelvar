@@ -1,13 +1,13 @@
 extends "res://tests/support/nelvar_test.gd"
 ## Тайник of the islands (GDD §3.9, "Остров-свирель"): the generator puts the hub and its three
-## stone islands no nearer the start than 1500; the hub keeps one bridge, the stone islands
+## stone islands no nearer the start than 1500; the hub keeps one geyser link, the stone islands
 ## none, and the rest of the map is still one piece; every plug stone reaches the hub by the
 ## slits, one only in two throws, and one slit throws to a dead end; every landing is on firm
 ## ground; the upper island lies far off with the Источник and two Линьки; no tree nor rock on
 ## the puzzle's ways; Линька, the marks and the nests keep off the cluster; with a chance of 0,
 ## none. The islands scene, forced to have one: a real shot knocks a stone away from the
 ## Wanderer, walking into one rolls it; a stone rolled off the island comes back to its pit;
-## a slit throws a stone to its landing, and the Wanderer standing in a hole is thrown onto
+## a slit throws a stone to its landing, and the Wanderer stepping into a hole is thrown onto
 ## its stone island; three stones in the holes wake the vent, its column carries the Wanderer
 ## to the upper island (Тайник found, no enemy may come there) and the way down sets them by
 ## the vent.
@@ -69,24 +69,24 @@ func _misplaced(world: NelvarWorldData, forest: NelvarForestData, props: NelvarP
 	for point in places:
 		if point.distance_to(start) < 1500.0:
 			return "a place %.0f from the start" % point.distance_to(start)
-	var bridges := {}
-	for bridge in world.bridges:
-		for id in [bridge.island_a, bridge.island_b]:
-			bridges[id] = bridges.get(id, 0) + 1
-	if bridges.get(cache.hub, 0) != 1 or cache.stones.any(func(id: int) -> bool: return bridges.has(id)) \
-			or bridges.has(cache.sky):
-		return "the hub has %d bridges, or a stone island or the upper one has any" % bridges.get(cache.hub, 0)
+	var links := {}
+	for link in world.links:
+		for id in [link.island_a, link.island_b]:
+			links[id] = links.get(id, 0) + 1
+	if links.get(cache.hub, 0) != 1 or cache.stones.any(func(id: int) -> bool: return links.has(id)) \
+			or links.has(cache.sky):
+		return "the hub has %d geyser links, or a stone island or the upper one has any" % links.get(cache.hub, 0)
 	var reached := {0: true}
 	var queue: Array[int] = [0]
 	while not queue.is_empty():
 		var island: int = queue.pop_front()
-		for bridge in world.bridges:
-			var next := bridge.island_b if bridge.island_a == island else (bridge.island_a if bridge.island_b == island else -1)
+		for link in world.links:
+			var next := link.other(island) if link.joins(island) else -1
 			if next >= 0 and not reached.has(next):
 				reached[next] = true
 				queue.append(next)
 	if reached.size() != world.islands.size() - 4:
-		return "%d of %d islands reached over the bridges" % [reached.size(), world.islands.size() - 4]
+		return "%d of %d islands reached by the geysers" % [reached.size(), world.islands.size() - 4]
 	var throws: Array[int] = []
 	for i in 3:
 		throws.append(cache.throws_to_hub(i))
@@ -180,20 +180,23 @@ func _check_scene() -> void:
 	_check(stone.state == NelvarPlugStone.State.REST and stone.global_position == stone.home,
 		"A fallen stone did not come back to its pit")
 	# A slit throws a stone to its landing.
-	var slit: NelvarWindSlit = game.slits[0]
+	var slit: NelvarGeyser = game.slits[0]
 	var thrown: NelvarPlugStone = stones[spec.stones.find(spec.slits[0].island)]
 	var toward := slit.global_position.direction_to(world.islands[spec.slits[0].island].center)
 	thrown.state = NelvarPlugStone.State.REST
 	thrown.global_position = slit.global_position + toward * 50.0
 	thrown.push(-toward * NelvarPlugStone.SPEED)
-	await _wait_frames(roundi((NelvarWindSlit.WAIT + slit.throw_time()) * 60.0) + 30)
+	await _wait_frames(roundi((NelvarGeyser.STONE_WAIT + slit.throw_time()) * 60.0) + 30)
 	_check(slit.thrown_stones == 1 and thrown.global_position.distance_to(slit.landing) < 4.0
 		and thrown.state == NelvarPlugStone.State.REST,
 		"The slit threw %d stones; the stone is %.0f from its landing" % [slit.thrown_stones,
 			thrown.global_position.distance_to(slit.landing)])
-	# The Wanderer standing in a hole is thrown onto its stone island.
-	await _place(player, spec.holes[1])
-	await _wait_frames(roundi(NelvarSkyPipe.WAIT * 60.0) + 140)
+	# The Wanderer walking into a hole is thrown onto its stone island at once.
+	var off_hole := spec.holes[1].direction_to(spec.vent)
+	await _place(player, spec.holes[1] + off_hole * 70.0)
+	await _push(player, -off_hole, 1.0, false, 40, func() -> bool: return player.is_launched())
+	_check(pipe.thrown == 1 and player.is_launched(), "Walking into a hole did not throw the Wanderer at once")
+	await _wait_frames(140)
 	_check(pipe.thrown == 1 and world.island_at(player.global_position) == spec.stones[1] and game.falls == 0,
 		"Standing in a hole the Wanderer was not thrown onto its stone island (on %d, falls %d)" % [
 			world.island_at(player.global_position), game.falls])

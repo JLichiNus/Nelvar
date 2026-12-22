@@ -52,7 +52,7 @@ func _check_prop(prop: NelvarPropData.PropSpec, props: NelvarPropData, world: Ne
 				context + "a prop hides under a tree crown")
 	if not prop.is_solid():
 		_check(not NelvarForestGenerator.in_path(prop.position, 0.0, island, world, forest_config),
-			context + "a bush stands on a bridge route")
+			context + "a bush stands on a geyser route")
 		return
 	_check(NelvarForestGenerator.inside_shore(prop.position, island,
 		prop.radius + forest_config.shore_margin - 0.1), context + "a rock is too close to the shore")
@@ -61,7 +61,7 @@ func _check_prop(prop: NelvarPropData.PropSpec, props: NelvarPropData, world: Ne
 	_check(prop.position.distance_to(world.spawn_position) >= forest_config.spawn_radius + prop.radius - 0.1,
 		context + "a rock blocks the spawn area")
 	_check(not NelvarForestGenerator.in_path(prop.position, prop.radius - 0.1, island, world, forest_config),
-		context + "a rock blocks a bridge route")
+		context + "a rock blocks a geyser route")
 	for tree in forest.trees:
 		_check(prop.position.distance_to(tree.position)
 			>= prop.radius + tree.trunk_radius + forest_config.passage_width - 0.1,

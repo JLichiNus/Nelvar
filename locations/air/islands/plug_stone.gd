@@ -2,11 +2,11 @@ class_name NelvarPlugStone
 extends Area2D
 ## A plug stone of the islands' Тайник (NelvarWorldData.Cache, GDD §3.9): a round stone of the
 ## islands' lavender rock, grooved by the wind, lying in its pit on a stone island; the same
-## stone as the rims of the hub's holes. The Wanderer rolls it by walking into it, and any
+## stone as the boulders round the hub's geysers. The Wanderer rolls it by walking into it, and any
 ## attack of theirs (a blow, a shot, a wave) knocks it away from them, about ROLL_REACH;
-## enemies do not move it. It rolls on islands only: off one (over the sky, onto a bridge)
-## it falls through the clouds and lies in its pit again BACK_TIME later. Trunks and rocks
-## stop it. Rolled into a slit (NelvarWindSlit) it stops there and is thrown on; rolled into an
+## enemies do not move it. It rolls on islands only: off one (over the sky) it falls through
+## the clouds and lies in its pit again BACK_TIME later. Trunks and rocks stop it. Rolled into
+## a slit (a NelvarGeyser of a stone island) it stops there and is thrown on; rolled into an
 ## open hole of the hub (NelvarSkyPipe) it seats in it for good.
 ##
 ## This node is what the attacks hit: an area on the Enemies layer (the player's shots and
@@ -48,7 +48,7 @@ var home := Vector2.ZERO
 var world: NelvarWorldData
 var forest: NelvarForestData
 var props: NelvarPropData
-## The hub (NelvarSkyPipe) and the slits (NelvarWindSlit).
+## The hub (NelvarSkyPipe) and the slits (NelvarGeyser).
 var pipe: Node
 var slits: Array = []
 var state := State.REST

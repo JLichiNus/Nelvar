@@ -1,11 +1,11 @@
 extends NelvarLocation
-## The air map: islands and bridges over a sea of clouds.
+## The air map: islands over a sea of clouds, joined by pairs of geysers (NelvarGeyser,
+## NelvarWorldData.Link): stepping into one throws the Wanderer to the island across.
 ##
-## Shores and bridge sides do not stop the player (NelvarWorldData.EDGE_LAYER): off
-## the ground they keep going for a moment (COYOTE_TIME), longer is a fall through
-## the clouds. They come back where they last stood firmly, a little worse for it.
-## Flight carries them over the sky, even from island to island; landing in it is a
-## fall too. The brinks stop enemies, but a Runner's dash carries it past them: an enemy
+## Shores do not stop the player (NelvarWorldData.EDGE_LAYER): off the ground they keep
+## going for a moment (COYOTE_TIME), longer is a fall through the clouds. They come back
+## where they last stood firmly, a little worse for it. Flight carries them over the sky,
+## even from island to island; landing in it is a fall too. The brinks stop enemies, but a Runner's dash carries it past them: an enemy
 ## on the ground over the sky goes down (NelvarEnemy.fall()).
 ##
 ## The Sky Jelly, the map's mini-boss, grazes over its clearing on the farthest large island
@@ -15,8 +15,7 @@ extends NelvarLocation
 const COYOTE_TIME := 0.15
 const FALL_TIME := 0.75
 const FALL_DAMAGE := 10.0
-## A spot counts as firm footing this far from any edge (the body radius plus a
-## little, still less than half a bridge: the middle of a bridge is firm).
+## A spot counts as firm footing this far from any edge (the body radius plus a little).
 const SAFE_CLEARANCE := NelvarPlayer.BODY_RADIUS + 10.0
 ## The body fades into the pale clouds below.
 const FALL_TINT := Color(0.86, 0.92, 1.0, 0.0)
@@ -47,7 +46,7 @@ var forest_data: NelvarForestData
 var prop_data: NelvarPropData
 var tree_nodes: Array[NelvarTree] = []
 var prop_nodes: Array[NelvarProp] = []
-## Falls through the clouds (shores, bridge sides, landings in the sky).
+## Falls through the clouds (shores, landings in the sky).
 var guard: NelvarFallGuard
 ## The map's mini-boss over its lair (null where no lair fitted) and the lair's furrows; a
 ## preview's jelly is out of the tree until _let_loose().
@@ -61,13 +60,15 @@ var shed_look: NelvarRaySkin
 var marks: Array[NelvarVersionMark] = []
 ## Гнёзда (GDD §3.8): the Mosquitoes' rain basin and the Runners' nest in tall grass, among the actors.
 var nests: Array[NelvarNest] = []
+## The geysers of the links between the islands, two a link (start's, finish's).
+var geysers: Array[NelvarGeyser] = []
 ## Тайник (GDD §3.9): its hint, the hub (vent and holes: the console's gate), the plug stones,
-## the slits; on the upper island the Источник, the two Линьки and the way down. Null and
-## empty on a map without one.
+## the slits (geysers of the stone islands); on the upper island the Источник, the two
+## Линьки and the way down. Null and empty on a map without one.
 var cache: NelvarCache
 var pipe: NelvarSkyPipe
 var plug_stones: Array[NelvarPlugStone] = []
-var slits: Array[NelvarWindSlit] = []
+var slits: Array[NelvarGeyser] = []
 var spring: NelvarSpring
 var cache_sheds: Array[NelvarShed] = []
 var sky_exit: NelvarSkyExit
@@ -82,11 +83,9 @@ var falls: int:
 		return guard.falls if guard != null else 0
 ## The art while it is painted (_paint_world()), in the order of the data.
 var _island_arts: Array[NelvarIslandArt] = []
-var _bridge_arts: Array[NelvarBridgeArt] = []
 var _tree_arts: Array[NelvarTreeArt] = []
 var _prop_arts: Array[NelvarPropArt] = []
 var _terrain_painter := NelvarTerrainPainter.new()
-var _bridge_painter := NelvarBridgePainter.new()
 var _tree_painter := NelvarTreePainter.new()
 var _prop_painter := NelvarPropPainter.new()
 var _style: NelvarTerrainStyle
@@ -112,7 +111,7 @@ static func _generate(world_settings: NelvarWorldConfig, forest_settings: Nelvar
 	var world := NelvarWorldGenerator.new().generate(world_settings, run_seed)
 	if world == null:
 		return null
-	# Тайник takes bridges away and adds its upper island: before the trees. The console may
+	# Тайник takes links away and adds its upper island: before the trees. The console may
 	# force it (NelvarCache.forced, /cache next).
 	NelvarIslandsCacheStage.place(world, world_settings,
 		1.0 if NelvarCache.forced else NelvarIslandsCacheStage.CHANCE)
@@ -136,7 +135,7 @@ func _build() -> void:
 	forest_data = made[1]
 	prop_data = made[2]
 	_paint_world()
-	world_view.build(world_data, _island_arts, _bridge_arts)
+	world_view.build(world_data, _island_arts)
 	cloud_sea.texel_size = world_view.terrain_style.pixel_size
 	cloud_sea.set_world_seed(world_data.world_seed)
 	wind.texel_size = world_view.terrain_style.pixel_size
@@ -151,12 +150,12 @@ func _build() -> void:
 		actors.add_child(node)
 		prop_nodes.append(node)
 	_island_arts = []
-	_bridge_arts = []
 	_tree_arts = []
 	_prop_arts = []
 	guard = NelvarFallGuard.new(self, player, COYOTE_TIME, FALL_TIME, 0.35)
 	guard.safe_position = enter_player()
 	var ground := NelvarIslandsGround.new(world_data, forest_data, prop_data)
+	_geysers()
 	_jelly(ground)
 	_shed()
 	_marks()
@@ -171,16 +170,40 @@ func _build() -> void:
 			large += 1
 	var rocks := prop_data.count(NelvarPropData.Kind.ROCK)
 	var bushes := prop_data.count(NelvarPropData.Kind.BUSH)
-	status_label.text = "%d крупных · %d малых · %d мостов · %d деревьев · %d камней · %d кустов" % [
-		large, world_data.islands.size() - large, world_data.bridges.size(), tree_nodes.size(),
+	status_label.text = "%d крупных · %d малых · %d гейзеров · %d деревьев · %d камней · %d кустов" % [
+		large, world_data.islands.size() - large, geysers.size(), tree_nodes.size(),
 		rocks, bushes]
 	var lair := world_data.jelly_lair
-	print("Nelvar seed: %d | islands: %d | bridges: %d | chunks: %d | trees: %d | groves: %d | rocks: %d | bushes: %d | jelly's lair: %s | shed: %s | marks: %d | nests: %d | cache: %s" % [
-		world_data.world_seed, world_data.islands.size(), world_data.bridges.size(),
+	print("Nelvar seed: %d | islands: %d | links: %d | chunks: %d | trees: %d | groves: %d | rocks: %d | bushes: %d | jelly's lair: %s | shed: %s | marks: %d | nests: %d | cache: %s" % [
+		world_data.world_seed, world_data.islands.size(), world_data.links.size(),
 		world_data.leaves.size(), tree_nodes.size(), forest_data.clusters.size(), rocks, bushes,
 		str(lair.clearing.round()) if lair != null else "none",
 		str(world_data.shed.spot.round()) if world_data.shed != null else "none", world_data.marks.size(),
 		world_data.nests.size(), str(world_data.cache.vent.round()) if world_data.cache != null else "none"])
+
+
+## The geysers of the links, each throwing to the landing on the island across.
+func _geysers() -> void:
+	for i in world_data.links.size():
+		var link := world_data.links[i]
+		for end in 2:
+			var from := link.island_a if end == 0 else link.island_b
+			var to := link.other(from)
+			var geyser := put_geyser(link.geyser_on(from), link.landing_on(to), to,
+				hash([world_data.world_seed, i, end]))
+			geyser.name = "Geyser%d_%d" % [i, end]
+			geysers.append(geyser)
+
+
+## A geyser among the actors at `at` (global, on the pixel grid) throwing to `landing` (on
+## island `target`); also Тайник's slits. Held while the map is a preview.
+func put_geyser(at: Vector2, landing: Vector2, target: int, appearance_seed: int) -> NelvarGeyser:
+	var geyser := NelvarGeyser.new()
+	geyser.position = actors.to_local(at)
+	geyser.setup(landing, target, appearance_seed)
+	geyser.held = visit.preview
+	actors.add_child(geyser)
+	return geyser
 
 
 ## The Sky Jelly grazing over its clearing, its furrows on the grass round it; the map's
@@ -309,8 +332,8 @@ func put_nest(kind: NelvarEnemyKind, at: Vector2, appearance_seed: int) -> Nelva
 	return nest
 
 
-## Тайник: the hub's vent and holes (flat on the grass, the console's gate), a plug stone in
-## each stone island's pit, the slits; on the upper island the rain bowl (the Источник), the
+## Тайник: the hub's vent and holes (geysers, the console's gate), a plug stone in each stone
+## island's pit, the slits (geysers); on the upper island the rain bowl (the Источник), the
 ## cloud rays' skins of its two Линьки with their circles, the way down; the shadow of the
 ## upper island on the clouds by the hub; the hint that the map has it. The column of the vent
 ## and the way down carry the Wanderer between the hub and the upper island (_carry()).
@@ -323,16 +346,14 @@ func _cache() -> void:
 	pipe.position = spec.vent
 	pipe.setup(spec.holes, spec.hole_landings, spec.appearance_seed)
 	pipe.held = visit.preview
+	pipe.stage = actors
 	pipe.lifted.connect(_on_lifted)
 	add_child(pipe)
 	for slit_spec in spec.slits:
-		var slit := NelvarWindSlit.new()
+		var at := (slit_spec.spot / NelvarGeyser.STEP).round() * NelvarGeyser.STEP
+		var slit := put_geyser(at, slit_spec.landing, slit_spec.target, spec.appearance_seed + slits.size())
 		slit.name = "Slit%d" % slits.size()
-		slit.position = slit_spec.spot
-		slit.setup(slit_spec.landing, slit_spec.target, spec.appearance_seed + slits.size())
-		slit.held = visit.preview
-		slit.add_to_group(&"wind_slits")
-		add_child(slit)
+		slit.add_to_group(&"cache_slits")
 		slits.append(slit)
 	for i in spec.stones.size():
 		var pit := NelvarPlugStone.Pit.new()
@@ -501,6 +522,8 @@ func _let_loose() -> void:
 	if _held_jelly:
 		_held_jelly = false
 		actors.add_child(jelly)
+	for geyser in geysers:
+		geyser.release()
 	if shed != null:
 		shed.release()
 	for mark in marks:
@@ -527,19 +550,16 @@ func _notification(what: int) -> void:
 		jelly.free()
 
 
-## The islands, the bridges, the trees, the rocks and the bushes, all painted on several
+## The islands, the trees, the rocks and the bushes, all painted on several
 ## cores before the first frame (NelvarPaintQueue: all of it is urgent, the map is small).
 func _paint_world() -> void:
 	_island_arts.resize(world_data.islands.size())
-	_bridge_arts.resize(world_data.bridges.size())
 	_tree_arts.resize(forest_data.trees.size())
 	_prop_arts.resize(prop_data.props.size())
 	_style = world_view.terrain_style
 	var queue := NelvarPaintQueue.new(_paint_job, _lay, "Air art")
 	for i in world_data.islands.size():
 		queue.add(["island", i], 0.0, true)
-	for i in world_data.bridges.size():
-		queue.add(["bridge", i], 0.0, true)
 	for i in forest_data.trees.size():
 		queue.add(["tree", i], 0.0, true)
 	for i in prop_data.props.size():
@@ -559,8 +579,6 @@ func _paint_job(job: Array) -> Variant:
 			if spec != null and spec.owns(i) and i != spec.sky:
 				_haze(art)
 			return art
-		"bridge":
-			return _bridge_painter.paint_bridge(world_data.bridges[i], world_data, maxi(1, style.pixel_size))
 		"tree":
 			return _tree_painter.paint(forest_data.trees[i], style)
 	return _prop_painter.paint(prop_data.props[i], style)
@@ -573,8 +591,6 @@ func _lay(job: Array, result: Variant, _late: bool) -> void:
 	match job[0]:
 		"island":
 			_island_arts[i] = result
-		"bridge":
-			_bridge_arts[i] = result
 		"tree":
 			_tree_arts[i] = result
 		"prop":

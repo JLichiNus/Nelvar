@@ -76,7 +76,7 @@ func paint_island(island: NelvarWorldData.Island, data: NelvarWorldData,
 	_paint_ground(art, raster, noise, paint_seed)
 	_paint_roots(art, raster, style, paint_seed)
 	_paint_cliff(art, raster, style, paint_seed)
-	_paint_grass(art, raster, data, style, noise, paint_seed)
+	_paint_grass(art, raster, style, noise, paint_seed)
 	return art
 
 
@@ -267,7 +267,7 @@ func _paint_roots(art: NelvarIslandArt, raster: Raster, style: NelvarTerrainStyl
 					points[i] + Vector2i(-1, 0), 1, ROOT_LIGHT)
 
 
-func _paint_grass(art: NelvarIslandArt, raster: Raster, data: NelvarWorldData,
+func _paint_grass(art: NelvarIslandArt, raster: Raster,
 		style: NelvarTerrainStyle, noise: FastNoiseLite, paint_seed: int) -> void:
 	var grid_origin := Vector2i((art.world_rect.position / art.pixel_size).round())
 	for cell_y in range(MARGIN, raster.height - MARGIN, GRASS_CELL):
@@ -282,9 +282,6 @@ func _paint_grass(art: NelvarIslandArt, raster: Raster, data: NelvarWorldData,
 			var patch := noise.get_noise_2d(grid_origin.x + x, grid_origin.y + y)
 			if _is_dirt(patch, _hash(grid_origin.x + x, grid_origin.y + y, paint_seed)):
 				continue
-			var world_point := art.world_rect.position + Vector2(x + 0.5, y + 0.5) * art.pixel_size
-			if _near_bridge(world_point, data, float(art.pixel_size) * 5.0):
-				continue
 			_tuft(art.surface_image, Vector2i(x, y), 3 + key % 3, key)
 			# Some tufts get a flower beside them: flowers grow in the grass, never alone.
 			var flower_key := _hash(grid_origin.x + x, grid_origin.y + y, paint_seed ^ 0x5F10)
@@ -296,9 +293,6 @@ func _paint_grass(art: NelvarIslandArt, raster: Raster, data: NelvarWorldData,
 				continue
 			if _is_dirt(noise.get_noise_2d(grid_origin.x + spot.x, grid_origin.y + spot.y),
 					_hash(grid_origin.x + spot.x, grid_origin.y + spot.y, paint_seed)):
-				continue
-			var flower_point := art.world_rect.position + (Vector2(spot) + Vector2(0.5, 0.5)) * art.pixel_size
-			if _near_bridge(flower_point, data, float(art.pixel_size) * 4.0):
 				continue
 			_flower(art.surface_image, spot, flower_key >> 13)
 
@@ -338,15 +332,6 @@ func _flower(image: Image, base: Vector2i, key: int) -> void:
 			image.set_pixelv(base + Vector2i(2, 0), petal)
 			image.set_pixelv(base + Vector2i(2, -1), bud)
 
-
-func _near_bridge(point: Vector2, data: NelvarWorldData, margin: float) -> bool:
-	for bridge in data.bridges:
-		if not bridge.bounds.grow(margin).has_point(point):
-			continue
-		var closest := Geometry2D.get_closest_point_to_segment(point, bridge.start, bridge.finish)
-		if point.distance_to(closest) < bridge.width * 0.5 + margin:
-			return true
-	return false
 
 
 func _is_dirt(patch: float, grain: int) -> bool:

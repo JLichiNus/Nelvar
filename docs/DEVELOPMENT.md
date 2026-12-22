@@ -1457,21 +1457,47 @@ burst of them is heard as one event. Loops (`boss_presence`, `trail_crackle`,
 ## Air location
 
 Generation parameters are in `locations/air/islands/world_config.tres`. The generator
-plans 2–3 large floating islands and 6–7 small ones and a connected graph of
-narrow wooden bridges, shapes the shores, and subdivides the surface into a
-quadtree. Interior leaves can remain large; shore and bridge regions subdivide
-down to 256 world pixels by default. Each occupied leaf owns its clipped
-geometry and boundary collisions. Shared island geometry keeps neighboring
-chunks consistent, including bridge landings. Shorelines and bridge sides are on
-their own physics layer 8 («Edges», `NelvarWorldData.EDGE_LAYER`): they stop
-enemies, but not the player or projectiles. Off the ground the player keeps going
-for a moment (`COYOTE_TIME` in `locations/air/islands/islands_main.gd`), longer is a fall: they sink into
-the clouds, lose 10 HP and come back where they last stood firmly
-(`SAFE_CLEARANCE` from any edge, so the middle of a bridge counts). The flight
-(Shift) carries them over the sky, even from island to island, but landing in it
-is a fall too. Height differences are not implemented yet. Enemies keep to the islands
-and bridges except the Cloud Ray, which lives past the edge in the sky round them
-(`NelvarIslandsGround.sky_gap`; the spawner's `Resource_kind_cloud_ray` has `sky`).
+plans 2–3 large floating islands and 6–7 small ones, shapes the shores, joins the
+islands by pairs of geysers (see Geysers below) and subdivides the surface into a
+quadtree. Interior leaves can remain large; shore regions subdivide down to 256 world
+pixels by default. Each occupied leaf owns its clipped geometry and boundary
+collisions. Shorelines are on their own physics layer 8 («Edges»,
+`NelvarWorldData.EDGE_LAYER`): they stop enemies, but not the player or projectiles.
+Off the ground the player keeps going for a moment (`COYOTE_TIME` in
+`locations/air/islands/islands_main.gd`), longer is a fall: they sink into the clouds,
+lose 10 HP and come back where they last stood firmly (`SAFE_CLEARANCE` from any edge).
+The flight (Shift) carries them over the sky, even from island to island, but landing in
+it is a fall too. Height differences are not implemented yet. Enemies keep to their
+islands (they do not use the geysers) except the Cloud Ray, which lives past the edge in
+the sky round them (`NelvarIslandsGround.sky_gap`; the spawner's `Resource_kind_cloud_ray`
+has `sky`).
+
+### Geysers
+
+The islands are joined by geysers, not bridges. `NelvarWorldGenerator._connect_islands()`
+joins every island to the start with the shortest throws first, then adds
+`extra_connections` more between islands at least three links apart. A link
+(`NelvarWorldData.Link`) is two geysers facing each other: each stands on its island's
+shore toward the other island (`GEYSER_IN` in from the shore, moved further in until
+`GEYSER_ROOM` of firm ground is round it), and a throw from one lands `LANDING_BEYOND`
+inland of the other, on the line between the islands' middles, out of its pool. A throw
+never passes over a third island; two geysers of an island stand `GEYSER_APART` apart and
+`GEYSER_LANDING` from another link's landing. Trees, rocks and bushes keep off the geysers
+and the routes from each island's middle to them (`NelvarForestGenerator.in_path()`),
+Линька and the marks keep `GEYSER_GAP` off them (`NelvarWorldData.near_geyser()`).
+
+A geyser (`locations/air/islands/geyser.gd`, `NelvarGeyser`) is a pool of water in a ring of
+the islands' lavender boulders with a column of water standing out of it, spray falling
+round. The Wanderer stepping into the pool on foot (not in flight, not thrown) is thrown at
+once along an arc (`NelvarPlayer.launch()`) to its landing: it fires on entering the
+pool, so after landing one must step in again. The column leans and the spray falls the way
+it throws; on a throw the column surges. Stopped (`flowing` off) the water stands still.
+The pool and the rocks behind it are baked once and drawn under the actors (its `Base`
+child, z −1); the column, the spray and the rocks in front are drawn among the actors,
+y-sorted at the pool's middle. Both are drawn only while on screen
+(`VisibleOnScreenNotifier2D`). The map builds two a link (`_geysers()`, `put_geyser()`);
+Тайник's holes, slits and vent are geysers too (GDD §3.9). F3 draws a line from each
+geyser to its landing.
 
 ### Sky and wind
 
@@ -1485,20 +1511,14 @@ drifts smoothly with the wind. It is computed once per cloud pixel in a small
 viewport and stretched over the screen with a sub-pixel offset. Thin wind
 streaks, as in the menu, fly over the world (`fx/wind_particles.gd`).
 
-### Terrain and bridges
+### Terrain
 
 Island artwork is painted procedurally after map generation: pale grass and
 earth patches, stepped shorelines, layered cliffs, branching roots, individual
 grass tufts and small flowers beside some of them. Artwork follows a shared
 world pixel grid and is baked once per island; chunks display regions of those
-same textures to avoid seams. Painting does not modify the generated surface,
-bridges or physics. Grass avoids bridge landings. The same seed and style
-reproduce the same artwork.
-
-Bridge decks, board seams, rails, end caps and posts are generated
-procedurally and baked onto the same world pixel grid as the islands. Angled
-bridges are rasterized before display, so the finished pixels remain aligned
-with the terrain.
+same textures to avoid seams. Painting does not modify the generated surface
+or physics. The same seed and style reproduce the same artwork.
 
 Visual settings are in `locations/air/islands/terrain_style.tres`: `pixel_size` is
 measured in world units (4 by default), `cliff_depth` and `root_length` in
@@ -1511,7 +1531,7 @@ Trees are generated in few small groves, leaving open ground between groups:
 the air map is windswept and sparse, and many small islands stay bare. Each tree
 is young, grown or old, so sizes in a grove clearly differ, and the number of
 crown tiers follows the crown size. Their placement uses a separate seeded generator with minimum trunk spacing, clear
-island hubs, reserved bridge routes and a clear spawn area. Each tree gets a
+island hubs, reserved routes to the geysers and a clear spawn area. Each tree gets a
 different canopy silhouette, palette, bark and size, baked to the terrain's
 world pixel grid. Forest density, group sizes and clearances are in
 `locations/air/islands/forest_config.tres`.
@@ -1524,7 +1544,7 @@ opaque. Collision only affects trunks, so the player can walk under foliage.
 ### Rocks and bushes
 
 Rocks and bushes are scattered after the forest (`NelvarPropGenerator`). Rocks
-keep the same hubs, bridge routes, spawn area and passages open as trunks, have
+keep the same hubs, geyser routes, spawn area and passages open as trunks, have
 an elliptic footprint collider and stop the player, enemies and projectiles.
 Bushes gather at the foot of trees and in the open and can be walked through.
 Neither is placed where a tree crown would hide it. Both Y-sort with the player
@@ -1535,7 +1555,7 @@ and outline it when it stands behind them. Counts and sizes are in
 
 The generator picks it last (`_jelly_lair` in `world_generator.gd`, `NelvarWorldData.JellyLair`):
 a large island other than the start's, far ones first (1400 from the start), then more
-bridges away, then farther; on it the clearing is a point on a 40 grid with no shore within
+geyser links away, then farther; on it the clearing is a point on a 40 grid with no shore within
 240 (`nearest_border`). Trees (`NelvarForestGenerator.in_lair`) and rocks keep out of it,
 and at least 4 bushes stand in a ring of 260–420 round it (`_lair_bushes`). The map
 (`_jelly()` in `islands_main.gd`) puts the jelly over the clearing with the bushes near it
@@ -2075,15 +2095,16 @@ player's controls `_press(direction)`, `_release()`, `_place(player, point)` and
 the editor has scanned the project (open it, or `godot --headless --editor --quit --path .`).
 
 - **World** — island counts, connectivity, determinism, chunk geometry, spawn
-  clearance, bridge landings, actual character movement and collision
-  boundaries; on the first six seeds, the sky past the shores (`sky_gap`: 0 on land, the
+  clearance, every geyser and its landing on firm ground, actual character movement and
+  collision boundaries, walking into a geyser throwing the Wanderer at once to its landing
+  across and back; on the first six seeds, the sky past the shores (`sky_gap`: 0 on land, the
   way to the nearest land 200 out); on the first eight, the Sky Jelly's lair (a large island
   that is not the start's, a firm clearing without trees or rocks, bushes round it).
-- **Terrain** — repeatable island and bridge artwork across different chunk
+- **Terrain** — repeatable island artwork across different chunk
   subdivisions, surface coverage, grass and flower settings, hanging roots and
   unchanged map geometry.
-- **Forest** — repeatable groves and tree art, trunk spacing, clear bridge
-  routes, circular colliders and actual movement into and around a tree.
+- **Forest** — repeatable groves and tree art, trunk spacing, clear geysers and
+  routes to them, circular colliders and actual movement into and around a tree.
 - **Props** — rock and bush placement rules, repeatable prop art, rock
   colliders that stop the player and bushes the player walks through.
 - **Sky Jelly** — over a stub of land rectangles: its art, health, safe touch, the first hit
@@ -2170,7 +2191,7 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   in flight or who stepped aside; coming from the land side by a brink and shoving over
   it; shots dodged from afar, not close up or in the stall; the wave's tumble and
   compression breaking the windup; sitting on a bush and waking; death. In the real
-  islands (`world`), a shove off the middle of a bridge is a fall.
+  islands (`world`), a shove toward the nearest shore is a fall.
 - **Mosquito** — every pose painted and distinct; the strip from the start of the windup,
   locked 0.25 s before the stab, the stab not before 0.6 s; the stab hurting a player on
   the strip on the ground and leaving it sated, not one behind it or in flight; a step

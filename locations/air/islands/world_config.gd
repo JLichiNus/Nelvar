@@ -11,19 +11,16 @@ extends Resource
 @export var small_radius: Vector2 = Vector2(300.0, 420.0)
 @export var island_gap: Vector2 = Vector2(180.0, 370.0)
 
-@export_group("Bridges")
+@export_group("Geysers")
+## How wide the Wanderer is: the spawn must have this much room round it.
 @export var character_width: float = 28.0
-@export_range(2.0, 5.0) var bridge_width_in_characters: float = 4.0
+## Geyser pairs (NelvarWorldData.Link) beyond the fewest that join every island.
 @export_range(0, 8) var extra_connections: int = 2
 
 @export_group("Chunks")
 @export var world_size: float = 16384.0
 @export_range(1, 7) var chunk_depth: int = 6
 @export_range(24, 128) var shore_vertices: int = 128
-
-
-func bridge_width() -> float:
-	return character_width * bridge_width_in_characters
 
 
 func smallest_chunk_size() -> float:
@@ -43,6 +40,6 @@ func validation_error() -> String:
 		return "Invalid gap between islands."
 	if world_size <= 0.0 or chunk_depth < 1 or chunk_depth > 7:
 		return "Invalid chunk dimensions."
-	if bridge_width() <= 24.0 or shore_vertices < 24:
-		return "Bridge width or shore resolution is too small."
+	if shore_vertices < 24:
+		return "Shore resolution is too small."
 	return ""

@@ -1,17 +1,28 @@
 class_name NelvarWorldGenerator
 extends RefCounted
-## Bounded deterministic pipeline: layout -> shores -> bridges -> chunks -> borders -> the
-## Sky Jelly's lair.
+## Bounded deterministic pipeline: layout -> shores -> geyser links -> chunks -> borders ->
+## the Sky Jelly's lair.
 
 const LAYOUT_ATTEMPTS := 16
 const PLACEMENT_SAMPLES := 180
 const SHORE_ENVELOPE := 1.17
 const GEOMETRY_EPSILON := 0.01
-## Exposed edge pieces shorter than this are numerical slivers where a bridge meets a
-## shore; far narrower than any body, so dropping them leaves no gap to slip through.
+## Edge pieces shorter than this (cut by the chunk grid) are numerical slivers.
 const MIN_BORDER_LENGTH := 0.5
-## The Sky Jelly's clearing: no shore nor bridge side this near its middle, looked for on a
-## grid this fine; its island is wanted this far from the start.
+## A link's geyser (NelvarGeyser): this far in from the shore toward the other island, moved
+## further in LINK_STEP at a time (up to LINK_TRIES) until GEYSER_ROOM clear of the shore;
+## the throw to it lands LANDING_BEYOND further in, LANDING_ROOM clear. Two geysers of an
+## island at least GEYSER_APART apart, a geyser this far from another link's landing.
+const GEYSER_IN := 90.0
+const GEYSER_ROOM := 64.0
+const LINK_STEP := 20.0
+const LINK_TRIES := 8
+const LANDING_BEYOND := 100.0
+const LANDING_ROOM := 56.0
+const GEYSER_APART := 220.0
+const GEYSER_LANDING := 110.0
+## The Sky Jelly's clearing: no shore this near its middle, looked for on a grid this fine;
+## its island is wanted this far from the start.
 const LAIR_RADIUS := 240.0
 const LAIR_STEP := 40.0
 const LAIR_FAR := 1400.0
@@ -40,21 +51,17 @@ func generate(config: NelvarWorldConfig, world_seed: int) -> NelvarWorldData:
 	return null
 
 
-## The chunks and the borders anew from the islands and the bridges (after Тайник took some
-## bridges away and added its upper island: NelvarIslandsCacheStage).
+## The chunks and the borders anew from the islands (after Тайник added its upper island:
+## NelvarIslandsCacheStage).
 func rebuild(data: NelvarWorldData, config: NelvarWorldConfig) -> void:
 	data.leaves.clear()
 	data.borders.clear()
 	var island_ids: Array[int] = []
-	var bridge_ids: Array[int] = []
 	for island in data.islands:
 		island_ids.append(island.id)
 		data.bounds = island.bounds if island.id == 0 else data.bounds.merge(island.bounds)
-	for i in data.bridges.size():
-		bridge_ids.append(i)
 	var extent := Vector2.ONE * config.world_size
-	data.root = _build_chunk(data, config, Rect2(-extent * 0.5, extent),
-		0, island_ids, bridge_ids)
+	data.root = _build_chunk(data, config, Rect2(-extent * 0.5, extent), 0, island_ids)
 	_build_borders(data, config)
 
 
@@ -81,7 +88,7 @@ static func polygon_bounds(polygon: PackedVector2Array) -> Rect2:
 
 
 ## The Sky Jelly's lair: a large island other than the start's, one past LAIR_FAR first (the
-## large islands lie ~1900–2200 off as a rule, so nearly all are), then the most bridges away
+## large islands lie ~1900–2200 off as a rule, so nearly all are), then the most links away
 ## from it, then the farthest; on it the point nearest its middle
 ## with LAIR_RADIUS of firm ground all round. None fits: no lair, a warning (no mini-boss then).
 func _jelly_lair(data: NelvarWorldData, rng: RandomNumberGenerator) -> void:
@@ -205,123 +212,122 @@ func _shape_islands(data: NelvarWorldData, config: NelvarWorldConfig,
 
 
 func _connect_islands(data: NelvarWorldData, config: NelvarWorldConfig) -> bool:
-	var candidates: Array[NelvarWorldData.Bridge] = []
-	for a in data.islands.size():
-		for b in range(a + 1, data.islands.size()):
-			var bridge := _bridge_between(data.islands[a], data.islands[b], config.bridge_width())
-			if not _hits_other_island(bridge, data):
-				candidates.append(bridge)
-	candidates.sort_custom(func(a: NelvarWorldData.Bridge, b: NelvarWorldData.Bridge) -> bool:
-		return a.start.distance_squared_to(a.finish) < b.start.distance_squared_to(b.finish))
+	var candidates := _candidates(data, [], -1, Callable())
 	var groups: Array[int] = []
 	for i in data.islands.size():
 		groups.append(i)
-	for bridge in candidates:
-		if groups[bridge.island_a] == groups[bridge.island_b]:
+	for link in candidates:
+		if groups[link.island_a] == groups[link.island_b] or _crowded(link, data):
 			continue
-		if _hits_bridge(bridge, data):
-			continue
-		var old_group := groups[bridge.island_b]
-		var new_group := groups[bridge.island_a]
-		for i in groups.size():
-			if groups[i] == old_group:
-				groups[i] = new_group
-		data.bridges.append(bridge)
-	if data.bridges.size() != data.islands.size() - 1:
+		_join(groups, link)
+		data.links.append(link)
+	if data.links.size() != data.islands.size() - 1:
 		return false
-	var extras := 0
-	for bridge in candidates:
-		if extras >= config.extra_connections:
-			break
-		if data.bridges.has(bridge) or _hop_distance(bridge.island_a, bridge.island_b, data) < 3:
-			continue
-		if not _hits_bridge(bridge, data):
-			data.bridges.append(bridge)
-			extras += 1
+	_extras(data, config, candidates, -1)
 	return true
 
 
-## The bridges anew for Тайник (NelvarIslandsCacheStage): none to the islands `left_out`,
-## a single one to `leaf` (one that `leaf_ok` takes), the rest joined as _connect_islands
-## joins them (the shortest first, then a few extra). False, the bridges left as they were,
-## when the islands do not join so.
+## The links anew for Тайник (NelvarIslandsCacheStage): none to the islands `left_out`, a
+## single one to `leaf` (one that `leaf_ok` takes), the rest joined as _connect_islands joins
+## them (the shortest first, then a few extra). False, the links left as they were, when the
+## islands do not join so.
 func reconnect(data: NelvarWorldData, config: NelvarWorldConfig, left_out: Array[int], leaf: int,
 		leaf_ok: Callable) -> bool:
-	var before := data.bridges
-	var candidates: Array[NelvarWorldData.Bridge] = []
-	for a in data.islands.size():
-		for b in range(a + 1, data.islands.size()):
-			if left_out.has(a) or left_out.has(b):
-				continue
-			var bridge := _bridge_between(data.islands[a], data.islands[b], config.bridge_width())
-			if (a == leaf or b == leaf) and not bool(leaf_ok.call(bridge)):
-				continue
-			if not _hits_other_island(bridge, data):
-				candidates.append(bridge)
-	candidates.sort_custom(func(a: NelvarWorldData.Bridge, b: NelvarWorldData.Bridge) -> bool:
-		return a.start.distance_squared_to(a.finish) < b.start.distance_squared_to(b.finish))
-	data.bridges = []
+	var before := data.links
+	var candidates := _candidates(data, left_out, leaf, leaf_ok)
+	data.links = []
 	var groups: Array[int] = []
 	for i in data.islands.size():
 		groups.append(i)
 	var leaf_joined := false
-	for bridge in candidates:
-		var at_leaf := bridge.island_a == leaf or bridge.island_b == leaf
-		if at_leaf and leaf_joined or groups[bridge.island_a] == groups[bridge.island_b] \
-				or _hits_bridge(bridge, data):
+	for link in candidates:
+		var at_leaf := link.joins(leaf)
+		if at_leaf and leaf_joined or groups[link.island_a] == groups[link.island_b] \
+				or _crowded(link, data):
 			continue
-		var old_group := groups[bridge.island_b]
-		var new_group := groups[bridge.island_a]
-		for i in groups.size():
-			if groups[i] == old_group:
-				groups[i] = new_group
-		data.bridges.append(bridge)
+		_join(groups, link)
+		data.links.append(link)
 		leaf_joined = leaf_joined or at_leaf
-	if data.bridges.size() != data.islands.size() - left_out.size() - 1:
-		data.bridges = before
+	if data.links.size() != data.islands.size() - left_out.size() - 1:
+		data.links = before
 		return false
-	var extras := 0
-	for bridge in candidates:
-		if extras >= config.extra_connections:
-			break
-		if bridge.island_a == leaf or bridge.island_b == leaf or data.bridges.has(bridge) \
-				or _hop_distance(bridge.island_a, bridge.island_b, data) < 3:
-			continue
-		if not _hits_bridge(bridge, data):
-			data.bridges.append(bridge)
-			extras += 1
+	_extras(data, config, candidates, leaf)
 	return true
 
 
-func _bridge_between(a: NelvarWorldData.Island, b: NelvarWorldData.Island,
-		width: float) -> NelvarWorldData.Bridge:
-	var bridge := NelvarWorldData.Bridge.new()
-	bridge.island_a = a.id
-	bridge.island_b = b.id
-	bridge.width = width
-	var direction := a.center.direction_to(b.center)
-	var side := direction.orthogonal() * width * 0.5
-	bridge.start = _shore_point(a, direction)
-	bridge.finish = _shore_point(b, -direction)
-	# Both corners of each landing must be supported by the island.
-	for step in 16:
-		if Geometry2D.is_point_in_polygon(bridge.start + side, a.polygon) \
-				and Geometry2D.is_point_in_polygon(bridge.start - side, a.polygon):
+## Every link that fits between two islands (none of `left_out`; one at `leaf` only if
+## `leaf_ok` takes it), the shortest throw first.
+func _candidates(data: NelvarWorldData, left_out: Array, leaf: int,
+		leaf_ok: Callable) -> Array[NelvarWorldData.Link]:
+	var candidates: Array[NelvarWorldData.Link] = []
+	for a in data.islands.size():
+		for b in range(a + 1, data.islands.size()):
+			if left_out.has(a) or left_out.has(b):
+				continue
+			var link := _link_between(data.islands[a], data.islands[b])
+			if link == null or _hits_other_island(link, data):
+				continue
+			if link.joins(leaf) and not bool(leaf_ok.call(link)):
+				continue
+			candidates.append(link)
+	candidates.sort_custom(func(p: NelvarWorldData.Link, q: NelvarWorldData.Link) -> bool:
+		return p.start.distance_squared_to(p.finish) < q.start.distance_squared_to(q.finish))
+	return candidates
+
+
+static func _join(groups: Array[int], link: NelvarWorldData.Link) -> void:
+	var old_group := groups[link.island_b]
+	var new_group := groups[link.island_a]
+	for i in groups.size():
+		if groups[i] == old_group:
+			groups[i] = new_group
+
+
+## A few more links (none at `leaf`) between islands at least three links apart.
+func _extras(data: NelvarWorldData, config: NelvarWorldConfig, candidates: Array[NelvarWorldData.Link],
+		leaf: int) -> void:
+	var extras := 0
+	for link in candidates:
+		if extras >= config.extra_connections:
 			break
-		bridge.start -= direction * 8.0
-	for step in 16:
-		if Geometry2D.is_point_in_polygon(bridge.finish + side, b.polygon) \
-				and Geometry2D.is_point_in_polygon(bridge.finish - side, b.polygon):
-			break
-		bridge.finish += direction * 8.0
-	bridge.start -= direction * 16.0
-	bridge.finish += direction * 16.0
-	bridge.polygon = PackedVector2Array([
-		bridge.start + side, bridge.finish + side,
-		bridge.finish - side, bridge.start - side,
-	])
-	bridge.bounds = polygon_bounds(bridge.polygon)
-	return bridge
+		if link.joins(leaf) or data.links.has(link) \
+				or _hop_distance(link.island_a, link.island_b, data) < 3 or _crowded(link, data):
+			continue
+		data.links.append(link)
+		extras += 1
+
+
+## The geysers on `a` and `b` facing each other, each at its island's shore toward the other,
+## and where their throws land; null when either finds no room.
+func _link_between(a: NelvarWorldData.Island, b: NelvarWorldData.Island) -> NelvarWorldData.Link:
+	var way := a.center.direction_to(b.center)
+	var link := NelvarWorldData.Link.new()
+	link.island_a = a.id
+	link.island_b = b.id
+	link.start = _geyser_spot(a, way)
+	link.finish = _geyser_spot(b, -way)
+	if not link.start.is_finite() or not link.finish.is_finite():
+		return null
+	link.landing_a = _on_grid(link.start - way * LANDING_BEYOND)
+	link.landing_b = _on_grid(link.finish + way * LANDING_BEYOND)
+	if not NelvarForestGenerator.inside_shore(link.landing_a, a, LANDING_ROOM) \
+			or not NelvarForestGenerator.inside_shore(link.landing_b, b, LANDING_ROOM):
+		return null
+	return link
+
+
+## Where a geyser of `island` facing `way` stands (on the pixel grid), or INF.
+func _geyser_spot(island: NelvarWorldData.Island, way: Vector2) -> Vector2:
+	var shore := _shore_point(island, way)
+	for k in LINK_TRIES:
+		var at := _on_grid(shore - way * (GEYSER_IN + k * LINK_STEP))
+		if NelvarForestGenerator.inside_shore(at, island, GEYSER_ROOM):
+			return at
+	return Vector2.INF
+
+
+static func _on_grid(point: Vector2) -> Vector2:
+	return (point / NelvarPixelArt.PIXEL).round() * NelvarPixelArt.PIXEL
 
 
 func _shore_point(island: NelvarWorldData.Island, direction: Vector2) -> Vector2:
@@ -336,33 +342,31 @@ func _shore_point(island: NelvarWorldData.Island, direction: Vector2) -> Vector2
 	return nearest
 
 
-func _hits_other_island(bridge: NelvarWorldData.Bridge, data: NelvarWorldData) -> bool:
+## True when the throw from one geyser to the other passes over a third island.
+func _hits_other_island(link: NelvarWorldData.Link, data: NelvarWorldData) -> bool:
+	var reach := Rect2(link.start, Vector2.ZERO).expand(link.finish)
 	for island in data.islands:
-		if island.id == bridge.island_a or island.id == bridge.island_b:
+		if link.joins(island.id) or not reach.intersects(island.bounds):
 			continue
-		if bridge.bounds.intersects(island.bounds) \
-				and not Geometry2D.intersect_polygons(bridge.polygon, island.polygon).is_empty():
-			return true
+		var polygon := island.polygon
+		for i in polygon.size():
+			if Geometry2D.segment_intersects_segment(link.start, link.finish,
+					polygon[i], polygon[(i + 1) % polygon.size()]) != null:
+				return true
 	return false
 
 
-func _hits_bridge(candidate: NelvarWorldData.Bridge, data: NelvarWorldData) -> bool:
-	for other in data.bridges:
-		if not candidate.bounds.intersects(other.bounds):
-			continue
-		for overlap in Geometry2D.intersect_polygons(candidate.polygon, other.polygon):
-			var on_shared_island := false
-			for id in [candidate.island_a, candidate.island_b]:
-				if id != other.island_a and id != other.island_b:
-					continue
-				on_shared_island = true
-				for point in overlap:
-					if not Geometry2D.is_point_in_polygon(point, data.islands[id].polygon):
-						on_shared_island = false
-						break
-				if on_shared_island:
-					break
-			if not on_shared_island:
+## True when a geyser of `candidate` comes too near one of another link on the same island
+## (or its landing).
+func _crowded(candidate: NelvarWorldData.Link, data: NelvarWorldData) -> bool:
+	for other in data.links:
+		for id in [candidate.island_a, candidate.island_b]:
+			if not other.joins(id):
+				continue
+			var mine := candidate.geyser_on(id)
+			if mine.distance_to(other.geyser_on(id)) < GEYSER_APART \
+					or mine.distance_to(other.landing_on(id)) < GEYSER_LANDING \
+					or candidate.landing_on(id).distance_to(other.geyser_on(id)) < GEYSER_LANDING:
 				return true
 	return false
 
@@ -372,13 +376,11 @@ func _hop_distance(start: int, finish: int, data: NelvarWorldData) -> int:
 	var queue: Array[int] = [start]
 	while not queue.is_empty():
 		var current: int = queue.pop_front()
-		for bridge in data.bridges:
-			var next := -1
-			if bridge.island_a == current:
-				next = bridge.island_b
-			elif bridge.island_b == current:
-				next = bridge.island_a
-			if next < 0 or distances.has(next):
+		for link in data.links:
+			if not link.joins(current):
+				continue
+			var next := link.other(current)
+			if distances.has(next):
 				continue
 			distances[next] = distances[current] + 1
 			if next == finish:
@@ -388,7 +390,7 @@ func _hop_distance(start: int, finish: int, data: NelvarWorldData) -> int:
 
 
 func _build_chunk(data: NelvarWorldData, config: NelvarWorldConfig, rect: Rect2,
-		depth: int, island_ids: Array[int], bridge_ids: Array[int]) -> NelvarWorldData.Chunk:
+		depth: int, island_ids: Array[int]) -> NelvarWorldData.Chunk:
 	var chunk := NelvarWorldData.Chunk.new()
 	chunk.rect = rect
 	chunk.depth = depth
@@ -410,80 +412,33 @@ func _build_chunk(data: NelvarWorldData, config: NelvarWorldConfig, rect: Rect2,
 			chunk.ground_ids.append(id)
 			if absf(_polygon_area(piece) - rect.get_area()) < 0.1:
 				completely_covered = true
-	for id in bridge_ids:
-		if not rect.intersects(data.bridges[id].bounds):
-			continue
-		var pieces := Geometry2D.intersect_polygons(data.bridges[id].polygon, square)
-		if pieces.is_empty():
-			continue
-		chunk.bridge_ids.append(id)
-		for piece in pieces:
-			if _polygon_area(piece) >= GEOMETRY_EPSILON:
-				chunk.bridge_polygons.append(piece)
-	if chunk.island_ids.is_empty() and chunk.bridge_ids.is_empty():
+	if chunk.island_ids.is_empty():
 		return chunk
 	if depth >= config.chunk_depth or completely_covered:
 		data.leaves.append(chunk)
 		return chunk
-	# Interior chunks can stay large; shore and bridge chunks subdivide further.
+	# Interior chunks can stay large; shore chunks subdivide further.
 	chunk.ground_polygons.clear()
 	chunk.ground_ids.clear()
-	chunk.bridge_polygons.clear()
 	var half := rect.size * 0.5
 	for y in 2:
 		for x in 2:
 			chunk.children.append(_build_chunk(data, config,
 				Rect2(rect.position + half * Vector2(x, y), half), depth + 1,
-				chunk.island_ids, chunk.bridge_ids))
+				chunk.island_ids))
 	return chunk
 
 
+## Every shore, cut into the chunks (the islands never touch: every edge is open sky).
 func _build_borders(data: NelvarWorldData, config: NelvarWorldConfig) -> void:
-	var polygons: Array[PackedVector2Array] = []
-	var bounds: Array[Rect2] = []
 	for island in data.islands:
-		polygons.append(island.polygon)
-		bounds.append(island.bounds)
-	for bridge in data.bridges:
-		polygons.append(bridge.polygon)
-		bounds.append(bridge.bounds)
-	# Split edges at intersections and keep only exposed parts of the union.
-	# This also preserves the sky holes enclosed by cycles of bridges.
-	for owner in polygons.size():
-		var polygon := polygons[owner]
-		var neighbors: Array[int] = []
-		for other in polygons.size():
-			if other != owner and bounds[owner].intersects(bounds[other]):
-				neighbors.append(other)
+		var polygon := island.polygon
 		for edge in polygon.size():
-			var start := polygon[edge]
-			var finish := polygon[(edge + 1) % polygon.size()]
-			var delta := finish - start
-			var cuts: Array[float] = [0.0, 1.0]
-			for other in neighbors:
-				var other_polygon := polygons[other]
-				for j in other_polygon.size():
-					var hit: Variant = Geometry2D.segment_intersects_segment(start, finish,
-						other_polygon[j], other_polygon[(j + 1) % other_polygon.size()])
-					if hit is Vector2:
-						cuts.append(clampf((hit - start).dot(delta) / delta.length_squared(), 0.0, 1.0))
-			cuts.sort()
-			for i in range(1, cuts.size()):
-				if (cuts[i] - cuts[i - 1]) * delta.length() < MIN_BORDER_LENGTH:
-					continue
-				var middle := start + delta * (cuts[i] + cuts[i - 1]) * 0.5
-				var hidden := false
-				for other in neighbors:
-					if Geometry2D.is_point_in_polygon(middle, polygons[other]):
-						hidden = true
-						break
-				if not hidden:
-					_add_border(data, config, start + delta * cuts[i - 1],
-						start + delta * cuts[i], owner < data.islands.size())
+			_add_border(data, config, polygon[edge], polygon[(edge + 1) % polygon.size()])
 
 
 func _add_border(data: NelvarWorldData, config: NelvarWorldConfig,
-		start: Vector2, finish: Vector2, shore: bool) -> void:
+		start: Vector2, finish: Vector2) -> void:
 	# Split at the smallest grid so collision segments belong to their own chunk.
 	var cuts: Array[float] = [0.0, 1.0]
 	var delta := finish - start
@@ -506,15 +461,14 @@ func _add_border(data: NelvarWorldData, config: NelvarWorldConfig,
 		var border := NelvarWorldData.Border.new()
 		border.start = a
 		border.finish = b
-		border.shore = shore
 		data.borders.append(border)
 		var middle := (a + b) * 0.5
 		var leaf := data.root.find_leaf(middle)
 		# A point exactly on a grid edge can resolve into an empty neighbor.
-		if leaf == null or (leaf.island_ids.is_empty() and leaf.bridge_ids.is_empty()):
+		if leaf == null or leaf.island_ids.is_empty():
 			var normal := (b - a).orthogonal().normalized() * 0.1
 			leaf = data.root.find_leaf(middle + normal)
-			if leaf == null or (leaf.island_ids.is_empty() and leaf.bridge_ids.is_empty()):
+			if leaf == null or leaf.island_ids.is_empty():
 				leaf = data.root.find_leaf(middle - normal)
 		if leaf != null:
 			leaf.borders.append(border)

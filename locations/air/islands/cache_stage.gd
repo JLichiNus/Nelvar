@@ -1,20 +1,20 @@
 class_name NelvarIslandsCacheStage
 extends RefCounted
 ## Тайник of the islands (GDD §3.9, NelvarWorldData.Cache): «Остров-свирель». Runs after the
-## world (and its lair), before the trees: it takes bridges away, so the paths and groves
-## that follow see the map as it is played.
+## world (and its lair), before the trees: it takes geyser links away, so the paths and
+## groves that follow see the map as it is played.
 ##
 ## A cluster of four islands, none the start's nor the lair's, every place in it no nearer
-## the start than FAR: the hub and three stone islands round it. The hub keeps one bridge to
-## the rest of the map, the stone islands keep none; the map without the removed bridges
-## must still be one piece (when it is not, the bridges are laid anew without the stone
-## islands, the hub a leaf: NelvarWorldGenerator.reconnect()). On the hub the dead vent (its
-## middle) and three holes on its edge, each facing a stone island and throwing the Wanderer
-## there. On each stone island a
-## pit with the plug stone and its slits: one stone island throws to the hub, one throws only
+## the start than FAR: the hub and three stone islands round it. The hub keeps one geyser
+## link (NelvarWorldData.Link) to the rest of the map, the stone islands keep none; the map
+## without the removed links must still be one piece (when it is not, the links are laid anew
+## without the stone islands, the hub a leaf: NelvarWorldGenerator.reconnect()). On the hub
+## the dead vent (its middle: a big geyser asleep) and three holes on its edge, geysers each
+## facing a stone island and throwing the Wanderer there. On each stone island a pit with the
+## plug stone and its slits (geysers too): one stone island throws to the hub, one throws only
 ## to that one (two throws: it cannot reach the hub in one), the third throws to the hub too,
 ## and one slit somewhere throws to an island out of the cluster (a dead end). Then the
-## upper island, out past every other one (no bridge, nothing walks to it): the Источник in
+## upper island, out past every other one (no geyser throws there): the Источник in
 ## its middle, two Линьки, the way down. None fits: no Тайник (no hint either).
 ##
 ## The roll and the places draw from streams of their own: a map without Тайник is as it was.
@@ -25,16 +25,17 @@ const CHANCE := 0.1
 const FAR := 1500.0
 const HUB_RADIUS := 380.0
 ## The vent: this much firm ground round it; the holes this far in from the shore, this far
-## from the vent and this far apart (in angle); the one bridge kept this far (in angle) from
-## every hole.
+## from the vent and this far apart (in angle); the geyser of the one link kept this far (in
+## angle) from every hole.
 const VENT_ROOM := 150.0
 const HOLE_IN := 80.0
 const HOLE_SHORE := 50.0
 const HOLE_VENT := 190.0
 const HOLE_APART := 0.7
-const BRIDGE_APART := 0.5
-## A landing this far in from the shore (firm this far round), this far from any slit and
-## hole (no throw lands one in another); on the hub this far from the vent.
+const LINK_APART := 0.5
+## A landing this far in from the shore (firm this far round), this far from any slit, hole
+## and geyser of a link or where it throws (no throw lands one in another); on the hub this
+## far from the vent.
 const LAND_IN := 140.0
 const LAND_SHORE := 90.0
 const LAND_SLIT := 120.0
@@ -133,9 +134,9 @@ static func _cluster(world: NelvarWorldData, config: NelvarWorldConfig, hub: Nel
 	var stones: Array[int] = []
 	for island: NelvarWorldData.Island in trio:
 		stones.append(island.id)
-	# The bridges as they are, without the stone islands' and all but one of the hub's; when
+	# The links as they are, without the stone islands' and all but one of the hub's; when
 	# that leaves the map in pieces, all of them laid anew (last: it takes the longest).
-	var kept := _bridges(world, hub, stones, holes, start)
+	var kept := _links(world, hub, stones, holes, start)
 	# The roles: `a` throws to the hub, `b` only to `a`, `c` to the hub; a dead end somewhere.
 	for order: Array in [[0, 1, 2], [1, 0, 2], [0, 2, 1], [2, 0, 1], [1, 2, 0], [2, 1, 0]]:
 		var cache := NelvarWorldData.Cache.new()
@@ -152,31 +153,49 @@ static func _cluster(world: NelvarWorldData, config: NelvarWorldConfig, hub: Nel
 				or not _slit_to(world, cache, c, hub, rng) or not _dead_end(world, cache, [c, b, a], start, lair, rng) \
 				or not _pits(world, cache, rng):
 			continue
+		var before := world.links
 		if not kept.is_empty():
-			world.bridges = kept
+			world.links = kept
 		elif not NelvarWorldGenerator.new().reconnect(world, config, stones, hub.id,
-				func(bridge: NelvarWorldData.Bridge) -> bool: return _apart(hub, holes, bridge)):
+				func(link: NelvarWorldData.Link) -> bool: return _apart(hub, holes, link)):
 			return null
+		if not _clear_of_links(world, cache):
+			world.links = before
+			continue
 		_lanes(cache)
 		return cache
 	return null
 
 
-## The bridges left: none of a stone island's, one of the hub's (to an island out of the
-## cluster, away from the holes) such that every island but the stone ones is reached from
-## the start; empty when no choice of the hub's bridge does.
-static func _bridges(world: NelvarWorldData, hub: NelvarWorldData.Island, stones: Array[int],
-		holes: PackedVector2Array, start: int) -> Array[NelvarWorldData.Bridge]:
-	var choices: Array[NelvarWorldData.Bridge] = []
-	var others: Array[NelvarWorldData.Bridge] = []
-	for bridge in world.bridges:
-		if stones.has(bridge.island_a) or stones.has(bridge.island_b):
+## True when no place of the cluster (a hole, a slit, a pit, a landing, the vent) comes near a
+## geyser of the links or where one throws: no throw lands one in another.
+static func _clear_of_links(world: NelvarWorldData, cache: NelvarWorldData.Cache) -> bool:
+	var places: Array[Vector2] = [cache.vent]
+	places.append_array(Array(cache.holes))
+	places.append_array(Array(cache.homes))
+	for slit in cache.slits:
+		places.append_array([slit.spot, slit.landing])
+	for place in places:
+		if world.near_geyser(place, 0.0, LAND_SLIT):
+			return false
+	return not world.near_geyser(cache.vent, 0.0, VENT_KEEP)
+
+
+## The links left: none of a stone island's, one of the hub's (to an island out of the
+## cluster, its geyser away from the holes) such that every island but the stone ones is
+## reached from the start; empty when no choice of the hub's link does.
+static func _links(world: NelvarWorldData, hub: NelvarWorldData.Island, stones: Array[int],
+		holes: PackedVector2Array, start: int) -> Array[NelvarWorldData.Link]:
+	var choices: Array[NelvarWorldData.Link] = []
+	var others: Array[NelvarWorldData.Link] = []
+	for link in world.links:
+		if stones.has(link.island_a) or stones.has(link.island_b):
 			continue
-		if bridge.island_a == hub.id or bridge.island_b == hub.id:
-			if _apart(hub, holes, bridge):
-				choices.append(bridge)
+		if link.joins(hub.id):
+			if _apart(hub, holes, link):
+				choices.append(link)
 		else:
-			others.append(bridge)
+			others.append(link)
 	for choice in choices:
 		var kept := others.duplicate()
 		kept.append(choice)
@@ -185,23 +204,23 @@ static func _bridges(world: NelvarWorldData, hub: NelvarWorldData.Island, stones
 	return []
 
 
-## True when `bridge` (one of the hub's) lands on it away from every hole.
-static func _apart(hub: NelvarWorldData.Island, holes: PackedVector2Array, bridge: NelvarWorldData.Bridge) -> bool:
-	var landing := bridge.start if bridge.island_a == hub.id else bridge.finish
+## True when `link` (one of the hub's) has its geyser on it away from every hole.
+static func _apart(hub: NelvarWorldData.Island, holes: PackedVector2Array, link: NelvarWorldData.Link) -> bool:
+	var geyser := link.geyser_on(hub.id)
 	for hole in holes:
-		if absf((landing - hub.center).angle_to(hole - hub.center)) < BRIDGE_APART:
+		if absf((geyser - hub.center).angle_to(hole - hub.center)) < LINK_APART:
 			return false
 	return true
 
 
-## How many islands the bridges `kept` join to `start`.
-static func _reached(world: NelvarWorldData, kept: Array[NelvarWorldData.Bridge], start: int) -> int:
+## How many islands the links `kept` join to `start`.
+static func _reached(world: NelvarWorldData, kept: Array[NelvarWorldData.Link], start: int) -> int:
 	var seen := {start: true}
 	var queue: Array[int] = [start]
 	while not queue.is_empty():
 		var island: int = queue.pop_front()
-		for bridge in kept:
-			var next := bridge.island_b if bridge.island_a == island else (bridge.island_a if bridge.island_b == island else -1)
+		for link in kept:
+			var next := link.other(island) if link.joins(island) else -1
 			if next >= 0 and not seen.has(next):
 				seen[next] = true
 				queue.append(next)
@@ -348,7 +367,7 @@ static func _lanes(cache: NelvarWorldData.Cache) -> void:
 			cache.keep(slit.landing, next.spot, KEEP_ROLL)
 
 
-## The upper island out past every other (no bridge to it), and on it the Источник, the two
+## The upper island out past every other (no geyser throws there), and on it the Источник, the two
 ## Линьки, where one arrives and the way down; false when it fits nowhere in the world.
 static func _sky(world: NelvarWorldData, config: NelvarWorldConfig, cache: NelvarWorldData.Cache,
 		rng: RandomNumberGenerator) -> bool:

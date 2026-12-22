@@ -1,6 +1,6 @@
 class_name NelvarPropGenerator
 extends RefCounted
-## Scatters rocks and bushes over each island after the forest. Rocks keep hubs, bridge
+## Scatters rocks and bushes over each island after the forest. Rocks keep hubs, geyser
 ## routes, the spawn area and passages open just like trunks do; bushes gather at the
 ## foot of trees and in the open. Nothing is placed where a tree crown would hide it. No rock
 ## lies in the Sky Jelly's clearing, and round it (LAIR_RING) stand at least LAIR_BUSHES
@@ -43,13 +43,15 @@ const SHED_RADIUS := 40.0
 const SHED_SKIN := Vector2(72.0, 96.0)
 const SHED_GAP := 12.0
 const SHED_TRIES := 48
+## Линька and the marks keep this far off the geysers of the links and their landings.
+const GEYSER_GAP := 80.0
 
 
 ## Линька (NelvarWorldData.Shed): a cloud ray's cast skin on firm ground, its circle straight
-## south of it, both clear of the shores, the bridges' sides, trunks, crowns, rocks and bushes,
+## south of it, both clear of the shores, trunks, crowns, rocks and bushes,
 ## away from the start and the Sky Jelly's clearing. Islands other than the start's and the
 ## lair's first. Runs after the props and draws from its own stream: the layout before it
-## stays as it was. Every island is reached on foot over the bridges. None fits (rarely): no
+## stays as it was. Every island is reached by the geysers. None fits (rarely): no
 ## Линька. Only on about one map in six (`chance`), rolled on a stream of its own.
 static func place_shed(world: NelvarWorldData, forest: NelvarForestData, props: NelvarPropData,
 		chance: float = SHED_CHANCE) -> void:
@@ -112,7 +114,8 @@ static func _shed_fits(spot: Vector2, island: NelvarWorldData.Island, share: flo
 	var skin := shed_skin(spot, radius)
 	var middle := skin + Vector2.UP * SHED_SKIN.y * 0.5
 	var reach := SHED_SKIN.length() * 0.5
-	if world.island_at(middle) != island.id or world.nearest_border(middle, reach + 24.0) != Vector2.INF:
+	if world.island_at(middle) != island.id or world.nearest_border(middle, reach + 24.0) != Vector2.INF \
+			or world.near_geyser(spot, radius, GEYSER_GAP) or world.near_geyser(middle, reach, GEYSER_GAP):
 		return false
 	for tree in forest.trees:
 		if tree.position.distance_to(middle) > 600.0:
@@ -146,8 +149,8 @@ const MARK_TRIES := 32
 
 ## Следы версий (NelvarWorldData.Mark): four, one a version, each on an island of its own:
 ## the small islands first, the large ones only when the small leave no room; never the
-## start's island. On firm ground clear of the shores, the bridges' sides, trunks, crowns,
-## rocks and bushes, away from Линька. Every island is reached on foot over the bridges.
+## start's island. On firm ground clear of the shores, trunks, crowns,
+## rocks and bushes, away from Линька. Every island is reached by the geysers.
 ## Runs after Линька and draws from its own stream: the layout before it stays as it was.
 static func place_marks(world: NelvarWorldData, forest: NelvarForestData, props: NelvarPropData) -> void:
 	var rng := RandomNumberGenerator.new()
@@ -186,7 +189,8 @@ static func place_marks(world: NelvarWorldData, forest: NelvarForestData, props:
 static func _mark_fits(spot: Vector2, island: NelvarWorldData.Island, world: NelvarWorldData,
 		forest: NelvarForestData, props: NelvarPropData) -> bool:
 	var radius := MARK_RADIUS
-	if world.island_at(spot) != island.id or world.nearest_border(spot, radius + 48.0) != Vector2.INF:
+	if world.island_at(spot) != island.id or world.nearest_border(spot, radius + 48.0) != Vector2.INF \
+			or world.near_geyser(spot, radius, GEYSER_GAP):
 		return false
 	var shed := world.shed
 	if shed != null and (spot.distance_to(shed.spot) < 400.0 or spot.distance_to(shed.skin) < 400.0):
@@ -219,8 +223,8 @@ const NEST_TRIES := 24
 ## Гнёзда (NelvarWorldData.Nest): one or two, each of another kind (NelvarNestPlaces: away
 ## from the start, the Sky Jelly's clearing, the marks, Линька and each other), the
 ## Mosquitoes' rain basin and the Runners' nest in tall grass, on islands other than the start's.
-## On firm grass clear of the shores, the routes to the bridges, the trunks, the crowns, the
-## rocks and the bushes; every island is reached on foot over the bridges. Runs after the
+## On firm grass clear of the shores, the routes to the geysers, the trunks, the crowns, the
+## rocks and the bushes; every island is reached by the geysers. Runs after the
 ## marks and draws from its own stream: the layout before it stays as it was.
 static func place_nests(world: NelvarWorldData, forest: NelvarForestData, props: NelvarPropData,
 		forest_config: NelvarForestConfig) -> void:

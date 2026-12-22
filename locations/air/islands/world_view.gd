@@ -1,33 +1,30 @@
 class_name NelvarWorldView
 extends Node2D
-## Island surfaces (one node per occupied chunk), island undersides and bridges.
+## Island surfaces (one node per occupied chunk) and island undersides.
 ## The sky below is NelvarCloudSea on its own canvas layer.
 
-const BridgeDetails = preload("res://locations/air/islands/bridge_details.gd")
+const WorldDetails = preload("res://locations/air/islands/world_details.gd")
 
 @export var terrain_style: NelvarTerrainStyle = preload("res://locations/air/islands/terrain_style.tres")
 
 var world: NelvarWorldData
 var terrain_art: Array[NelvarIslandArt] = []
-var bridge_art: Array[NelvarBridgeArt] = []
 var details: Node2D
 
 
-## `islands` and `bridges`: their art, baked (in the order of the data's islands and bridges).
-func build(data: NelvarWorldData, islands: Array[NelvarIslandArt], bridges: Array[NelvarBridgeArt]) -> void:
+## `islands`: their art, baked (in the order of the data's islands).
+func build(data: NelvarWorldData, islands: Array[NelvarIslandArt]) -> void:
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
 	world = data
 	terrain_art = islands
-	bridge_art = bridges
 	for leaf in data.leaves:
 		var chunk := NelvarWorldChunk.new()
 		chunk.setup(data, leaf, terrain_art)
 		add_child(chunk)
-	details = BridgeDetails.new()
+	details = WorldDetails.new()
 	details.world = data
-	details.bridge_art = bridge_art
 	add_child(details)
 	queue_redraw()
 

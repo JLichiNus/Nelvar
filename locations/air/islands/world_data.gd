@@ -2,9 +2,8 @@ class_name NelvarWorldData
 extends RefCounted
 ## Authoritative geometry shared by generation, rendering and physics.
 
-## Shores and bridge sides sit on their own physics layer (NelvarGround.EDGE_LAYER): they
-## stop enemies but not the player, who can walk off them and fall into the clouds
-## (islands_main.gd).
+## Shores sit on their own physics layer (NelvarGround.EDGE_LAYER): they stop enemies but
+## not the player, who can walk off them and fall into the clouds (islands_main.gd).
 const EDGE_LAYER := NelvarGround.EDGE_LAYER
 ## See in_polygon(): across the (+x, +y) way Geometry2D.is_point_in_polygon looks.
 const RAY_NUDGE := Vector2(0.01, -0.01)
@@ -18,20 +17,37 @@ class Island:
 	var bounds: Rect2
 
 
-class Bridge:
+## Two islands joined by a pair of geysers (NelvarGeyser; NelvarWorldGenerator._link_between):
+## the one on island_a at `start` throws the Wanderer to `landing_b` on island_b, the one on
+## island_b at `finish` throws back to `landing_a`. Each landing lies a little inland of the
+## other end's geyser, on the line between the islands' middles.
+class Link:
 	var island_a: int
 	var island_b: int
 	var start: Vector2
 	var finish: Vector2
-	var width: float
-	var polygon: PackedVector2Array
-	var bounds: Rect2
+	var landing_a: Vector2
+	var landing_b: Vector2
+
+	## The geyser on island `id` (one of the two), and where a throw to `id` lands.
+	func geyser_on(id: int) -> Vector2:
+		return start if id == island_a else finish
+
+	func landing_on(id: int) -> Vector2:
+		return landing_a if id == island_a else landing_b
+
+	func joins(id: int) -> bool:
+		return id == island_a or id == island_b
+
+	## The island across from `id`.
+	func other(id: int) -> int:
+		return island_b if id == island_a else island_a
 
 
+## A piece of a shore.
 class Border:
 	var start: Vector2
 	var finish: Vector2
-	var shore: bool
 
 
 ## The Sky Jelly's lair (NelvarWorldGenerator._jelly_lair): a clearing on the large island
@@ -166,10 +182,8 @@ class Chunk:
 	var depth: int
 	var children: Array[Chunk] = []
 	var island_ids: Array[int] = []
-	var bridge_ids: Array[int] = []
 	var ground_polygons: Array[PackedVector2Array] = []
 	var ground_ids: Array[int] = []
-	var bridge_polygons: Array[PackedVector2Array] = []
 	var borders: Array[Border] = []
 
 	func find_leaf(point: Vector2) -> Chunk:
@@ -185,7 +199,9 @@ class Chunk:
 
 var world_seed: int
 var islands: Array[Island] = []
-var bridges: Array[Bridge] = []
+## The geyser pairs between the islands: every island but Тайник's stone and upper ones is
+## reached from the start by them.
+var links: Array[Link] = []
 var borders: Array[Border] = []
 var root: Chunk
 var leaves: Array[Chunk] = []
@@ -203,13 +219,23 @@ var nests: Array[Nest] = []
 var cache: Cache
 
 
+## True when a circle of `radius` at `point` reaches within `gap` of a link's geyser or of
+## where one throws: Линька and the marks keep off them.
+func near_geyser(point: Vector2, radius: float, gap: float) -> bool:
+	for link in links:
+		for spot: Vector2 in [link.start, link.finish, link.landing_a, link.landing_b]:
+			if point.distance_to(spot) < radius + gap:
+				return true
+	return false
+
+
 ## True for an island of Тайник's cluster or its upper island: Линька, the marks and the
 ## nests keep off them.
 func in_cache(island_id: int) -> bool:
 	return cache != null and cache.owns(island_id)
 
 
-## The island the point is on (its id), or -1 on a bridge or over the sky.
+## The island the point is on (its id), or -1 over the sky.
 func island_at(point: Vector2) -> int:
 	if root == null:
 		return -1
@@ -230,9 +256,6 @@ func is_walkable(point: Vector2) -> bool:
 		return false
 	for id in chunk.island_ids:
 		if in_polygon(point, islands[id].polygon):
-			return true
-	for id in chunk.bridge_ids:
-		if in_polygon(point, bridges[id].polygon):
 			return true
 	return false
 
@@ -269,7 +292,7 @@ func is_firm(point: Vector2, radius: float) -> bool:
 	return true
 
 
-## The closest point of a border (a shore, a bridge side) within `reach` of the point, or
+## The closest point of a shore within `reach` of the point, or
 ## Vector2.INF. It looks at the borders of every leaf the square round the point touches
 ## (a few dozen rectangles), not at all of them: a few times a second is cheap.
 func nearest_border(point: Vector2, reach: float) -> Vector2:

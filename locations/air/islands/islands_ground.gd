@@ -1,6 +1,6 @@
 class_name NelvarIslandsGround
 extends NelvarGround
-## The ground of the air islands for enemies: the islands and bridges (NelvarWorldData)
+## The ground of the air islands for enemies: the islands (NelvarWorldData)
 ## with the trees (NelvarForestData) and rocks (NelvarPropData) standing on them. Nothing
 ## comes on Тайник's upper island nor in the sky round it (SKY_QUIET).
 
@@ -21,7 +21,7 @@ func _init(world_data: NelvarWorldData, forest_data: NelvarForestData,
 	spawn_position = world.spawn_position
 
 
-## Off the islands and bridges is the sky. The brinks (EDGE_LAYER) stop enemies that
+## Off the islands is the sky. The brinks (EDGE_LAYER) stop enemies that
 ## walk; one that gets past them (a Runner's dash) falls, one that flies (a Butterfly)
 ## crosses it.
 func fall_at(point: Vector2) -> int:
@@ -33,13 +33,13 @@ func is_safe_landing(_point: Vector2) -> bool:
 	return true
 
 
-## The nearest shore or bridge side: everywhere a push can send the player into the sky.
+## The nearest shore: everywhere a push can send the player into the sky.
 func nearest_drop(point: Vector2, reach: float) -> Vector2:
 	return world.nearest_border(point, reach)
 
 
-## The sky round the islands: 0 on land, else how far the nearest shore or bridge side
-## is (`reach` when none is nearer).
+## The sky round the islands: 0 on land, else how far the nearest shore is (`reach` when
+## none is nearer).
 func sky_gap(point: Vector2, reach: float) -> float:
 	if world.is_walkable(point) or _by_upper_island(point):
 		return 0.0
@@ -47,7 +47,7 @@ func sky_gap(point: Vector2, reach: float) -> float:
 	return reach if border == Vector2.INF else point.distance_to(border)
 
 
-## The island the point is on (its id), -1 on a bridge or over the sky.
+## The island the point is on (its id), -1 over the sky.
 func island_at(point: Vector2) -> int:
 	return world.island_at(point)
 
@@ -57,7 +57,7 @@ func island_center(id: int) -> Vector2:
 	return world.islands[id].center
 
 
-## On the land, `radius` clear of every shore and bridge side.
+## On the land, `radius` clear of every shore.
 func is_firm(point: Vector2, radius: float) -> bool:
 	return world.is_firm(point, radius)
 
@@ -72,7 +72,7 @@ func resting_spots(point: Vector2, radius: float) -> PackedVector2Array:
 	return spots
 
 
-## On an island or a bridge, away from its brinks, the trunks and the rocks.
+## On an island, away from its shore, the trunks and the rocks.
 func can_spawn_at(point: Vector2, radius: float) -> bool:
 	return not _by_upper_island(point) and world.has_clearance(point, radius) and forest.has_clearance(point, radius) \
 		and props.has_clearance(point, radius)

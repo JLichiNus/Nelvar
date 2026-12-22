@@ -26,7 +26,7 @@ yourself, who pick mutations for their own element, not yours.
 - **Fast, readable combat.** Wind shots, a wave that turns enemy projectiles
   back, a compression that crushes one target and a flight that carries you over
   danger. Every enemy attack is shown before it lands.
-- **Procedural worlds.** Floating islands joined by wooden bridges over a sea
+- **Procedural worlds.** Floating islands joined by geysers over a sea
   of clouds, with groves and rocks — layout and pixel art alike generated from
   a seed.
 - **The Void and the Only One.** A final route across drifting debris of all

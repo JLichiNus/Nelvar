@@ -5,7 +5,7 @@ extends Area2D
 ## feet of the player and enemies), the bubble itself floats above it.
 ##
 ## - On a player who is not protected by flight it bursts and hurts.
-## - A trunk or a rock bursts it; shores and bridge rails do not — it drifts
+## - A trunk or a rock bursts it; shores do not — it drifts
 ##   out over the clouds and bursts there at the end of its way.
 ## - The LMB shot bursts it (take_damage, like an enemy on the Enemies layer).
 ## - The RMB wave turns it around (deflect): the bubble takes the colours of
@@ -220,8 +220,8 @@ func _on_area_entered(area: Area2D) -> void:
 		_pop(true)
 
 
-# Trunks and rocks stop bubbles; brinks (NelvarGround.EDGE_LAYER: island shores,
-# bridge rails) are low borders the bubble floats over.
+# Trunks and rocks stop bubbles; brinks (NelvarGround.EDGE_LAYER: island shores) are low
+# borders the bubble floats over.
 func _blocks(body: CollisionObject2D) -> bool:
 	return body.collision_layer & NelvarGround.EDGE_LAYER == 0
 

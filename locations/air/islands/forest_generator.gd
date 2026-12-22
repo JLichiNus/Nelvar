@@ -1,9 +1,12 @@
 class_name NelvarForestGenerator
 extends RefCounted
-## Bounded clustered placement with clear hubs, bridge paths and trunk spacing; none in the
-## Sky Jelly's clearing, on Тайник's ways (NelvarWorldData.Cache.blocks()) nor on its upper island.
+## Bounded clustered placement with clear hubs, paths to the geysers and trunk spacing; none
+## in the Sky Jelly's clearing, on Тайник's ways (NelvarWorldData.Cache.blocks()) nor on its
+## upper island.
 
 const LAIR_MARGIN := 20.0
+## Round a geyser of the links: its pool and rocks (NelvarGeyser.POOL) and a little more.
+const GEYSER_CLEAR := 64.0
 
 
 func generate(world: NelvarWorldData, config: NelvarForestConfig) -> NelvarForestData:
@@ -154,18 +157,17 @@ func _separated(a: NelvarForestData.TreeSpec, b: NelvarForestData.TreeSpec,
 	return a.position.distance_squared_to(b.position) >= spacing * spacing
 
 
-## True when a circle crosses the reserved route from the island hub to one of its bridges.
+## True when a circle crosses the reserved route from the island hub to one of its geysers
+## (the landing of the throw to the island lies on it), or the geyser's pool and rocks.
 static func in_path(point: Vector2, radius: float, island: NelvarWorldData.Island,
 		world: NelvarWorldData, config: NelvarForestConfig) -> bool:
-	for bridge in world.bridges:
-		var landing: Vector2
-		if bridge.island_a == island.id:
-			landing = bridge.start
-		elif bridge.island_b == island.id:
-			landing = bridge.finish
-		else:
+	for link in world.links:
+		if not link.joins(island.id):
 			continue
-		var closest := Geometry2D.get_closest_point_to_segment(point, island.center, landing)
+		var geyser := link.geyser_on(island.id)
+		if point.distance_to(geyser) < GEYSER_CLEAR + radius:
+			return true
+		var closest := Geometry2D.get_closest_point_to_segment(point, island.center, geyser)
 		if point.distance_to(closest) < config.path_half_width + radius:
 			return true
 	return false
