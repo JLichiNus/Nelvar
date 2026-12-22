@@ -110,16 +110,15 @@ a scene change began).
   way in and whether it is open (else how much of its ice is left, or on the volcano how many
   of the real bubble's seams are still whole, or on the islands how many of the earth spouts
   by the vent are stopped), on the volcano also each lava bubble as a link, real or empty, with
-  the signs it has, on the islands each hole (where it throws), each earth spout (running or
-  stopped), each plug stone (where it is and what it does, its pit) and each slit (where it
-  throws), how much its Источник holds (its two
+  the signs it has, on the islands each earth spout (running or stopped) and each plug stone
+  (where it is and what it does, its pit), how much its Источник holds (its two
   Линьки: `/shed`); `/cache here` puts a Источник just below the player (the map's look from
   `put_spring()`, else a warm ring); `/cache open` opens its way in (the cave: the ice thaws
   at once; the volcano: the real bubble's roof falls in at once; the islands: the column stands
   over the vent at once); `/cache solve` solves its puzzle
   (the cave: the prisms turned the right way, the light then melts the way in by itself; the
   volcano: the three seams burn through, it then hums and falls in as in play; the islands: the
-  stones drop into the holes, the vent hums and wakes as in play); F3 shows the
+  stones drop into the earth spouts, the vent hums and wakes as in play); F3 shows the
   mouth and each prism's right turn, on the volcano each bubble's outline (the real one
   orange, gold once found; empty ones red), its seams (green while whole), where one stands
   for each, the shore seam's lava and the old shark's tether; `/cache next` makes the next map that has
@@ -1502,16 +1501,21 @@ y-sorted at the pool's middle. Both are drawn only while on screen
 `draw_outline()`: the baked pool and rocks, the column's rows as plain spans; the outline also
 takes such self-drawn sources besides sprites, and outlines nothing in a map drawn off
 screen); earth spouts do the same. The map builds two a link (`_geysers()`, `put_geyser()`);
-Тайник's holes, slits and vent are geysers too (GDD §3.9); a hole or a slit throws a plug
-stone rolled into it as well (`catches()`, `take_stone()`, `throw_stone()`, called by
-`NelvarPlugStone`). Round the vent stand the three earth spouts (`earth_spout.gd`,
+Тайник's vent is a geyser too (GDD §3.9); a link's geyser throws a plug stone rolled into it
+as well (`catches()`, `take_stone()`, `throw_stone()`, called by `NelvarPlugStone`, which is
+given the map's `geysers`). The plug stone shows through a crown as an outline the same way
+(`outline_rect()`, `draw_outline()`: the stone in plain white, not its shadow). Round the vent stand the three earth spouts (`earth_spout.gd`,
 `NelvarEarthSpout`, built by `NelvarSkyPipe`): a mound of earth split by a crack, baked once
 and drawn under the actors, a tall narrow blade of water out of the crack among them. They
 throw nothing; a stone rolled into one seats in it (`NelvarSkyPipe.free_socket_near()`,
 `plug()`) and `stop()` sinks the blade; the seated stone is drawn `SEAT_SINK` art px down, on
 the spout's grid, its bottom on the crack's water and its foot hidden: wedged in front of the
 mound. The generator (`NelvarIslandsCacheStage._sockets()`)
-turns a ring of three round the vent until all fit. F3 draws a line from each geyser to its landing.
+turns a ring of three round the vent until all fit. The plug stones' pits are on islands of the
+map `MIN_THROWS`–`MAX_THROWS` link throws from the hub (`_stones()`, the fewest first;
+`NelvarWorldData.throws_from()` counts them); each stone's way (`Cache.routes`, the fewest
+throws) is checked roll by roll (`_roll_ok()`: firm ground, no other geyser beside it) and
+kept clear of trees and rocks (`_lanes()`). F3 draws a line from each geyser to its landing.
 
 The upper island hangs over the hub (`NelvarIslandsCacheStage._sky()`: height is drawn up the
 screen, so it lies north of the vent, the lowest of `SKY_HEIGHT` in `SKY_STEP`s and up to

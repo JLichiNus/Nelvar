@@ -2,10 +2,9 @@ class_name NelvarSkyPipe
 extends Node2D
 ## The hub of the islands' Тайник (NelvarWorldData.Cache, GDD §3.9): «Остров-свирель». In its
 ## middle the vent, a big geyser (NelvarGeyser) asleep: a wide basin in a ring of boulders,
-## dry, breathing a little vapour; on its edge three holes, geysers each throwing the
-## Wanderer who steps in (on foot), or a stone rolled in, onto its stone island. Round the vent
-## three earth spouts (NelvarEarthSpout), each whistling in a tone of its own (the hub sings a
-## chord, heard from the islands round). While any spout runs the pressure goes out of it
+## dry, breathing a little vapour. Round the vent three earth spouts (NelvarEarthSpout), each whistling in a tone of its own (the hub sings a
+## chord, heard from the islands round). The plug stones come from islands of the map, thrown
+## over by the links' geysers. While any spout runs the pressure goes out of it
 ## and the vent is dry; each plug stone (NelvarPlugStone) seated in one stops its water and
 ## its tone, the vent sighs and its basin fills a little. All three stopped:
 ## the vent hums and shakes for HUM_TIME, then its column of water stands to the end of the
@@ -35,40 +34,26 @@ const WHISTLE_REACH := 1700.0
 const FILL_DRY := 0.0
 const FILL_STEP := 0.3
 
-## The holes (global) and where each throws (on its stone island); the earth spouts (global)
-## and which are stopped.
-var holes := PackedVector2Array()
-var landings := PackedVector2Array()
+## The earth spouts (global) and which are stopped.
 var sockets := PackedVector2Array()
 var plugged: Array[bool] = []
-## The plug stones (NelvarPlugStone), hole i's stone island's first.
+## The plug stones (NelvarPlugStone).
 var stones: Array = []
 var state := State.SILENT
 ## A preview's (NelvarVisit.preview): silent and idle until release().
 var held := false
 ## Where the geysers stand (the map's actors).
 var stage: Node2D
-## The vent's geyser, the holes' and the earth spouts.
+## The vent's geyser and the earth spouts.
 var vent: NelvarGeyser
-var geysers: Array[NelvarGeyser] = []
 var spouts: Array[NelvarEarthSpout] = []
-## Throws of the Wanderer so far (tests).
-var thrown: int:
-	get:
-		var count := 0
-		for geyser in geysers:
-			count += geyser.thrown_player
-		return count
 
 var _whistles: Array[AudioStreamPlayer2D] = []
 var _timer := 0.0
 var _seed := 0
 
 
-func setup(hole_points: PackedVector2Array, hole_landings: PackedVector2Array,
-		socket_points: PackedVector2Array, appearance_seed: int) -> void:
-	holes = hole_points
-	landings = hole_landings
+func setup(socket_points: PackedVector2Array, appearance_seed: int) -> void:
 	sockets = socket_points
 	plugged.clear()
 	for i in sockets.size():
@@ -82,10 +67,6 @@ func _ready() -> void:
 	vent.name = "Vent"
 	vent.flowing = false
 	vent.fill = FILL_DRY
-	for i in holes.size():
-		var geyser := _geyser(on, holes[i], landings[i], _seed + 31 * (i + 1), false)
-		geyser.name = "Hole%d" % i
-		geysers.append(geyser)
 	for i in sockets.size():
 		var spout := NelvarEarthSpout.new()
 		spout.name = "Spout%d" % i
@@ -126,8 +107,6 @@ func release() -> void:
 		return
 	held = false
 	vent.release()
-	for geyser in geysers:
-		geyser.release()
 	if is_inside_tree():
 		_sound_on()
 
@@ -205,22 +184,16 @@ func state_text() -> String:
 	return "жерло молчит, заткнуто %d из %d земляных гейзеров" % [plugs(), sockets.size()]
 
 
-## The console's /cache: each hole, each earth spout, each stone and each slit.
+## The console's /cache: each earth spout and each stone.
 func details() -> Array[String]:
 	var lines: Array[String] = []
-	for i in holes.size():
-		lines.append("Отверстие %d: %s — бросает на %s." % [i + 1, NelvarCommandTree.point(holes[i]),
-			NelvarCommandTree.point(landings[i])])
 	for i in sockets.size():
 		lines.append("Земляной гейзер %d: %s — %s." % [i + 1, NelvarCommandTree.point(socket_at(i)),
 			"заткнут" if plugged[i] else "бьёт"])
-	var names := ["лежит", "катится", "в щели", "летит", "в земляном гейзере", "падает", "в облаках"]
+	var names := ["лежит", "катится", "в гейзере", "летит", "в земляном гейзере", "падает", "в облаках"]
 	for stone: NelvarPlugStone in stones:
 		lines.append("Камень %d: %s — %s (ямка %s)." % [stone.index + 1, NelvarCommandTree.point(stone.global_position),
 			names[stone.state], NelvarCommandTree.point(stone.home)])
-	for slit in get_tree().get_nodes_in_group(&"cache_slits"):
-		lines.append("Щель %s: бросает на %s (остров %d)." % [NelvarCommandTree.point(slit.global_position),
-			NelvarCommandTree.point(slit.landing), slit.target])
 	return lines
 
 

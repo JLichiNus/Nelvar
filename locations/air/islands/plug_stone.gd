@@ -6,9 +6,10 @@ extends Area2D
 ## attack of theirs (a blow, a shot, a wave) knocks it away from them, about ROLL_REACH;
 ## enemies do not move it. It rolls on islands only: off one (over the sky) it falls through
 ## the clouds and lies in its pit again BACK_TIME later. Trunks and rocks stop it. Rolled into
-## a geyser (a slit of a stone island, a hole of the hub) it stops there and is thrown on, as
-## the Wanderer is; rolled into a running earth spout by the hub's vent (NelvarEarthSpout,
-## NelvarSkyPipe) it wedges in its crack for good.
+## a geyser of a link it stops there and is thrown across, as the Wanderer is; rolled into a
+## running earth spout by the hub's vent (NelvarEarthSpout, NelvarSkyPipe) it wedges in its
+## crack for good. Behind a tree's crown it shows through as an outline (NelvarOcclusionOutline),
+## as the geysers and the enemies do.
 ##
 ## This node is what the attacks hit: an area on the Enemies layer (the player's shots and
 ## waves are areas: they do not notice static bodies). It has no body: nothing bumps into it.
@@ -18,8 +19,12 @@ signal seated(socket: int)
 enum State { REST, ROLL, CAUGHT, FLY, SEATED, FALL, GONE }
 
 const STEP := NelvarPixelArt.PIXEL
-const RADIUS := 18.0
-const HIT_RECT := Rect2(-20.0, -40.0, 40.0, 44.0)
+const RADIUS := 27.0
+const HIT_RECT := Rect2(-30.0, -58.0, 60.0, 62.0)
+## The stone's rows (art px), top down to the ground: half its width in each.
+const HALVES: Array[int] = [2, 4, 5, 5, 6, 6, 6, 6, 6, 5, 5, 4, 2]
+## Rows between one groove and the next of the same, round the stone.
+const GROOVE_EVERY := 9
 ## The first speed of a knock and the speed it loses a second: about ROLL_REACH in all.
 const SPEED := 300.0
 const DRAG := 360.0
@@ -30,7 +35,7 @@ const HIT_GAP := 0.2
 ## A geyser or an earth spout this near its middle takes it.
 const CATCH := 26.0
 ## Seated, it sits this many art px down in the earth spout's crack, its foot hidden in it.
-const SEAT_SINK := 3
+const SEAT_SINK := 4
 const FALL_TIME := 0.7
 const BACK_TIME := 3.0
 const STONE := NelvarPropPainter.STONE
@@ -45,13 +50,13 @@ const CHIP := Color("b0b6c6")
 const ROLL_SOUND := preload("res://assets/audio/sfx/boulder_roll.tres")
 const LAND_SOUND := preload("res://assets/audio/sfx/boulder_land.tres")
 
-## Which hole's stone island it lies on (NelvarWorldData.Cache.stones), and its pit.
+## Which of Тайник's stones it is (NelvarWorldData.Cache.stones), and its pit.
 var index := 0
 var home := Vector2.ZERO
 var world: NelvarWorldData
 var forest: NelvarForestData
 var props: NelvarPropData
-## The hub (NelvarSkyPipe) and the geysers that throw it (NelvarGeyser: the slits, the holes).
+## The hub (NelvarSkyPipe) and the geysers that throw it (NelvarGeyser: the links').
 var pipe: Node
 var geysers: Array = []
 var state := State.REST
@@ -85,7 +90,7 @@ func setup(at: Vector2, seed_value: int) -> void:
 	rng.seed = seed_value
 	_grooves.clear()
 	for i in 3:
-		_grooves.append(rng.randi_range(0, 5))
+		_grooves.append(rng.randi_range(0, GROOVE_EVERY - 1))
 
 
 func _ready() -> void:
@@ -103,6 +108,12 @@ func _ready() -> void:
 	body.shape = rect
 	body.position = HIT_RECT.get_center()
 	add_child(body)
+	var outline := NelvarOcclusionOutline.new()
+	outline.name = "Outline"
+	outline.sources.append(self)
+	outline.outline_color = NelvarGeyser.SEEN_OUTLINE
+	outline.fill_color = NelvarGeyser.SEEN_FILL
+	add_child(outline)
 
 
 func release() -> void:
@@ -309,47 +320,69 @@ func _back_home() -> void:
 
 func _chips(count: int) -> void:
 	if is_inside_tree():
-		NelvarPixelBurst.spawn(get_parent(), global_position + Vector2.UP * 10.0, CHIP, count,
+		NelvarPixelBurst.spawn(get_parent(), global_position + Vector2.UP * 16.0, CHIP, count,
 			Vector2(30.0, 80.0), 0.4, 80.0)
 
 
-func _px(x: int, y: int, color: Color) -> void:
+func _px(on: CanvasItem, x: int, y: int, color: Color) -> void:
 	# Seated, on the earth spout's own grid (its crack's middle column is x 0).
 	var half := 0.0 if _sunk > 0 else STEP * 0.5
-	draw_rect(Rect2(Vector2(x, y) * STEP - Vector2(half, 0.0), Vector2(STEP, STEP)), color)
+	on.draw_rect(Rect2(Vector2(x, y) * STEP - Vector2(half, 0.0), Vector2(STEP, STEP)), color)
 
 
-## A round stone nine art pixels across, lit from the upper right, its wind grooves turning
+## A round stone thirteen art pixels across, lit from the upper right, its wind grooves turning
 ## as it rolls; its shadow on the ground under it (smaller the higher it flies); seated, it is
 ## wedged in the earth spout's crack, in front of the mound: its foot down in the crack, its
 ## bottom on the water there.
 func _draw() -> void:
-	var up := roundi(_lift / STEP)
 	if state != State.FALL and state != State.GONE and _sunk == 0:
-		var shrink := clampi(roundi(_lift / 60.0), 0, 2)
-		for x in range(-4 + shrink, 5 - shrink):
-			_px(x, 0, SHADOW)
-			if absi(x) < 3 - shrink:
-				_px(x, -1, SHADOW)
+		var shrink := clampi(roundi(_lift / 50.0), 0, 3)
+		for x in range(-6 + shrink, 7 - shrink):
+			_px(self, x, 0, SHADOW)
+			if absi(x) < 5 - shrink:
+				_px(self, x, -1, SHADOW)
+	_draw_stone(self, false)
+
+
+## Its outline's source (NelvarOcclusionOutline): where it is drawn, and its silhouette (the
+## stone, not its shadow).
+func outline_rect() -> Rect2:
+	var up := roundi(_lift / STEP)
+	return Rect2(Vector2(-7.0, -HALVES.size() - 1.0 - up) * STEP, Vector2(15.0, HALVES.size() + 2.0) * STEP)
+
+
+func draw_outline(on: CanvasItem) -> void:
+	_draw_stone(on, true)
+
+
+## The stone on `on`, `plain`: all white (the outline's silhouette).
+func _draw_stone(on: CanvasItem, plain: bool) -> void:
+	var up := roundi(_lift / STEP)
 	var turn := int(_spin / (STEP * 1.6))
-	for y in range(-9, 0):
+	var top := -HALVES.size()
+	var middle := (top - 1) * 0.5
+	var size := HALVES.size() * 0.5
+	for y in range(top, 0):
 		if y + _sunk > 0:
 			continue
-		var half := 4 if y in [-7, -6, -5, -4, -3] else (3 if y in [-8, -2] else 2)
+		var half := HALVES[y - top]
 		for x in range(-half, half + 1):
-			var local := Vector2(x / 4.5, (y + 5.0) / 4.5)
+			if plain:
+				_px(on, x, y + _sunk - up, Color.WHITE)
+				continue
+			var local := Vector2(x / size, (y - middle) / size)
 			var color: Color
-			if absi(x) == half or y == -9:
+			if absi(x) == half or y == top:
 				color = OUTLINE
 			else:
 				var level := 0.55 + 0.3 * local.x - 0.35 * local.y
 				color = NelvarPixelArt.ramp(STONE, level, Vector2i(x, y))
 				# The grooves the wind wore in it, sliding round as it rolls.
 				for groove in _grooves:
-					var row := posmod(y + turn + groove, 6)
-					if absi(x) < half - 1 and (row == 0 or row == 5 and x > -half + 1):
+					var row := posmod(y + turn + groove, GROOVE_EVERY)
+					if absi(x) < half - 1 and (row == 0 or row == GROOVE_EVERY - 1 and x > -half + 1):
 						color = GROOVE if row == 0 else GROOVE_LIP
-			_px(x, y + _sunk - up, color)
+			_px(on, x, y + _sunk - up, color)
 
 
 ## The shallow pit a plug stone lies in at first (NelvarWorldData.Cache.homes): bare earth in
@@ -361,9 +394,9 @@ class Pit:
 		z_index = -1
 
 	func _draw() -> void:
-		for y in range(-3, 4):
-			for x in range(-7, 8):
-				var local := Vector2(x / 7.0, y / 3.2)
+		for y in range(-5, 6):
+			for x in range(-10, 11):
+				var local := Vector2(x / 10.0, y / 4.8)
 				var out := local.length()
 				if out > 1.0:
 					continue

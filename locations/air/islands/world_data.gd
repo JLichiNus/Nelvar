@@ -95,31 +95,22 @@ class Nest:
 
 
 ## Тайник (GDD §3.9, NelvarIslandsCacheStage): «Остров-свирель». A hub island with a dead vent
-## in its middle and three side holes on its edge, each a geyser facing one of three stone
-## islands round it; on each stone island a plug stone in its pit and one or two slits that
-## throw stones (and the Wanderer) to another island. The three plugs in the holes, the vent
-## blows a column up to the upper island, out past the map: the Источник and two Линьки.
+## in its middle and three earth spouts round it; three plug stones lie in pits on islands of
+## the map, each at least MIN_THROWS throws of the links' geysers from the hub. The three
+## stones in the spouts, the vent blows a column up to the upper island, out past the map: the
+## Источник and two Линьки.
 class Cache:
-	## A slit in the rock of a stone island: it throws what stands in it to `landing`, on
-	## island `target` (the hub, another stone island, or one out of the cluster: a dead end).
-	class Slit:
-		var island: int
-		var spot: Vector2
-		var target: int
-		var landing: Vector2
-
 	var hub: int
-	## The stone islands, hole i facing stones[i]; its plug stone lies in homes[i] at first.
+	## The islands the plug stones lie on (stone i in homes[i], on stones[i]).
 	var stones: Array[int] = []
+	var homes := PackedVector2Array()
+	## Each stone's way to the hub over the links (the fewest throws): its island first, the
+	## hub last.
+	var routes: Array[PackedInt32Array] = []
 	var sky: int
 	var vent: Vector2
-	## The holes on the hub's edge (geysers), and where hole i throws, on stones[i].
-	var holes := PackedVector2Array()
-	var hole_landings := PackedVector2Array()
 	## The earth spouts round the vent (NelvarEarthSpout): a plug stone in each wakes it.
 	var sockets := PackedVector2Array()
-	var homes := PackedVector2Array()
-	var slits: Array[Slit] = []
 	## The upper island (high over the hub: drawn north of the vent): where the column sets one
 	## down (straight over the vent), the Источник, its two Линьки, and where the vent sets one
 	## down on the hub coming back.
@@ -137,9 +128,9 @@ class Cache:
 	var lane_to := PackedVector2Array()
 	var lane_width := PackedFloat32Array()
 
-	## True for the islands of the cluster and the upper one.
+	## True for the hub and the upper island.
 	func owns(island_id: int) -> bool:
-		return island_id == hub or island_id == sky or stones.has(island_id)
+		return island_id == hub or island_id == sky
 
 	func keep(from: Vector2, to: Vector2, width: float) -> void:
 		lane_from.append(from)
@@ -153,30 +144,6 @@ class Cache:
 			if point.distance_to(closest) < lane_width[i] + radius:
 				return true
 		return false
-
-	## The slits on island `island_id`.
-	func slits_on(island_id: int) -> Array[Slit]:
-		var result: Array[Slit] = []
-		for slit in slits:
-			if slit.island == island_id:
-				result.append(slit)
-		return result
-
-	## Throws the stone from stones[i]'s pit needs to reach the hub by the slits (the fewest),
-	## or -1 when it cannot.
-	func throws_to_hub(i: int) -> int:
-		var seen := {stones[i]: 0}
-		var queue: Array[int] = [stones[i]]
-		while not queue.is_empty():
-			var island: int = queue.pop_front()
-			for slit in slits_on(island):
-				if seen.has(slit.target):
-					continue
-				seen[slit.target] = seen[island] + 1
-				if slit.target == hub:
-					return seen[slit.target]
-				queue.append(slit.target)
-		return -1
 
 
 class Chunk:
@@ -201,8 +168,8 @@ class Chunk:
 
 var world_seed: int
 var islands: Array[Island] = []
-## The geyser pairs between the islands: every island but Тайник's stone and upper ones is
-## reached from the start by them.
+## The geyser pairs between the islands: every island but Тайник's upper one is reached from
+## the start by them.
 var links: Array[Link] = []
 var borders: Array[Border] = []
 var root: Chunk
@@ -231,10 +198,24 @@ func near_geyser(point: Vector2, radius: float, gap: float) -> bool:
 	return false
 
 
-## True for an island of Тайник's cluster or its upper island: Линька, the marks and the
-## nests keep off them.
+## True for Тайник's hub or its upper island: Линька, the marks and the nests keep off them.
 func in_cache(island_id: int) -> bool:
 	return cache != null and cache.owns(island_id)
+
+
+## The fewest throws of the links' geysers from each island reached from `from` (its id: the
+## count; `from` itself 0).
+func throws_from(from: int) -> Dictionary:
+	var seen := {from: 0}
+	var queue: Array[int] = [from]
+	while not queue.is_empty():
+		var island: int = queue.pop_front()
+		for link in links:
+			var next := link.other(island) if link.joins(island) else -1
+			if next >= 0 and not seen.has(next):
+				seen[next] = seen[island] + 1
+				queue.append(next)
+	return seen
 
 
 ## The island the point is on (its id), or -1 over the sky.

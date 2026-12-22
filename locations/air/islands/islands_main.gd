@@ -27,8 +27,7 @@ const MOSQUITO_SCENE := preload("res://enemies/mosquito/mosquito.tscn")
 const RUNNER_SCENE := preload("res://enemies/runner/runner.tscn")
 const MOSQUITO_HURT := preload("res://assets/audio/sfx/mosquito_hurt.tres")
 const RUNNER_HURT := preload("res://assets/audio/sfx/runner_hurt.tres")
-## Тайник (GDD §3.9): its hint; the haze over the cluster's islands (they lie lower, in the
-## clouds).
+## Тайник (GDD §3.9): its hint; the haze over the hub (it lies lower, in the clouds).
 const HINT_CACHE := "Где-то над облаками свистит ветер"
 const CACHE_CHIME := preload("res://assets/audio/sfx/cache_chime_air.wav")
 const HAZE := Color(0.86, 0.9, 1.0, 0.26)
@@ -82,13 +81,12 @@ var marks: Array[NelvarVersionMark] = []
 var nests: Array[NelvarNest] = []
 ## The geysers of the links between the islands, two a link (start's, finish's).
 var geysers: Array[NelvarGeyser] = []
-## Тайник (GDD §3.9): its hint, the hub (vent and holes: the console's gate), the plug stones,
-## the slits (geysers of the stone islands); on the upper island the Источник, the two
-## Линьки. Null and empty on a map without one.
+## Тайник (GDD §3.9): its hint, the hub (vent and earth spouts: the console's gate), the plug
+## stones (thrown by the links' geysers); on the upper island the Источник, the two Линьки.
+## Null and empty on a map without one.
 var cache: NelvarCache
 var pipe: NelvarSkyPipe
 var plug_stones: Array[NelvarPlugStone] = []
-var slits: Array[NelvarGeyser] = []
 var spring: NelvarSpring
 var cache_sheds: Array[NelvarShed] = []
 ## True while the column carries the Wanderer up, or the vent catches them coming down.
@@ -223,7 +221,7 @@ func _geysers() -> void:
 
 
 ## A geyser among the actors at `at` (global, on the pixel grid) throwing to `landing` (on
-## island `target`); also Тайник's slits. Held while the map is a preview.
+## island `target`). Held while the map is a preview.
 func put_geyser(at: Vector2, landing: Vector2, target: int, appearance_seed: int) -> NelvarGeyser:
 	var geyser := NelvarGeyser.new()
 	geyser.position = actors.to_local(at)
@@ -359,8 +357,8 @@ func put_nest(kind: NelvarEnemyKind, at: Vector2, appearance_seed: int) -> Nelva
 	return nest
 
 
-## Тайник: the hub's vent, holes and earth spouts (the console's gate), a plug stone in each
-## stone island's pit, the slits (geysers); on the upper island the rain bowl (the Источник), the
+## Тайник: the hub's vent and earth spouts (the console's gate), a plug stone in each pit (on
+## islands of the map: the links' geysers throw them on); on the upper island the rain bowl (the Источник), the
 ## cloud rays' skins of its two Линьки with their circles; the shadow of the
 ## upper island on the clouds by the hub; the hint that the map has it. The column of the vent
 ## throws the Wanderer up to the upper island (_lift()); off its shore the vent catches them
@@ -372,17 +370,11 @@ func _cache() -> void:
 	pipe = NelvarSkyPipe.new()
 	pipe.name = "Pipe"
 	pipe.position = spec.vent
-	pipe.setup(spec.holes, spec.hole_landings, spec.sockets, spec.appearance_seed)
+	pipe.setup(spec.sockets, spec.appearance_seed)
 	pipe.held = visit.preview
 	pipe.stage = actors
 	pipe.lifted.connect(_on_lifted)
 	add_child(pipe)
-	for slit_spec in spec.slits:
-		var at := (slit_spec.spot / NelvarGeyser.STEP).round() * NelvarGeyser.STEP
-		var slit := put_geyser(at, slit_spec.landing, slit_spec.target, spec.appearance_seed + slits.size())
-		slit.name = "Slit%d" % slits.size()
-		slit.add_to_group(&"cache_slits")
-		slits.append(slit)
 	for i in spec.stones.size():
 		var pit := NelvarPlugStone.Pit.new()
 		pit.name = "Pit%d" % i
@@ -396,8 +388,7 @@ func _cache() -> void:
 		stone.forest = forest_data
 		stone.props = prop_data
 		stone.pipe = pipe
-		stone.geysers.append_array(slits)
-		stone.geysers.append_array(pipe.geysers)
+		stone.geysers.append_array(geysers)
 		stone.held = visit.preview
 		stone.position = actors.to_local(spec.homes[i])
 		actors.add_child(stone)
@@ -618,7 +609,7 @@ func put_spring(near: Vector2) -> NelvarSpring:
 	return made
 
 
-## The cluster's islands lie lower, in the haze of the clouds: their art paled.
+## Тайник's hub lies lower, in the haze of the clouds: its art paled.
 static func _haze(art: NelvarIslandArt) -> void:
 	for image: Image in [art.surface_image, art.underside_image]:
 		if image == null:
@@ -671,8 +662,6 @@ func _let_loose() -> void:
 			made.release()
 		for stone in plug_stones:
 			stone.release()
-		for slit in slits:
-			slit.release()
 	_watch_cap()
 
 
