@@ -32,6 +32,7 @@ const TESTS := [
 	["cache", ["--seeds=4"], 180],
 	["cache_volcano", ["--seeds=4"], 180],
 	["cache_islands", ["--seeds=4"], 180],
+	["cache_thicket", ["--seeds=4"], 180],
 	["locations", [], 120],
 	["console", [], 120],
 	["flow", [], 120],

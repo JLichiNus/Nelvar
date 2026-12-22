@@ -18,6 +18,13 @@ extends NelvarLocation
 ## floor's maps, the puffballs' looks and the art near the start are painted; the trunks and the
 ## things stand and collide from the start, the rest of the art comes in nearest first while
 ## the game runs. The walls are NelvarThicketWalls.
+##
+## Now and then Тайник (GDD §3.9, «Цепочка дождевиков»): the chain of old puffballs before a
+## giant (NelvarOldPuffballs), the sleeping bud at its foot (NelvarSleepingBud) that grows into
+## a fly agaric; its cap throws the Wanderer up into the hollow (_enter_hollow()), into the
+## room inside the trunk (NelvarHollowRoom, far below the floor): the Источник (NelvarDewDrop)
+## and two Линьки. The hole in its far wall lets them out onto the cap and off it
+## (_leave_hollow()).
 
 const STEP := NelvarEarthData.PIXEL
 ## The water: the player holds for a moment, then goes in.
@@ -48,6 +55,19 @@ const PERCH_OUT := 16.0
 const DEW_SPLASH := Color(0.74, 0.9, 0.96)
 ## The console's Линька (put_shed()) clings to a giant's bark at most this far away.
 const SHED_REACH := 400.0
+## Тайник: the hint; standing on the agaric's cap this long throws the Wanderer up into the
+## hollow; how long the throw, the fade into the room or out of it, the fall back on the cap
+## and the hop off it take, and how high the hop goes.
+const HINT_CACHE := "Где-то в стволе капает вода"
+const CACHE_CHIME := preload("res://assets/audio/sfx/cache_chime_earth.wav")
+const CAP_HOLD := 0.5
+const HOLLOW_RISE := 0.6
+const HOLLOW_FADE := 0.3
+const HOLLOW_FALL := 0.45
+const HOLLOW_HOP := 0.5
+const HOP_HEIGHT := 70.0
+const VEIL_DARK := Color(0.0, 0.0, 0.0, 0.0)
+const VEIL_LIGHT := Color(0.96, 0.98, 0.88, 0.0)
 
 @export var config: NelvarThicketConfig = preload("res://locations/earth/thicket/thicket_config.tres")
 
@@ -83,6 +103,17 @@ var shed_look: NelvarCicadaShell
 var marks: Array[NelvarVersionMark] = []
 ## Гнёзда (GDD §3.8): the ants' hill and the Whistlers' bubbles, among the actors.
 var nests: Array[NelvarNest] = []
+## Тайник (null on a map without one): its hint, the Источник and the two Линьки in the room,
+## the old puffballs, the bud (its gate), the room.
+var cache: NelvarCache
+var spring: NelvarSpring
+var cache_sheds: Array[NelvarShed] = []
+var old_puffballs: NelvarOldPuffballs
+var bud: NelvarSleepingBud
+var room: NelvarHollowRoom
+## In the room; being carried into it or out of it.
+var inside := false
+var carried := false
 ## The clouds of spores the puffballs and the Mushrooms let out (beside `spores`).
 var spore_clouds: NelvarSporeClouds
 ## Falls into the water.
@@ -94,6 +125,10 @@ var plunges := 0
 var _rage_column_ready := true
 var _riding: NelvarThicketData.Raft
 var _hinted := {}
+## How long the Wanderer has stood on the agaric's cap.
+var _on_cap := 0.0
+## The screen going dark (into the hollow) or light (out of it).
+var _veil: ColorRect
 
 @onready var ground: NelvarCloudSea = $Ground
 @onready var world_layer: Node2D = $World
@@ -144,6 +179,7 @@ func _build() -> void:
 	_shed()
 	_marks()
 	_nests()
+	_cache()
 	_watch_cap()
 	puffballs.burst.connect(_update_status.unbind(1))
 	enemy_spawner.start(data)
@@ -155,7 +191,8 @@ func _build() -> void:
 		data.rafts.size(), "yes" if data.fallen != null else "no", data.puffballs.size(), data.mushrooms.size(), spiders.size() + _held_spiders.size(),
 		web_nodes.size(), (str(data.beetle_lair.spots[0].round()) if data.beetle_lair != null else "none")
 			+ " | shed: " + (str(data.shed.spot.round()) if data.shed != null else "none")
-			+ " | marks: %d | nests: %d" % [data.marks.size(), data.nests.size()], data.things.size(),
+			+ " | marks: %d | nests: %d | cache: %s" % [data.marks.size(), data.nests.size(),
+				str(data.cache.bud.round()) if data.cache != null else "none"], data.things.size(),
 		Time.get_ticks_msec() - started])
 
 
@@ -342,6 +379,193 @@ func put_nest(kind: NelvarEnemyKind, at: Vector2, appearance_seed: int, look_off
 	return nest
 
 
+## Тайник: the old puffballs among the actors (an acorn shakes them too), the bud at the giant's
+## foot (its hollow glints cold), the room far below with the drop of dew and the two cicadas'
+## skins on its far wall, the hint that the map has it, the veil for going in and out.
+func _cache() -> void:
+	var spec := data.cache
+	if spec == null:
+		return
+	old_puffballs = NelvarOldPuffballs.new()
+	old_puffballs.name = "OldPuffballs"
+	add_child(old_puffballs)
+	old_puffballs.setup(data, player, actors, spore_clouds, config.chain_reach + 5.0)
+	old_puffballs.held = visit.preview
+	puffballs.shaken.connect(old_puffballs.shake)
+	bud = NelvarSleepingBud.new()
+	bud.name = "Bud"
+	bud.setup(spec, old_puffballs)
+	bud.position = actors.to_local(spec.bud)
+	bud.held = visit.preview
+	actors.add_child(bud)
+	old_puffballs.reached_bud.connect(bud.wake)
+	for node in trunk_nodes:
+		if node.giant.id == spec.giant:
+			node.cold = true
+	room = NelvarHollowRoom.new()
+	room.setup(spec)
+	room.visible = false
+	add_child(room)
+	var drop := NelvarDewDrop.new()
+	drop.name = "Drop"
+	drop.position = Vector2(0.0, 20.0)
+	spring = NelvarSpring.new()
+	spring.name = "Spring"
+	spring.radius = NelvarThicketData.Cache.SPRING_RADIUS
+	spring.squash = NelvarThicketData.Cache.SPRING_SQUASH
+	spring.position = spec.spring
+	spring.look = drop
+	spring.held = visit.preview
+	spring.add_child(drop)
+	add_child(spring)
+	for i in spec.sheds.size():
+		var shed_spec := spec.sheds[i]
+		var look := NelvarCicadaShell.new()
+		look.name = "CacheSkin%d" % i
+		look.setup(shed_spec.appearance_seed)
+		look.position = actors.to_local(shed_spec.bark)
+		actors.add_child(look)
+		var made := NelvarShed.new()
+		made.name = "CacheShed%d" % i
+		made.radius = shed_spec.radius
+		made.position = shed_spec.spot
+		made.look = look
+		made.map = self
+		made.held = visit.preview
+		add_child(made)
+		cache_sheds.append(made)
+	cache = NelvarCache.new()
+	cache.name = "Cache"
+	cache.map = self
+	cache.text = HINT_CACHE
+	cache.chime = CACHE_CHIME
+	cache.contains = func(point: Vector2) -> bool: return spec.in_room(point)
+	cache.where = spec.hollow
+	cache.entrance = spec.bud
+	cache.gate = bud
+	cache.spring = spring
+	cache.held = visit.preview
+	add_child(cache)
+	cache.taken()
+	var layer := CanvasLayer.new()
+	layer.name = "Veil"
+	layer.layer = 4
+	add_child(layer)
+	_veil = ColorRect.new()
+	_veil.color = VEIL_DARK
+	_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(_veil)
+
+
+## Тайник each physics frame: the old puffballs; on the agaric's cap CAP_HOLD seconds the
+## Wanderer is thrown into the hollow; in the room, at the hole in its far wall, they leave.
+func _tend_cache(delta: float) -> void:
+	old_puffballs.step(delta)
+	if carried or visit.preview:
+		return
+	var point := player.global_position
+	if inside:
+		if point.distance_to(data.cache.exit()) < NelvarThicketData.Cache.EXIT_REACH and player.is_grabbable():
+			_leave_hollow()
+		return
+	if bud.on_cap(point) and player.is_grabbable():
+		_on_cap += delta
+		if _on_cap >= CAP_HOLD:
+			_on_cap = 0.0
+			_enter_hollow()
+	else:
+		_on_cap = 0.0
+
+
+## The cap squats and throws the Wanderer (held by it: NelvarPlayer.grab()) up the trunk to the
+## hollow, the screen goes dark, and they are in the room.
+func _enter_hollow() -> void:
+	if not player.grab(bud):
+		return
+	carried = true
+	var spec := data.cache
+	var from := player.global_position
+	var cap := spec.bud + Vector2(0.0, 2.0)
+	# In front of the trunk's foot (sorted over it, not behind it).
+	var foot := spec.bark + Vector2(0.0, 8.0)
+	var rise := foot.y - spec.hollow.y
+	bud.squat()
+	var flight := _flight()
+	flight.tween_method(func(t: float) -> void: player.carry_to(from.lerp(cap, t), 0.0), 0.0, 1.0, 0.12)
+	flight.tween_method(func(t: float) -> void:
+		player.carry_to(cap.lerp(foot, t), rise * (1.0 - pow(1.0 - t, 2.0))), 0.0, 1.0, HOLLOW_RISE)
+	flight.tween_callback(func() -> void: _veil.color = VEIL_DARK)
+	flight.tween_property(_veil, "color:a", 1.0, HOLLOW_FADE)
+	flight.tween_callback(func() -> void:
+		_go_inside(true)
+		_set_down(spec.arrival()))
+	flight.tween_property(_veil, "color:a", 0.0, 0.4)
+
+
+## Into the hole in the far wall: the screen goes light, the Wanderer falls from the hollow
+## onto the cap and hops off it onto the ground before the trunk, unhurt.
+func _leave_hollow() -> void:
+	if not player.grab(room):
+		return
+	carried = true
+	var spec := data.cache
+	var cap := spec.bud + Vector2(0.0, 2.0)
+	var foot := spec.bark + Vector2(0.0, 8.0)
+	var rise := foot.y - spec.hollow.y
+	_veil.color = VEIL_LIGHT
+	var flight := _flight()
+	flight.tween_property(_veil, "color:a", 1.0, HOLLOW_FADE)
+	flight.tween_callback(func() -> void:
+		_go_inside(false)
+		player.carry_to(foot, rise))
+	flight.tween_property(_veil, "color:a", 0.0, 0.25)
+	flight.tween_method(func(t: float) -> void: player.carry_to(foot.lerp(cap, t), rise * (1.0 - t * t)),
+		0.0, 1.0, HOLLOW_FALL)
+	flight.tween_callback(bud.squat)
+	flight.tween_method(func(t: float) -> void:
+		player.carry_to(cap.lerp(spec.landing, t), HOP_HEIGHT * sin(PI * t)), 0.0, 1.0, HOLLOW_HOP)
+	flight.tween_callback(_set_down.bind(spec.landing))
+
+
+## In the room (`on`) or back on the floor: the room shown, the crowns' shade and light, the
+## leaves and the pollen hidden there, and no enemy comes while the Wanderer is in.
+func _go_inside(on: bool) -> void:
+	inside = on
+	_on_cap = 0.0
+	room.visible = on
+	shade.visible = not on
+	shine.visible = not on
+	leaves.visible = not on
+	pollen_layer.visible = not on
+	if enemy_spawner != null:
+		enemy_spawner.set_process(not on)
+
+
+## Set down at `to` softly, no harm; it is where a fall brings them back now.
+func _set_down(to: Vector2) -> void:
+	player.carry_to(to, 0.0)
+	player.release(0.01, 0.0)
+	guard.safe_position = to
+	carried = false
+
+
+## The map's own tween, on the physics frames (the player is moved there): if the map is left
+## meanwhile, it goes with it.
+func _flight() -> Tween:
+	return create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+
+
+## A Источник from the console (/cache here): a drop of dew just below `near`.
+func put_spring(near: Vector2) -> NelvarSpring:
+	var drop := NelvarDewDrop.new()
+	drop.name = "ConsoleDrop"
+	drop.position = Vector2(0.0, 20.0)
+	var made := NelvarSpring.put(self, drop, near + Vector2.DOWN * 96.0, NelvarThicketData.Cache.SPRING_RADIUS)
+	made.squash = NelvarThicketData.Cache.SPRING_SQUASH
+	return made
+
+
 func _spawner_kind(scene: PackedScene) -> NelvarEnemyKind:
 	if enemy_spawner != null:
 		for kind in enemy_spawner.enemy_kinds:
@@ -395,6 +619,13 @@ func _let_loose() -> void:
 		mark.release()
 	for nest in nests:
 		nest.release_preview()
+	if cache != null:
+		cache.release()
+		spring.release()
+		for made in cache_sheds:
+			made.release()
+		old_puffballs.release()
+		bud.release()
 	_watch_cap()
 
 
@@ -461,6 +692,23 @@ func _draw_outlines(on: NelvarDebugOutlines) -> void:
 	for mark in marks:
 		on.draw_arc(mark.global_position, mark.radius, 0.0, TAU, 32, mark.color(), 2.0)
 		on.draw_arc(mark.global_position, mark.zone, 0.0, TAU, 96, Color(mark.color(), 0.5), 1.0)
+	if data.cache != null:
+		var spec := data.cache
+		var reach := old_puffballs.reach
+		on.draw_arc(spec.bud, reach, 0.0, TAU, 64, Color(1.0, 0.4, 0.3, 0.6), 1.0)
+		on.draw_line(spec.bark, spec.hollow, Color.LIGHT_CYAN, 1.0)
+		on.draw_arc(spec.landing, 16.0, 0.0, TAU, 16, Color.LIGHT_CYAN, 2.0)
+		var previous := spec.bud
+		for puff in spec.puffs:
+			if not puff.spur:
+				on.draw_line(previous, puff.place, Color(1.0, 1.0, 1.0, 0.5), 1.0)
+				previous = puff.place
+			on.draw_arc(puff.place, puff.radius, 0.0, TAU, 24, Color.ORANGE if puff.fuse else Color.WHITE, 1.0)
+			if puff.loose:
+				on.draw_line(puff.start, puff.place, Color(0.6, 0.9, 1.0, 0.6), 1.0)
+		for i in old_puffballs.chain_now():
+			on.draw_arc(old_puffballs.balls[i].global_position, 10.0, 0.0, TAU, 12, Color.YELLOW, 3.0)
+		on.draw_arc(spec.exit(), NelvarThicketData.Cache.EXIT_REACH, 0.0, TAU, 32, Color.LIGHT_CYAN, 2.0)
 	for nest in nests:
 		var tint := Color.SADDLE_BROWN if not nest.broken else Color(0.5, 0.4, 0.3, 0.5)
 		on.draw_arc(nest.global_position, nest.radius, 0.0, TAU, 32, tint, 2.0)
@@ -534,6 +782,10 @@ func _physics_process(delta: float) -> void:
 	puffballs.step(delta)
 	falling.step(clock, delta)
 	_enemies()
+	if data.cache != null:
+		_tend_cache(delta)
+		if carried:
+			return
 	if guard.is_down():
 		return
 	if player.is_airborne():
@@ -603,4 +855,6 @@ func _set_debug(shown: bool) -> bool:
 	art.set_debug(shown)
 	puffballs.set_debug(shown)
 	rafts.set_debug(shown)
+	if old_puffballs != null:
+		old_puffballs.set_debug(shown)
 	return true

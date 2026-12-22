@@ -511,9 +511,9 @@ func finish_trunk(plan: TrunkPlan, bands: Array) -> NelvarSpriteArt:
 	var sheet := plan.sheet(bands)
 	var art := NelvarSpriteArt.new()
 	_trunk_marks(sheet, giant, plan.rng, plan.r, plan.h, plan.center, plan.salt)
+	art.eye = _hollow(sheet, giant, plan.rng, plan.r, plan.h, plan.center)
 	art.image = sheet.image()
 	art.local_rect = Rect2(Vector2(sheet.corner) * STEP - giant.center, Vector2(sheet.size) * STEP)
-	art.eye = _hollow(sheet, giant, plan.rng, plan.r, plan.h, plan.center)
 	return art
 
 
@@ -552,13 +552,20 @@ func _trunk_marks(sheet: Sheet, giant: NelvarThicketData.Giant, rng: RandomNumbe
 
 
 ## Now and then a hollow: dark inside, a ring of swollen bark; its middle (art pixels from
-## the trunk's origin), or INF without one.
+## the trunk's origin), or INF without one. Тайник's giant always has one, where the
+## generator put it (Giant.hollow), a little bigger.
 func _hollow(sheet: Sheet, giant: NelvarThicketData.Giant, rng: RandomNumberGenerator, r: float, h: float,
 		center: Vector2) -> Vector2:
-	if rng.randf() > 0.45 or giant.species == Wood.BIRCH:
-		return Vector2.INF
-	var at := center + Vector2(rng.randf_range(-0.5, 0.5) * r, -rng.randf_range(0.2, 0.45) * h)
-	var axes := Vector2(rng.randf_range(4.0, 7.0), rng.randf_range(6.0, 10.0))
+	var at: Vector2
+	var axes: Vector2
+	if giant.hollow.is_finite():
+		at = center + giant.hollow / STEP
+		axes = Vector2(7.0, 10.0)
+	else:
+		if rng.randf() > 0.45 or giant.species == Wood.BIRCH:
+			return Vector2.INF
+		at = center + Vector2(rng.randf_range(-0.5, 0.5) * r, -rng.randf_range(0.2, 0.45) * h)
+		axes = Vector2(rng.randf_range(4.0, 7.0), rng.randf_range(6.0, 10.0))
 	var colors: Array = BARK[giant.species]
 	for y in range(-int(axes.y) - 2, int(axes.y) + 3):
 		for x in range(-int(axes.x) - 2, int(axes.x) + 3):

@@ -749,6 +749,67 @@ def cache_chime_air(_variant: int) -> np.ndarray:
     return soft_edges(finish(highpass(sound, 90.0), -6.0), 0.05, 0.6)
 
 
+def cache_chime_earth(_variant: int) -> np.ndarray:
+    """The giant forest's hint that it hides a Тайник: water dripping inside a
+    hollow trunk far off — a few drops falling into a pool in the dark, each a
+    round "plonk" with a long wooden boom of the hollow under it. No direction,
+    nothing like an enemy: a sound of the place."""
+    rng = np.random.default_rng(98600)
+    t = seconds(3.2)
+    sound = np.zeros_like(t)
+    for strike, gain, base in ((0.0, 1.0, 760.0), (0.42, 0.7, 980.0), (0.71, 0.5, 690.0), (1.35, 0.6, 860.0)):
+        start = int(strike * RATE)
+        length = int(0.16 * RATE)
+        local = np.arange(length) / RATE
+        phase = 2 * np.pi * np.cumsum(base * (1.0 + 0.9 * np.clip(local / 0.025, 0, 1))) / RATE
+        drop = np.sin(phase) * np.exp(-local / 0.04) * np.clip(local / 0.002, 0, 1)
+        for delay, echo in ((0.0, 1.0), (0.17, 0.32), (0.36, 0.12)):
+            begin = start + int(delay * RATE)
+            end = min(t.size, begin + length)
+            sound[begin:end] += gain * echo * drop[:end - begin]
+        local = np.clip(t - strike, 0.0, None)
+        on = (t >= strike).astype(float)
+        boom = np.sin(2 * np.pi * 120.0 * local) + 0.4 * np.sin(2 * np.pi * 183.0 * local)
+        sound += 0.22 * gain * on * boom * np.exp(-local / 0.35) * np.clip(local / 0.01, 0, 1)
+    air = lowpass(pink_noise(t.size, rng), 400.0)
+    air /= np.max(np.abs(air))
+    sound += 0.05 * air * np.sin(np.pi * np.clip(t / t[-1], 0, 1))
+    return soft_edges(finish(sound, -5.0), 0.002, 0.5)
+
+
+def bud_grow(_variant: int) -> np.ndarray:
+    """The sleeping bud by the giant breathes in a cloud of spores and grows
+    into a fly agaric (1.5 s): a soft wet swelling rising in pitch, the creak
+    of flesh stretching, a round pop as the cap opens. Soft and alive."""
+    rng = np.random.default_rng(98700)
+    t = seconds(1.8)
+    swell = svf(pink_noise(t.size, rng), glide(t, [(0.0, 180.0), (1.3, 900.0), (1.8, 500.0)]), 1.2, "low")
+    swell /= np.max(np.abs(swell))
+    swell *= np.clip(t / 0.3, 0, 1) * np.clip((1.6 - t) / 0.3, 0, 1)
+    creak_pitch = glide(t, [(0.0, 90.0), (1.4, 260.0)])
+    creak = np.sign(np.sin(2 * np.pi * np.cumsum(creak_pitch) / RATE)) * 0.5
+    creak = bandpass(creak, 700.0, 1.5) * np.clip(t / 0.5, 0, 1) * np.clip((1.4 - t) / 0.2, 0, 1)
+    local = np.clip(t - 1.42, 0.0, None)
+    on = (t >= 1.42).astype(float)
+    pop = np.sin(2 * np.pi * np.cumsum(220.0 + 400.0 * np.exp(-local / 0.03)) / RATE) * on * np.exp(-local / 0.07)
+    sound = 0.6 * swell + 0.25 * creak + 0.8 * pop
+    return soft_edges(finish(sound, -5.0), 0.01, 0.15)
+
+
+def amanita_bounce(_variant: int) -> np.ndarray:
+    """The fly agaric's cap squats under the Wanderer and springs them up: a
+    soft rubbery thump and a springy "boing" sliding up, a little wobble at
+    its end."""
+    rng = np.random.default_rng(98800)
+    t = seconds(0.7)
+    thump = lowpass(rng.standard_normal(t.size), 400.0) * np.exp(-t / 0.03)
+    thump /= np.max(np.abs(thump))
+    pitch = glide(t, [(0.0, 110.0), (0.25, 330.0), (0.7, 300.0)]) * (1.0 + 0.04 * np.sin(2 * np.pi * 14.0 * t) * np.clip(t / 0.3, 0, 1))
+    boing = np.sin(2 * np.pi * np.cumsum(pitch) / RATE) * np.clip(t / 0.01, 0, 1) * np.exp(-t / 0.22)
+    sound = 0.7 * thump + 0.6 * boing
+    return soft_edges(finish(sound, -5.0), 0.001, 0.12)
+
+
 def pipe_whistle(_variant: int) -> np.ndarray:
     """An open side hole of the islands' hub, looped (4 s): wind blown out of a
     round hole in the stone — a breathy reedy tone like a pipe, wavering a
@@ -3565,6 +3626,9 @@ SOUNDS = {
     "cache_thaw": (cache_thaw, 0),
     "cache_chime_fire": (cache_chime_fire, 0),
     "cache_chime_air": (cache_chime_air, 0),
+    "cache_chime_earth": (cache_chime_earth, 0),
+    "bud_grow": (bud_grow, 0),
+    "amanita_bounce": (amanita_bounce, 0),
     "pipe_whistle": (pipe_whistle, 0),
     "pipe_wake": (pipe_wake, 0),
     "mark_wake": (mark_wake, 0),

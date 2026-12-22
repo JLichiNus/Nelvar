@@ -109,20 +109,23 @@ a scene change began).
 - `/cache` — the map's Тайник (GDD §3.9): where it is and how far, whether it is found, its
   way in and whether it is open (else how much of its ice is left, or on the volcano how many
   of the real bubble's seams are still whole, or on the islands how many of the earth spouts
-  by the vent are stopped), on the volcano also each lava bubble as a link, real or empty, with
+  by the vent are stopped, or in the giant forest whether the agaric has grown), on the volcano also each lava bubble as a link, real or empty, with
   the signs it has, on the islands each earth spout (running or stopped) and each plug stone
-  (where it is and what it does, its pit), how much its Источник holds (its two
+  (where it is and what it does, its pit), in the giant forest the giant, the bud, the hollow
+  and each old puffball (rooted, loose, the fuse or a spur; how far from its place, whether it
+  is burst) and whether a chain from the fuse would reach the bud now, how much its Источник holds (its two
   Линьки: `/shed`); `/cache here` puts a Источник just below the player (the map's look from
   `put_spring()`, else a warm ring); `/cache open` opens its way in (the cave: the ice thaws
   at once; the volcano: the real bubble's roof falls in at once; the islands: the column stands
-  over the vent at once); `/cache solve` solves its puzzle
+  over the vent at once; the giant forest: the agaric grows at once); `/cache solve` solves its puzzle
   (the cave: the prisms turned the right way, the light then melts the way in by itself; the
   volcano: the three seams burn through, it then hums and falls in as in play; the islands: the
-  stones drop into the earth spouts, the vent hums and wakes as in play); F3 shows the
+  stones drop into the earth spouts, the vent hums and wakes as in play; the giant forest: the
+  loose old puffballs roll back to their places, the fuse is left for the player); F3 shows the
   mouth and each prism's right turn, on the volcano each bubble's outline (the real one
   orange, gold once found; empty ones red), its seams (green while whole), where one stands
   for each, the shore seam's lava and the old shark's tether; `/cache next` makes the next map that has
-  Тайники (so far the cave, the volcano and the islands) have one whatever the roll
+  Тайники (the cave, the volcano, the islands and the giant forest) have one whatever the roll
   (`NelvarCache.forced`, kept past the maps without them, dropped in the main menu),
   `/cache next off` takes it back;
 - `/tp` (to the cursor) or `/tp <x> <y>`, `/timescale <scale>` (kept until
@@ -1665,6 +1668,25 @@ earth's `NelvarEarthData`, so its things and the spawner work with it):
   the edge of a puffball with a puffball's room (`_hazard_room`), at least 700 from the
   start, 300 from the lair's spots and 450 from each other, off the webs, on the pixel
   grid. Things (`_fits`) and the spawner (`has_clearance`) keep off them.
+- **Тайник** (GDD §3.9; `NelvarThicketCacheStage`, `generator/thicket_cache_stage.gd`, after
+  the nests, rolled on its own stream `cache_chance` against `cache_chance`, laid on the
+  stream `cache`; `NelvarThicketData.Cache`, `OldPuff`): a live giant whose bark is at least
+  `cache_start_distance` from the start, not the lair's, not a spider's, no nest on it; inner
+  giants first, then the ring's (most seeds end on a ring giant: the inner ones stand too
+  near the start). Its hollow (`Giant.hollow`, painted by `NelvarTrunkPainter._hollow`) is
+  `hollow_height` up from the bark; the sleeping bud is `bud_out` (+0/40/80) south of the
+  bark on dry ground. A chain of `chain_links` old puffballs leads south from the bud,
+  `chain_step` apart (their places); the first, 1–2 others (never two side by side) and none
+  of the fuse are loose and lie `loose_shift` off their places, so the chain as it lies stops
+  short of the bud (`chain_reaches` with `chain_reach`+12 fails) and only from the places it
+  reaches it (with −8: the margins the test holds); the fuse is the far end, 1–2 spurs
+  (`chain_spurs`) branch off. Every place is checked for the ground (`_cache_ground`: dry,
+  off the water, webs, trails, lair, marks, nests, shed, other giants' passages) and the
+  loose ones' lanes to their places are clear. The landing is 160–220 out from the bark, off
+  the bud and the chain. The room (`Cache.room`) is a piece of the same scene
+  `ROOM_BELOW` under the floor's bounds: an ellipse `ROOM_AXES`, the Источник at `SPRING`,
+  two Линьки on the far wall. Normal puffballs within `cache_puffball_gap` and Mushrooms
+  within `cache_mushroom_gap` of the chain are taken away, things off its lanes.
 
 Playing it (`NelvarThicketMain`):
 
@@ -1700,6 +1722,31 @@ Playing it (`NelvarThicketMain`):
   (`_mushrooms`, `mushrooms`, with the map's `spore_clouds`; a preview holds them too). The
   first time the meter stops at its cap the map says
   «Чаща держится за своего хозяина» (`HINT_CAP`).
+- **Тайник** (`_cache`, `_tend_cache`): the old puffballs (`NelvarOldPuffballs`,
+  `old_puffballs.gd`, drawn by `NelvarOldPuffballLook`: grey, wrinkled, bigger) are hit areas
+  on layer 8. A rooted one (white threads, solid) bursts from any shot, the wave, an acorn or a
+  neighbour's cloud; a loose one (on its side) is pushed `SPEED` away from the player by a
+  shot or the wave and rolls with drag (walking into it pushes it too), stops at trunks,
+  solid things and the others, and bursts only from a cloud or an acorn
+  (`NelvarPuffballs.shaken`). An old one's cloud (tracked for `LINGER`, hurting like a
+  normal one) bursts every old one within the chain's reach of its centre after
+  `CHAIN_DELAY` 0.4 s; normal clouds burst none. An old one grows back `REGROW` 8 s after
+  where it burst; a loose one rolled into water sinks and grows back at its start after
+  `SINK_BACK` 3 s. A chain cloud over the bud (`NelvarSleepingBud`, `sleeping_bud.gd`)
+  wakes it: its threads flash and an agaric grows in `WAKE_TIME` 1.5 s (`bud_grow`).
+  Standing on its cap (not flying) `CAP_HOLD` 0.5 s squats it (`amanita_bounce`) and throws
+  the player up the bark into the hollow (`_enter_hollow`: `grab`/`carry_to`, a fade to
+  dark), into the room (`NelvarHollowRoom`, `hollow_room.gd`: the rings of the floor, glowing
+  rot, resin, a bright hole in the far wall, a shaft of light, a solid ellipse wall). While
+  inside the shade, the light, the leaves and the pollen are hidden and the spawner stops.
+  The Источник is a big drop of dew (`NelvarDewDrop`, `dew_drop.gd`), the Линьки two cicada
+  skins (`NelvarCicadaShell`). Going to the hole (`EXIT_REACH`) fades to light and drops the
+  player out of the hollow onto the cap, which bounces them to the landing unhurt
+  (`_leave_hollow`). The giant has a cold glint in its hollow instead of eyes
+  (`NelvarGiantTrunk.cold`); the hint is «Где-то в стволе капает вода» (`HINT_CACHE`,
+  sound `cache_chime_earth`). F3 shows the bud's reach, the bark to the hollow, the landing,
+  each place (the fuse orange), the loose ones' lines to their places, the chain as it
+  would go now (yellow) and the room's exit.
 
 The light: the crowns' shade is multiplied over everything (`canopy_shade.gdshader`: a
 green-brown dusk, full light on the clearings, flecks of sun trembling with the wind far
@@ -1712,8 +1759,8 @@ tunnel's rotten floor, the ring's roots beyond the edge. Ants march along the tr
 step round the player, big leaves glide down with their shadows. F3 shows the ring and the
 trunks, the clearings and trails, the oaks' reach, the puffballs, the spore clouds, the
 rafts and lily pads, the webs with the spiders' alarm round them, the spiders' perches
-and leashes, the Mushrooms (body, wake radius, cloud reach, volley range), the tunnel's walls. Beetles crawl up the bark; eyes glint now and then
-in a trunk's hollow. The warnings are heard as well as seen (`tools/gen_sfx.py`:
+and leashes, the Mushrooms (body, wake radius, cloud reach, volley range), the tunnel's walls. Beetles crawl up the bark; now and then a trunk has a
+hollow (dark, a ring of swollen bark) and eyes glint in it. The warnings are heard as well as seen (`tools/gen_sfx.py`:
 `acorn_rustle`, `acorn_thud`, `branch_crack`, `puffball_pop`).
 
 ## The volcano (fire)

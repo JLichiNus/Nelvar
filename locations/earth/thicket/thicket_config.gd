@@ -135,6 +135,34 @@ extends Resource
 @export var anthill_radius: float = 84.0
 @export var bubbles_radius: float = 52.0
 
+@export_group("Cache")
+## Тайник (GDD §3.9, «Цепочка дождевиков»): the hollow of an inner giant, reached from the
+## fly agaric that the sleeping bud at its south foot grows into once a cloud of the chain
+## of old puffballs on the ground before it covers it. Share of maps that have one (about
+## one in ten), rolled on a stream of its own.
+@export_range(0.0, 1.0) var cache_chance: float = 0.1
+## The bud at least this far from the start.
+@export var cache_start_distance: float = 1500.0
+## The bud this far out below the bark; the hollow this high up the trunk over it.
+@export var bud_out: float = 50.0
+@export var hollow_height: float = 300.0
+## The chain: this many places from the bud out (the farthest is the fuse), this far apart;
+## an old puffball's cloud pops another this near (centres). A gap the chain does not cross
+## (two places that are not neighbours) is at least chain_gap.
+@export var chain_links: Vector2i = Vector2i(5, 6)
+@export var chain_step: Vector2 = Vector2(110.0, 125.0)
+@export var chain_reach: float = 150.0
+@export var chain_gap: float = 172.0
+## The loose ones lie this far from their places, where they can be rolled straight back.
+@export var loose_shift: Vector2 = Vector2(200.0, 350.0)
+## Rooted ones off the chain, a dead end to one side.
+@export var chain_spurs: Vector2i = Vector2i(1, 2)
+@export var old_puffball_radius: Vector2 = Vector2(46.0, 54.0)
+## The map's own puffballs keep this far from the bud and the old ones; the Mushrooms this
+## far.
+@export var cache_puffball_gap: float = 400.0
+@export var cache_mushroom_gap: float = 450.0
+
 @export_group("Things")
 @export var acorns: Vector2i = Vector2i(20, 35)
 @export var mushroom_groups: Vector2i = Vector2i(6, 12)

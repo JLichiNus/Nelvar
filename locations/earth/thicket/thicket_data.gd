@@ -53,6 +53,9 @@ class Giant:
 	## Oaks: acorns fall within this distance of the centre (not on clearings).
 	var crown := 850.0
 	var appearance_seed := 0
+	## Тайник's giant: its hollow, from the centre (world units, up the screen); INF on the
+	## others (their art may give them one of its own).
+	var hollow := Vector2.INF
 
 	func edge_distance(point: Vector2) -> float:
 		return point.distance_to(center) - radius
@@ -296,6 +299,112 @@ class Nest:
 	var appearance_seed := 0
 
 
+## An old puffball of Тайник's chain (NelvarOldPuffballs): grey, wrinkled, bigger than the
+## others. A rooted one stands where it grew (`start` is its place); a loose one lies `start`,
+## off its place in the chain (`place`), and is rolled there.
+class OldPuff:
+	var start := Vector2.ZERO
+	var place := Vector2.ZERO
+	var radius := 50.0
+	var loose := false
+	## The farthest rooted one of the chain, where it is set off.
+	var fuse := false
+	## A rooted one off the chain, to one side (a dead end).
+	var spur := false
+	var appearance_seed := 0
+
+
+## Тайник (GDD §3.9, «Цепочка дождевиков»): the hollow of an inner giant. At its south foot,
+## under the hollow, a sleeping bud of a fly agaric; on the ground before it the old
+## puffballs of the chain. The room inside the trunk is a piece of the scene far below the
+## floor (`room` its middle), with the Источник (a big dew drop) and two Линьки (cicadas' skins
+## on its far wall).
+class Cache:
+	## The room's floor (an oval round `room`), the hole in its far wall one leaves by and
+	## where one comes in under it; the Источник's middle; the skins on the far wall (from the
+	## middle, as `side` -1 and 1) and their circles below them.
+	const ROOM_AXES := Vector2(360.0, 230.0)
+	const EXIT_REACH := 44.0
+	const ARRIVAL := Vector2(0.0, -120.0)
+	const SPRING := Vector2(0.0, 70.0)
+	const SPRING_RADIUS := 64.0
+	const SPRING_SQUASH := 0.62
+	const SKIN_X := 215.0
+	const SKIN_RISE := 60.0
+	const SHED_OUT := 70.0
+	## How far below the floor (the world's bounds) the room is.
+	const ROOM_BELOW := 1800.0
+
+	var giant := 0
+	## The foot of the bark under the hollow, the hollow (on the trunk as drawn: `hollow_height`
+	## above the foot), the bud below the foot.
+	var bark := Vector2.ZERO
+	var hollow := Vector2.ZERO
+	var bud := Vector2.ZERO
+	var puffs: Array[OldPuff] = []
+	## Where one lands on the ground coming out (south of the trunk, off the cap and the old
+	## puffballs).
+	var landing := Vector2.ZERO
+	var room := Vector2.ZERO
+	var spring := Vector2.ZERO
+	var sheds: Array[Shed] = []
+	var appearance_seed := 0
+
+	## The hole in the room's far wall.
+	func exit() -> Vector2:
+		return room + Vector2(0.0, -ROOM_AXES.y)
+
+	func arrival() -> Vector2:
+		return room + ARRIVAL
+
+	## Inside the room (its oval, a little beyond).
+	func in_room(point: Vector2) -> bool:
+		return ((point - room) / (ROOM_AXES + Vector2.ONE * 40.0)).length() < 1.0
+
+	## The places of the old puffballs as they lie at first, or in the chain (`solved`).
+	func points(solved: bool) -> PackedVector2Array:
+		var result := PackedVector2Array()
+		for puff in puffs:
+			result.append(puff.place if solved else puff.start)
+		return result
+
+	## The rooted ones (what an attack pops).
+	func rooted() -> PackedInt32Array:
+		var result := PackedInt32Array()
+		for i in puffs.size():
+			if not puffs[i].loose:
+				result.append(i)
+		return result
+
+	func fuse() -> int:
+		for i in puffs.size():
+			if puffs[i].fuse:
+				return i
+		return -1
+
+
+## The old puffballs a chain set off at `lit` (indices into `points`) pops: each popped one
+## pops every one within `reach` of it, in turn.
+static func chain_from(points: PackedVector2Array, lit: PackedInt32Array, reach: float) -> PackedInt32Array:
+	var popped := lit.duplicate()
+	var head := 0
+	while head < popped.size():
+		var at := points[popped[head]]
+		head += 1
+		for i in points.size():
+			if not popped.has(i) and at.distance_to(points[i]) < reach:
+				popped.append(i)
+	return popped
+
+
+## True when the chain set off at `lit` comes within `reach` of `bud`.
+static func chain_reaches(points: PackedVector2Array, lit: PackedInt32Array, bud: Vector2, reach: float) -> bool:
+	for i in chain_from(points, lit, reach):
+		if points[i].distance_to(bud) < reach:
+			return true
+	return false
+
+
 class Item extends NelvarEarthData.Thing:
 	## Stands on layer 6 (low obstacles): the flight and the dash pass over it.
 	var low := false
@@ -331,6 +440,8 @@ var shed: Shed
 var marks: Array[Mark] = []
 ## The nests (GDD §3.8), each of another kind.
 var nests: Array[Nest] = []
+## Тайник (GDD §3.9); null on a map without one.
+var cache: Cache
 ## Small openings in the crowns beside the clearings: (x, y, radius).
 var windows: Array[Vector3] = []
 ## The clearing with the start.
@@ -611,7 +722,21 @@ func has_clearance(point: Vector2, radius: float) -> bool:
 		return false
 	if web_at(point, radius) != null:
 		return false
+	if cache != null and cache_at(point, radius):
+		return false
 	return puffball_at(point, radius) == null and mushroom_at(point, radius) == null
+
+
+## On Тайник's bud or an old puffball (where it lies or its place), `margin` beyond.
+func cache_at(point: Vector2, margin: float = 0.0) -> bool:
+	if cache == null:
+		return false
+	if point.distance_to(cache.bud) < 70.0 + margin:
+		return true
+	for puff in cache.puffs:
+		if point.distance_to(puff.start) < puff.radius + margin or point.distance_to(puff.place) < puff.radius + margin:
+			return true
+	return false
 
 
 ## Where a fall brings the player back: firm ground well away from the water (a lily pad

@@ -1,11 +1,11 @@
 class_name NelvarThicketGenerator
-extends NelvarThicketThingStage
+extends NelvarThicketCacheStage
 ## Lays out the giant forest from a seed: the floor and the ring of giants round
 ## it, the start on a southern clearing with a giant right north of it, the giants inside,
 ## the ponds, the fallen giant, the clearings, the ant trails between them (a spanning tree
 ## and a few loops, found round the trunks, the ponds and the fallen giant), the lily pads
 ## and the rafts, the hazards, the spiders' webs, the Rhino Beetle's lair, the Mushrooms
-## among the puffballs and everything lying about.
+## among the puffballs and everything lying about; now and then Тайник.
 ##
 ## Every stage draws from its own seeded generator, so changing one stage leaves the others
 ## as they were. Solid things keep a passage wider than a hopper between them; trails, the
@@ -46,6 +46,10 @@ func generate(config: NelvarThicketConfig, world_seed: int) -> NelvarThicketData
 	_marks(_rng("marks"))
 	# After the marks, on a stream of its own: it clears the few things round the nests.
 	_nests(_rng("nests"))
+	# Last, on a roll and a stream of its own (about one map in ten; the console may force it:
+	# NelvarCache.forced, /cache next): it keeps the puffballs, the Mushrooms and the things off.
+	if _rng("cache_chance").randf() < _config.cache_chance or NelvarCache.forced:
+		_cache(_rng("cache"))
 	_data.finish()
 	var result := _data
 	_data = null
