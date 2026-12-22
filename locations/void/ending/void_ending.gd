@@ -8,9 +8,10 @@ extends Node2D
 ##   call     — the sigil wakes again, the Void streams to its centre and draws the
 ##              Wanderer in: the keys no longer answer (NelvarPlayer.held), the HUD goes.
 ##   versions — the four versions that share the body come out of it as lights of their
-##              realities' colours (NelvarVersionLight). Earth, Fire and Ice are torn away
-##              into the Void one by one, their threads snapping, and the colour drains
-##              from the body with each. Air, the player's own version, sinks back in.
+##              realities' colours (NelvarVersionLight), the player's own first, at the
+##              top. The three others are torn away into the Void one by one, their threads
+##              snapping, and the colour drains from the body with each. The player's own
+##              version (the Wanderer's element: `own_version`) sinks back in.
 ##   form     — the Void fills the body (wanderer_form.gdshader), its contours start to lag
 ##              behind it (NelvarWandererEcho), and a pillar of light rises from the sigil
 ##              as when the Only One formed, with the same sound. The title gives the
@@ -41,10 +42,6 @@ const FAR_ZOOM := 0.75
 ## The camera rises this far above the Wanderer once it is taken, so the titles in the
 ## middle of the screen stay clear of it.
 const FRAME_RISE := 80.0
-## The versions in the order they come out, and the ones torn away (Air stays: it is the
-## player's own).
-const TORN: Array[int] = [NelvarMutation.Version.EARTH, NelvarMutation.Version.FIRE,
-	NelvarMutation.Version.ICE]
 const ORBIT_RADIUS := 74.0
 const ORBIT_SPEED := 0.9
 ## A version's own pitch, for the sounds of its leaving.
@@ -64,6 +61,9 @@ var form: ShaderMaterial
 var echo: NelvarWandererEcho
 ## The current stage (see the class comment): quiet, call, versions, form, after, done.
 var stage := &""
+## The player's own version (NelvarMutationDirector.player_version), the one that stays; read
+## from the Wanderer when the ending starts, Air if it has no director.
+var own_version: int = NelvarMutation.Version.AIR
 
 ## Seconds since play() (the map's time).
 var _clock := 0.0
@@ -86,6 +86,9 @@ func play(void_map: NelvarVoidMain) -> void:
 	player = map.player
 	arena = map.arena
 	center = map.data.arena_center
+	var director := player.get_node_or_null(^"Mutations") as NelvarMutationDirector
+	if director != null:
+		own_version = director.player_version
 	_quiet()
 	if not await _wait(QUIET_TIME):
 		return
@@ -116,6 +119,23 @@ func _process(delta: float) -> void:
 	if is_instance_valid(_presence):
 		_presence_level = move_toward(_presence_level, 1.0, delta * 0.4)
 		NelvarBossSound.set_level(_presence, _presence_level)
+
+
+## The versions in the order they come out: the player's own, then the others in the
+## enum's order.
+func version_order() -> Array[int]:
+	var order: Array[int] = [own_version]
+	order.append_array(torn_versions())
+	return order
+
+
+## The versions the Void tears away: all but the player's own, in the enum's order.
+func torn_versions() -> Array[int]:
+	var torn: Array[int] = []
+	for version in NelvarMutation.Version.values():
+		if version != own_version:
+			torn.append(version)
+	return torn
 
 
 ## The chest of the Wanderer's body, global (where the versions come out).
@@ -196,16 +216,20 @@ func _versions() -> bool:
 	stage = &"versions"
 	_take_form()
 	var lights: Array[NelvarVersionLight] = []
-	# Four lights out of one chest, one after another, each to its place in the circle.
-	for version in 4:
+	lights.resize(4)
+	# Four lights out of one chest, one after another, each to its place in the circle: the
+	# player's own first, at the top.
+	var order := version_order()
+	for place in order.size():
+		var version := order[place]
 		var light := NelvarVersionLight.new()
 		light.name = "Version_%s" % NelvarMutation.VERSION_NAMES[version]
 		light.color = NelvarMutation.version_color(version)
 		add_child(light)
 		light.global_position = chest_position()
 		light.anchor = chest_position()
-		lights.append(light)
-		var state := {"light": light, "angle": -PI / 2.0 + TAU * version / 4.0, "radius": 0.0}
+		lights[version] = light
+		var state := {"light": light, "angle": -PI / 2.0 + TAU * place / order.size(), "radius": 0.0}
 		_orbit.append(state)
 		var out := create_tween().set_parallel()
 		out.tween_property(light, "brightness", 1.0, 0.35)
@@ -220,7 +244,8 @@ func _versions() -> bool:
 		return false
 	# Then the Void takes the three that are not the player's.
 	var drained := 0.0
-	for version in TORN:
+	var torn := torn_versions()
+	for version in torn:
 		var state := _orbit[_state_of(lights[version])]
 		var light := lights[version]
 		var pull := create_tween().set_parallel()
@@ -231,27 +256,27 @@ func _versions() -> bool:
 		if not await _wait(1.1):
 			return false
 		_tear(state, light, version)
-		drained += 0.8 / TORN.size()
-		create_tween().tween_method(_set_form.bind(&"drain"), drained - 0.8 / TORN.size(), drained, 0.6)
+		drained += 0.8 / torn.size()
+		create_tween().tween_method(_set_form.bind(&"drain"), drained - 0.8 / torn.size(), drained, 0.6)
 		if not await _wait(1.25):
 			return false
-	# Air, the player's own, is all that is left: it sinks back into the body.
+	# The player's own is all that is left: it sinks back into the body.
 	if not await _wait(0.5):
 		return false
-	var air := lights[NelvarMutation.Version.AIR]
-	var air_state := _orbit[_state_of(air)]
+	var own := lights[own_version]
+	var own_state := _orbit[_state_of(own)]
 	var back := create_tween().set_parallel()
-	back.tween_method(func(r: float) -> void: air_state["radius"] = r, ORBIT_RADIUS, 0.0, 1.5) \
+	back.tween_method(func(r: float) -> void: own_state["radius"] = r, ORBIT_RADIUS, 0.0, 1.5) \
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-	back.tween_property(air, "brightness", 0.6, 1.5)
-	NelvarBossSound.play(&"version_return", self, chest_position())
+	back.tween_property(own, "brightness", 0.6, 1.5)
+	NelvarBossSound.play(&"version_return", self, chest_position(), 0.0, PITCH[own_version])
 	if not await _wait(1.5):
 		return false
-	_orbit.erase(air_state)
-	NelvarVoidFx.burst(self, to_local(chest_position()), 18, air.color, 120.0, 0.6)
-	NelvarVoidFx.flash_light(self, to_local(chest_position()), air.color, 1.6, 200.0, 0.8)
-	_jolt(air.color, 0.55)
-	air.queue_free()
+	_orbit.erase(own_state)
+	NelvarVoidFx.burst(self, to_local(chest_position()), 18, own.color, 120.0, 0.6)
+	NelvarVoidFx.flash_light(self, to_local(chest_position()), own.color, 1.6, 200.0, 0.8)
+	_jolt(own.color, 0.55)
+	own.queue_free()
 	create_tween().tween_method(_set_form.bind(&"drain"), drained, 0.9, 1.2)
 	map.say_lines([ALONE_LINE], LINE_HOLD, 0.4)
 	return await _wait(4.2)

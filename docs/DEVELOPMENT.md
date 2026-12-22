@@ -1410,8 +1410,8 @@ rings' charge, launch and turn, a shard hitting, and the squeeze's groan,
 rising spiral, the beacon of the way out at the gap and the final blast. Around
 the boss: its intro, a low presence that sinks with every phase, hits, phase
 shifts and death. The ending (`boss_sfx_ending.py`) adds the sigil calling again, a version
-leaving the body, being pulled taut, torn away, Air coming back, and the Void filling the
-body; the versions' sounds are pitched per version in the game.
+leaving the body, being pulled taut, torn away, the player's own version coming back, and
+the Void filling the body; the versions' sounds are pitched per version in the game.
 
 Hits, cracks and many rifts at once have a shortest gap and a voice limit, so a
 burst of them is heard as one event. Loops (`boss_presence`, `trail_crackle`,
@@ -1928,7 +1928,10 @@ the one played (the main menu for now).
   line and stops the mutations.
 - The arena: `wake_sigil()` lights the sigil and the runes again, `reseal()` the seal.
 - The four versions are `NelvarVersionLight`s (a pixel halo of the reality's colour, a
-  light, sparks and a thread to the chest that sags, goes taut and snaps).
+  light, sparks and a thread to the chest that sags, goes taut and snaps). The one that
+  stays is `own_version`, the Wanderer director's `player_version` read when the ending
+  starts (Air without a director): it comes out first, at the top, the others after it in
+  the enum's order (`version_order()`), and those three are torn away (`torn_versions()`).
 - The body is moved into a `CanvasGroup` drawn with `wanderer_form.gdshader` (after the
   Only One's form shader: `drain` bleeds the colours out, `void_amount` fills it with the
   Void), and `NelvarWandererEcho` draws its sprites' outlines lagging behind it.
@@ -2091,7 +2094,7 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   one outside; the Only One goes through its phases at their thresholds; its defeat
   keeps the seal and plays the whole ending (every stage in order, the Wanderer held
   and unhurt on the sigil, four versions out and none left, the body filled, the seal lit
-  again). Known failure (since
+  again); played as the Devourer, the Fire version stays and the other three are torn away. Known failure (since
   before 2026-11-29): with `--seeds=50 --walks=6` the bot falls once on seed 20365853.
 - **Mutations** — every mutation gains and costs at every stage; the meter
   ripens them; the player's own wait and get seized; other versions pick by

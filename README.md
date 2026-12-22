@@ -20,8 +20,8 @@ yourself, who pick mutations for their own element, not yours.
   abilities and rules — each with a gain and a drawback. Some reshape how you
   play: flight that no longer protects you, armour that only works while you
   stand still, power that awakens near death.
-- **Four versions, one body.** Your Air version picks its own mutations, while
-  your Earth, Fire and Ice versions pick theirs. You see whose turn is next and
+- **Four versions, one body.** Your own version picks its mutations, while the
+  three versions of the other elements pick theirs. You see whose turn is next and
   plan around it, but over the run you control less and less.
 - **Fast, readable combat.** Wind shots, a wave that turns enemy projectiles
   back, a compression that crushes one target and a flight that carries you over
