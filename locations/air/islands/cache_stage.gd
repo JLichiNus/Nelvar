@@ -10,10 +10,12 @@ extends RefCounted
 ## without the removed links must still be one piece (when it is not, the links are laid anew
 ## without the stone islands, the hub a leaf: NelvarWorldGenerator.reconnect()). On the hub
 ## the dead vent (its middle: a big geyser asleep) and three holes on its edge, geysers each
-## facing a stone island and throwing the Wanderer there. On each stone island a pit with the
-## plug stone and its slits (geysers too): one stone island throws to the hub, one throws only
-## to that one (two throws: it cannot reach the hub in one), the third throws to the hub too,
-## and one slit somewhere throws to an island out of the cluster (a dead end). Then the
+## facing a stone island and throwing the Wanderer (or a stone) there. On each stone island a pit with the
+## plug stone and its slits (geysers too, throwing the Wanderer and the stone alike): one stone
+## island throws to the hub, one throws only to that one (two throws: it cannot reach the hub
+## in one), the third throws to the hub too, and one slit somewhere throws to an island out of
+## the cluster (a dead end). Round the vent three earth spouts (NelvarEarthSpout): a stone
+## rolled into each stops it, all three wake the vent. Then the
 ## upper island, out past every other one (no geyser throws there): the Источник in
 ## its middle, two Линьки, the way down. None fits: no Тайник (no hint either).
 ##
@@ -46,6 +48,14 @@ const SLIT_IN := 80.0
 const SLIT_SHORE := 50.0
 const SLIT_APART := 160.0
 const SLIT_ANGLE := 0.9
+## The earth spouts: this far from the vent's middle, this far in from the shore, this far
+## from where a stone or the Wanderer lands on the hub and from the holes.
+const SOCKET_RING := 165.0
+const SOCKET_SHORE := 60.0
+const SOCKET_LAND := 90.0
+const SOCKET_HOLE := 120.0
+## None this near (in angle) straight in front of the vent: its blade would hide the vent.
+const SOCKET_FRONT := 0.6
 ## A pit this far in from the shore and this far from the slits and the landings.
 const PIT_SHORE := 110.0
 const PIT_SLIT := 160.0
@@ -151,7 +161,7 @@ static func _cluster(world: NelvarWorldData, config: NelvarWorldConfig, hub: Nel
 		var c: NelvarWorldData.Island = trio[order[2]]
 		if not _slit_to(world, cache, a, hub, rng) or not _slit_to(world, cache, b, a, rng) \
 				or not _slit_to(world, cache, c, hub, rng) or not _dead_end(world, cache, [c, b, a], start, lair, rng) \
-				or not _pits(world, cache, rng):
+				or not _pits(world, cache, rng) or not _sockets(world, cache, hub, rng):
 			continue
 		var before := world.links
 		if not kept.is_empty():
@@ -173,6 +183,7 @@ static func _clear_of_links(world: NelvarWorldData, cache: NelvarWorldData.Cache
 	var places: Array[Vector2] = [cache.vent]
 	places.append_array(Array(cache.holes))
 	places.append_array(Array(cache.homes))
+	places.append_array(Array(cache.sockets))
 	for slit in cache.slits:
 		places.append_array([slit.spot, slit.landing])
 	for place in places:
@@ -297,6 +308,36 @@ static func _hub_landing_ok(world: NelvarWorldData, cache: NelvarWorldData.Cache
 	return true
 
 
+## The three earth spouts round the vent, evenly round it (the first turn of the ring where
+## all fit): on firm ground, none straight in front of the vent, away from the holes and from
+## where anything lands on the hub.
+static func _sockets(world: NelvarWorldData, cache: NelvarWorldData.Cache, hub: NelvarWorldData.Island,
+		rng: RandomNumberGenerator) -> bool:
+	var landings: Array[Vector2] = []
+	for slit in cache.slits:
+		if slit.target == cache.hub:
+			landings.append(slit.landing)
+	var start := rng.randf() * TAU
+	for k in 24:
+		var points := PackedVector2Array()
+		for i in 3:
+			var angle := start + TAU * k / 24.0 + TAU * i / 3.0
+			var at := cache.vent + Vector2.from_angle(angle) * SOCKET_RING
+			var fits := NelvarForestGenerator.inside_shore(at, hub, SOCKET_SHORE) and _far(world, at) \
+				and absf(angle_difference(angle, PI * 0.5)) >= SOCKET_FRONT
+			for landing in landings:
+				fits = fits and at.distance_to(landing) >= SOCKET_LAND
+			for hole in cache.holes:
+				fits = fits and at.distance_to(hole) >= SOCKET_HOLE
+			if not fits:
+				break
+			points.append(at)
+		if points.size() == 3:
+			cache.sockets = points
+			return true
+	return false
+
+
 ## One slit throwing to an island out of the cluster (not the start's nor the lair's): from
 ## the first of `from` (stone islands) where one fits.
 static func _dead_end(world: NelvarWorldData, cache: NelvarWorldData.Cache, from: Array, start: int,
@@ -342,17 +383,18 @@ static func _pits(world: NelvarWorldData, cache: NelvarWorldData.Cache, rng: Ran
 	return true
 
 
-## Trees, rocks and bushes keep off the vent, the holes, the pits, the slits, the landings
-## and the ways a stone is rolled between them (on the hub: from each landing and from the
-## vent to every hole).
+## Trees, rocks and bushes keep off the vent, the earth spouts, the holes, the pits, the slits,
+## the landings and the ways a stone is rolled between them (on the hub: from each landing to
+## every earth spout).
 static func _lanes(cache: NelvarWorldData.Cache) -> void:
 	cache.keep(cache.vent, cache.vent, VENT_KEEP)
 	for hole in cache.holes:
 		cache.keep(hole, hole, KEEP_SPOT)
-		cache.keep(cache.vent, hole, KEEP_ROLL)
+	for socket in cache.sockets:
+		cache.keep(socket, socket, KEEP_SPOT)
 		for slit in cache.slits:
 			if slit.target == cache.hub:
-				cache.keep(slit.landing, hole, KEEP_ROLL)
+				cache.keep(slit.landing, socket, KEEP_ROLL)
 	for i in cache.stones.size():
 		cache.keep(cache.homes[i], cache.homes[i], KEEP_SPOT)
 		cache.keep(cache.hole_landings[i], cache.hole_landings[i], KEEP_SPOT)
@@ -430,6 +472,9 @@ static func _sky_fits(cache: NelvarWorldData.Cache, island: NelvarWorldData.Isla
 		var clear := true
 		for hole in cache.holes:
 			if back.distance_to(hole) < 90.0:
+				clear = false
+		for socket in cache.sockets:
+			if back.distance_to(socket) < 80.0:
 				clear = false
 		if clear:
 			cache.back = back

@@ -107,10 +107,11 @@ a scene change began).
   `/nest kill` breaks the nearest whole one, its reward counted;
 - `/cache` — the map's Тайник (GDD §3.9): where it is and how far, whether it is found, its
   way in and whether it is open (else how much of its ice is left, or on the volcano how many
-  of the real bubble's seams are still whole, or on the islands how many of the hub's holes are
-  stopped), on the volcano also each lava bubble as a link, real or empty, with the signs it
-  has, on the islands each hole (open or stopped, where it throws), each plug stone (where it
-  is and what it does, its pit) and each slit (where it throws), how much its Источник holds (its two
+  of the real bubble's seams are still whole, or on the islands how many of the earth spouts
+  by the vent are stopped), on the volcano also each lava bubble as a link, real or empty, with
+  the signs it has, on the islands each hole (where it throws), each earth spout (running or
+  stopped), each plug stone (where it is and what it does, its pit) and each slit (where it
+  throws), how much its Источник holds (its two
   Линьки: `/shed`); `/cache here` puts a Источник just below the player (the map's look from
   `put_spring()`, else a warm ring); `/cache open` opens its way in (the cave: the ice thaws
   at once; the volcano: the real bubble's roof falls in at once; the islands: the column stands
@@ -1496,8 +1497,14 @@ The pool and the rocks behind it are baked once and drawn under the actors (its 
 child, z −1); the column, the spray and the rocks in front are drawn among the actors,
 y-sorted at the pool's middle. Both are drawn only while on screen
 (`VisibleOnScreenNotifier2D`). The map builds two a link (`_geysers()`, `put_geyser()`);
-Тайник's holes, slits and vent are geysers too (GDD §3.9). F3 draws a line from each
-geyser to its landing.
+Тайник's holes, slits and vent are geysers too (GDD §3.9); a hole or a slit throws a plug
+stone rolled into it as well (`catches()`, `take_stone()`, `throw_stone()`, called by
+`NelvarPlugStone`). Round the vent stand the three earth spouts (`earth_spout.gd`,
+`NelvarEarthSpout`, built by `NelvarSkyPipe`): a mound of earth split by a crack, baked once
+and drawn under the actors, a tall narrow blade of water out of the crack among them. They
+throw nothing; a stone rolled into one seats in it (`NelvarSkyPipe.free_socket_near()`,
+`plug()`) and `stop()` sinks the blade. The generator (`NelvarIslandsCacheStage._sockets()`)
+turns a ring of three round the vent until all fit. F3 draws a line from each geyser to its landing.
 
 ### Sky and wind
 

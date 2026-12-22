@@ -332,8 +332,8 @@ func put_nest(kind: NelvarEnemyKind, at: Vector2, appearance_seed: int) -> Nelva
 	return nest
 
 
-## Тайник: the hub's vent and holes (geysers, the console's gate), a plug stone in each stone
-## island's pit, the slits (geysers); on the upper island the rain bowl (the Источник), the
+## Тайник: the hub's vent, holes and earth spouts (the console's gate), a plug stone in each
+## stone island's pit, the slits (geysers); on the upper island the rain bowl (the Источник), the
 ## cloud rays' skins of its two Линьки with their circles, the way down; the shadow of the
 ## upper island on the clouds by the hub; the hint that the map has it. The column of the vent
 ## and the way down carry the Wanderer between the hub and the upper island (_carry()).
@@ -344,7 +344,7 @@ func _cache() -> void:
 	pipe = NelvarSkyPipe.new()
 	pipe.name = "Pipe"
 	pipe.position = spec.vent
-	pipe.setup(spec.holes, spec.hole_landings, spec.appearance_seed)
+	pipe.setup(spec.holes, spec.hole_landings, spec.sockets, spec.appearance_seed)
 	pipe.held = visit.preview
 	pipe.stage = actors
 	pipe.lifted.connect(_on_lifted)
@@ -368,7 +368,8 @@ func _cache() -> void:
 		stone.forest = forest_data
 		stone.props = prop_data
 		stone.pipe = pipe
-		stone.slits = slits
+		stone.geysers.append_array(slits)
+		stone.geysers.append_array(pipe.geysers)
 		stone.held = visit.preview
 		stone.position = actors.to_local(spec.homes[i])
 		actors.add_child(stone)

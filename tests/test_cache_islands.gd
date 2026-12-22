@@ -8,9 +8,9 @@ extends "res://tests/support/nelvar_test.gd"
 ## none. The islands scene, forced to have one: a real shot knocks a stone away from the
 ## Wanderer, walking into one rolls it; a stone rolled off the island comes back to its pit;
 ## a slit throws a stone to its landing, and the Wanderer stepping into a hole is thrown onto
-## its stone island; three stones in the holes wake the vent, its column carries the Wanderer
-## to the upper island (Тайник found, no enemy may come there) and the way down sets them by
-## the vent.
+## its stone island; a stone rolled into an earth spout by the vent stops it, three wake the
+## vent, its column carries the Wanderer to the upper island (Тайник found, no enemy may come
+## there) and the way down sets them by the vent.
 ## Run: godot --headless --path . --script tests/test_cache_islands.gd -- --seeds=4
 
 const SHOT_SCENE := preload("res://attacks/wind_projectile/wind_projectile.tscn")
@@ -23,7 +23,7 @@ func _initialize() -> void:
 func _run() -> void:
 	_check_generator(maxi(1, arg_int("seeds", 4)))
 	await _check_scene()
-	_finish("%d checks; the islands' Тайник: three stones by the geysers into the hub's holes, the column up to the upper island" % _checks)
+	_finish("%d checks; the islands' Тайник: three stones by the geysers into the earth spouts by the vent, the column up to the upper island" % _checks)
 
 
 func _check_generator(count: int) -> void:
@@ -64,6 +64,9 @@ func _misplaced(world: NelvarWorldData, forest: NelvarForestData, props: NelvarP
 	var places: Array[Vector2] = [cache.vent]
 	places.append_array(Array(cache.holes))
 	places.append_array(Array(cache.homes))
+	places.append_array(Array(cache.sockets))
+	if cache.sockets.size() != 3:
+		return "%d earth spouts by the vent" % cache.sockets.size()
 	for slit in cache.slits:
 		places.append(slit.spot)
 	for point in places:
@@ -146,7 +149,8 @@ func _check_scene() -> void:
 	var spec := world.cache
 	var pipe: NelvarSkyPipe = game.pipe
 	var stones: Array = game.plug_stones
-	_check(pipe != null and stones.size() == 3 and game.slits.size() == spec.slits.size() and game.spring != null
+	_check(pipe != null and stones.size() == 3 and game.slits.size() == spec.slits.size()
+		and pipe.spouts.size() == 3 and game.spring != null
 		and game.cache_sheds.size() == 2 and game.sky_exit != null and game.cache != null
 		and pipe.state == NelvarSkyPipe.State.SILENT and not NelvarCache.forced,
 		"The islands did not build their Тайник whole and silent, or left the next one forced")
@@ -170,12 +174,14 @@ func _check_scene() -> void:
 	await _push(player, way, 1.0, false, 30, func() -> bool: return false)
 	await _wait_frames(30)
 	_check(stone.global_position.distance_to(before) > 40.0, "Walking into the stone did not roll it")
-	# Rolled off the island it falls through the clouds and comes back to its pit.
+	# Rolled off the island it falls through the clouds and comes back to its pit (the roll
+	# above may have taken it off already).
+	var falls := stone.falls
 	stone.state = NelvarPlugStone.State.REST
 	stone.global_position = _shore(world, stone.home)
 	stone.push(stone.global_position.direction_to(world.islands[spec.stones[0]].center) * -NelvarPlugStone.SPEED)
 	await _wait_frames(40)
-	_check(stone.falls == 1, "A stone rolled off the island did not fall")
+	_check(stone.falls == falls + 1, "A stone rolled off the island did not fall")
 	await _fast_wait(NelvarPlugStone.FALL_TIME + NelvarPlugStone.BACK_TIME)
 	_check(stone.state == NelvarPlugStone.State.REST and stone.global_position == stone.home,
 		"A fallen stone did not come back to its pit")
@@ -184,6 +190,7 @@ func _check_scene() -> void:
 	var thrown: NelvarPlugStone = stones[spec.stones.find(spec.slits[0].island)]
 	var toward := slit.global_position.direction_to(world.islands[spec.slits[0].island].center)
 	thrown.state = NelvarPlugStone.State.REST
+	thrown.visible = true
 	thrown.global_position = slit.global_position + toward * 50.0
 	thrown.push(-toward * NelvarPlugStone.SPEED)
 	await _wait_frames(roundi((NelvarGeyser.STONE_WAIT + slit.throw_time()) * 60.0) + 30)
@@ -200,14 +207,17 @@ func _check_scene() -> void:
 	_check(pipe.thrown == 1 and world.island_at(player.global_position) == spec.stones[1] and game.falls == 0,
 		"Standing in a hole the Wanderer was not thrown onto its stone island (on %d, falls %d)" % [
 			world.island_at(player.global_position), game.falls])
-	# A stone rolled into a hole stops it; three wake the vent.
+	# A stone rolled into an earth spout by the vent stops it; three wake the vent.
 	var first: NelvarPlugStone = stones[2]
-	var inward := spec.holes[2].direction_to(spec.vent)
+	var socket := pipe.socket_at(2)
+	var outward := spec.vent.direction_to(socket)
 	first.state = NelvarPlugStone.State.REST
-	first.global_position = spec.holes[2] + inward * 60.0
-	first.push(-inward * NelvarPlugStone.SPEED)
+	first.visible = true
+	first.global_position = socket + outward * 60.0
+	first.push(-outward * NelvarPlugStone.SPEED)
 	await _wait_frames(30)
-	_check(first.state == NelvarPlugStone.State.SEATED and pipe.plugged[2], "A stone rolled into a hole did not stop it")
+	_check(first.state == NelvarPlugStone.State.SEATED and pipe.plugged[2] and not pipe.spouts[2].flowing,
+		"A stone rolled into an earth spout did not stop it")
 	pipe.solve()
 	await _wait_frames(roundi(NelvarSkyPipe.HUM_TIME * 60.0) + 10)
 	_check(pipe.is_dead(), "Three stones in the holes did not wake the vent")

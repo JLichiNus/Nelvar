@@ -6,13 +6,14 @@ extends Area2D
 ## attack of theirs (a blow, a shot, a wave) knocks it away from them, about ROLL_REACH;
 ## enemies do not move it. It rolls on islands only: off one (over the sky) it falls through
 ## the clouds and lies in its pit again BACK_TIME later. Trunks and rocks stop it. Rolled into
-## a slit (a NelvarGeyser of a stone island) it stops there and is thrown on; rolled into an
-## open hole of the hub (NelvarSkyPipe) it seats in it for good.
+## a geyser (a slit of a stone island, a hole of the hub) it stops there and is thrown on, as
+## the Wanderer is; rolled into a running earth spout by the hub's vent (NelvarEarthSpout,
+## NelvarSkyPipe) it wedges in its crack for good.
 ##
 ## This node is what the attacks hit: an area on the Enemies layer (the player's shots and
 ## waves are areas: they do not notice static bodies). It has no body: nothing bumps into it.
 
-signal seated(hole: int)
+signal seated(socket: int)
 
 enum State { REST, ROLL, CAUGHT, FLY, SEATED, FALL, GONE }
 
@@ -26,7 +27,7 @@ const ROLL_REACH := SPEED * SPEED / (2.0 * DRAG)
 ## Walked into, it rolls a little faster than the Wanderer walks, so it keeps ahead.
 const PUSH_LEAD := 1.12
 const HIT_GAP := 0.2
-## A hole or a slit this near its middle takes it.
+## A geyser or an earth spout this near its middle takes it.
 const CATCH := 26.0
 const FALL_TIME := 0.7
 const BACK_TIME := 3.0
@@ -48,19 +49,19 @@ var home := Vector2.ZERO
 var world: NelvarWorldData
 var forest: NelvarForestData
 var props: NelvarPropData
-## The hub (NelvarSkyPipe) and the slits (NelvarGeyser).
+## The hub (NelvarSkyPipe) and the geysers that throw it (NelvarGeyser: the slits, the holes).
 var pipe: Node
-var slits: Array = []
+var geysers: Array = []
 var state := State.REST
 var velocity := Vector2.ZERO
-## The hole it stops (-1: none).
-var hole := -1
+## The earth spout it stops (-1: none).
+var socket := -1
 ## A preview's (NelvarVisit.preview): it does not move until release().
 var held := false
 ## Times it fell through the clouds (tests).
 var falls := 0
 
-var _slit: Node
+var _geyser: Node
 var _timer := 0.0
 var _from := Vector2.ZERO
 var _to := Vector2.ZERO
@@ -109,7 +110,7 @@ func is_dead() -> bool:
 	return false
 
 
-## Any attack of the player: rolls away from them. Seated, in the air or in a slit it only
+## Any attack of the player: rolls away from them. Seated, in the air or in a geyser it only
 ## chips.
 func take_damage(_amount: float, _from_point: Vector2 = Vector2.INF) -> void:
 	if held or _gap > 0.0:
@@ -139,23 +140,24 @@ func push(push_velocity: Vector2) -> void:
 			NelvarOneShotSound.play(get_parent(), ROLL_SOUND, global_position, -6.0, randf_range(0.9, 1.05), 0.15)
 
 
-## Into hole `index` at once, quietly (the console's /cache solve, the tests).
-func seat(at_hole: int) -> void:
+## Into earth spout `at_socket` at once, quietly (the console's /cache solve, the tests).
+func seat(at_socket: int) -> void:
 	state = State.SEATED
 	velocity = Vector2.ZERO
-	hole = at_hole
+	socket = at_socket
 	_sunk = 4
 	_lift = 0.0
 	visible = true
 	modulate.a = 1.0
-	global_position = pipe.call(&"hole_at", at_hole)
+	global_position = pipe.call(&"socket_at", at_socket)
 	queue_redraw()
-	seated.emit(at_hole)
+	seated.emit(at_socket)
 
 
-## Thrown from a slit to `to` (global): over `time` seconds, `height` up at the top.
+## Thrown from a geyser to `to` (global): over `time` seconds, `height` up at the top.
 func fly(to: Vector2, time: float, height: float) -> void:
 	state = State.FLY
+	_sunk = 0
 	_from = global_position
 	_to = to
 	_fly_time = time
@@ -176,8 +178,8 @@ func _physics_process(delta: float) -> void:
 			_roll(delta)
 		State.CAUGHT:
 			_timer -= delta
-			if _timer <= 0.0 and is_instance_valid(_slit):
-				_slit.call(&"throw_stone", self)
+			if _timer <= 0.0 and is_instance_valid(_geyser):
+				_geyser.call(&"throw_stone", self)
 		State.FLY:
 			_fly(delta)
 		State.FALL:
@@ -230,13 +232,13 @@ func _roll(delta: float) -> void:
 		_fall()
 		return
 	if pipe != null:
-		var at: int = pipe.call(&"free_hole_near", global_position, CATCH)
+		var at: int = pipe.call(&"free_socket_near", global_position, CATCH)
 		if at >= 0:
 			_seat_now(at)
 			return
-	for slit: Node in slits:
-		if bool(slit.call(&"catches", global_position)):
-			_catch(slit)
+	for geyser: Node in geysers:
+		if bool(geyser.call(&"catches", global_position)):
+			_catch(geyser)
 			return
 	if speed <= 0.0:
 		state = State.REST
@@ -247,19 +249,19 @@ func _clear(point: Vector2) -> bool:
 		and (props == null or props.has_clearance(point, RADIUS * 0.6))
 
 
-func _seat_now(at_hole: int) -> void:
+func _seat_now(at_socket: int) -> void:
 	NelvarOneShotSound.play(get_parent(), LAND_SOUND, global_position, -3.0, 1.1, 0.05)
-	seat(at_hole)
+	seat(at_socket)
 	_chips(5)
-	pipe.call(&"plug", at_hole)
+	pipe.call(&"plug", at_socket)
 
 
-func _catch(slit: Node) -> void:
+func _catch(geyser: Node) -> void:
 	state = State.CAUGHT
 	velocity = Vector2.ZERO
-	_slit = slit
-	_timer = float(slit.call(&"take_stone", self))
-	global_position = slit.global_position
+	_geyser = geyser
+	_timer = float(geyser.call(&"take_stone", self))
+	global_position = geyser.global_position
 	queue_redraw()
 
 
@@ -280,7 +282,7 @@ func _fly(delta: float) -> void:
 	NelvarOneShotSound.play(get_parent(), LAND_SOUND, global_position, -4.0, 0.95, 0.05)
 	NelvarPixelBurst.spawn(get_parent(), global_position, CHIP, 6, Vector2(40.0, 100.0), 0.45, 120.0)
 	if pipe != null:
-		var at: int = pipe.call(&"free_hole_near", global_position, CATCH)
+		var at: int = pipe.call(&"free_socket_near", global_position, CATCH)
 		if at >= 0:
 			_seat_now(at)
 
@@ -314,7 +316,7 @@ func _px(x: int, y: int, color: Color) -> void:
 
 ## A round stone nine art pixels across, lit from the upper right, its wind grooves turning
 ## as it rolls; its shadow on the ground under it (smaller the higher it flies); seated, only
-## its top shows over the hole's rim.
+## its top shows out of the earth spout's crack.
 func _draw() -> void:
 	var up := roundi(_lift / STEP)
 	if state != State.FALL and state != State.GONE:

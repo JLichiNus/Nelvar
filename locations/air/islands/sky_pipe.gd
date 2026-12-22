@@ -3,17 +3,18 @@ extends Node2D
 ## The hub of the islands' Тайник (NelvarWorldData.Cache, GDD §3.9): «Остров-свирель». In its
 ## middle the vent, a big geyser (NelvarGeyser) asleep: a wide basin in a ring of boulders,
 ## dry, breathing a little vapour; on its edge three holes, geysers each throwing the
-## Wanderer who steps in (on foot) onto its stone island, each whistling in a tone of its own
-## (the hub sings a chord, heard from the islands round). While any hole is open the pressure
-## goes out of it and the vent is dry; each plug stone (NelvarPlugStone) seated in one stops
-## its water and its tone, the vent sighs and its basin fills a little. All three stopped:
+## Wanderer who steps in (on foot), or a stone rolled in, onto its stone island. Round the vent
+## three earth spouts (NelvarEarthSpout), each whistling in a tone of its own (the hub sings a
+## chord, heard from the islands round). While any spout runs the pressure goes out of it
+## and the vent is dry; each plug stone (NelvarPlugStone) seated in one stops its water and
+## its tone, the vent sighs and its basin fills a little. All three stopped:
 ## the vent hums and shakes for HUM_TIME, then its column of water stands to the end of the
 ## map; the Wanderer stepping into it (on foot) is taken up (`lifted`: the map carries them
 ## to the upper island).
 ##
 ## The geysers stand among the actors (`stage`, set before it enters the tree). The console's
 ## gate (NelvarCache.gate): is_dead() (the column stands), state_text(), details(), thaw()
-## (the column at once), solve() (the stones into the holes).
+## (the column at once), solve() (the stones into the spouts).
 
 signal woke
 signal lifted
@@ -26,17 +27,19 @@ const COLUMN := 60.0
 const WHISTLE := preload("res://assets/audio/sfx/pipe_whistle.wav")
 const WAKE := preload("res://assets/audio/sfx/pipe_wake.wav")
 const SIGH := preload("res://assets/audio/sfx/flight_land.tres")
-## Each hole's tone (a chord), how loud and how far it carries.
+## Each earth spout's tone (a chord), how loud and how far it carries.
 const TONES: Array[float] = [1.0, 1.26, 1.5]
 const WHISTLE_DB := -13.0
 const WHISTLE_REACH := 1700.0
-## How full the vent's basin is with every hole open, and how much each stopped one adds.
+## How full the vent's basin is with every spout running, and how much each stopped one adds.
 const FILL_DRY := 0.0
 const FILL_STEP := 0.3
 
-## The holes (global), where each throws (on its stone island), which are stopped.
+## The holes (global) and where each throws (on its stone island); the earth spouts (global)
+## and which are stopped.
 var holes := PackedVector2Array()
 var landings := PackedVector2Array()
+var sockets := PackedVector2Array()
 var plugged: Array[bool] = []
 ## The plug stones (NelvarPlugStone), hole i's stone island's first.
 var stones: Array = []
@@ -45,9 +48,10 @@ var state := State.SILENT
 var held := false
 ## Where the geysers stand (the map's actors).
 var stage: Node2D
-## The vent's geyser and the holes'.
+## The vent's geyser, the holes' and the earth spouts.
 var vent: NelvarGeyser
 var geysers: Array[NelvarGeyser] = []
+var spouts: Array[NelvarEarthSpout] = []
 ## Throws of the Wanderer so far (tests).
 var thrown: int:
 	get:
@@ -61,11 +65,13 @@ var _timer := 0.0
 var _seed := 0
 
 
-func setup(hole_points: PackedVector2Array, hole_landings: PackedVector2Array, appearance_seed: int) -> void:
+func setup(hole_points: PackedVector2Array, hole_landings: PackedVector2Array,
+		socket_points: PackedVector2Array, appearance_seed: int) -> void:
 	holes = hole_points
 	landings = hole_landings
+	sockets = socket_points
 	plugged.clear()
-	for i in holes.size():
+	for i in sockets.size():
 		plugged.append(false)
 	_seed = appearance_seed
 
@@ -80,10 +86,17 @@ func _ready() -> void:
 		var geyser := _geyser(on, holes[i], landings[i], _seed + 31 * (i + 1), false)
 		geyser.name = "Hole%d" % i
 		geysers.append(geyser)
+	for i in sockets.size():
+		var spout := NelvarEarthSpout.new()
+		spout.name = "Spout%d" % i
+		spout.position = on.to_local((sockets[i] / NelvarEarthSpout.STEP).round() * NelvarEarthSpout.STEP)
+		spout.setup(_seed + 53 * (i + 1))
+		on.add_child(spout)
+		spouts.append(spout)
 	var loop := WHISTLE.duplicate() as AudioStreamWAV
 	loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	loop.loop_end = loop.data.size() / 2
-	for i in holes.size():
+	for i in sockets.size():
 		var whistle := AudioStreamPlayer2D.new()
 		whistle.stream = loop
 		whistle.bus = &"SFX"
@@ -91,7 +104,7 @@ func _ready() -> void:
 		whistle.pitch_scale = TONES[i % TONES.size()]
 		whistle.max_distance = WHISTLE_REACH
 		whistle.attenuation = 1.3
-		whistle.position = holes[i] - global_position
+		whistle.position = sockets[i] - global_position
 		add_child(whistle)
 		_whistles.append(whistle)
 	if not held:
@@ -129,14 +142,14 @@ func is_dead() -> bool:
 	return state == State.OPEN
 
 
-func hole_at(index: int) -> Vector2:
-	return holes[index]
+func socket_at(index: int) -> Vector2:
+	return spouts[index].global_position if index < spouts.size() else sockets[index]
 
 
-## The open hole whose middle is within `reach` of `point`, or -1.
-func free_hole_near(point: Vector2, reach: float) -> int:
-	for i in holes.size():
-		if not plugged[i] and holes[i].distance_to(point) < reach:
+## The running earth spout whose middle is within `reach` of `point`, or -1.
+func free_socket_near(point: Vector2, reach: float) -> int:
+	for i in sockets.size():
+		if not plugged[i] and socket_at(i).distance_to(point) < reach:
 			return i
 	return -1
 
@@ -145,18 +158,18 @@ func plugs() -> int:
 	return plugged.count(true)
 
 
-## Hole `index` stopped by a stone: its wind and tone go, the vent sighs; the last one wakes
-## the vent.
+## Earth spout `index` stopped by a stone: its water and tone go, the vent sighs; the last one
+## wakes the vent.
 func plug(index: int) -> void:
 	if plugged[index]:
 		return
 	plugged[index] = true
 	_whistles[index].stop()
-	geysers[index].flowing = false
+	spouts[index].stop()
 	vent.fill = FILL_DRY + FILL_STEP * plugs()
 	if is_inside_tree():
 		NelvarOneShotSound.play(self, SIGH, global_position, -4.0 + plugs() * 2.0, 0.6, 0.05)
-	if plugs() == holes.size() and state == State.SILENT:
+	if plugs() == sockets.size() and state == State.SILENT:
 		state = State.HUM
 		_timer = HUM_TIME
 		if is_inside_tree():
@@ -165,17 +178,17 @@ func plug(index: int) -> void:
 
 ## The column at once (the console's /cache open).
 func thaw() -> void:
-	for i in holes.size():
+	for i in sockets.size():
 		if not plugged[i]:
 			plugged[i] = true
 			_whistles[i].stop()
-			geysers[i].flowing = false
+			spouts[i].stop(true)
 	_open()
 
 
-## Every stone into its hole (the console's /cache solve): the vent wakes as in play.
+## Every stone into an earth spout (the console's /cache solve): the vent wakes as in play.
 func solve() -> void:
-	for i in mini(stones.size(), holes.size()):
+	for i in mini(stones.size(), sockets.size()):
 		var stone: NelvarPlugStone = stones[i]
 		if stone.state != NelvarPlugStone.State.SEATED and not plugged[i]:
 			stone.seat(i)
@@ -183,22 +196,25 @@ func solve() -> void:
 
 
 func solved_text() -> String:
-	return "Камни в отверстиях: жерло просыпается."
+	return "Камни в земляных гейзерах: жерло просыпается."
 
 
 func state_text() -> String:
 	if state == State.HUM:
 		return "жерло просыпается"
-	return "жерло молчит, заткнуто %d из %d отверстий" % [plugs(), holes.size()]
+	return "жерло молчит, заткнуто %d из %d земляных гейзеров" % [plugs(), sockets.size()]
 
 
-## The console's /cache: each hole, each stone and each slit.
+## The console's /cache: each hole, each earth spout, each stone and each slit.
 func details() -> Array[String]:
 	var lines: Array[String] = []
 	for i in holes.size():
-		lines.append("Отверстие %d: %s — %s, бросает на %s." % [i + 1, NelvarCommandTree.point(holes[i]),
-			"заткнуто" if plugged[i] else "открыто", NelvarCommandTree.point(landings[i])])
-	var names := ["лежит", "катится", "в щели", "летит", "в отверстии", "падает", "в облаках"]
+		lines.append("Отверстие %d: %s — бросает на %s." % [i + 1, NelvarCommandTree.point(holes[i]),
+			NelvarCommandTree.point(landings[i])])
+	for i in sockets.size():
+		lines.append("Земляной гейзер %d: %s — %s." % [i + 1, NelvarCommandTree.point(socket_at(i)),
+			"заткнут" if plugged[i] else "бьёт"])
+	var names := ["лежит", "катится", "в щели", "летит", "в земляном гейзере", "падает", "в облаках"]
 	for stone: NelvarPlugStone in stones:
 		lines.append("Камень %d: %s — %s (ямка %s)." % [stone.index + 1, NelvarCommandTree.point(stone.global_position),
 			names[stone.state], NelvarCommandTree.point(stone.home)])
@@ -225,7 +241,7 @@ func _physics_process(delta: float) -> void:
 	if state == State.HUM:
 		_timer -= delta
 		vent.shake = 1.0 - _timer / HUM_TIME
-		vent.fill = lerpf(FILL_DRY + FILL_STEP * holes.size(), 1.0, vent.shake)
+		vent.fill = lerpf(FILL_DRY + FILL_STEP * sockets.size(), 1.0, vent.shake)
 		if _timer <= 0.0:
 			_open()
 	var player := get_tree().get_first_node_in_group(&"player") as NelvarPlayer

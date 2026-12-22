@@ -113,9 +113,11 @@ class Cache:
 	var stones: Array[int] = []
 	var sky: int
 	var vent: Vector2
+	## The holes on the hub's edge (geysers), and where hole i throws, on stones[i].
 	var holes := PackedVector2Array()
-	## Where hole i throws the Wanderer, on stones[i].
 	var hole_landings := PackedVector2Array()
+	## The earth spouts round the vent (NelvarEarthSpout): a plug stone in each wakes it.
+	var sockets := PackedVector2Array()
 	var homes := PackedVector2Array()
 	var slits: Array[Slit] = []
 	## The upper island: where the column sets one down, the Источник, its two Линьки, the way

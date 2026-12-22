@@ -5,7 +5,7 @@ extends Node2D
 ## into the pool on foot is thrown at once along an arc to `landing` (none: it throws nothing,
 ## `stepped_in` only). The column leans and the spray falls the way it throws, so where it
 ## throws reads from afar. A plug stone rolled into one (Тайник's) stops in it and STONE_WAIT
-## later is thrown on too. Stopped (`flowing` off: a plug stone seated in a hole), the water
+## later is thrown on too. Stopped (`flowing` off: the vent asleep), the water
 ## stands still. The big one (Тайник's vent) is wider and taller, and its basin fills as it
 ## wakes (`fill`). Enemies are not thrown.
 ##
@@ -22,10 +22,10 @@ const POOL := Vector2(10.0, 5.5)
 const JET := Vector2(4.4, 26.0)
 const BIG_POOL := Vector2(22.0, 12.0)
 const BIG_JET := Vector2(11.0, 64.0)
-## A stone stops this long in it before it is thrown.
-const STONE_WAIT := 1.0
 ## The column surges this long after a throw.
 const SURGE_TIME := 0.8
+## A stone stops this long in it before it is thrown.
+const STONE_WAIT := 1.0
 const STONE := NelvarPropPainter.STONE
 const STONE_OUTLINE := NelvarPropPainter.STONE_OUTLINE
 ## The column, dark to light, and its outline; the pool; foam and spray.
@@ -111,17 +111,19 @@ func release() -> void:
 
 ## How long one is in the air and how high, for a throw of this length.
 func throw_time() -> float:
-	return clampf(global_position.distance_to(landing) / 640.0, 0.9, 1.9)
+	return arc_time(global_position.distance_to(landing))
 
 
 func throw_height() -> float:
-	return 90.0 + global_position.distance_to(landing) * 0.1
+	return arc_height(global_position.distance_to(landing))
 
 
-## True when the point (feet) is in the pool.
-func in_pool(point: Vector2) -> bool:
-	var local := (point - global_position) / (_pool * STEP)
-	return Vector2(local.x, local.y * 0.85).length() < 0.95
+static func arc_time(length: float) -> float:
+	return clampf(length / 640.0, 0.9, 1.9)
+
+
+static func arc_height(length: float) -> float:
+	return 90.0 + length * 0.1
 
 
 ## True when a stone rolling at `point` drops into it (it throws, and none is in it already).
@@ -144,6 +146,12 @@ func throw_stone(stone: Node) -> void:
 	thrown_stones += 1
 	stone.call(&"fly", landing, throw_time(), throw_height() + 40.0)
 	_gush()
+
+
+## True when the point (feet) is in the pool.
+func in_pool(point: Vector2) -> bool:
+	var local := (point - global_position) / (_pool * STEP)
+	return Vector2(local.x, local.y * 0.85).length() < 0.95
 
 
 ## The column leaps up a moment (a throw).
