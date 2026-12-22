@@ -149,11 +149,13 @@ extends Resource
 ## The chain: this many places from the bud out (the farthest is the fuse), this far apart;
 ## an old puffball's cloud pops another this near (centres). A gap the chain does not cross
 ## (two places that are not neighbours) is at least chain_gap.
-@export var chain_links: Vector2i = Vector2i(5, 6)
+@export var chain_links: Vector2i = Vector2i(6, 7)
 @export var chain_step: Vector2 = Vector2(110.0, 125.0)
 @export var chain_reach: float = 150.0
 @export var chain_gap: float = 172.0
-## The loose ones lie this far from their places, where they can be rolled straight back.
+## This many loose ones (the first of the chain and more, never three side by side, never
+## the fuse); they lie this far from their places, where they can be rolled straight back.
+@export var chain_loose: Vector2i = Vector2i(3, 5)
 @export var loose_shift: Vector2 = Vector2(200.0, 350.0)
 ## Rooted ones off the chain, a dead end to one side.
 @export var chain_spurs: Vector2i = Vector2i(1, 2)

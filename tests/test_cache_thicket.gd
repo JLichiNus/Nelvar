@@ -2,7 +2,7 @@ extends "res://tests/support/nelvar_test.gd"
 ## Тайник of the giant forest (GDD §3.9, «Цепочка дождевиков»): the generator puts the bud at
 ## a giant's south foot no nearer the start than 1500, under the hollow; from where the old
 ## puffballs lie at first no rooted one's chain reaches the bud, from their places the fuse's
-## does; the first of the chain and one or two more are loose, one or two rooted ones stand
+## does; the first of the chain and more are loose (3 to 5 in all), one or two rooted ones stand
 ## off it; no puffball of the forest's within 330 of them, no Mushroom within 380, nothing
 ## solid on their places; the room far below the floor holds the Источник and two Линьки;
 ## with a chance of 0, none. The forest scene, forced to have one: a real shot rolls a loose
@@ -70,7 +70,7 @@ func _misplaced(data: NelvarThicketData, config: NelvarThicketConfig) -> String:
 		for point: Vector2 in [puff.start, puff.place]:
 			if data.is_blocked(point, puff.radius * 0.6) or data.water_at(point, 0.0):
 				return "an old puffball on something solid or in the water at %s" % point.round()
-	if not cache.puffs[0].loose or loose < 2 or loose > 3 or spurs < 1 or spurs > 2:
+	if not cache.puffs[0].loose or loose < config.chain_loose.x or loose > config.chain_loose.y or spurs < 1 or spurs > 2:
 		return "%d loose (the first: %s), %d off the chain" % [loose, cache.puffs[0].loose, spurs]
 	for puffball in data.puffballs:
 		if data.cache_at(puffball.center, config.cache_puffball_gap - 70.0 - 1.0):
@@ -116,7 +116,7 @@ func _check_scene() -> void:
 	_shoot(game, lies - way * (ball.spec.radius + 10.0) + Vector2.UP * 10.0, way)
 	await _wait_frames(60)
 	var moved := ball.global_position - lies
-	_check(moved.length() > 60.0 and moved.normalized().dot(way) > 0.7 and ball.is_whole(),
+	_check(moved.length() > NelvarOldPuffballs.ROLL_REACH * 0.6 and moved.normalized().dot(way) > 0.7 and ball.is_whole(),
 		"A real shot moved a loose one %s (away from the Wanderer is %s)" % [moved.round(), way.round()])
 	# The loose ones on their places: the fuse's chain runs to the bud and it grows.
 	await _place(player, data.spawn_position)
@@ -126,7 +126,7 @@ func _check_scene() -> void:
 	_check(bud.is_dead(), "The chain from the fuse did not grow the bud (%d popped)" % old.bursts)
 	# The forest's own cloud pops no old one; an old one's pops its neighbour.
 	var pair := _rooted_pair(old)
-	await _fast_wait(NelvarOldPuffballs.REGROW + NelvarOldPuffballs.SWELL_BACK + 0.5)
+	await _fast_wait(NelvarOldPuffballs.REGROW + NelvarOldPuffballs.SWELL_BACK + NelvarOldPuffballs.SPORE_PROOF + 0.5)
 	if pair.is_empty():
 		_skip("no two rooted old puffballs within reach of each other")
 	else:

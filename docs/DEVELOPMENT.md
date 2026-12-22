@@ -1676,13 +1676,15 @@ earth's `NelvarEarthData`, so its things and the spawner work with it):
   near the start). Its hollow (`Giant.hollow`, painted by `NelvarTrunkPainter._hollow`) is
   `hollow_height` up from the bark; the sleeping bud is `bud_out` (+0/40/80) south of the
   bark on dry ground. A chain of `chain_links` old puffballs leads south from the bud,
-  `chain_step` apart (their places); the first, 1–2 others (never two side by side) and none
-  of the fuse are loose and lie `loose_shift` off their places, so the chain as it lies stops
+  `chain_step` apart (their places), heading within ±0.9 rad of south; `chain_loose` of them
+  (the first always, never three side by side, never the fuse; the chain is lengthened when
+  they do not fit, so 5 loose make 8 places) are loose and lie `loose_shift` off their places, so the chain as it lies stops
   short of the bud (`chain_reaches` with `chain_reach`+12 fails) and only from the places it
   reaches it (with −8: the margins the test holds); the fuse is the far end, 1–2 spurs
   (`chain_spurs`) branch off. Every place is checked for the ground (`_cache_ground`: dry,
   off the water, webs, trails, lair, marks, nests, shed, other giants' passages) and the
-  loose ones' lanes to their places are clear. The landing is 160–220 out from the bark, off
+  loose ones' lanes to their places are clear. With a chance of 1 about one seed in 13 has
+  no Тайник (no giant fits the chain). The landing is 160–220 out from the bark, off
   the bud and the chain. The room (`Cache.room`) is a piece of the same scene
   `ROOM_BELOW` under the floor's bounds: an ellipse `ROOM_AXES`, the Источник at `SPRING`,
   two Линьки on the far wall. Normal puffballs within `cache_puffball_gap` and Mushrooms
@@ -1726,13 +1728,14 @@ Playing it (`NelvarThicketMain`):
   `old_puffballs.gd`, drawn by `NelvarOldPuffballLook`: grey, wrinkled, bigger) are hit areas
   on layer 8. A rooted one (white threads, solid) bursts from any shot, the wave, an acorn or a
   neighbour's cloud; a loose one (on its side) is pushed `SPEED` away from the player by a
-  shot or the wave and rolls with drag (walking into it pushes it too), stops at trunks,
+  shot or the wave and rolls with `DRAG` 720 (about 62 in all; walking into it pushes it too), stops at trunks,
   solid things and the others, and bursts only from a cloud or an acorn
   (`NelvarPuffballs.shaken`). An old one's cloud (tracked for `LINGER`, hurting like a
   normal one) bursts every old one within the chain's reach of its centre after
   `CHAIN_DELAY` 0.4 s; normal clouds burst none. An old one grows back `REGROW` 8 s after
   where it burst; a loose one rolled into water sinks and grows back at its start after
-  `SINK_BACK` 3 s. A chain cloud over the bud (`NelvarSleepingBud`, `sleeping_bud.gd`)
+  `SINK_BACK` 3 s. Grown back either way, it is proof against chain clouds for `SPORE_PROOF`
+  3 s (`Ball.proof`; attacks and acorns still pop it; `/cache solve` clears it). A chain cloud over the bud (`NelvarSleepingBud`, `sleeping_bud.gd`)
   wakes it: its threads flash and an agaric grows in `WAKE_TIME` 1.5 s (`bud_grow`).
   Standing on its cap (not flying) `CAP_HOLD` 0.5 s squats it (`amanita_bounce`) and throws
   the player up the bark into the hollow (`_enter_hollow`: `grab`/`carry_to`, a fade to

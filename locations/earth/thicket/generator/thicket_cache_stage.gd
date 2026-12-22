@@ -11,8 +11,9 @@ extends NelvarThicketThingStage
 ## chain: _cache_ground()). The chain is laid from the bud out:
 ## chain_links places chain_step apart, each farther from the bud, any two that are not
 ## neighbours (and the bud and any place but the first) at least chain_gap apart, so a cloud
-## (chain_reach) pops only the next. The first place and one or two more (never side by side,
-## never the farthest: the fuse) are loose: a rooted one by the bud would set it off at once.
+## (chain_reach) pops only the next. chain_loose of the places are loose: the first (a rooted
+## one by the bud would set it off at once) and more, never three side by side, never the
+## farthest (the fuse); the chain is made longer when they do not fit.
 ## A loose one lies loose_shift off its place, where it can be rolled straight back (the lane
 ## clear of trunks, water, webs and the other old ones, room behind it to stand); one or two
 ## rooted ones stand off the chain to one side, a dead end. Checked: from where they lie at
@@ -81,7 +82,7 @@ func _try_cache(giant: NelvarThicketData.Giant, angle: float, reach: _Reach,
 			break
 	if not bud.is_finite():
 		return null
-	for attempt in 24:
+	for attempt in 40:
 		var cache := NelvarThicketData.Cache.new()
 		cache.giant = giant.id
 		cache.bark = bark
@@ -95,15 +96,19 @@ func _try_cache(giant: NelvarThicketData.Giant, angle: float, reach: _Reach,
 ## The places from the bud out, which of them are loose (and where they lie), the spurs.
 func _chain(cache: NelvarThicketData.Cache, giant: NelvarThicketData.Giant, reach: _Reach,
 		rng: RandomNumberGenerator) -> bool:
+	var wanted := rng.randi_range(_config.chain_loose.x, _config.chain_loose.y)
 	var count := rng.randi_range(_config.chain_links.x, _config.chain_links.y)
-	var heading := PI * 0.5 + rng.randf_range(-0.5, 0.5)
+	# Room for them all before the fuse, never three side by side.
+	while (count - 1) - (count - 1) / 3 < wanted:
+		count += 1
+	var heading := PI * 0.5 + rng.randf_range(-0.9, 0.9)
 	var places := PackedVector2Array()
 	var at := cache.bud
 	var big := _config.old_puffball_radius.y
 	for i in count:
 		var placed := false
 		for t in 14:
-			var turn := heading + rng.randf_range(-0.45, 0.45)
+			var turn := heading + rng.randf_range(-0.6, 0.6)
 			var next := at + Vector2.from_angle(turn) * rng.randf_range(_config.chain_step.x, _config.chain_step.y)
 			if _link_ok(next, places, cache) and _cache_ground(next, big + 10.0, giant, true) and reach.reaches(next):
 				places.append(next)
@@ -113,21 +118,18 @@ func _chain(cache: NelvarThicketData.Cache, giant: NelvarThicketData.Giant, reac
 				break
 		if not placed:
 			return false
-	# The first always loose (a rooted one by the bud would set it off at once), one or two
-	# more, never side by side, never the fuse.
-	var loose: Array[int] = [0]
-	var candidates: Array = range(2, count - 1)
-	_shuffle(candidates, rng)
-	var more := rng.randi_range(1, 2)
-	for c: int in candidates:
-		if loose.size() > more:
-			break
-		if not loose.has(c - 1) and not loose.has(c + 1):
-			loose.append(c)
-	# A loose one's neighbours near enough for room to roll it in between.
+	var loose := _pick_loose(count, wanted, rng)
+	if loose.is_empty():
+		return false
+	# The rooted ones round a run of loose ones near enough for room to roll them in between.
 	for i in loose:
+		if loose.has(i - 1):
+			continue
+		var run := 1
+		while loose.has(i + run):
+			run += 1
 		var before := cache.bud if i == 0 else places[i - 1]
-		if before.distance_to(places[i + 1]) > _config.chain_reach * 2.0 - 60.0:
+		if before.distance_to(places[i + run]) > (_config.chain_reach - 30.0) * (run + 1):
 			return false
 	for i in count:
 		var puff := NelvarThicketData.OldPuff.new()
@@ -144,6 +146,33 @@ func _chain(cache: NelvarThicketData.Cache, giant: NelvarThicketData.Giant, reac
 		if puff.loose and not _loose_start(puff, cache, giant, reach, rng):
 			return false
 	return true
+
+
+## `wanted` loose places of `count`: the first always (a rooted one by the bud would set it off
+## at once), never three side by side, never the fuse (the last). Empty when the shuffles miss.
+func _pick_loose(count: int, wanted: int, rng: RandomNumberGenerator) -> Array[int]:
+	for t in 12:
+		var loose: Array[int] = [0]
+		var candidates: Array = range(1, count - 1)
+		_shuffle(candidates, rng)
+		for c: int in candidates:
+			if loose.size() == wanted:
+				break
+			var row := 1
+			var k := c - 1
+			while loose.has(k):
+				row += 1
+				k -= 1
+			k = c + 1
+			while loose.has(k):
+				row += 1
+				k += 1
+			if row < 3:
+				loose.append(c)
+		if loose.size() == wanted:
+			loose.sort()
+			return loose
+	return []
 
 
 ## Farther from the bud than the place before; chain_gap from every place but the last (and
@@ -212,7 +241,7 @@ func _spur_ok(next: Vector2, parent: Vector2, cache: NelvarThicketData.Cache, ma
 ## behind it to stand and roll it.
 func _loose_start(puff: NelvarThicketData.OldPuff, cache: NelvarThicketData.Cache, giant: NelvarThicketData.Giant,
 		reach: _Reach, rng: RandomNumberGenerator) -> bool:
-	for t in 20:
+	for t in 36:
 		var way := Vector2.from_angle(rng.randf() * TAU)
 		var start := puff.place + way * rng.randf_range(_config.loose_shift.x, _config.loose_shift.y)
 		var stand := start + way * (puff.radius + 44.0)

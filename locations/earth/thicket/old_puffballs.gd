@@ -12,7 +12,9 @@ extends Node
 ## is not: an attack knocks it away from the Wanderer (about ROLL_REACH), walking into it rolls
 ## it on; only a cloud or an acorn pops it. Rolling, trunks, solid things, the other old ones
 ## and the bud stop it; into the water it sinks and SINK_BACK later grows again where it lay
-## at first. A popped one lies as a skin REGROW seconds and swells back where it burst.
+## at first. A popped one lies as a skin REGROW seconds and swells back where it burst; one
+## grown back (or risen after sinking) is proof against the chain's clouds SPORE_PROOF seconds,
+## so the clouds of its neighbours, popped later, do not keep popping it as it grows.
 ##
 ## Each is an area on the Enemies layer (the Wanderer's shots and waves are areas: they do not
 ## notice static bodies); a rooted one has a body as well.
@@ -25,11 +27,12 @@ const STEP := NelvarEarthData.PIXEL
 const CHAIN_DELAY := 0.4
 const REGROW := 8.0
 const SWELL_BACK := 1.0
+const SPORE_PROOF := 3.0
 const SINK_TIME := 0.6
 const SINK_BACK := 3.0
 ## The first speed of a knock and the speed it loses a second: about ROLL_REACH in all.
 const SPEED := 300.0
-const DRAG := 360.0
+const DRAG := 720.0
 const ROLL_REACH := SPEED * SPEED / (2.0 * DRAG)
 const PUSH_LEAD := 1.12
 const HIT_GAP := 0.2
@@ -59,6 +62,8 @@ class Ball extends Area2D:
 	## Seconds until it stands whole again (burst), or till it sinks / grows back (sink, gone).
 	var timer := 0.0
 	var gap := 0.0
+	## Seconds left that the chain's clouds do not pop it (just grown back).
+	var proof := 0.0
 	var show_collision := false
 
 	func take_damage(_amount: float, _from: Vector2 = Vector2.INF) -> void:
@@ -214,12 +219,13 @@ func step(delta: float) -> void:
 		if cloud.age < CHAIN_DELAY:
 			continue
 		for ball in balls:
-			if ball.is_whole() and ball.global_position.distance_to(cloud.center) < reach:
+			if ball.is_whole() and ball.proof <= 0.0 and ball.global_position.distance_to(cloud.center) < reach:
 				burst(ball)
 		if cloud.center.distance_to(cache.bud) < reach:
 			reached_bud.emit()
 	for ball in balls:
 		ball.gap = maxf(ball.gap - delta, 0.0)
+		ball.proof = maxf(ball.proof - delta, 0.0)
 		match ball.state:
 			State.WHOLE:
 				if ball.spec.loose:
@@ -233,6 +239,7 @@ func step(delta: float) -> void:
 					ball.queue_redraw()
 				if ball.timer <= 0.0:
 					_whole_again(ball)
+					ball.proof = SPORE_PROOF
 			State.SINK:
 				ball.timer -= delta
 				ball.queue_redraw()
@@ -244,6 +251,7 @@ func step(delta: float) -> void:
 				if ball.timer <= 0.0:
 					ball.position = ball.spec.start
 					_whole_again(ball)
+					ball.proof = SPORE_PROOF
 					ball.modulate.a = 0.0
 					ball.create_tween().tween_property(ball, "modulate:a", 1.0, 0.5)
 
@@ -320,6 +328,7 @@ func solve() -> void:
 			ball.velocity = Vector2.ZERO
 			ball.global_position = ball.spec.place
 			ball.modulate.a = 1.0
+			ball.proof = 0.0
 			_whole_again(ball)
 
 
