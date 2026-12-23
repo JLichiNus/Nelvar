@@ -97,7 +97,8 @@ func _deep_lava(data: NelvarCraterData, at: Vector2, near: float, far: float, de
 	return found
 
 
-## The volcano forced to have Тайник, played through.
+## The volcano forced to have Тайник, played through. A bubble on a floe floats with it: its
+## points are taken where they are now (NelvarLavaBubble.shift()).
 func _check_scene() -> void:
 	NelvarCache.forced = true
 	var game = load("res://locations/fire/crater/crater.tscn").instantiate()
@@ -128,29 +129,31 @@ func _check_scene() -> void:
 		"The volcano did not build its Тайник whole and sealed, or left the next one forced")
 	var player: NelvarPlayer = game.player
 	# Solid: walked into, it holds the Wanderer outside.
-	var far := spec.stands[Seam.FAR_A]
+	var far := spec.stands[Seam.FAR_A] + real.shift()
 	await _place(player, far)
-	await _push(player, far.direction_to(spec.center), 1.0, false, 50, func() -> bool: return false)
-	_check(spec.signed_distance(player.global_position) < -NelvarPlayer.BODY_RADIUS + 4.0,
-		"Walking into the bubble the Wanderer got %.0f into it" % spec.signed_distance(player.global_position))
-	_check(not data.can_spawn_at(spec.center, 16.0) and not data.is_safe_landing(far),
+	await _push(player, far.direction_to(spec.center + real.shift()), 1.0, false, 50, func() -> bool: return false)
+	var into := spec.signed_distance(player.global_position - real.shift())
+	_check(into < -NelvarPlayer.BODY_RADIUS + 4.0, "Walking into the bubble the Wanderer got %.0f into it" % into)
+	far = spec.stands[Seam.FAR_A] + real.shift()
+	_check(not data.can_spawn_at(spec.center + real.shift(), 16.0) and not data.is_safe_landing(far),
 		"An enemy may appear on a bubble or lava may land by it")
 	# A real shot of the Wanderer rings off: no seam burns.
 	var shot := SHOT_SCENE.instantiate() as Node2D
 	game.actors.add_child(shot)
 	shot.call("setup", 10.0, 1.0, 0)
-	shot.call("launch", far + Vector2.UP * 10.0, far.direction_to(spec.seams[Seam.FAR_A]))
+	shot.call("launch", far + Vector2.UP * 10.0, far.direction_to(spec.seams[Seam.FAR_A] + real.shift()))
 	await _wait_frames(30)
 	_check(real.seams_left() == 3, "A real shot burnt a seam")
 	# A clot falling on a far seam burns it.
-	await _place(player, far + far.direction_to(spec.center).orthogonal() * 120.0)
+	far = spec.stands[Seam.FAR_A] + real.shift()
+	await _place(player, far + far.direction_to(spec.center + real.shift()).orthogonal() * 120.0)
 	var spit := SPIT_SCENE.instantiate() as NelvarMagmaSpit
 	game.actors.add_child(spit)
-	spit.launch(spec.shore_lava, far, 0.4, 60.0, 30.0, data)
+	spit.launch(spec.shore_lava + real.shift(), far, 0.4, 60.0, 30.0, data)
 	await _wait_frames(40)
 	_check(real.burnt[Seam.FAR_A] and not real.burnt[Seam.FAR_B], "A clot on the far seam did not burn it")
 	# A shark's lunge over the shore seam burns it and stops there, no bite.
-	var stand := spec.stands[Seam.SHORE]
+	var stand := spec.stands[Seam.SHORE] + real.shift()
 	await _place(player, stand)
 	var shark := SHARK_SCENE.instantiate() as NelvarShark
 	shark.ground = data
@@ -175,7 +178,7 @@ func _check_scene() -> void:
 		and game.cache_sheds.all(func(shed: NelvarShed) -> bool: return not shed.held),
 		"Three seams burnt, the roof did not fall or Тайник stayed held")
 	var out := (spec.stands[Seam.FAR_A] - spec.center).normalized()
-	await _place(player, spec.stands[Seam.FAR_A])
+	await _place(player, spec.stands[Seam.FAR_A] + real.shift())
 	await _push(player, -out, 1.0, false, 120, func() -> bool: return game.cache.found)
 	_check(game.cache.found, "Walking onto the flat base the Wanderer did not find Тайник (at %s)" % player.global_position.round())
 	# An empty bubble opened bursts with lava.
@@ -187,7 +190,7 @@ func _check_scene() -> void:
 	# The old shark does not die, and comes to the bubble the Wanderer is by.
 	keeper.process_mode = Node.PROCESS_MODE_INHERIT
 	var other: NelvarLavaBubble = bubbles[2] if bubbles.size() > 2 else empty
-	await _place(player, other.spec.stands[Seam.FAR_A])
+	await _place(player, other.spec.stands[Seam.FAR_A] + other.shift())
 	keeper.take_damage(keeper.max_health * 5.0)
 	await _wait_frames(2)
 	_check(not keeper.is_dead() and keeper.state() == NelvarShark.State.AWAY, "The old shark died or did not dive")

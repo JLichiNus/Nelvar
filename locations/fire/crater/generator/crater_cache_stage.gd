@@ -39,6 +39,9 @@ const OUTER_ROOM := 70.0
 const SHORE_SEAM_LAVA := Vector2(18.0, 60.0)
 const FAR_SEAM_LAVA := 140.0
 const SPIT_LAVA := Vector2(290.0, 390.0)
+## At least this many of the places tried there (3 distances, 32 directions) are such lava: the
+## shark looks at a few places only (NelvarShark._stalk_point) and would not find a lone one.
+const SPIT_SPOTS := 4
 ## A seam lies this far in from the foot; one stands this far out from it; seams this far
 ## apart round the bubble (radians); lava for the shore seam's lunge in this reach of where
 ## one stands (NelvarShark.bite_reach, a little short).
@@ -243,7 +246,8 @@ func _seams(rng: RandomNumberGenerator, bubble: NelvarCraterData.Bubble) -> bool
 		var foot := bubble.center + out * bubble.radius_at(angle)
 		var seam := bubble.center + out * (bubble.radius_at(angle) - SEAM_IN)
 		var land := _data.land_at(foot, bubble.floe)
-		if shore < 0.0 and land >= SHORE_SEAM_LAVA.x and land <= SHORE_SEAM_LAVA.y:
+		if shore < 0.0 and land >= SHORE_SEAM_LAVA.x and land <= SHORE_SEAM_LAVA.y \
+				and _data.land_at(seam, bubble.floe) <= SHORE_SEAM_LAVA.y + SEAM_IN:
 			var way := _shore_way(rng, bubble, foot)
 			if not way.is_empty():
 				shore = angle
@@ -292,7 +296,8 @@ func _shore_way(rng: RandomNumberGenerator, bubble: NelvarCraterData.Bubble, foo
 	return []
 
 
-## A place to stand on a far seam: rock (or `floe`), out of a bite's reach, deep lava in a spit's.
+## A place to stand on a far seam: rock (or `floe`), out of a bite's reach, enough deep lava
+## (SPIT_SPOTS) in a spit's.
 func _far_stand(stand: Vector2, floe: NelvarCraterData.Isle = null) -> bool:
 	if floe != null:
 		if _floe_inset(floe, stand) < FAR_SEAM_LAVA:
@@ -300,10 +305,13 @@ func _far_stand(stand: Vector2, floe: NelvarCraterData.Isle = null) -> bool:
 	elif not _data.is_open_ground(stand, 16.0) or _data.rim_depth(stand) < 40.0 or _data.geyser_at(stand, 60.0) != null \
 			or -_data.lava_depth(stand) < FAR_SEAM_LAVA:
 		return false
+	var spots := 0
 	for distance in [SPIT_LAVA.x, (SPIT_LAVA.x + SPIT_LAVA.y) * 0.5, SPIT_LAVA.y]:
 		for k in 32:
 			if _shark_lava(stand + Vector2.from_angle(TAU * k / 32.0) * distance):
-				return true
+				spots += 1
+				if spots >= SPIT_SPOTS:
+					return true
 	return false
 
 

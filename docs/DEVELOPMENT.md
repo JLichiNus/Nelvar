@@ -1810,25 +1810,26 @@ by side.
 `NelvarCraterGenerator` lays it out from the seed (parameters in
 `locations/fire/crater/crater_config.tres`):
 
-- **The lake and the rim.** The lake is about 1960×1840; the rim round it is 400–500
-  wide (never under 340) and bulges out further at 2–4 **terraces**, broad places to
+- **The lake and the rim.** The lake's half-size is about 2350×2210 (enlarged ×1.2 a side on
+  2026-12-23; the rim kept its width, the width of a fight); the rim round it is 400–500
+  wide (never under 340) and bulges out further at 3–5 **terraces**, broad places to
   fight on. The spawn is on the southern one, looking north over the lava. A ring road of cooled
   lava runs all the way round the rim (solid things keep off it, so the way round is never
   blocked), with spurs to the capes and out onto the terraces.
-- **Capes** (3–5): tongues of rock reaching 150–320 into the lake from the shore.
+- **Capes** (4–6): tongues of rock reaching 150–320 into the lake from the shore.
 - **Floes of magma crust** (`NelvarCraterData.floes`) are the only ground on the lake:
   dark plates with glowing seams, cooled darker deep inside the broad ones. This is a
   roguelike, so the ground to fight on comes in whole pieces:
-  - **Broad floes** (13–18, `Isle.broad`, ~800–1200 across) cover about two thirds of
+  - **Broad floes** (16–24, `Isle.broad`, ~800–1200 across) cover about two thirds of
     the lake. It is shared out between places scattered over it, the bigger taking more
     (a power diagram), along lines bent by a slow warp, with rounded corners and a soft
     bound round each place, so they come out as blobs. Between neighbours winds a
     channel of lava 22–150 wide, a step (22) at its **ford** where the two meet in the
     middle, and the floe reaches out to the ford in a round tongue. Along the shore lies
-    a ring of open lava 12–360 wide, a step from the shore at its 4–6 fords. Each floe
+    a ring of open lava 12–360 wide, a step from the shore at its 5–7 fords. Each floe
     is a table of 128 radii round its place. A broad floe no step reaches swells out
     towards the nearest one that is, or the shore. They never sink.
-  - **Stones** (18–30, radius 48–120: round, oval, long slabs, three-cornered, lobed)
+  - **Stones** (26–43, radius 48–120: round, oval, long slabs, three-cornered, lobed)
     lie in the open lava, each a step (16–26) from the shore or a floe: stepping stones
     where the ring along the shore is wide and in the pools between broad floes.
 
@@ -1843,10 +1844,10 @@ by side.
   in, then up again red-hot, cooling in 2 s. Where a floe is and whether it is under
   depends on the time only, so every layout is reproducible.
 - **The vent** churns white-hot in the middle of the lake under a heavy plume, spitting
-  fountains of lava; 3–5 **boiling patches** bubble brighter. The air shimmers only over
+  fountains of lava; 4–7 **boiling patches** bubble brighter. The air shimmers only over
   these and over the smoke banks (`heat_haze.gdshader`'s `use_haze_mask`), not over the
   whole lake.
-- **Geysers** (7–10, at least two on the capes as springboards out over the floes): every 10–16 s the mouth
+- **Geysers** (8–12, at least two on the capes as springboards out over the floes): every 10–16 s the mouth
   glows and trembles for 1.5 s, then a column of steam with a core of fire bursts for
   0.9 s. Whoever stands in the mouth takes 6 HP and is thrown (`NelvarPlayer.launch`) up
   and along their run-up ×1.25 for 1.1 s, steering at 35%; airborne, lava and hoppers do

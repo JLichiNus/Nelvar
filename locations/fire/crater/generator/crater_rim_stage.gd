@@ -50,7 +50,7 @@ func _capes(rng: RandomNumberGenerator) -> void:
 		var angle := rng.randf() * TAU
 		var apart := true
 		for other in angles:
-			if absf(angle_difference(angle, other)) < TAU / (count + 1.5):
+			if absf(angle_difference(angle, other)) < TAU / (count + 2.5):
 				apart = false
 		if apart:
 			angles.append(angle)
@@ -86,7 +86,7 @@ func _summit(rng: RandomNumberGenerator) -> void:
 		var angle := PI * 0.5 + rng.randf_range(-0.22, 0.22) if places.is_empty() else rng.randf() * TAU
 		var apart := true
 		for other in places:
-			if absf(angle_difference(angle, other.x)) < 1.15:
+			if absf(angle_difference(angle, other.x)) < 0.95:
 				apart = false
 		if apart:
 			places.append(Vector3(angle, rng.randf_range(_config.terrace_spread.x, _config.terrace_spread.y),
@@ -163,7 +163,7 @@ func _flows(rng: RandomNumberGenerator) -> void:
 	var k2 := rng.randi_range(7, 10)
 	var p1 := rng.randf() * TAU
 	var p2 := rng.randf() * TAU
-	var steps := 180
+	var steps := 216
 	for i in steps + 1:
 		var angle := TAU * (i % steps) / steps
 		var across := 0.5 + 0.16 * sin(k1 * angle + p1) + 0.07 * sin(k2 * angle + p2)

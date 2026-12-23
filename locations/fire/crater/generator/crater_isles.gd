@@ -9,7 +9,7 @@ extends RefCounted
 
 ## Broad floes: darts thrown for their places, how round their corners are, the step of
 ## the march out along each ray from a place, and how long a ford runs along its channel.
-const ISLE_DARTS := 2400
+const ISLE_DARTS := 3500
 const ISLE_ROUND := 140.0
 const ISLE_MARCH := 12.0
 const FORD_REACH := 40.0
