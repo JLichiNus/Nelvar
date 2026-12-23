@@ -1856,10 +1856,12 @@ by side.
 - Stones, crystals, snags (a charred tree or two at most), vents over sulfur under smoke
   banks, ember grass by the lava, ash flowers and shrubs.
 - **The Fire Giant's lair** (`_lair` in `NelvarCraterThingStage`, before the geysers, its
-  own stream `lair`; `NelvarCraterData.giant_lair`, a `Lair`): on the cape furthest from
-  the start beyond `LAIR_DISTANCE` (1400), its `rest` 90 in from the cape's tip facing the
-  lava, the `arena` (r 220) before it; with no such cape, a shore of the rim at least
-  `LAIR_RIM` wide. No geyser on its cape and none in it, solid things keep out of it
+  own stream `lair`; `NelvarCraterData.giant_lair`, a `Lair`): on a random broad floe
+  beyond `LAIR_DISTANCE` (1400) from the start, its `rest` 90 in from the floe's edge facing the
+  lava, the `arena` (r 220) behind it on the floe (its middle `LAIR_FLOE_ROOM` in from the
+  edge), off the vent; `floe` is set and the crust rides it (`_ride`), the giant is carried
+  like any enemy. With no such floe, a random cape that far, else a random shore of the rim at
+  least `LAIR_RIM` wide. No geyser on its cape and none in it, solid things keep out of it
   (`crater_layout._fits`). 6–9 patches of black crust with ember seams (`NelvarCraterLair`,
   z −1) and three smoke wisps mark it. `NelvarCraterData.nearest_drop(point, reach)` finds
   the nearest lava (rings of 16), for the giant's wave and its way to the lava.

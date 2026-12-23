@@ -1,7 +1,7 @@
 class_name NelvarCraterThingStage
 extends NelvarCraterRimStage
-## The volcano's generator, stages of what stands on the rock: the Fire Giant's lair (a cape
-## far from the start), geysers (a few on the capes), fumarole fields under smoke banks,
+## The volcano's generator, stages of what stands on the rock: the Fire Giant's lair (a broad
+## floe far from the start), geysers (a few on the capes), fumarole fields under smoke banks,
 ## rocks, crystals, snags and charred trees, and the few plants of the top.
 
 const Kind = NelvarFireData.Kind
@@ -12,10 +12,16 @@ const TRUNK := Vector2(11.0, 15.0)
 const CROWN := Vector2(34.0, 50.0)
 const HEIGHT := Vector2(150.0, 200.0)
 ## The Fire Giant's lair: this far from the start at least; the giant's body (it lies this far
-## in from a cape's tip); a rim shore that serves must be this wide.
+## in from a floe's edge or a cape's tip); a rim shore that serves must be this wide; the
+## middle of the ground for the fight lies LAIR_ARENA behind it. On a floe: directions tried,
+## how far in from the edge that middle is at least, how far the vent's fountains are.
 const LAIR_DISTANCE := 1400.0
 const LAIR_BODY := 56.0
 const LAIR_RIM := 400.0
+const LAIR_ARENA := 170.0
+const LAIR_FLOE_SPOTS := 24
+const LAIR_FLOE_ROOM := 170.0
+const LAIR_VENT := 300.0
 ## Линька: lava this far at least from the circle and the husk (a splash's tongue,
 ## NelvarLavaSplashes.REACH, stops short of it); the husk's half width with its drift of ash.
 const SHED_LAVA := 150.0
@@ -36,48 +42,77 @@ const MARK_RIM_SPOTS := 48
 
 # --- The Fire Giant's lair ------------------------------------------------------------
 
-## The tip of the cape furthest from the start (past LAIR_DISTANCE), the giant facing the
-## lava, the cape behind it clear for the fight; with no such cape, the rim's shore at the
-## furthest broad enough place. Black patches of old lava lie round it.
+## A random broad floe past LAIR_DISTANCE from the start (they never sink), the giant by its
+## edge facing the lava, the floe behind it clear for the fight; the lair floats with it. No
+## floe fits: a random cape that far, by its tip; no such cape: a random broad enough place of
+## the rim's shore. Black patches of old lava lie round it.
 func _lair(rng: RandomNumberGenerator) -> void:
 	var lair := NelvarCraterData.Lair.new()
 	lair.appearance_seed = rng.randi()
-	var far := LAIR_DISTANCE
-	for i in _data.capes.size():
-		var cape := _data.capes[i]
-		var distance := cape.apex().distance_to(_data.spawn_position)
-		if distance > far:
-			far = distance
-			lair.cape = i
-	if lair.cape >= 0:
-		var cape := _data.capes[lair.cape]
-		var axis := cape.base.direction_to(cape.tip)
-		lair.face = axis
-		lair.rest = cape.apex() - axis * (LAIR_BODY + 34.0)
-		lair.arena = lair.rest - axis * 170.0
-	else:
-		var best := -1.0
-		for i in 128:
-			var angle := TAU * i / 128.0
-			var out := Vector2.from_angle(angle)
-			var rest := _data.vent + out * (_data.lake.radius_at(angle) + LAIR_BODY + 40.0)
-			var distance := rest.distance_to(_data.spawn_position)
-			if distance > LAIR_DISTANCE and distance > best and _data.rim_width_at(angle) > LAIR_RIM \
-					and _data.lava_depth(rest) < -(LAIR_BODY + 20.0):
-				best = distance
-				lair.rest = rest
-				lair.face = -out
-				lair.arena = rest + out * 170.0
-		if best < 0.0:
-			return
+	if not _floe_lair(rng, lair) and not _cape_lair(rng, lair) and not _shore_lair(rng, lair):
+		return
 	for k in rng.randi_range(6, 9):
 		var radius := rng.randf_range(18.0, 36.0)
 		for attempt in 12:
 			var at := lair.rest + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(30.0, 210.0)
-			if _data.lava_depth(at) < -radius * 0.6 and _data.rim_depth(at) > radius:
+			var fits := _floe_inset(lair.floe, at) > radius + 6.0 if lair.floe != null \
+				else _data.lava_depth(at) < -radius * 0.6 and _data.rim_depth(at) > radius
+			if fits:
 				lair.spots.append(Vector3(at.x, at.y, radius))
 				break
 	_data.giant_lair = lair
+
+
+func _floe_lair(rng: RandomNumberGenerator, lair: NelvarCraterData.Lair) -> bool:
+	for floe in _broad_floes(rng):
+		var turn := rng.randf() * TAU
+		for k in LAIR_FLOE_SPOTS:
+			var angle := turn + TAU * k / LAIR_FLOE_SPOTS
+			var out := Vector2.from_angle(angle)
+			var rest := floe.center + out * (floe.radius_at(angle) - LAIR_BODY - 34.0)
+			var arena := rest - out * LAIR_ARENA
+			if rest.distance_to(_data.spawn_position) <= LAIR_DISTANCE \
+					or rest.distance_to(_data.vent) < _data.vent_radius + LAIR_VENT:
+				continue
+			if _floe_inset(floe, rest) < LAIR_BODY + 20.0 or _floe_inset(floe, arena) < LAIR_FLOE_ROOM:
+				continue
+			lair.floe = floe
+			lair.rest = rest
+			lair.face = out
+			lair.arena = arena
+			return true
+	return false
+
+
+func _cape_lair(rng: RandomNumberGenerator, lair: NelvarCraterData.Lair) -> bool:
+	var far: Array[int] = []
+	for i in _data.capes.size():
+		if _data.capes[i].apex().distance_to(_data.spawn_position) > LAIR_DISTANCE:
+			far.append(i)
+	if far.is_empty():
+		return false
+	lair.cape = far[rng.randi() % far.size()]
+	var cape := _data.capes[lair.cape]
+	var axis := cape.base.direction_to(cape.tip)
+	lair.face = axis
+	lair.rest = cape.apex() - axis * (LAIR_BODY + 34.0)
+	lair.arena = lair.rest - axis * LAIR_ARENA
+	return true
+
+
+func _shore_lair(rng: RandomNumberGenerator, lair: NelvarCraterData.Lair) -> bool:
+	var turn := rng.randi() % 128
+	for i in 128:
+		var angle := TAU * ((i + turn) % 128) / 128.0
+		var out := Vector2.from_angle(angle)
+		var rest := _data.vent + out * (_data.lake.radius_at(angle) + LAIR_BODY + 40.0)
+		if rest.distance_to(_data.spawn_position) > LAIR_DISTANCE and _data.rim_width_at(angle) > LAIR_RIM \
+				and _data.lava_depth(rest) < -(LAIR_BODY + 20.0):
+			lair.rest = rest
+			lair.face = -out
+			lair.arena = rest + out * LAIR_ARENA
+			return true
+	return false
 
 
 # --- Geysers and fumaroles ------------------------------------------------------------
@@ -553,7 +588,7 @@ const NEST_FLOE_LAVA := 60.0
 const NEST_FLOE_SPOTS := 24
 
 
-## Гнёзда (NelvarCraterData.Nest): one or two, each of another kind (NelvarNestPlaces: away
+## Гнёзда (NelvarCraterData.Nest): three or four, two of a kind at most (NelvarNestPlaces: away
 ## from the start, where the Fire Giant lies, the marks, Линька and each other). The
 ## Pterodactyls' snag on the rock (the capes and the terraces first, then round the rim, off the
 ## roads) or on a broad floe, in turn; the Fire Sharks' clutch in

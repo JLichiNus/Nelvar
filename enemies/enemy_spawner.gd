@@ -75,7 +75,7 @@ var _held_ground: NelvarGround
 @export_category("Nests")
 ## Гнёзда (GDD §3.8, add_nest()): while the player is within nest_reach of a whole nest, its
 ## kind weighs nest_weight times as much and nest_cap more of it may be alive (on a kind with
-## a cap); a broken nest's kind weighs broken_nest_weight times as much to the end of the map.
+## a cap), two near ones no more than one; a broken nest's kind weighs broken_nest_weight times as much to the end of the map.
 @export var nest_reach: float = 900.0
 @export var nest_weight: float = 3.0
 @export var nest_cap: int = 2
@@ -190,8 +190,8 @@ func nests() -> Array[NelvarNest]:
 	return kept
 
 
-## How many times its own weight `kind` weighs now: nest_weight near a whole nest of it,
-## broken_nest_weight for each broken one.
+## How many times its own weight `kind` weighs now: nest_weight near a whole nest of it
+## (once, however many are near), broken_nest_weight for each broken one.
 func nest_scale(kind: NelvarEnemyKind) -> float:
 	var factor := 1.0
 	for nest in nests():
@@ -199,9 +199,7 @@ func nest_scale(kind: NelvarEnemyKind) -> float:
 			continue
 		if nest.broken:
 			factor *= broken_nest_weight
-		elif _near_nest(nest):
-			factor *= nest_weight
-	return factor
+	return factor * nest_weight if _near_nest_of(kind) else factor
 
 
 ## A nest's defenders: `count` of its kind at `point`, past a full crowd but under the

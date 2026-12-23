@@ -438,7 +438,7 @@ var beetle_lair: Lair
 var shed: Shed
 ## The Version Marks, one a version (fewer only when four did not fit).
 var marks: Array[Mark] = []
-## The nests (GDD §3.8), each of another kind.
+## The nests (GDD §3.8), two of a kind at most.
 var nests: Array[Nest] = []
 ## Тайник (GDD §3.9); null on a map without one.
 var cache: Cache

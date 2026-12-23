@@ -5,7 +5,7 @@ extends NelvarCraterCacheStage
 ## patches, broad floes of magma crust sharing out the lake and stones of crust in the
 ## open lava (some of the stones sink now and then and come up again), roads of cooled
 ## lava (a ring along the rim, spurs to the capes and terraces), the Fire Giant's lair on a
-## far cape, geysers, fumaroles under
+## far floe, geysers, fumaroles under
 ## smoke banks, the rocks, snags and few plants of the top, Линька's husk, and on some
 ## maps lava bubbles on the shore, one of them hiding Тайник.
 ##

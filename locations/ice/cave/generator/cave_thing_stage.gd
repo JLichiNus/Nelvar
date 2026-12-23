@@ -690,9 +690,9 @@ const NEST_SPOTS := 4
 const NEST_HEIGHT := 110.0
 
 
-## Гнездо (NelvarCaveData.Nest): the Snowballs' drift on the snow under a hole in the roof
-## (NelvarNestPlaces: away from the start, where the Frozen Beast lands, the marks and
-## Линька), the cave's only kind of nest; in another hall where no hole has room. Never in
+## Гнёзда (NelvarCaveData.Nest): the Snowballs' drifts on the snow under the holes in the roof
+## (`nests` of them; NelvarNestPlaces: away from the start, where the Frozen Beast lands, the
+## marks, Линька and each other), the cave's only kind of nest; in another hall where no hole has room. Never in
 ## the start's hall nor the beast's; on open floor reached on foot, off the drops, the lakes
 ## and the geysers' mouths. Runs last: the things round it and the pines whose crowns would
 ## hide it are cleared.
@@ -739,7 +739,7 @@ func _nests(rng: RandomNumberGenerator) -> void:
 		gaps.append(mark.spot)
 	if _data.shed != null:
 		gaps.append_array([_data.shed.spot, _data.shed.base])
-	for picked: Array in NelvarNestPlaces.pick([drifts], _data.spawn_position, lairs, gaps, rng):
+	for picked: Array in NelvarNestPlaces.pick([drifts], _data.spawn_position, lairs, gaps, rng, _config.nests):
 		var nest := NelvarCaveData.Nest.new()
 		nest.kind = NelvarCaveData.Nest.Kind.SNOWBALL
 		nest.hall = halls[picked[1]]

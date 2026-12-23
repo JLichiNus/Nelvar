@@ -521,21 +521,19 @@ func _clear_marks() -> void:
 	_data.things = kept
 
 
-## Гнёзда (NelvarThicketData.Nest, GDD §3.8): `nests` of them (config), each of another
-## kind. The ants' hill beside the middle of a clearing where their trails meet (the most
-## trails first), off the trails; the Whistlers' bubbles low on the south bark of a giant
+## Гнёзда (NelvarThicketData.Nest, GDD §3.8): `nests` of them (config), the kinds
+## in turn (NelvarNestPlaces.turns()): four are two of each. The ants' hill beside the
+## middle of a clearing where their trails meet (the most trails first), off the trails; the Whistlers' bubbles low on the south bark of a giant
 ## (not the lair's), the ground before them clear of the trails, the webs and the other
 ## trunks (no passage narrowed). Both reached on foot over dry floor, away from the start
-## and the lair (nest_start_distance, nest_lair_distance), each other (nest_apart), the
-## marks and Линька (nest_gap) — 3/4 and then half of all these when none fits — off the
-## puffballs, the Mushrooms and the fallen giant. When the first kind finds no place the
+## and the lair (nest_start_distance, nest_lair_distance), each other (nest_apart,
+## nest_same_apart), the marks and Линька (nest_gap) — 3/4 and then half of all these when none fits — off the
+## puffballs, the Mushrooms and the fallen giant. When a kind finds no place the
 ## other is tried.
 ## Runs last: the things round them are cleared.
 func _nests(rng: RandomNumberGenerator) -> void:
 	var count := rng.randi_range(_config.nests.x, _config.nests.y)
-	var kinds: Array = [NelvarThicketData.Nest.Kind.ANTS, NelvarThicketData.Nest.Kind.WHISTLER]
-	_shuffle(kinds, rng)
-	for kind: int in kinds:
+	for kind in NelvarNestPlaces.turns(NelvarThicketData.Nest.Kind.size(), _config.nests.y, rng):
 		if _data.nests.size() >= count:
 			break
 		var nest := _anthill(rng) if kind == NelvarThicketData.Nest.Kind.ANTS else _bubbles(rng)
@@ -564,7 +562,8 @@ func _anthill(rng: RandomNumberGenerator) -> NelvarThicketData.Nest:
 			for out: float in [0.3, 0.45, 0.6, 0.75]:
 				for k in 12:
 					var spot := clearing.center + Vector2.from_angle(turn + TAU * k / 12.0) * clearing.radius * out
-					if not _hazard_room(spot, radius, 24.0) or not _nest_room(spot, radius, share) \
+					if not _hazard_room(spot, radius, 24.0) \
+							or not _nest_room(spot, radius, share, NelvarThicketData.Nest.Kind.ANTS) \
 							or not reach.reaches(spot):
 						continue
 					var nest := NelvarThicketData.Nest.new()
@@ -604,7 +603,8 @@ func _bubbles(rng: RandomNumberGenerator) -> NelvarThicketData.Nest:
 				var spot := bark + Vector2.DOWN * radius * 0.5
 				# Where one stands to break it.
 				var front := bark + Vector2.DOWN * (radius + NEST_FRONT)
-				if not _bark_nest_room(spot, front, radius, giant) or not _nest_room(spot, radius, share) \
+				if not _bark_nest_room(spot, front, radius, giant) \
+						or not _nest_room(spot, radius, share, NelvarThicketData.Nest.Kind.WHISTLER) \
 						or not reach.reaches(front):
 					continue
 				var nest := NelvarThicketData.Nest.new()
@@ -637,9 +637,10 @@ func _bark_nest_room(spot: Vector2, front: Vector2, radius: float, giant: Nelvar
 	return fallen == null or not (fallen.covers(front, radius + 30.0) or fallen.plate_blocks(front, radius + 30.0))
 
 
-## Far enough (by `share` of the distances) from the start, the lair, the other nests, the
-## marks and Линька; off the Mushrooms and the webs.
-func _nest_room(spot: Vector2, radius: float, share: float) -> bool:
+## Far enough (by `share` of the distances) from the start, the lair, the other nests
+## (further from those of the same `kind`), the marks and Линька; off the Mushrooms and the
+## webs.
+func _nest_room(spot: Vector2, radius: float, share: float, kind: NelvarThicketData.Nest.Kind) -> bool:
 	if spot.distance_to(_data.spawn_position) < _config.nest_start_distance * share:
 		return false
 	var lair := _data.beetle_lair
@@ -647,7 +648,8 @@ func _nest_room(spot: Vector2, radius: float, share: float) -> bool:
 			or lair.covers(spot, radius)):
 		return false
 	for nest in _data.nests:
-		if spot.distance_to(nest.spot) < _config.nest_apart * share:
+		var apart := _config.nest_same_apart if nest.kind == kind else _config.nest_apart
+		if spot.distance_to(nest.spot) < apart * share:
 			return false
 	for mark in _data.marks:
 		if spot.distance_to(mark.spot) < _config.nest_gap * share:

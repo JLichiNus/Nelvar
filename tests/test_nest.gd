@@ -2,8 +2,8 @@ extends "res://tests/support/nelvar_test.gd"
 ## Гнёзда (GDD §3.8): near a whole nest its kind weighs more and has room for more; a
 ## broken one's kind weighs less, near or far. Hit, the nest swells and lets out a few of its
 ## kind beside it; broken, it counts as five kills for the level and the adaptation, none
-## for the Rejection. Every map puts one or two (the cave one), each of another kind, far from the start
-## and the lair, on open ground reached on foot (the ants' hill off the trails, the sharks'
+## for the Rejection. Every map puts three or four (the cave two or three), the kinds shared evenly,
+## far from the start and the lair, on open ground reached on foot (the ants' hill off the trails, the sharks'
 ## clutch in the lava by a shore or a broad floe's edge, the Snowballs' drift under a hole in
 ## the roof); every look
 ## draws, wounds and breaks. The player coming near finds a few of its kind round it,
@@ -75,10 +75,20 @@ func _check_spawner() -> void:
 	var broken := [spawner.nest_scale(kind), spawner.cap_of(kind)]
 	nest.global_position = player.global_position + Vector2(200.0, 0.0)
 	broken.append(spawner.nest_scale(kind))
+	# Two whole nests of a kind near the player call it no more than one does.
+	nest.broken = false
+	var twin := NelvarNest.new()
+	twin.kind = kind
+	twin.spawner = spawner
+	root.add_child(twin)
+	twin.global_position = player.global_position + Vector2(-200.0, 0.0)
+	await process_frame
+	var both := [spawner.nests().size(), spawner.nest_scale(kind), spawner.cap_of(kind)]
+	_check(both == [2, spawner.nest_weight, 3 + spawner.nest_cap], "Two nests of a kind near: %s" % [both])
 	_check(near == [spawner.nest_weight, 3 + spawner.nest_cap, 1.0] and far == [1.0, 3]
 		and broken == [spawner.broken_nest_weight, 3, spawner.broken_nest_weight],
 		"Nest weights: near %s, far %s, broken %s" % [near, far, broken])
-	for node: Node in [nest, spawner, player]:
+	for node: Node in [twin, nest, spawner, player]:
 		node.queue_free()
 	await process_frame
 
@@ -232,10 +242,8 @@ func _check_thicket(count: int) -> void:
 		var why := ""
 		if data.nests.size() < config.nests.x or data.nests.size() > config.nests.y:
 			why = "%d nests" % data.nests.size()
-		var kinds := {}
 		var lair := data.beetle_lair
 		for nest in data.nests:
-			kinds[nest.kind] = true
 			if nest.spot.distance_to(data.spawn_position) < config.nest_start_distance * 0.5 \
 					or lair != null and nest.spot.distance_to(lair.spots[0]) < config.nest_lair_distance * 0.5:
 				why = "near the start or the lair"
@@ -244,8 +252,9 @@ func _check_thicket(count: int) -> void:
 				why = "nowhere to stand by it"
 			if nest.kind == NelvarThicketData.Nest.Kind.ANTS and data.trail_clearance(nest.spot) < nest.radius:
 				why = "the ants' hill on a trail"
-		if kinds.size() != data.nests.size():
-			why = "two of a kind"
+		var crowded := _crowded(data.nests, ceili(config.nests.y / 2.0), config.nest_apart, config.nest_same_apart)
+		if crowded != "":
+			why = crowded
 		if why != "":
 			wrong.append("%d (%s)" % [data.world_seed, why])
 	_check(wrong.is_empty(), "Nests misplaced in the forest: %s" % ", ".join(wrong))
@@ -256,22 +265,32 @@ func _frames(frames: int) -> void:
 		await physics_frame
 
 
-## What every map's nests share: one or two, each of another kind, far enough from the start
-## and the lair (half the distances at worst) and from each other; "" or why not.
-func _spread(nests: Array, start: Vector2, lair: Vector2) -> String:
-	if nests.size() < NelvarNestPlaces.COUNT.x or nests.size() > NelvarNestPlaces.COUNT.y:
+## No more than `most` nests of a kind, all far enough from each other, further from those of
+## their own kind (half the distances at worst); "" or why not.
+func _crowded(nests: Array, most: int, apart: float, same_apart: float) -> String:
+	var of_kind := {}
+	for i in nests.size():
+		of_kind[nests[i].kind] = of_kind.get(nests[i].kind, 0) + 1
+		if of_kind[nests[i].kind] > most:
+			return "more than %d of a kind" % most
+		for k in i:
+			var least := same_apart if nests[i].kind == nests[k].kind else apart
+			if nests[i].spot.distance_to(nests[k].spot) < least * 0.5:
+				return "too close together"
+	return ""
+
+
+## What the nests of the islands, the volcano and the cave share: `counts` of them, `most` of
+## a kind, far enough from the start and the lair (half the distances at worst) and from each
+## other; "" or why not.
+func _spread(nests: Array, start: Vector2, lair: Vector2, counts := NelvarNestPlaces.COUNT, most := 2) -> String:
+	if nests.size() < counts.x or nests.size() > counts.y:
 		return "%d nests" % nests.size()
-	var kinds := {}
 	for nest: Variant in nests:
-		kinds[nest.kind] = true
 		if nest.spot.distance_to(start) < NelvarNestPlaces.START * 0.5 \
 				or lair.is_finite() and nest.spot.distance_to(lair) < NelvarNestPlaces.LAIR * 0.5:
 			return "near the start or the lair"
-	if kinds.size() != nests.size():
-		return "two of a kind"
-	if nests.size() == 2 and nests[0].spot.distance_to(nests[1].spot) < NelvarNestPlaces.APART * 0.5:
-		return "too close together"
-	return ""
+	return _crowded(nests, most, NelvarNestPlaces.APART, NelvarNestPlaces.SAME_APART)
 
 
 func _check_islands(count: int) -> void:
@@ -346,7 +365,8 @@ func _check_cave(count: int) -> void:
 			wrong.append("no map")
 			continue
 		var lair := data.beast_lair
-		var why := _spread(data.nests, data.spawn_position, lair.rest if lair != null else Vector2.INF)
+		var why := _spread(data.nests, data.spawn_position, lair.rest if lair != null else Vector2.INF,
+			config.nests, config.nests.y)
 		var walked := _cave_walked(data)
 		for nest in data.nests:
 			if nest.hall == data.start_hall or lair != null and nest.hall == lair.hall:

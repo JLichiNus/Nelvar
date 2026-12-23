@@ -187,7 +187,7 @@ var jelly_lair: JellyLair
 var shed: Shed
 ## The Version Marks, one a version (fewer only when four did not fit). Placed last.
 var marks: Array[Mark] = []
-## The nests (GDD §3.8), each of another kind. Placed after the marks.
+## The nests (GDD §3.8), two of a kind at most. Placed after the marks.
 var nests: Array[Nest] = []
 ## Тайник; null on a map without one (most). Placed after the lair, before the trees.
 var cache: Cache

@@ -215,13 +215,15 @@ static func _mark_fits(spot: Vector2, island: NelvarWorldData.Island, world: Nel
 
 
 ## Гнёзда (GDD §3.8): each kind's body radius (NelvarWorldData.Nest.Kind order), how high
-## its look stands over its spot (kept out from under the crowns), spots tried on an island.
+## its look stands over its spot (kept out from under the crowns), spots tried on an island (again and
+## more while fewer nests than NelvarNestPlaces.COUNT asks for stand) and how many are kept.
 const NEST_RADIUS: Array[float] = [64.0, 48.0]
 const NEST_HEIGHT: Array[float] = [72.0, 124.0]
-const NEST_TRIES := 24
+const NEST_TRIES: Array[int] = [60, 300, 600]
+const NEST_SPOTS := 4
 
 
-## Гнёзда (NelvarWorldData.Nest): one or two, each of another kind (NelvarNestPlaces: away
+## Гнёзда (NelvarWorldData.Nest): three or four, two of a kind at most (NelvarNestPlaces: away
 ## from the start, the Sky Jelly's clearing, the marks, Линька and each other), the
 ## Mosquitoes' rain basin and the Runners' nest in tall grass, on islands other than the start's.
 ## On firm grass clear of the shores, the routes to the currents, the trunks, the crowns, the
@@ -234,20 +236,6 @@ static func place_nests(world: NelvarWorldData, forest: NelvarForestData, props:
 	var start := world.island_at(world.spawn_position)
 	var order := world.islands.duplicate()
 	NelvarVersionMarkPlaces.shuffle(order, rng)
-	var spots: Array = [[], []]
-	var islands_of: Array = [[], []]
-	for island: NelvarWorldData.Island in order:
-		if island.id == start or world.in_cache(island.id):
-			continue
-		for kind in spots.size():
-			# One spot an island for each kind: the first that fits.
-			for attempt in NEST_TRIES:
-				var spot := island.center + Vector2.from_angle(rng.randf() * TAU) \
-					* sqrt(rng.randf()) * island.radius * 0.75
-				if _nest_fits(spot, kind, island, world, forest, props, forest_config):
-					spots[kind].append(spot)
-					islands_of[kind].append(island.id)
-					break
 	var lairs: Array[Vector2] = []
 	if world.jelly_lair != null:
 		lairs.append(world.jelly_lair.clearing)
@@ -256,7 +244,31 @@ static func place_nests(world: NelvarWorldData, forest: NelvarForestData, props:
 		gaps.append(mark.spot)
 	if world.shed != null:
 		gaps.append_array([world.shed.spot, world.shed.skin])
-	for picked: Array in NelvarNestPlaces.pick(spots, world.spawn_position, lairs, gaps, rng):
+	var spots: Array = []
+	var islands_of: Array = []
+	var chosen: Array = []
+	for tries in NEST_TRIES:
+		spots = [[], []]
+		islands_of = [[], []]
+		for island: NelvarWorldData.Island in order:
+			if island.id == start or world.in_cache(island.id):
+				continue
+			for kind in spots.size():
+				# A few spots an island for each kind: one is often too near a mark or another nest.
+				var found := 0
+				for attempt in tries:
+					var spot := island.center + Vector2.from_angle(rng.randf() * TAU) \
+						* sqrt(rng.randf()) * island.radius * 0.75
+					if _nest_fits(spot, kind, island, world, forest, props, forest_config):
+						spots[kind].append(spot)
+						islands_of[kind].append(island.id)
+						found += 1
+						if found >= NEST_SPOTS:
+							break
+		chosen = NelvarNestPlaces.pick(spots, world.spawn_position, lairs, gaps, rng)
+		if chosen.size() >= NelvarNestPlaces.COUNT.x:
+			break
+	for picked: Array in chosen:
 		var kind: int = picked[0]
 		var nest := NelvarWorldData.Nest.new()
 		nest.kind = kind as NelvarWorldData.Nest.Kind

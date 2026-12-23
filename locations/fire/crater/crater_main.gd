@@ -14,7 +14,7 @@ extends NelvarLocation
 ## Geysers erupt and throw whoever stands in them up and along their run-up. Lava
 ## splashes over the shores: the fresh lava burns and slows, then sets into a safe crust.
 ## Hoppers burn in the lava and die off the edge, the wind can blow them either way.
-## The Fire Giant, the map's mini-boss, lies in its lair on a far cape (_giant()).
+## The Fire Giant, the map's mini-boss, lies in its lair on a far floe (_giant()).
 ##
 ## Loading builds the ground map and paints what lies near the start on several cores
 ## (NelvarPaintQueue): the things and the floes' masks; the rest is painted while the game
@@ -211,7 +211,13 @@ func _giant() -> void:
 	lair_node.name = "Lair"
 	lair_node.setup(lair)
 	world_layer.add_child(lair_node)
-	world_layer.move_child(lair_node, 0)
+	if lair.floe == null:
+		world_layer.move_child(lair_node, 0)
+	else:
+		# Over the floes (those painted later go in under it), under the splashes. Moved by
+		# whole art pixels, so its cells stay on the floe's.
+		world_layer.move_child(lair_node, splashes.get_index())
+		_ride(lair_node, lair.floe, lair.floe.center - (lair.floe.center / STEP).round() * STEP)
 	for i in 3:
 		smoke.add_wisp(lair.rest + Vector2(-20.0 + 20.0 * i, -30.0 - 10.0 * i))
 	giant = GIANT_SCENE.instantiate() as NelvarFireGiant
@@ -220,12 +226,19 @@ func _giant() -> void:
 	giant.lair_rest = lair.rest
 	giant.lair_face = lair.face
 	giant.hud_style = BOSS_HUD_STYLE
-	giant.position = actors.to_local(lair.rest)
+	_lay_giant()
 	set_mini_boss(giant)
 	if visit.preview:
 		_held_giant = true
 	else:
 		actors.add_child(giant)
+
+
+## The giant where its lair is now; from then on the floe carries it (_carry()).
+func _lay_giant() -> void:
+	var lair := data.giant_lair
+	var shift := lair.floe.offset_at(clock) if lair.floe != null else Vector2.ZERO
+	giant.position = actors.to_local(lair.rest + shift)
 
 
 ## Линька: the empty stone husk among the actors, its circle on the rock before it.
@@ -497,6 +510,7 @@ func _on_capped() -> void:
 func _let_loose() -> void:
 	if _held_giant:
 		_held_giant = false
+		_lay_giant()
 		actors.add_child(giant)
 	if shed != null:
 		shed.release()

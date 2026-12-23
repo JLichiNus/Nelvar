@@ -124,8 +124,9 @@ extends Resource
 @export var mark_radius: float = 40.0
 
 @export_group("Nests")
-## Гнездо (GDD §3.8, NelvarNestPlaces: how far): the Snowballs' drift under a hole in the
-## roof; its body's radius.
+## Гнёзда (GDD §3.8, NelvarNestPlaces: how far): this many of the Snowballs' drifts under the
+## holes in the roof; their bodies' radius.
+@export var nests: Vector2i = Vector2i(2, 3)
 @export var snow_burrow_radius: float = 70.0
 
 @export_group("Cache")

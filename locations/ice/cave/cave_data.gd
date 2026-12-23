@@ -357,7 +357,7 @@ var beast_lair: BeastLair
 var shed: Shed
 ## The Version Marks, one a version (fewer only when four did not fit).
 var marks: Array[Mark] = []
-## The nest (GDD §3.8): the Snowballs' drift, at most one.
+## The nests (GDD §3.8): the Snowballs' drifts.
 var nests: Array[Nest] = []
 ## Тайник's grotto (-1: none): the layout makes it, the other stages keep out of it.
 var cache_hall := -1

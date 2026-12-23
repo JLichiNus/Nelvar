@@ -1,6 +1,6 @@
 class_name NelvarCraterLair
 extends Node2D
-## The Fire Giant's lair on the volcano's rock (NelvarCraterData.Lair): patches of black lava
+## The Fire Giant's lair on a floe or the rock (NelvarCraterData.Lair): patches of black lava
 ## crust round where it lies, grey at their rims, with a few seams still smouldering. Seen
 ## from afar, before the giant is: with the column of steam over it and its rumble, the
 ## player finds the lair by it. Drawn on the floor's grid of art pixels, under everything
@@ -23,7 +23,8 @@ var _beat := 0
 
 
 func setup(lair: NelvarCraterData.Lair) -> void:
-	z_index = -1
+	# On a floe it lies over the floe's own node (NelvarCraterMain._giant()).
+	z_index = -1 if lair.floe == null else 0
 	_rng.seed = lair.appearance_seed
 	_cells.clear()
 	_seams.clear()

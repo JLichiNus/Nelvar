@@ -124,14 +124,15 @@ extends Resource
 @export var mark_out: float = 110.0
 
 @export_group("Nests")
-## Гнёзда (GDD §3.8): this many on a map, each of another kind (the ants' hill by a node of
+## Гнёзда (GDD §3.8): this many on a map, the kinds in turn (the ants' hill by a node of
 ## their trails, the Whistlers' bubbles on the bark), at least nest_start_distance from the
-## start, nest_lair_distance from the lair's spots, nest_apart from each other and nest_gap
-## from the Version Marks and Линька (3/4 and then half of all these when none fits).
-@export var nests: Vector2i = Vector2i(1, 2)
+## start, nest_lair_distance from the lair's spots, nest_apart from each other,
+## nest_same_apart from one of the same kind and nest_gap from the Version Marks and Линька (3/4 and then half of all these when none fits).
+@export var nests: Vector2i = Vector2i(3, 4)
 @export var nest_start_distance: float = 1000.0
 @export var nest_lair_distance: float = 800.0
 @export var nest_apart: float = 800.0
+@export var nest_same_apart: float = 1800.0
 @export var nest_gap: float = 400.0
 ## Their bodies' radii (world units).
 @export var anthill_radius: float = 84.0

@@ -146,13 +146,14 @@ func _check_layout(data: NelvarCraterData, config: NelvarCraterConfig) -> void:
 			_check(distance >= first.spread() + second.spread() + NelvarPlayer.BODY_RADIUS * 2.0,
 				context + "no passage between %s %d and %s %d" % [Kind.keys()[first.kind], first.id,
 					Kind.keys()[second.kind], second.id])
-	# The giant's lair: far from the start, on rock, its cape without geysers; lava near it,
+	# The giant's lair: far from the start, on a broad floe or on rock, its cape without geysers; lava near it,
 	# none deep in the rim.
 	var lair := data.giant_lair
 	_check(lair != null, context + "no lair")
 	if lair != null:
-		_check(lair.rest.distance_to(data.spawn_position) > 1400.0 and data.lava_depth(lair.rest) < -40.0
-			and data.rim_depth(lair.rest) > 60.0, context + "the lair at %s is near the start or off the rock" % lair.rest.round())
+		_check(lair.rest.distance_to(data.spawn_position) > 1400.0 and data.land_at(lair.rest, lair.floe) > 40.0
+			and data.rim_depth(lair.rest) > 60.0 and (lair.floe == null or lair.floe.broad and not lair.floe.sinks()),
+			context + "the lair at %s is near the start or in the lava" % lair.rest.round())
 		for geyser in data.geysers:
 			_check(lair.cape < 0 or geyser.cape != lair.cape, context + "a geyser on the lair's cape")
 		_check(data.nearest_drop(lair.rest, 300.0) != Vector2.INF, context + "no lava near the lair")
@@ -355,7 +356,8 @@ func _check_scene() -> void:
 	var giant: NelvarFireGiant = game.giant
 	var ids: Array = game.objectives().map(func(line: Dictionary) -> StringName: return line.id)
 	_check(giant != null and giant.is_inside_tree() and data.giant_lair != null
-		and giant.global_position.distance_to(data.giant_lair.rest) < 2.0 and giant.state() == NelvarFireGiant.State.HEAP
+		and giant.global_position.distance_to(data.giant_lair.rest + (data.giant_lair.floe.offset_at(game.clock)
+			if data.giant_lair.floe != null else Vector2.ZERO)) < 2.0 and giant.state() == NelvarFireGiant.State.HEAP
 		and game.rejection_cap() == NelvarRejection.BOSS_CAP and ids == [&"rejection", &"mini_boss"],
 		"The Fire Giant: %s on its lair, cap %.0f, objectives %s" % [giant != null, game.rejection_cap(), ids])
 	# It sits the other checks out (it would fight the player over the map).

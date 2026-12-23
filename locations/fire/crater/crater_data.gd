@@ -236,13 +236,16 @@ class Geyser:
 		return c / (period - BURST_TIME - WARN_TIME)
 
 
-## The Fire Giant's lair (the map's mini-boss): at the tip of a cape far from the start, or on
-## the rim's shore; it lies there as a heap by the lava.
+## The Fire Giant's lair (the map's mini-boss): by the edge of a broad floe far from the start,
+## or where none fits at the tip of a cape or on the rim's shore; it lies there as a heap by the
+## lava. On a floe its points are where they are while the floe rests at its place.
 class Lair:
 	## Where it lies, and the way it faces (into the lava).
 	var rest := Vector2.ZERO
 	var face := Vector2.RIGHT
-	## The cape it lies on, -1 on the rim's shore.
+	## The broad floe it lies on and floats with; null on the rock.
+	var floe: Isle
+	## The cape it lies on, -1 on a floe or the rim's shore.
 	var cape := -1
 	## The ground before it, kept clear of solid things for the fight.
 	var arena := Vector2.ZERO
@@ -405,7 +408,7 @@ var giant_lair: Lair
 var shed: Shed
 ## The Version Marks, one a version (fewer only when four did not fit).
 var marks: Array[Mark] = []
-## The nests (GDD §3.8), each of another kind.
+## The nests (GDD §3.8), two of a kind at most.
 var nests: Array[Nest] = []
 ## Floes of magma crust.
 var floes: Array[Isle] = []
