@@ -12,11 +12,14 @@ const EDGE := Color(NelvarUiStyle.BACK, 0.88)
 const BACK := Color(NelvarUiStyle.BACK, 0.72)
 const URGENT := Color(1.0, 0.49, 0.48)
 const URGENT_TIME := 10.0
+## A Version Mark's claimed turn: the first sigil flares white into its colour this long.
+const CLAIM_FLARE := 1.6
 
 var _director: NelvarMutationDirector
 var _owners: Array[int] = []
 var _progress := 0.0
 var _pulse := 0.0
+var _flare := 0.0
 var _gauge: NelvarHudGauge
 
 
@@ -39,6 +42,7 @@ func bind(director: NelvarMutationDirector) -> void:
 	director.adaptation_changed.connect(_update_adaptation)
 	director.queue_changed.connect(_update_queue)
 	director.pending_changed.connect(_update_pending)
+	director.turn_claimed.connect(_on_turn_claimed)
 	_update_adaptation(director.adaptation, director.threshold)
 	_update_queue()
 	_update_pending(director.has_pending())
@@ -56,12 +60,24 @@ func _update_queue() -> void:
 
 func _update_pending(pending: bool) -> void:
 	_pulse = 0.0
-	set_process(pending)
+	set_process(pending or _flare > 0.0)
 	_update_gauge()
 	queue_redraw()
 
 
+func _on_turn_claimed(_version: int) -> void:
+	_flare = CLAIM_FLARE
+	set_process(true)
+
+
 func _process(delta: float) -> void:
+	if _flare > 0.0:
+		_flare = maxf(_flare - delta, 0.0)
+		queue_redraw()
+		if _flare <= 0.0 and not _director.has_pending():
+			set_process(false)
+	if not _director.has_pending():
+		return
 	var period := 0.55 if _director.pending_time_left() <= URGENT_TIME else 1.35
 	_pulse = fposmod(_pulse + delta * TAU / period, TAU)
 	_update_gauge()
@@ -108,6 +124,11 @@ func _draw() -> void:
 		var color := NelvarMutation.version_color(owners[i])
 		if pending and i == 0:
 			color = accent.lerp(EDGE, (1.0 - cos(_pulse)) * 0.24)
+		# The claimed turn is the first after a waiting one.
+		var claimed := 1 if pending else 0
+		if _flare > 0.0 and i == claimed:
+			var left := _flare / CLAIM_FLARE
+			color = color.lerp(Color.WHITE, left * (0.6 + 0.4 * sin(left * TAU * 3.0)))
 		_draw_sigil(Vector2(x, 33.0), owners[i], color, i == 0)
 		x += 33.0 if i == 0 else 30.0
 

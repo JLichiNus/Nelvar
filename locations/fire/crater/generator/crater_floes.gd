@@ -7,7 +7,7 @@ extends RefCounted
 
 ## Stones: tries along the shore, misses before a floe stops growing others; the grid
 ## floes are filed by (their places).
-const FLOE_SHORE_TRIES := 90
+const FLOE_SHORE_TRIES := 130
 const FLOE_MISSES := 10
 const FLOE_CELL := 256.0
 ## The gap a broad floe no step reaches swells out to (_reach_out): to a floe, and to the

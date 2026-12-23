@@ -42,6 +42,7 @@ func bind(director: NelvarMutationDirector) -> void:
 		_rebuild()
 		_highlight(mutation.id))
 	director.mutation_removed.connect(func(_mutation: NelvarMutation) -> void: _rebuild())
+	director.mutation_shed.connect(func(_mutation: NelvarMutation, _stage: int) -> void: _rebuild())
 	_rebuild()
 
 

@@ -2,6 +2,9 @@ class_name NelvarMutationHud
 extends CanvasLayer
 ## Player-facing adaptation, mutation choices and applied effects.
 
+const ShedChoice := preload("res://ui/mutations/shed_choice.gd")
+## The HUD finds itself here for Линька (NelvarShed): open_shed().
+const GROUP := &"mutation_hud"
 ## One line each (the tile and the title): the exact numbers are in the strip's hint and
 ## the pause's inventory, so the notices stay small at the top of the fight.
 const MAX_TOASTS := 3
@@ -18,6 +21,8 @@ const TOASTS_UNDER_BAR := 12.0
 ## Player whose Mutations child this HUD displays.
 @export var player: NelvarPlayer
 
+## Линька's choice (built here: after Choice, so its _input comes first too).
+var _shed_choice: ShedChoice
 ## A boss's bar at the top centre the toasts keep under (follow_boss_bar()); null if none.
 var _boss_bar: Control
 ## The notices' frame (_toast_style()), made once.
@@ -46,6 +51,9 @@ func _ready() -> void:
 		_choice.set_process_input(false)
 		return
 
+	add_to_group(GROUP)
+	_shed_choice = ShedChoice.new()
+	add_child(_shed_choice)
 	_warning = NelvarMutationWarning.new()
 	_warning.name = "Warning"
 	add_child(_warning)
@@ -54,6 +62,9 @@ func _ready() -> void:
 	_warning.bind(director)
 	_adaptation.bind(director)
 	_choice.bind(director)
+	_shed_choice.bind(director)
+	director.mutation_shed.connect(_show_shed)
+	director.turn_claimed.connect(_show_claim.bind(director))
 	_strip.bind(director)
 	director.mutation_applied.connect(_show_toast.bind(director))
 	director.mutation_applied.connect(_celebrate)
@@ -80,6 +91,34 @@ func _on_pending_changed(pending: bool, director: NelvarMutationDirector) -> voi
 	var color := NelvarMutation.version_color(director.player_version)
 	if is_instance_valid(player):
 		NelvarMutationBurst.spawn(player, color, false)
+
+
+## Линька (NelvarShed): its choice opens over the paused game. False if it cannot (another
+## choice or the pause is open, nothing to shed).
+func open_shed(shed: NelvarShed, wanderer: NelvarPlayer) -> bool:
+	return _shed_choice != null and _shed_choice.open(shed, wanderer)
+
+
+## True while Линька's choice is open.
+func shedding() -> bool:
+	return _shed_choice != null and _shed_choice.visible
+
+
+# Линька took a stage: a pale flare and a line of what is left.
+func _show_shed(mutation: NelvarMutation, stage: int) -> void:
+	_flash.play(ShedChoice.SHED_COLOR, 0.5)
+	var text := "Линька: %s — осталась стадия %s" % [mutation.title, NelvarMutation.stage_name(stage)] \
+		if stage > 0 else "Линька: %s сброшена" % mutation.title
+	_add_toast(null, 0, [], text, ShedChoice.SHED_COLOR, "")
+
+
+# A Version Mark gave the next turn: a flare of its colour and a line of whose it is.
+func _show_claim(version: int, director: NelvarMutationDirector) -> void:
+	var color := NelvarMutation.version_color(version)
+	_flash.play(color, 0.5)
+	var text := "След: следующая мутация — твой выбор" if version == director.player_version \
+		else "След: следующая мутация — %s" % NelvarMutation.version_name(version)
+	_add_toast(null, 0, [], text, color, "")
 
 
 ## A mutation took hold: its tile and one line — the title with the stage, and who
@@ -118,11 +157,13 @@ func _add_toast(mutation: NelvarMutation, stage: int, owners: Array[int], title:
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 15)
 	toast.add_child(row)
-	var icon := NelvarMutationIcon.new()
-	icon.hint = false
-	icon.setup(mutation, stage, owners)
-	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(icon)
+	# No tile for a notice of no mutation taking hold (Линька, a Version Mark's turn).
+	if mutation != null:
+		var icon := NelvarMutationIcon.new()
+		icon.hint = false
+		icon.setup(mutation, stage, owners)
+		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(icon)
 	var name_label := NelvarMutationText.line(title, color)
 	name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	name_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER

@@ -4,13 +4,17 @@ extends StaticBody2D
 ## base is behind it), the base circle its collision (World). While the player is behind
 ## it, everything above its foot thins out (giant_trunk.gdshader) in FADE_IN seconds and
 ## comes back in FADE_OUT; NelvarThicketMain decides when. Now and then two eyes glint in
-## its hollow; a few beetles crawl slowly up the bark into the dark of the crown.
+## its hollow; a few beetles crawl slowly up the bark into the dark of the crown. In the hollow
+## of Тайник's giant (`cold`) no eyes: a cold glint, as of a drop of water, and more often.
 
 const SHADER := preload("res://locations/earth/thicket/giant_trunk.gdshader")
 const STEP := NelvarEarthData.PIXEL
 const FADE_IN := 0.25
 const FADE_OUT := 0.4
 const EYE := Color8(250, 226, 120)
+## Тайник's hollow: the glint of its drop of dew (NelvarDewDrop), a bright core and a halo.
+const COLD := Color8(232, 248, 255)
+const COLD_HALO := Color8(130, 196, 226)
 const BEETLE := Color8(28, 22, 26)
 const BEETLE_SHINE := Color8(92, 110, 120)
 ## Beetles crawl up this fast (world units per second).
@@ -19,6 +23,8 @@ const CRAWL := 9.0
 var giant: NelvarThicketData.Giant
 var art: NelvarSpriteArt
 var show_collision := false
+## Тайник's giant: a cold glint in the hollow instead of eyes.
+var cold := false
 ## 0 solid .. 1 thinned out.
 var fade := 0.0
 
@@ -134,7 +140,10 @@ func _process(delta: float) -> void:
 	_eye_time -= delta
 	if _eye_time <= 0.0:
 		_eyes_open = not _eyes_open
-		_eye_time = randf_range(0.6, 1.6) if _eyes_open else randf_range(5.0, 14.0)
+		if cold:
+			_eye_time = randf_range(0.25, 0.5) if _eyes_open else randf_range(1.2, 3.5)
+		else:
+			_eye_time = randf_range(0.6, 1.6) if _eyes_open else randf_range(5.0, 14.0)
 		queue_redraw()
 
 
@@ -148,7 +157,13 @@ func _draw() -> void:
 		draw_rect(Rect2(at * STEP, Vector2(STEP * 2.0, STEP * 3.0)), BEETLE)
 		draw_rect(Rect2((at + Vector2(1.0, 0.0)) * STEP, cell), BEETLE_SHINE)
 	if _eyes_open and art.eye.is_finite():
-		for dx: float in [-2.0, 1.0]:
-			draw_rect(Rect2((art.eye + Vector2(dx, 1.0)) * STEP, cell), EYE)
+		if cold:
+			var at := art.eye + Vector2(1.0, 2.0)
+			for d: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+				draw_rect(Rect2((at + d) * STEP, cell), COLD_HALO)
+			draw_rect(Rect2(at * STEP, cell), COLD)
+		else:
+			for dx: float in [-2.0, 1.0]:
+				draw_rect(Rect2((art.eye + Vector2(dx, 1.0)) * STEP, cell), EYE)
 	if show_collision:
 		draw_circle(Vector2.ZERO, giant.radius, NelvarObstacle.DEBUG_COLOR, false, 3.0)

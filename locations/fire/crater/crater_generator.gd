@@ -1,16 +1,17 @@
 class_name NelvarCraterGenerator
-extends NelvarCraterThingStage
+extends NelvarCraterCacheStage
 ## Lays out the volcano from a seed: the crater lake and its vent, the capes reaching
 ## into it, the broad rim with its terraces, the spawn on the southern terrace, boiling
 ## patches, broad floes of magma crust sharing out the lake and stones of crust in the
 ## open lava (some of the stones sink now and then and come up again), roads of cooled
 ## lava (a ring along the rim, spurs to the capes and terraces), the Fire Giant's lair on a
-## far cape, geysers, fumaroles under
-## smoke banks, and the rocks, snags and few plants of the top.
+## far floe, geysers, fumaroles under
+## smoke banks, the rocks, snags and few plants of the top, Линька's husk, and on some
+## maps lava bubbles on the shore, one of them hiding Тайник.
 ##
 ## Every stage draws from its own seeded generator, so changing one leaves the others.
 ## The stages live in a chain of layers under this one (NelvarCraterLayout,
-## NelvarCraterRimStage, NelvarCraterThingStage); the floes are laid by NelvarCraterFloes.
+## NelvarCraterRimStage, NelvarCraterThingStage, NelvarCraterCacheStage); the floes are laid by NelvarCraterFloes.
 
 var _floes := NelvarCraterFloes.new()
 
@@ -40,6 +41,18 @@ func generate(config: NelvarCraterConfig, world_seed: int) -> NelvarCraterData:
 	_crystals(_rng("crystals"))
 	_snags(_rng("snags"))
 	_plants(_rng("plants"))
+	# Last, so the layout before it stays as it was: it clears the few things in its way. On
+	# about one map in six (shed_chance), rolled on a stream of its own.
+	# The console may force it (NelvarShed.forced, /shed next).
+	if _rng("shed_chance").randf() < _config.shed_chance or NelvarShed.forced:
+		_shed(_rng("shed"))
+	# After Линька, on a stream of its own: it clears the few things on its circles.
+	_marks(_rng("marks"))
+	# After the marks, on a stream of its own: it clears the few things round the nests.
+	_nests(_rng("nests"))
+	# Тайник on about one map in ten, rolled on a stream of its own: its lava bubbles on the
+	# shore, last of all (NelvarCraterCacheStage); it clears the few things in their way.
+	_cache(_rng("cache_chance"), _rng("cache"))
 	_data.finish()
 	for i in _data.floes.size():
 		_data.floes[i].id = i

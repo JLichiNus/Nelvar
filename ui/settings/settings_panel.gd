@@ -60,6 +60,7 @@ const PREVIOUS_KEY := KEY_Q
 @onready var background_fps: NelvarOptionRow = %BackgroundFps
 @onready var brightness: NelvarSlider = %Brightness
 @onready var show_fps_check: CheckButton = %ShowFps
+@onready var show_coords_check: CheckButton = %ShowCoords
 @onready var camera_shake: NelvarSlider = %CameraShake
 @onready var reduce_flashes_check: CheckButton = %ReduceFlashes
 @onready var mute_all_check: CheckButton = %MuteInBackground
@@ -140,6 +141,7 @@ func _ready() -> void:
 	brightness.step = GameSettings.BRIGHTNESS_STEP
 	brightness.value_changed.connect(GameSettings.set_brightness)
 	show_fps_check.toggled.connect(GameSettings.set_show_fps)
+	show_coords_check.toggled.connect(GameSettings.set_show_coords)
 	camera_shake.step = GameSettings.CAMERA_SHAKE_STEP
 	camera_shake.value_changed.connect(GameSettings.set_camera_shake)
 	reduce_flashes_check.toggled.connect(GameSettings.set_reduce_flashes)
@@ -281,6 +283,7 @@ func _show_display_settings() -> void:
 	background_fps.index = GameSettings.BACKGROUND_FPS.find(GameSettings.background_fps)
 	brightness.set_value_no_signal(GameSettings.brightness)
 	show_fps_check.set_pressed_no_signal(GameSettings.show_fps)
+	show_coords_check.set_pressed_no_signal(GameSettings.show_coords)
 	camera_shake.set_value_no_signal(GameSettings.camera_shake)
 	reduce_flashes_check.set_pressed_no_signal(GameSettings.reduce_flashes)
 	vsync_check.set_pressed_no_signal(GameSettings.vsync)

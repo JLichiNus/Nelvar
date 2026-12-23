@@ -3,8 +3,8 @@ extends Resource
 
 @export_group("Groups")
 ## The air map is windswept and sparse: few groves, many small islands bare.
-@export var large_island_groups: Vector2i = Vector2i(1, 2)
-@export var small_island_groups: Vector2i = Vector2i(1, 1)
+@export var large_island_groups: Vector2i = Vector2i(4, 8)
+@export var small_island_groups: Vector2i = Vector2i(3, 5)
 ## Chance that a small island has a grove at all.
 @export_range(0.0, 1.0, 0.01) var small_island_grove_chance: float = 0.55
 @export var large_group_trees: Vector2i = Vector2i(3, 6)

@@ -26,6 +26,13 @@ const TESTS := [
 	["cave", ["--seeds=6"], 300],
 	["thicket", ["--seeds=6"], 300],
 	["mutations", [], 120],
+	["shed", ["--seeds=3"], 120],
+	["version_mark", ["--seeds=3"], 120],
+	["nest", ["--seeds=3"], 120],
+	["cache", ["--seeds=4"], 180],
+	["cache_volcano", ["--seeds=4"], 180],
+	["cache_islands", ["--seeds=4"], 180],
+	["cache_thicket", ["--seeds=4"], 180],
 	["locations", [], 120],
 	["console", [], 120],
 	["flow", [], 120],
@@ -43,6 +50,7 @@ const TESTS := [
 	["frozen_beast", [], 120],
 	["sky_jelly", [], 120],
 	["icicler", [], 120],
+	["skater", [], 120],
 	["cloud_ray", [], 120],
 	["shield_bearer", [], 120],
 	["snowballs", [], 120],
@@ -58,7 +66,7 @@ const TESTS := [
 ]
 
 ## Tests running at once without --parallel.
-const PARALLEL := 10
+const PARALLEL := 30
 ## Lines of a failed test's output shown in the summary.
 const TAIL_LINES := 25
 ## Milliseconds between looks at the running tests when none of them printed anything.

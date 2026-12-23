@@ -75,6 +75,41 @@ func error(text: String) -> void:
 	printed.emit(text, Output.ERROR)
 
 
+## World point `at` inside an output line: the console shows it as "x, y" and a click on
+## it runs /tp there; plain() reads it as "x, y".
+static func point(at: Vector2) -> String:
+	return "{tp %s %s}" % [_num(at.x), _num(at.y)]
+
+
+## `text` cut at its points: [{"text", "point"}], "point" being "x y" (what /tp takes) for
+## a point and empty for the text between.
+static func pieces(text: String) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	var from := 0
+	for found in _point_pattern().search_all(text):
+		if found.get_start() > from:
+			result.append({"text": text.substr(from, found.get_start() - from), "point": ""})
+		result.append({"text": "%s, %s" % [found.get_string(1), found.get_string(2)],
+			"point": "%s %s" % [found.get_string(1), found.get_string(2)]})
+		from = found.get_end()
+	if from < text.length():
+		result.append({"text": text.substr(from), "point": ""})
+	return result
+
+
+## `text` with its points as plain "x, y".
+static func plain(text: String) -> String:
+	return _point_pattern().sub(text, "$1, $2", true)
+
+
+static func _point_pattern() -> RegEx:
+	return RegEx.create_from_string("\\{tp (-?\\d+(?:\\.\\d+)?) (-?\\d+(?:\\.\\d+)?)\\}")
+
+
+static func _num(value: float) -> String:
+	return ("%.1f" % value).trim_suffix(".0")
+
+
 ## Parses and runs `line`. Returns the error text, empty when it ran.
 func execute(line: String) -> String:
 	var words := _words(_strip(line))

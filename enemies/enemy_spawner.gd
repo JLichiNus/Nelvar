@@ -59,6 +59,34 @@ var _held_ground: NelvarGround
 @export_range(0.0, 1.0) var catch_up_share: float = 0.5
 @export var catch_up_interval: float = 0.5
 
+@export_category("Version Mark")
+## A Version Mark's trial (GDD §3.7, set_focus()): the wave comes from a ring this far round
+## the mark instead of round the player, no nearer to the player than focus_gap.
+@export var focus_ring := Vector2(420.0, 800.0)
+@export var focus_gap: float = 300.0
+## The crowd near the player this many times larger while the trial holds, and the spawns
+## at least this often.
+@export var focus_crowd: float = 1.3
+@export var focus_interval: float = 1.0
+## The share of the trial's spawns that are the mark's guests (NelvarGuestKinds), when it
+## brings any.
+@export_range(0.0, 1.0) var guest_share: float = 0.5
+
+@export_category("Nests")
+## Гнёзда (GDD §3.8, add_nest()): while the player is within nest_reach of a whole nest, its
+## kind weighs nest_weight times as much and nest_cap more of it may be alive (on a kind with
+## a cap), two near ones no more than one; a broken nest's kind weighs broken_nest_weight times as much to the end of the map.
+@export var nest_reach: float = 900.0
+@export var nest_weight: float = 3.0
+@export var nest_cap: int = 2
+@export var broken_nest_weight: float = 0.5
+## A whole nest's guards (call_guards()): once the player is within guard_call of it, a few of
+## its kind (NelvarNest.guard) stand round it guard_ring beyond its body, waiting for them —
+## off the screen, or anyway once the player is within guard_force.
+@export var guard_call: float = 1300.0
+@export var guard_force: float = 800.0
+@export var guard_ring := Vector2(60.0, 120.0)
+
 @export_category("Visual")
 @export var appear_duration: float = 0.3
 
@@ -77,6 +105,17 @@ var _recycle_left := 0.0
 
 ## How often the enemies away are looked at (seconds).
 const RECYCLE_STEP := 0.5
+## Guests out of a mark's light may come past a full crowd by this many.
+const GUEST_ROOM := 6
+## Points tried round a nest for its guards.
+const GUARD_SPOTS := 12
+
+## Where a Version Mark's trial brings the wave (set_focus()); INF: round the player.
+var _focus := Vector2.INF
+## The kinds of the mark's version's reality it brings with the map's own (set_focus()).
+var _guests: Array[NelvarEnemyKind] = []
+## The map's nests (add_nest()), whole or broken.
+var _nests: Array[NelvarNest] = []
 
 
 func _init() -> void:
@@ -126,9 +165,137 @@ func current_interval() -> float:
 	return NelvarThreat.interval(threat, spawn_interval) if threat > 0 else spawn_interval
 
 
-## `kind`'s own cap at this threat step (0: none).
+## `kind`'s own cap at this threat step (0: none), nest_cap more while the player is near
+## a whole nest of it.
 func cap_of(kind: NelvarEnemyKind) -> int:
-	return NelvarThreat.cap(threat, kind.max_alive) if threat > 0 else kind.max_alive
+	var cap := NelvarThreat.cap(threat, kind.max_alive) if threat > 0 else kind.max_alive
+	if cap > 0 and _near_nest_of(kind):
+		cap += nest_cap
+	return cap
+
+
+## A nest of the map (NelvarNest): its kind comes as nest_weight and nest_cap say while the
+## player is near it whole, and broken_nest_weight once it is broken.
+func add_nest(nest: NelvarNest) -> void:
+	if not _nests.has(nest):
+		_nests.append(nest)
+
+
+func nests() -> Array[NelvarNest]:
+	var kept: Array[NelvarNest] = []
+	for nest in _nests:
+		if is_instance_valid(nest):
+			kept.append(nest)
+	_nests = kept
+	return kept
+
+
+## How many times its own weight `kind` weighs now: nest_weight near a whole nest of it
+## (once, however many are near), broken_nest_weight for each broken one.
+func nest_scale(kind: NelvarEnemyKind) -> float:
+	var factor := 1.0
+	for nest in nests():
+		if nest.breeds() != kind.scene.resource_path:
+			continue
+		if nest.broken:
+			factor *= broken_nest_weight
+	return factor * nest_weight if _near_nest_of(kind) else factor
+
+
+## A nest's defenders: `count` of its kind at `point`, past a full crowd but under the
+## kind's cap (cap_of(): nest_cap more by the nest). Empty when none fits there.
+func spawn_from_nest(nest: NelvarNest, point: Vector2, count: int) -> Array[NelvarEnemy]:
+	var kind := nest.kind
+	if kind == null or kind.scene == null:
+		return []
+	var cap := cap_of(kind)
+	if cap > 0:
+		count = mini(count, cap - _alive_of(kind.scene))
+	if count <= 0 or _ground != null and not _fits(kind, point):
+		return []
+	return _spawn_group_at(kind, point, count)
+
+
+## The guards of every whole nest the player has come within guard_call of, once a nest:
+## when its ring is off the screen, or the player is within guard_force.
+func call_guards() -> void:
+	if not is_instance_valid(player):
+		return
+	var view := Rect2()
+	for nest in nests():
+		if nest.broken or nest.guarded or nest.held:
+			continue
+		var distance := player.global_position.distance_to(nest.global_position)
+		if distance > guard_call:
+			continue
+		if distance > guard_force:
+			if not view.has_area():
+				view = _seen_rect()
+			if view.grow(nest.radius + guard_ring.y).has_point(nest.global_position):
+				continue
+		place_guards(nest)
+
+
+## A nest's guards: NelvarNest.guard of its kind, spread round it on the ground they fit
+## (lava for the sharks), past a full crowd and the kind's cap, waiting for the player
+## (NelvarEnemy.guarding) and gathered as one group. The nest has them in its guards.
+func place_guards(nest: NelvarNest) -> Array[NelvarEnemy]:
+	nest.guarded = true
+	var kind := nest.kind
+	var guards: Array[NelvarEnemy] = []
+	if kind == null or kind.scene == null:
+		return guards
+	var count := nest.guard
+	var spots := _guard_spots(nest, kind)
+	# As evenly round as the spots that fit allow.
+	var step := float(spots.size()) / maxf(count, 1.0)
+	for i in mini(count, spots.size()):
+		var enemy := _spawn_one(kind, spots[floori(i * step)])
+		if enemy == null:
+			break
+		enemy.guarding = true
+		guards.append(enemy)
+	if guards.size() > 1:
+		guards[0].gather(guards)
+	nest.guards = guards
+	return guards
+
+
+## Twelve points round the nest (each the first of three distances in guard_ring that fits),
+## in turn round it from a random side.
+func _guard_spots(nest: NelvarNest, kind: NelvarEnemyKind) -> Array[Vector2]:
+	var spots: Array[Vector2] = []
+	var base := rng.randf() * TAU
+	var middle := (guard_ring.x + guard_ring.y) * 0.5
+	for i in GUARD_SPOTS:
+		var out := Vector2.from_angle(base + TAU * i / GUARD_SPOTS)
+		for gap: float in [middle, guard_ring.x, guard_ring.y]:
+			var point := nest.global_position + out * (nest.radius + gap)
+			if _ground == null or _fits(kind, point):
+				spots.append(point)
+				break
+	return spots
+
+
+## What the camera shows, grown by recycle_view_margin.
+func _seen_rect() -> Rect2:
+	var viewport := get_viewport()
+	return (viewport.get_canvas_transform().affine_inverse() * viewport.get_visible_rect()) \
+		.grow(recycle_view_margin)
+
+
+func _near_nest_of(kind: NelvarEnemyKind) -> bool:
+	if kind == null or kind.scene == null:
+		return false
+	for nest in nests():
+		if not nest.broken and nest.breeds() == kind.scene.resource_path and _near_nest(nest):
+			return true
+	return false
+
+
+func _near_nest(nest: NelvarNest) -> bool:
+	return is_instance_valid(player) \
+		and player.global_position.distance_squared_to(nest.global_position) <= nest_reach * nest_reach
 
 
 ## The map's ground its enemies get (null in the test arena).
@@ -150,6 +317,7 @@ func _process(delta: float) -> void:
 	if _recycle_left <= 0.0:
 		_recycle_left = RECYCLE_STEP
 		recycle(RECYCLE_STEP)
+		call_guards()
 	_spawn_time_left -= delta
 	if _spawn_time_left > 0.0:
 		return
@@ -157,11 +325,47 @@ func _process(delta: float) -> void:
 	_spawn_time_left = next_interval()
 
 
+## A Version Mark's trial (GDD §3.7): the enemies come from round `point` (focus_ring), the
+## crowd larger and quicker (focus_crowd, focus_interval) until clear_focus(); `guests`
+## (NelvarGuestKinds) come as guest_share of them, by weight among themselves, under their
+## own caps. The next spawn comes soon.
+func set_focus(point: Vector2, guests: Array[NelvarEnemyKind] = []) -> void:
+	var fresh := not has_focus()
+	_focus = point
+	_guests = guests
+	if fresh:
+		_spawn_time_left = minf(_spawn_time_left, catch_up_interval)
+
+
+func clear_focus() -> void:
+	_focus = Vector2.INF
+	_guests = []
+
+
+## A group of the trial's guests that comes out at `point` (the mark's light), past a full
+## crowd (by up to GUEST_ROOM) but under the guests' own caps; nothing when no trial holds,
+## it brings no guests, or none fits there.
+func spawn_guests_at(point: Vector2) -> Array[NelvarEnemy]:
+	var room := maxi(free_room(), GUEST_ROOM)
+	if not has_focus() or _guests.is_empty():
+		return []
+	var kind := _pick_from(_guests, room)
+	if kind == null or _ground != null and not _fits(kind, point):
+		return []
+	return _spawn_group_at(kind, point, _group_count(kind, room))
+
+
+func has_focus() -> bool:
+	return _focus != Vector2.INF
+
+
 ## Seconds to the next spawn: catch_up_interval while the crowd round the player is thin
-## (catch_up_share), else the threat step's interval.
+## (catch_up_share), else the threat step's interval (focus_interval at most in a trial).
 func next_interval() -> float:
 	var interval := current_interval()
-	var crowd := current_max_alive() * limit_scale
+	if has_focus():
+		interval = minf(interval, focus_interval)
+	var crowd := current_max_alive() * limit_scale * _crowd_scale()
 	if crowd > 0.0 and near_count() < crowd * catch_up_share:
 		return minf(catch_up_interval, interval)
 	return interval
@@ -170,7 +374,7 @@ func next_interval() -> float:
 ## Room for new enemies: the crowd near the player below max_alive (by limit_scale) and
 ## everyone on the map below its total. Without a map (the test arena) everyone is near.
 func free_room() -> int:
-	var crowd := roundi(current_max_alive() * limit_scale)
+	var crowd := roundi(current_max_alive() * limit_scale * _crowd_scale())
 	if _ground == null:
 		return crowd - _alive_count()
 	var total := roundi(current_max_alive() * total_scale)
@@ -187,6 +391,10 @@ func near_count() -> int:
 		if _is_near(enemy as Node2D):
 			count += _heads(enemy)
 	return count
+
+
+func _crowd_scale() -> float:
+	return focus_crowd if has_focus() else 1.0
 
 
 func _is_near(enemy: Node2D) -> bool:
@@ -206,14 +414,13 @@ func recycle(delta: float) -> void:
 	if _ground == null or recycle_time <= 0.0 or not is_instance_valid(player):
 		_away_time.clear()
 		return
-	var viewport := get_viewport()
-	var view := (viewport.get_canvas_transform().affine_inverse() * viewport.get_visible_rect()) \
-		.grow(recycle_view_margin)
+	var view := _seen_rect()
 	var away := {}
 	for child in get_children():
 		var enemy := child as NelvarEnemy
 		# A mini-boss is never recycled (the console puts one here).
-		if enemy == null or enemy is NelvarMiniBoss or enemy.is_dead() \
+		# Nor is a nest's guard still waiting for the player.
+		if enemy == null or enemy is NelvarMiniBoss or enemy.is_dead() or enemy.guarding \
 				or not enemy.is_in_group(&"enemies"):
 			continue
 		if _is_near(enemy) or view.has_point(enemy.global_position):
@@ -231,17 +438,26 @@ func _try_spawn() -> void:
 	var room := free_room()
 	if room <= 0:
 		return
-	var kind := _pick_kind(room)
+	var kind: NelvarEnemyKind = null
+	if has_focus() and not _guests.is_empty() and rng.randf() < guest_share:
+		kind = _pick_from(_guests, room)
+	if kind == null:
+		kind = _pick_kind(room)
 	if kind == null:
 		return
 	var point: Variant = _pick_spawn_point(kind)
 	if point == null:
 		return
+	_spawn_group_at(kind, point, _group_count(kind, room))
+
+
+## How many of `kind` come at once: its group size, within `room` and its own cap.
+func _group_count(kind: NelvarEnemyKind, room: int) -> int:
 	var count := mini(rng.randi_range(kind.group.x, maxi(kind.group.x, kind.group.y)), room)
 	var cap := cap_of(kind)
 	if cap > 0:
 		count = mini(count, cap - _alive_of(kind.scene))
-	_spawn_group_at(kind, point, count)
+	return count
 
 
 ## A group of `kind` (its own group size) at a spawn point round the player, past the
@@ -312,13 +528,18 @@ func _pick_kind(room: int) -> NelvarEnemyKind:
 			_single_kind = NelvarEnemyKind.new()
 			_single_kind.scene = enemy_scene
 		return _single_kind if enemy_scene != null else null
+	return _pick_from(enemy_kinds, room)
+
+
+## A kind of `kinds` by weight, as _pick_kind() says.
+func _pick_from(kinds: Array[NelvarEnemyKind], room: int) -> NelvarEnemyKind:
 	var alive := {}
 	for enemy in get_tree().get_nodes_in_group("enemies"):
 		var path: String = enemy.scene_file_path
 		alive[path] = int(alive.get(path, 0)) + _heads(enemy)
 	var open: Array[NelvarEnemyKind] = []
 	var total := 0.0
-	for kind in enemy_kinds:
+	for kind in kinds:
 		if kind == null or kind.scene == null or kind.weight <= 0.0:
 			continue
 		if threat > 0 and threat < kind.min_threat:
@@ -330,10 +551,10 @@ func _pick_kind(room: int) -> NelvarEnemyKind:
 		if cap > 0 and int(alive.get(kind.scene.resource_path, 0)) + least > cap:
 			continue
 		open.append(kind)
-		total += kind.weight
+		total += kind.weight * nest_scale(kind)
 	var roll := rng.randf() * total
 	for kind in open:
-		roll -= kind.weight
+		roll -= kind.weight * nest_scale(kind)
 		if roll <= 0.0:
 			return kind
 	return open.back() if not open.is_empty() else null
@@ -357,9 +578,13 @@ func _alive_count() -> int:
 	return count
 
 
+## A nest's guard still waiting (NelvarEnemy.guarding) is no one yet: not in the crowd, not
+## in its kind's cap.
 static func _heads(node: Node) -> int:
 	var enemy := node as NelvarEnemy
-	return enemy.head_count() if enemy != null else 1
+	if enemy == null:
+		return 1
+	return 0 if enemy.guarding else enemy.head_count()
 
 
 func _pick_spawn_point(kind: NelvarEnemyKind) -> Variant:
@@ -398,11 +623,16 @@ func _pick_world_spawn_point(kind: NelvarEnemyKind) -> Variant:
 	var center := _ground.spawn_position
 	if is_instance_valid(player):
 		center = player.global_position
-	var max_distance := maxf(max_distance_from_player, min_distance_from_player)
+	var ring := Vector2(min_distance_from_player, maxf(max_distance_from_player, min_distance_from_player))
+	if has_focus():
+		center = _focus
+		ring = focus_ring
 	for _attempt in maxi(world_spawn_attempts, 1):
-		var point := center + Vector2.from_angle(rng.randf() * TAU) \
-			* rng.randf_range(min_distance_from_player, max_distance)
+		var point := center + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(ring.x, ring.y)
 		if not _fits(kind, point):
+			continue
+		if has_focus() and is_instance_valid(player) \
+				and point.distance_to(player.global_position) < focus_gap:
 			continue
 		if is_instance_valid(player) and not kind.swims and not kind.sky:
 			var walk := _ground.path_distance(point)

@@ -195,6 +195,13 @@ theme_override_font_sizes/font_size = 22
 text = "Показывать FPS"
 metadata/hint = "Счётчик кадров в секунду в правом верхнем углу"
 
+[node name="ShowCoords" type="CheckButton" parent="Rows/Body/PageColumn/Scroll/Pages/ScreenPage"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Показывать координаты"
+metadata/hint = "Где стоит игрок, под счётчиком FPS: эти числа принимает /tp"
+
 [node name="InterfacePage" type="VBoxContainer" parent="Rows/Body/PageColumn/Scroll/Pages"]
 visible = false
 layout_mode = 2

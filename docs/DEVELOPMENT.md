@@ -78,7 +78,7 @@ a scene change began).
   `remove <id|all>`, `list`, `catalog`, `ripen [owner]`, `adapt <amount>`;
 - `/hp add|remove|set <amount>`, `/hp full`, `/hp max <amount>` (base
   maximum); `remove` and `set` pass armor and invulnerability;
-- `/god [on|off]`, `/cooldowns reset|off|on`, `/level set|add <n>`;
+- `/god [on|off]`, `/zoom [on|off]` (wheel zoom with no limits), `/cooldowns reset|off|on`, `/level set|add <n>`;
 - `/spawn <enemy> [count] [tempered]` (at the cursor, on the map's ground; `tempered` — with
   the tempered move, for a kind that has one), `/kill [enemy|boss]` (without an argument every
   enemy but the bosses: the One and a mini-boss), `/spawner on|off`, `/threat [1–4]` (the
@@ -87,11 +87,52 @@ a scene change began).
   enemies with it).
   `rhino` is the Rhino Beetle, `jelly` the Sky Jelly and `giant` the Fire Giant, in its fight at once with its bar
   and no lair (it neither caps the Rejection nor joins the objectives); `/miniboss kill` kills the map's mini-boss
-  (or one called up) as if in the fight, reward and all, to try the way on without it. `hopper` is the
+  (or one called up) as if in the fight, reward and all, to try the way on without it; `/miniboss` alone says
+  where it is and how far. `hopper` is the
   red hopper without an element, which no map brings; `hopper_earth`, `hopper_air`,
   `hopper_fire` (lava only in the crater) and `hopper_ice` are the maps' own;
+- `/shed` — where the map's Линька is (GDD §3.6), how far, and whether it would open now;
+  `/shed here` puts a new one by the player with the map's cast skin (`put_shed()` of the
+  map: on the islands and the volcano always; in the forest on the bark of a giant within
+  400; in the cave in a flow on a south face within 240 above), else the circle alone just
+  below the player; `/shed next` (also on the Wanderer choice) makes the next map placing a
+  Линька have one whatever the roll (`NelvarShed.forced`, skipped by the Void, dropped in
+  the main menu), `/shed next off` takes it back;
+- `/mark` — the map's Version Marks (GDD §3.7): whose, where, how far, and whether a trial
+  would start now (or how long the one going has left); `/mark <air|earth|fire|ice>` puts a
+  new one of that version (the circle and its light) just below the player — the map's own
+  version too, which no map puts (it brings no guests);
+- `/nest` — the map's nests (GDD §3.8): whose, where, how far, how whole and whether the
+  player is near enough for its kind to come more often; `/nest <enemy>` puts a new one of a
+  kind of the map (its own look, from the map's `put_nest()`) just below the player;
+  `/nest kill` breaks the nearest whole one, its reward counted;
+- `/cache` — the map's Тайник (GDD §3.9): where it is and how far, whether it is found, its
+  way in and whether it is open (else how much of its ice is left, or on the volcano how many
+  of the real bubble's seams are still whole, or on the islands how many of the earth spouts
+  by the vent are stopped, or in the giant forest whether the agaric has grown), on the volcano also each lava bubble as a link, real or empty, with
+  the signs it has, on the islands each earth spout (running or stopped) and each plug stone
+  (where it is and what it does, its pit), in the giant forest the giant, the bud, the hollow
+  and each old puffball (rooted, loose, the fuse or a spur; how far from its place, whether it
+  is burst) and whether a chain from the fuse would reach the bud now, how much its Источник holds (its two
+  Линьки: `/shed`); `/cache here` puts a Источник just below the player (the map's look from
+  `put_spring()`, else a warm ring); `/cache open` opens its way in (the cave: the ice thaws
+  at once; the volcano: the real bubble's roof falls in at once; the islands: the hub's plate
+  breaks loose at once; the giant forest: the agaric grows at once); `/cache solve` solves its puzzle
+  (the cave: the prisms turned the right way, the light then melts the way in by itself; the
+  volcano: the three seams burn through, it then hums and falls in as in play; the islands: the
+  stones drop into the earth spouts, the vent hums and wakes as in play; the giant forest: the
+  loose old puffballs roll back to their places, the fuse is left for the player); F3 shows the
+  mouth and each prism's right turn, on the volcano each bubble's outline (the real one
+  orange, gold once found; empty ones red), its seams (green while whole), where one stands
+  for each, the shore seam's lava and the old shark's tether; `/cache next` makes the next map that has
+  Тайники (the cave, the volcano, the islands and the giant forest) have one whatever the roll
+  (`NelvarCache.forced`, kept past the maps without them, dropped in the main menu),
+  `/cache next off` takes it back;
 - `/tp` (to the cursor) or `/tp <x> <y>`, `/timescale <scale>` (kept until
-  `/restart` or a new `/timescale`), `/stats [all]`, `/restart`, `/clear`;
+  `/restart` or a new `/timescale`), `/stats [all]`, `/restart`, `/clear`. The places
+  `/shed`, `/mark`, `/nest`, `/cache`, `/miniboss` and `/tp` print are links while the console is
+  open: a click runs `/tp` there (a command marks one with `NelvarCommandTree.point()`;
+  the setting «Показывать координаты» shows the player's under the FPS counter);
 - `/rejection` — the Rejection now, with its tear (no rifts first); `/rejection
   <0–100>` — the meter straight to that level: 100 tears the reality (its 10 s of rifts,
   then the Rejection), less during the rifts heals it (they close). Only on an
@@ -109,7 +150,7 @@ console is open and in which mode (`auto_unlock`: a closed command is let throug
 emits `unlocking` first), and hints, `/help` and parsing know only the commands that fit.
 The mutation director and the player have small console-only methods
 (`grant`, `remove`, `ripen_now`; `set_health`, `set_level`,
-`reset_cooldowns`, `teleport`, `god_mode`, `no_cooldowns`). Tests:
+`reset_cooldowns`, `teleport`, `god_mode`, `no_cooldowns`, `free_zoom`). Tests:
 `tests/test_console.gd`.
 
 ## Player
@@ -155,8 +196,8 @@ Pterodactyl). It is refused (`is_grabbable()` false) when dead, falling, held, i
 or within `SHOVE_GUARD` of a shove: a grab is a jerk too. In the claws the carrier places
 the player every physics frame with `carry_to(point, height)` (the ground point, and the
 body and the `AimPivot` lifted by `height`, so shots leave from the body); the player
-cannot move or fly but aims and attacks, and `is_airborne()` is true (lava, geysers,
-enemies and the volcano's floes leave them alone, nothing hurts them but the fall).
+cannot move or fly but aims and attacks, and `is_airborne()` is true (lava, the volcano's
+geysers, enemies and its floes leave them alone, nothing hurts them but the fall).
 `release(fall_time, damage)` lets go: the body falls faster and faster to the ground,
 then takes `damage` piercing the invulnerability and stands firm for `SHOVE_GUARD`.
 `is_grabbed()` is true in the claws and during the fall, `grab_height()` is the body's
@@ -174,6 +215,17 @@ Devourer's dash are refused, but aiming and attacks go on. The player stays on t
 `untether()` lets go: the player keeps 0.3 of the pull and stands firm for `SHOVE_GUARD`;
 `fall_into_abyss`, `recover_at`, death, `launch()` and a holder that is gone end it unhurt.
 `is_tethered()`, `is_tethered_by(node)`.
+
+`NelvarPlayer.ride(flow)` is how a wind current of the islands carries the player
+(`NelvarWindCurrent`, see Wind currents): the map asks it every physics step the current
+holds them, before the player moves (the map is stepped before its children). The first step
+it is asked the body rises `ride_lift` and bobs, low stones stop blocking; the step it is not
+asked any more the player is down again with `ride_keep` (0.5) of the speed. Meanwhile the
+player's own branch of `_physics_process` moves them at `flow` plus their steering:
+`ride_across` (0.5) of their speed across it, `ride_along` (0.25) of its speed more or less
+along it (never back). `is_riding()` is true and so is `is_airborne()`: enemies on the ground,
+lava and low stones leave them alone, shoves do nothing; aiming, attacks and abilities go on.
+Dead, falling, held, grabbed or on a tongue they are not carried.
 
 Their air is not in the sprites: curling puffs (`fx/wind_projectile_trail.gd`) trail the
 shot, peel off the wave's back edge, run ahead of it as it slows, burst where it hits and
@@ -518,7 +570,11 @@ the top right corner, under the frames-per-second counter when that is on, `Nelv
 `NelvarLocation.objectives()` gives `{id, text, done}` lines (`rejection`, and `mini_boss`
 on a map with one, named after its first fight), refreshed on `objectives_changed` and the
 Rejection's signals; a line done is ticked, struck through, flashes and chimes
-(`objective_done.wav`). The boss bar (`NelvarBossHud`, `boss_hud.tscn`) is part of every map's interface
+(`objective_done.wav`). Under a rule, quieter, stand `NelvarLocation.extras()`, what may be
+done besides: `{id, text, count, total}` lines (`nests` broken, `marks` spent, of those on
+the map; no line for none). The base class holds `nests` and `marks`; a map puts each in
+with `keep_nest()` / `keep_mark()`, which tie its signal to `objectives_changed`. Линька and
+Тайник are left out on purpose. The boss bar (`NelvarBossHud`, `boss_hud.tscn`) is part of every map's interface
 (`NelvarLocationUI.boss_hud`), hidden until a mini-boss tracks it; while it is up the
 mutations' toasts stand under it (`NelvarMutationHud.follow_boss_bar()`).
 
@@ -1054,6 +1110,25 @@ from the first map; with every kind held back nothing comes.
   the windup or the thrust is `STAGGER`. Art: `NelvarIciclerArt` (cones painted per pose
   with up to three stages of cracks by lost health; side on, the Visual tilts to the
   aim). `/spawn icicler` puts it on the ceiling over the cursor.
+- **Конькобежец** (`enemies/skater/`, the ice cave only) — glides after the player
+  (`CHASE`: `_steer` round walls and `fall_at` drops, `_hold_brink` stops its own glide short
+  of a brink) and cuts a ring round them. The ring is a node of its own beside it,
+  `NelvarSkaterRing` (top_level, z −1, group `skater_rings`): `CUT`, `CRACK`, `SPIKES` (the hit),
+  `FADE`; it holds its cutters, each cutting to the next one's start, so on a late map a
+  second Skater joins with `join()` (`JOIN`). A cutter gone or `break_up()` fades it with no
+  spikes. `_find_center` looks for a middle `ring_radius` from the Skater, the player within
+  `ring_offset` of it, with `_ring_room` (shape queries round the ring on World and Edges,
+  and `fall_at`); a middle off the player matters: right on them the ring fits about 15% of
+  a hall's floor, 55 off about half. One ring lives at a time (`_ring_near`). After
+  `ring_patience` with no room: `WINDUP`, `DASH` (the strip is the Icicler's
+  `NelvarIciclerThrustMark`; the mask loses Edges). A slide collision facing the dash, or
+  a push of `wall_speed` into World (`_check_thrown`), is `STUNNED`. It nears the player along
+  the tangent of its circle (`_update_chase`), so it rides into the ring with no sharp turn
+  (`SMOOTH_TURN`; any turn after `ANY_TURN_AFTER`) and glides off it at full speed. Art:
+  `NelvarSkaterArt` paints a small 3D figure in 16 headings (9, the left ones mirrored), each
+  look when first needed; strokes go by the distance covered, the seen heading turns at
+  `TURN_SPEED`.
+  `/spawn skater`.
 - **Облачный скат** (`enemies/cloud_ray/`, the air islands only) — the first enemy that
   lives in the open sky past the edge: a kind with `NelvarEnemyKind.sky` comes only where
   `NelvarGround.sky_gap(point, sky_room.y)` is in `sky_room` (180–600; -1 on every map but
@@ -1377,6 +1452,11 @@ Enemies:
   (`icicler_rise_*`), scrapes into a rising whine in the windup (`icicler_windup_*`),
   whistles in the thrust (`icicler_thrust_*`), clinks when hit (`icicler_hurt_*`) and
   splits with a crack and falling pieces (`icicler_death_*`).
+- **Skater** scrapes a rising ring as it cuts (`skater_carve_*`), the closed ring snaps and
+  crackles (`skater_crack_*`) and the spikes come up as the Ice Hopper's (`spikes_rise_*`);
+  it grinds on the spot before a dash (`skater_windup_*`), slices the ice in it
+  (`skater_dash_*`), knocks into walls (`skater_bonk_*`), clicks when hit
+  (`skater_hurt_*`) and falls with its blades clinking (`skater_death_*`).
 - **Cloud Ray** parts the clouds with a swelling rustle as it rises (`cloud_ray_rise_*`),
   hums up into a whistle as it charges (`cloud_ray_charge_*`), lets each clot go with a soft
   puff (`cloud_ray_shot_*`), whistles along the shore before its pass (`cloud_ray_pass_*`),
@@ -1420,21 +1500,108 @@ burst of them is heard as one event. Loops (`boss_presence`, `trail_crackle`,
 ## Air location
 
 Generation parameters are in `locations/air/islands/world_config.tres`. The generator
-plans 2–3 large floating islands and 6–7 small ones and a connected graph of
-narrow wooden bridges, shapes the shores, and subdivides the surface into a
-quadtree. Interior leaves can remain large; shore and bridge regions subdivide
-down to 256 world pixels by default. Each occupied leaf owns its clipped
-geometry and boundary collisions. Shared island geometry keeps neighboring
-chunks consistent, including bridge landings. Shorelines and bridge sides are on
-their own physics layer 8 («Edges», `NelvarWorldData.EDGE_LAYER`): they stop
-enemies, but not the player or projectiles. Off the ground the player keeps going
-for a moment (`COYOTE_TIME` in `locations/air/islands/islands_main.gd`), longer is a fall: they sink into
-the clouds, lose 10 HP and come back where they last stood firmly
-(`SAFE_CLEARANCE` from any edge, so the middle of a bridge counts). The flight
-(Shift) carries them over the sky, even from island to island, but landing in it
-is a fall too. Height differences are not implemented yet. Enemies keep to the islands
-and bridges except the Cloud Ray, which lives past the edge in the sky round them
-(`NelvarIslandsGround.sky_gap`; the spawner's `Resource_kind_cloud_ray` has `sky`).
+plans 2–3 large floating islands and 6–7 small ones, shapes the shores, joins the
+islands by wind currents (see Wind currents below) and subdivides the surface into a
+quadtree. Interior leaves can remain large; shore regions subdivide down to 256 world
+pixels by default. Each occupied leaf owns its clipped geometry and boundary
+collisions. Shorelines are on their own physics layer 8 («Edges»,
+`NelvarWorldData.EDGE_LAYER`): they stop enemies, but not the player or projectiles.
+Off the ground the player keeps going for a moment (`COYOTE_TIME` in
+`locations/air/islands/islands_main.gd`), longer is a fall: they sink into the clouds,
+lose 10 HP and come back where they last stood firmly (`SAFE_CLEARANCE` from any edge).
+The flight (Shift) carries them over the sky, even from island to island, but landing in
+it is a fall too, unless on a current. Height differences are not implemented yet. Enemies
+keep to their islands (they do not use the currents) except the Cloud Ray, which lives past the edge in
+the sky round them (`NelvarIslandsGround.sky_gap`; the spawner's `Resource_kind_cloud_ray`
+has `sky`).
+
+### Wind currents
+
+The islands are joined by rivers of wind, not bridges (GDD §8). `NelvarWorldGenerator._connect_islands()`
+joins every island to the start with the shortest links first, then adds
+`extra_connections` more between islands at least three links apart. A link
+(`NelvarWorldData.Link`) is one current that blows either way: `flow`, its points every
+`FLOW_STEP`, from `landing_a` on island a to `landing_b` on b, `LANDING_IN` in from the shores
+(`LANDING_ROOM` clear of them) on the line between the islands' middles, bowed aside (a
+quadratic curve, `BOW` of its length within `BOW_LIMIT`). Its mouths (`start`, `finish`) lie on
+it `MOUTH_IN` in from each shore, `MOUTH_ROOM` clear, so one is set down further inland than the
+mouth takes (`NelvarWindCurrent.MOUTH`) and is not taken back at once. It
+runs over each shore once (`_mouth()`), never over a third island
+(`_hits_other_island()`); two mouths of an island lie `MOUTH_APART` apart and `MOUTH_LANDING`
+from another link's landing. Trees, rocks and bushes keep off the mouths and landings and the
+routes from each island's middle to them (`NelvarForestGenerator.in_path()`), Линька and the
+marks keep `LINK_GAP` off them (`NelvarWorldData.near_link()`); `crossings_from()` counts the
+links from an island. F3 draws every current.
+
+A current (`locations/air/islands/wind_current.gd`, `NelvarWindCurrent`, built by the map's
+`_currents()` in a `Currents` layer under the actors) knows where along it the shores are
+(`shore_a`, `shore_b`). `locate()` gives a point's distance along it and off its middle;
+`takes(point, over_sky)` is true within `HALF_WIDTH`, over the sky or on the ground within
+`MOUTH` of a shore. `sense_at(point, velocity)` says which way it carries one taken there (+1 to
+island b, −1 to a): from a mouth away from it; over the sky the way they moved (over `DRIFT`, at
+least `DRIFT_ALONG` of it along the current), else away from the nearer shore. The rider keeps
+that sense to the end (`ends()`); `holds()` lets them go `HOLD` further out than the width;
+`flow(point, sense)` is its way at `SPEED` plus a pull back to its middle (`CENTERING`). The map's `_ride()` keeps the one
+carrying the Wanderer and its way (`riding`, `riding_sense`): while it holds them it asks `NelvarPlayer.ride()` each step and
+counts them as off the ground for the fall check; at its end it sets them down (`carried`,
+`flight_land`); out of it over the sky the usual coyote time and fall follow. Not in their own
+flight, a throw, claws, a tongue, carried by Тайник's plate or up on the upper island. It is drawn
+only while on screen: a band baked once (`_bake_band()`: a sparse blue dither, dashed edges,
+fading out at both ends), a swirl of dashes at each mouth, the Wanderer's shadow (`rider`),
+and its wind (`_draw_wind()`): streaks with a bright head, chevrons down its middle, a few
+tumbling leaves. Calm, they run out from both ends at `CALM` of the speed and die down before
+the middle; a rider asks `blow(sense)` every step and all of them run its whole length that way
+(eased by `PICK_UP`, `DIE_DOWN`). `wind.wav` loops quietly at each mouth. A preview's currents take nothing until `release()`.
+
+A plug stone rolled into a mouth, or off a shore onto a current, rides it too
+(`NelvarPlugStone.ride()`, state `CARRIED`: along it at `SPEED` the way `sense_at()` says, drawn to its middle, hanging
+`RIDE_LIFT` over it) and rolls on at `RIDE_KEEP` of the speed where the current sets it down;
+off a shore anywhere else it falls. The plug stone shows through a crown as an outline
+(`outline_rect()`, `draw_outline()`: the stone in plain white, not its shadow), as the earth
+spouts do. Round Тайник's plate stand the three earth spouts (`earth_spout.gd`,
+`NelvarEarthSpout`, built by `NelvarSkyPipe`): a mound of earth split by a crack, baked once
+and drawn under the actors, a tall narrow blade of water out of the crack among them. They
+throw nothing; a stone rolled into one seats in it (`NelvarSkyPipe.free_socket_near()`,
+`plug()`) and `stop()` sinks the blade; the seated stone is drawn `SEAT_SINK` art px down, on
+the spout's grid, its bottom on the crack's water and its foot hidden: wedged in front of the
+mound. The generator (`NelvarIslandsCacheStage._sockets()`)
+turns a ring of three round the vent until all fit. The plug stones' pits are on islands of the
+map `MIN_CROSSINGS`–`MAX_CROSSINGS` links from the hub (`_stones()`, the fewest first); each
+stone's way (`Cache.routes`, the fewest crossings) is checked roll by roll (`_roll_ok()`: firm
+ground, no other mouth beside it) and kept clear of trees and rocks (`_lanes()`).
+
+The upper island hangs over the hub (`NelvarIslandsCacheStage._sky()`: height is drawn up the
+screen, so it lies north of the vent, the lowest of `SKY_HEIGHT` in `SKY_STEP`s and up to
+480 aside that keeps `SKY_MARGIN` of open sky from every island; its shadow lies on the hub
+under it, z −5). The map draws it as a level of its own (`_sky_level()`): `NelvarWorldView`
+leaves it out (`hidden_island`, chunks and undersides), the `SkyLevel` node at `SKY_Z` draws
+its art, its `Stage` (y-sorted) holds its bushes (taken out of the occluders), the Источник and
+the Линьки. The level is not drawn from the ground at all (hidden, alpha 0): it fades in with
+the haze as the Wanderer goes up and out as they come down (`SKY_FADE`). `up` says whether the Wanderer is on its
+level: then they are drawn over it (`SKY_Z + 3`), their own outline is off, `NelvarPlayer.aloft`
+keeps the level below from reaching them (no damage, shove or grab), whatever the map gets
+as a child (their shots, bursts) goes over it too, and a haze (`SkyHaze`, `SKY_Z − 1`) covers
+the level below. The map's footing check takes the upper island as ground only while `up`,
+and nothing else then; `NelvarCache.contains` too.
+
+The hub's plate (`lift_plate.gd`, `NelvarLiftPlate`, built by `NelvarSkyPipe` and added to
+the map next to it) is the back of a creature asleep under the hub: an oval of lavender rock
+(`HALF` art px), a spine of knuckles down its middle, the dead vent a blowhole, baked once (its
+top, and its rim seen as it hangs). Its ring of boulders is a node of its own
+(`NelvarLiftPlate.Socket`) that stays on the hub: a dark seam round the plate as it wakes, a
+dark gap under it loose, the empty socket while it is away. `wake` (a share of the spouts
+stopped) breathes more vapour out of the blowhole, `shake` shakes it through the hum, `loose`
+hangs it `HOVER` up, bobbing, dust off its rim. Stood on loose for `STAND_TIME` (on foot, not
+airborne; once off it since it last set them down: `_watch_plate()`), it carries the Wanderer
+(`NelvarPlayer.grab()` with the pipe as carrier: airborne, placed every physics frame through
+`carry_to()`) by `_carry()`: up (`_go_up(true)` at once) or down (`_go_up(false)` at once, the
+body still drawn over the upper level), the plate and the body moved together `height` up the
+screen from the vent (`smoothstep`, `PLATE_SPEED` within `PLATE_TIME`), the camera on the body
+(`_carry_body()`), the plate over the haze meanwhile (`aloft`, `ALOFT_Z`). Up there the same
+place on screen is the arrival (`Cache.arrival`, right over the vent): the plate docks there
+(`docked_up`) and the Wanderer is `release()`d unhurt where they stood on it. Off the upper
+island's shore is an ordinary fall back onto it: the plate is the only way down. Both run on a
+physics-frame tween of the map's (`_flight()`), `carried` set meanwhile.
 
 ### Sky and wind
 
@@ -1448,20 +1615,14 @@ drifts smoothly with the wind. It is computed once per cloud pixel in a small
 viewport and stretched over the screen with a sub-pixel offset. Thin wind
 streaks, as in the menu, fly over the world (`fx/wind_particles.gd`).
 
-### Terrain and bridges
+### Terrain
 
 Island artwork is painted procedurally after map generation: pale grass and
 earth patches, stepped shorelines, layered cliffs, branching roots, individual
 grass tufts and small flowers beside some of them. Artwork follows a shared
 world pixel grid and is baked once per island; chunks display regions of those
-same textures to avoid seams. Painting does not modify the generated surface,
-bridges or physics. Grass avoids bridge landings. The same seed and style
-reproduce the same artwork.
-
-Bridge decks, board seams, rails, end caps and posts are generated
-procedurally and baked onto the same world pixel grid as the islands. Angled
-bridges are rasterized before display, so the finished pixels remain aligned
-with the terrain.
+same textures to avoid seams. Painting does not modify the generated surface
+or physics. The same seed and style reproduce the same artwork.
 
 Visual settings are in `locations/air/islands/terrain_style.tres`: `pixel_size` is
 measured in world units (4 by default), `cliff_depth` and `root_length` in
@@ -1474,7 +1635,7 @@ Trees are generated in few small groves, leaving open ground between groups:
 the air map is windswept and sparse, and many small islands stay bare. Each tree
 is young, grown or old, so sizes in a grove clearly differ, and the number of
 crown tiers follows the crown size. Their placement uses a separate seeded generator with minimum trunk spacing, clear
-island hubs, reserved bridge routes and a clear spawn area. Each tree gets a
+island hubs, reserved routes to the currents' mouths and landings and a clear spawn area. Each tree gets a
 different canopy silhouette, palette, bark and size, baked to the terrain's
 world pixel grid. Forest density, group sizes and clearances are in
 `locations/air/islands/forest_config.tres`.
@@ -1487,7 +1648,7 @@ opaque. Collision only affects trunks, so the player can walk under foliage.
 ### Rocks and bushes
 
 Rocks and bushes are scattered after the forest (`NelvarPropGenerator`). Rocks
-keep the same hubs, bridge routes, spawn area and passages open as trunks, have
+keep the same hubs, current routes, spawn area and passages open as trunks, have
 an elliptic footprint collider and stop the player, enemies and projectiles.
 Bushes gather at the foot of trees and in the open and can be walked through.
 Neither is placed where a tree crown would hide it. Both Y-sort with the player
@@ -1498,7 +1659,7 @@ and outline it when it stands behind them. Counts and sizes are in
 
 The generator picks it last (`_jelly_lair` in `world_generator.gd`, `NelvarWorldData.JellyLair`):
 a large island other than the start's, far ones first (1400 from the start), then more
-bridges away, then farther; on it the clearing is a point on a 40 grid with no shore within
+links away, then farther; on it the clearing is a point on a 40 grid with no shore within
 240 (`nearest_border`). Trees (`NelvarForestGenerator.in_lair`) and rocks keep out of it,
 and at least 4 bushes stand in a ring of 260–420 round it (`_lair_bushes`). The map
 (`_jelly()` in `islands_main.gd`) puts the jelly over the clearing with the bushes near it
@@ -1522,17 +1683,17 @@ player's wind turns them against the enemies.
 `locations/earth/thicket/thicket_config.tres`; the data is `NelvarThicketData`, built on the
 earth's `NelvarEarthData`, so its things and the spawner work with it):
 
-- **The floor** is a bent oval of about 4600×3800. A ring of 10–14 giants stands
+- **The floor** is a bent oval of about 6400×5300 (enlarged ×1.4 a side on 2026-12-22). A ring of 14–19 giants stands
   shoulder to shoulder beyond its edge (none on the south side, where they would stand
   between the camera and the floor: a low bank of roots and ferns there instead).
 - **The start** is on a southern clearing with a giant 500–700 to the north, so its foot
   fills the top of the first view.
-- **Giants inside** (4–6 including that one, radius 220–420, at least 700 of ground
+- **Giants inside** (7–9 including that one, radius 220–420, at least 700 of ground
   between their bark): oaks, pines and birches. Any two solid things keep a passage wider
   than a hopper. The ring is mixed with two dead trunks.
-- **Clearings** (6–8, radius 220–420) are the arenas; ant trails join them (a spanning
-  tree plus 2–3 loops, found by A* round the trunks, the ponds and the fallen giant).
-- **Ponds** (1–2): the water is a fall, not a wall. Lily pads hold; fallen leaves drift
+- **Clearings** (10–13 with the start's, radius 220–420; up to 16 small sunny windows besides) are the arenas; ant trails join them (a spanning
+  tree plus 3–5 loops, found by A* round the trunks, the ponds and the fallen giant).
+- **Ponds** (2–3): the water is a fall, not a wall. Lily pads hold; fallen leaves drift
   round each pond on a slow loop and carry whoever stands on them (where a raft is depends
   on the time only); small ones sink under a standing player after 1.2 s. A crossing by
   pads and rafts always exists at some moment (`NelvarThicketData.crossable`), and the
@@ -1545,7 +1706,7 @@ earth's `NelvarEarthData`, so its things and the spawner work with it):
   bluebells and daisies, fallen leaves, twigs, snail shells, feathers, dew drops, bones, now
   and then a ribcage with roots grown through it, statues overgrown with roots,
   glowing mushrooms and a petrified wanderer in the tunnel.
-- **Spiders' webs** (`_webs`, its own random stream `webs`): at the south feet of 2–3
+- **Spiders' webs** (`_webs`, its own random stream `webs`): at the south feet of 3–5
   inner giants (not dead ones), 1–2 each, every web between two roots out of the bark,
   wholly in the shade, off the trails, the water, the puffballs and the fallen giant, far
   from the start (`NelvarThicketData.Web`, `web_at`), not at the Rhino Beetle's giant and
@@ -1560,10 +1721,31 @@ earth's `NelvarEarthData`, so its things and the spawner work with it):
   With no clearing that has room, the south side of any inner giant far enough (`clearing`
   −1); none at all (about one seed in 60): no lair and no mini-boss.
 - **Mushrooms** (`_sleeper_mushrooms`, after the webs, its own stream `mushrooms`;
-  `NelvarThicketData.Mushroom`, `mushroom_at`, in the hazards' grid): 3–4, each 50–110 from
+  `NelvarThicketData.Mushroom`, `mushroom_at`, in the hazards' grid): 5–7, each 50–110 from
   the edge of a puffball with a puffball's room (`_hazard_room`), at least 700 from the
   start, 300 from the lair's spots and 450 from each other, off the webs, on the pixel
   grid. Things (`_fits`) and the spawner (`has_clearance`) keep off them.
+- **Тайник** (GDD §3.9; `NelvarThicketCacheStage`, `generator/thicket_cache_stage.gd`, after
+  the nests, rolled on its own stream `cache_chance` against `cache_chance`, laid on the
+  stream `cache`; `NelvarThicketData.Cache`, `OldPuff`): a live giant whose bark is at least
+  `cache_start_distance` from the start, not the lair's, not a spider's, no nest on it; inner
+  giants first, then the ring's (most seeds end on a ring giant: the inner ones stand too
+  near the start). Its hollow (`Giant.hollow`, painted by `NelvarTrunkPainter._hollow`) is
+  `hollow_height` up from the bark; the sleeping bud is `bud_out` (+0/40/80) south of the
+  bark on dry ground. A chain of `chain_links` old puffballs leads south from the bud,
+  `chain_step` apart (their places), heading within ±0.9 rad of south; `chain_loose` of them
+  (the first always, never three side by side, never the fuse; the chain is lengthened when
+  they do not fit, so 5 loose make 8 places) are loose and lie `loose_shift` off their places, so the chain as it lies stops
+  short of the bud (`chain_reaches` with `chain_reach`+12 fails) and only from the places it
+  reaches it (with −8: the margins the test holds); the fuse is the far end, 1–2 spurs
+  (`chain_spurs`) branch off. Every place is checked for the ground (`_cache_ground`: dry,
+  off the water, webs, trails, lair, marks, nests, shed, other giants' passages) and the
+  loose ones' lanes to their places are clear. With a chance of 1 about one seed in 13 has
+  no Тайник (no giant fits the chain). The landing is 160–220 out from the bark, off
+  the bud and the chain. The room (`Cache.room`) is a piece of the same scene
+  `ROOM_BELOW` under the floor's bounds: an ellipse `ROOM_AXES`, the Источник at `SPRING`,
+  two Линьки on the far wall. Normal puffballs within `cache_puffball_gap` and Mushrooms
+  within `cache_mushroom_gap` of the chain are taken away, things off its lanes.
 
 Playing it (`NelvarThicketMain`):
 
@@ -1599,6 +1781,32 @@ Playing it (`NelvarThicketMain`):
   (`_mushrooms`, `mushrooms`, with the map's `spore_clouds`; a preview holds them too). The
   first time the meter stops at its cap the map says
   «Чаща держится за своего хозяина» (`HINT_CAP`).
+- **Тайник** (`_cache`, `_tend_cache`): the old puffballs (`NelvarOldPuffballs`,
+  `old_puffballs.gd`, drawn by `NelvarOldPuffballLook`: grey, wrinkled, bigger) are hit areas
+  on layer 8. A rooted one (white threads, solid) bursts from any shot, the wave, an acorn or a
+  neighbour's cloud; a loose one (on its side) is pushed `SPEED` away from the player by a
+  shot or the wave and rolls with `DRAG` 720 (about 62 in all; walking into it pushes it too), stops at trunks,
+  solid things and the others, and bursts only from a cloud or an acorn
+  (`NelvarPuffballs.shaken`). An old one's cloud (tracked for `LINGER`, hurting like a
+  normal one) bursts every old one within the chain's reach of its centre after
+  `CHAIN_DELAY` 0.4 s; normal clouds burst none. An old one grows back `REGROW` 8 s after
+  where it burst; a loose one rolled into water sinks and grows back at its start after
+  `SINK_BACK` 3 s. Grown back either way, it is proof against chain clouds for `SPORE_PROOF`
+  3 s (`Ball.proof`; attacks and acorns still pop it; `/cache solve` clears it). A chain cloud over the bud (`NelvarSleepingBud`, `sleeping_bud.gd`)
+  wakes it: its threads flash and an agaric grows in `WAKE_TIME` 1.5 s (`bud_grow`).
+  Standing on its cap (not flying) `CAP_HOLD` 0.5 s squats it (`amanita_bounce`) and throws
+  the player up the bark into the hollow (`_enter_hollow`: `grab`/`carry_to`, a fade to
+  dark), into the room (`NelvarHollowRoom`, `hollow_room.gd`: the rings of the floor, glowing
+  rot, resin, a bright hole in the far wall, a shaft of light, a solid ellipse wall). While
+  inside the shade, the light, the leaves and the pollen are hidden and the spawner stops.
+  The Источник is a big drop of dew (`NelvarDewDrop`, `dew_drop.gd`), the Линьки two cicada
+  skins (`NelvarCicadaShell`). Going to the hole (`EXIT_REACH`) fades to light and drops the
+  player out of the hollow onto the cap, which bounces them to the landing unhurt
+  (`_leave_hollow`). The giant has a cold glint in its hollow instead of eyes
+  (`NelvarGiantTrunk.cold`); the hint is «Где-то в стволе капает вода» (`HINT_CACHE`,
+  sound `cache_chime_earth`). F3 shows the bud's reach, the bark to the hollow, the landing,
+  each place (the fuse orange), the loose ones' lines to their places, the chain as it
+  would go now (yellow) and the room's exit.
 
 The light: the crowns' shade is multiplied over everything (`canopy_shade.gdshader`: a
 green-brown dusk, full light on the clearings, flecks of sun trembling with the wind far
@@ -1611,8 +1819,8 @@ tunnel's rotten floor, the ring's roots beyond the edge. Ants march along the tr
 step round the player, big leaves glide down with their shadows. F3 shows the ring and the
 trunks, the clearings and trails, the oaks' reach, the puffballs, the spore clouds, the
 rafts and lily pads, the webs with the spiders' alarm round them, the spiders' perches
-and leashes, the Mushrooms (body, wake radius, cloud reach, volley range), the tunnel's walls. Beetles crawl up the bark; eyes glint now and then
-in a trunk's hollow. The warnings are heard as well as seen (`tools/gen_sfx.py`:
+and leashes, the Mushrooms (body, wake radius, cloud reach, volley range), the tunnel's walls. Beetles crawl up the bark; now and then a trunk has a
+hollow (dark, a ring of swollen bark) and eyes glint in it. The warnings are heard as well as seen (`tools/gen_sfx.py`:
 `acorn_rustle`, `acorn_thud`, `branch_crack`, `puffball_pop`).
 
 ## The volcano (fire)
@@ -1630,25 +1838,26 @@ by side.
 `NelvarCraterGenerator` lays it out from the seed (parameters in
 `locations/fire/crater/crater_config.tres`):
 
-- **The lake and the rim.** The lake is about 1960×1840; the rim round it is 400–500
-  wide (never under 340) and bulges out further at 2–4 **terraces**, broad places to
+- **The lake and the rim.** The lake's half-size is about 2350×2210 (enlarged ×1.2 a side on
+  2026-12-23; the rim kept its width, the width of a fight); the rim round it is 400–500
+  wide (never under 340) and bulges out further at 3–5 **terraces**, broad places to
   fight on. The spawn is on the southern one, looking north over the lava. A ring road of cooled
   lava runs all the way round the rim (solid things keep off it, so the way round is never
   blocked), with spurs to the capes and out onto the terraces.
-- **Capes** (3–5): tongues of rock reaching 150–320 into the lake from the shore.
+- **Capes** (4–6): tongues of rock reaching 150–320 into the lake from the shore.
 - **Floes of magma crust** (`NelvarCraterData.floes`) are the only ground on the lake:
   dark plates with glowing seams, cooled darker deep inside the broad ones. This is a
   roguelike, so the ground to fight on comes in whole pieces:
-  - **Broad floes** (13–18, `Isle.broad`, ~800–1200 across) cover about two thirds of
+  - **Broad floes** (16–24, `Isle.broad`, ~800–1200 across) cover about two thirds of
     the lake. It is shared out between places scattered over it, the bigger taking more
     (a power diagram), along lines bent by a slow warp, with rounded corners and a soft
     bound round each place, so they come out as blobs. Between neighbours winds a
     channel of lava 22–150 wide, a step (22) at its **ford** where the two meet in the
     middle, and the floe reaches out to the ford in a round tongue. Along the shore lies
-    a ring of open lava 12–360 wide, a step from the shore at its 4–6 fords. Each floe
+    a ring of open lava 12–360 wide, a step from the shore at its 5–7 fords. Each floe
     is a table of 128 radii round its place. A broad floe no step reaches swells out
     towards the nearest one that is, or the shore. They never sink.
-  - **Stones** (18–30, radius 48–120: round, oval, long slabs, three-cornered, lobed)
+  - **Stones** (26–43, radius 48–120: round, oval, long slabs, three-cornered, lobed)
     lie in the open lava, each a step (16–26) from the shore or a floe: stepping stones
     where the ring along the shore is wide and in the pools between broad floes.
 
@@ -1663,10 +1872,10 @@ by side.
   in, then up again red-hot, cooling in 2 s. Where a floe is and whether it is under
   depends on the time only, so every layout is reproducible.
 - **The vent** churns white-hot in the middle of the lake under a heavy plume, spitting
-  fountains of lava; 3–5 **boiling patches** bubble brighter. The air shimmers only over
+  fountains of lava; 4–7 **boiling patches** bubble brighter. The air shimmers only over
   these and over the smoke banks (`heat_haze.gdshader`'s `use_haze_mask`), not over the
   whole lake.
-- **Geysers** (7–10, at least two on the capes as springboards out over the floes): every 10–16 s the mouth
+- **Geysers** (8–12, at least two on the capes as springboards out over the floes): every 10–16 s the mouth
   glows and trembles for 1.5 s, then a column of steam with a core of fire bursts for
   0.9 s. Whoever stands in the mouth takes 6 HP and is thrown (`NelvarPlayer.launch`) up
   and along their run-up ×1.25 for 1.1 s, steering at 35%; airborne, lava and hoppers do
@@ -1675,10 +1884,12 @@ by side.
 - Stones, crystals, snags (a charred tree or two at most), vents over sulfur under smoke
   banks, ember grass by the lava, ash flowers and shrubs.
 - **The Fire Giant's lair** (`_lair` in `NelvarCraterThingStage`, before the geysers, its
-  own stream `lair`; `NelvarCraterData.giant_lair`, a `Lair`): on the cape furthest from
-  the start beyond `LAIR_DISTANCE` (1400), its `rest` 90 in from the cape's tip facing the
-  lava, the `arena` (r 220) before it; with no such cape, a shore of the rim at least
-  `LAIR_RIM` wide. No geyser on its cape and none in it, solid things keep out of it
+  own stream `lair`; `NelvarCraterData.giant_lair`, a `Lair`): on a random broad floe
+  beyond `LAIR_DISTANCE` (1400) from the start, its `rest` 90 in from the floe's edge facing the
+  lava, the `arena` (r 220) behind it on the floe (its middle `LAIR_FLOE_ROOM` in from the
+  edge), off the vent; `floe` is set and the crust rides it (`_ride`), the giant is carried
+  like any enemy. With no such floe, a random cape that far, else a random shore of the rim at
+  least `LAIR_RIM` wide. No geyser on its cape and none in it, solid things keep out of it
   (`crater_layout._fits`). 6–9 patches of black crust with ember seams (`NelvarCraterLair`,
   z −1) and three smoke wisps mark it. `NelvarCraterData.nearest_drop(point, reach)` finds
   the nearest lava (rings of 16), for the giant's wave and its way to the lava.
@@ -1751,16 +1962,18 @@ shines in slanting shafts, snow falls and lies, pines grow; the biggest halls ar
 with frost, mist, ice pillars and geysers.
 
 `NelvarCaveGenerator` lays it out from the seed (parameters in
-`locations/ice/cave/cave_config.tres`) in a cave of 5200×4200 with solid ice all round:
+`locations/ice/cave/cave_config.tres`) in a cave of 6720×5440 with solid ice all round
+(enlarged ×1.3 a side on 2026-12-22; half of each side is a multiple of 8, 20 and 32, so the
+grids over it line up — keep it so when changing the size):
 
-- **Halls:** 2–3 cold arenas (radius 450–650), 3–5 sunny halls (260–380), 5–8 dark ones
-  (200–320) and 4–7 grottos (90–150), at least 220 of ice apart. The start is on the snow
+- **Halls:** 3–5 cold arenas (radius 450–650), 5–8 sunny halls (260–380), 9–14 dark ones
+  (200–320) and 7–12 grottos (90–150), at least 220 of ice apart. The start is on the snow
   of a sunny hall with a way out to the north, so it is in view at once.
 - **Passages:** a spanning tree of the Delaunay triangulation of the halls plus 35–50% of
   its other edges (loops: many ways to a place); edges grazing a third hall are left out;
   every hall has two ways out, every grotto hangs on one (dead ends). A passage winds, its
   half width wanders between 50 and 95, now and then it narrows to a slit (36, a hopper
-  gets through); niches and pockets beside it hold the things, the way stays free. 2–4
+  gets through); niches and pockets beside it hold the things, the way stays free. 3–7
   passages are smooth slippery ice. The big halls get 2–6 ice pillars (cover).
 - **The walls are one distance field** (`NelvarCaveData.sdf`, a sample every 8 units,
   exact near the outline, a distance transform further in). Walls thinner than a south
@@ -1771,17 +1984,17 @@ with frost, mist, ice pillars and geysers.
   over the walls.
 - **Zones:** sunny spots (160–320) with snow round them and in tongues into the passages,
   cold halls with soft edges (120), geysers' warmth (170–240), the icy passages, the grottos.
-- **Lakes:** 2–4 frozen (thin patches, creatures frozen in, some watch),
-  1–2 melting (300–400 across) and 1–3 of open water (a band of melting ice round it,
+- **Lakes:** 3–7 frozen (thin patches, creatures frozen in, some watch),
+  2–3 melting (300–400 across) and 2–5 of open water (a band of melting ice round it,
   bodies floating on it). Melting ice and open water are never on the only way anywhere:
   after each of them, each chasm and each crevasse the floor is searched from the start.
-- **Chasms** (2–3): one splits a hall (one end runs into the ice, the other tapers out on
+- **Chasms** (3–5): one splits a hall (one end runs into the ice, the other tapers out on
   the floor), the others cross passages. Ice arches (50–80 wide, at most 300 long) carry
   every needed way over them; narrow places (`leaps`) are crossed at a run (up to 34) or
-  in flight (up to 100). 2–4 short crevasses with snow bridges.
-- **Creatures:** 14–24 frozen in the walls 40–220 from the floor, seen from the passages
-  through the ice (~30% open an eye as the player walks by), one or two giants running
-  through the ice from one passage to another, 6–10 caught in ice flows at the foot of
+  in flight (up to 100). 3–7 short crevasses with snow bridges.
+- **Creatures:** 24–41 frozen in the walls 40–220 from the floor, seen from the passages
+  through the ice (~30% open an eye as the player walks by), two or three giants running
+  through the ice from one passage to another, 10–17 caught in ice flows at the foot of
   the south faces (some heads watch), the winged and the crawler besides the
   beast, fish and serpent.
 - **The Frozen Beast's lair** (`NelvarCaveLairStage`, `generator/cave_lair_stage.gd`,
@@ -1849,7 +2062,7 @@ Playing it (`NelvarCaveMain`; the falls, the thin ice and the holes are the ice 
   (`block()`), so the spawner puts nothing behind them and the beast's dig out of a dead end
   stays in. The beast's death (`defeated`) shatters them.
 - **Enemies:** Ice Hoppers (weight 3), Shield Bearers (weight 1, at most 2, only in
-  halls: `spawn_room` 110), bands of 4–6 Snowballs (weight 1.5, at most 12 heads) and
+  halls: `spawn_room` 110), bands of 4–6 Snowballs (weight 1.5, at most 12 heads), Skaters (weight 2, at most 4) and
   Iciclers (weight 2, at most 4) on the dark ceiling (`ceiling_at`: any hall or passage
   `CEILING_INSET` 28 off the walls, where `sun_at` is under 0.05). The spawner only puts an enemy where the way on foot from the player is
   short (`path_distance`: `NelvarCavePaths`, a grid of 32 searched again when the player moves on), not in
@@ -1963,7 +2176,7 @@ the files in place.
 
 ## Tests
 
-Run every check without opening a window, up to 10 at once (each in its own Godot), with a
+Run every check without opening a window, up to 30 at once (each in its own Godot), with a
 summary at the end (exit code 0 if all passed):
 
 ```sh
@@ -2012,6 +2225,7 @@ godot --headless --path . --script tests/test_mushroom.gd
 godot --headless --path . --script tests/test_rhino_beetle.gd
 godot --headless --path . --script tests/test_sky_jelly.gd
 godot --headless --path . --script tests/test_icicler.gd
+godot --headless --path . --script tests/test_skater.gd
 godot --headless --path . --script tests/test_cloud_ray.gd
 godot --headless --path . --script tests/test_shield_bearer.gd
 godot --headless --path . --script tests/test_snowballs.gd
@@ -2038,15 +2252,18 @@ player's controls `_press(direction)`, `_release()`, `_place(player, point)` and
 the editor has scanned the project (open it, or `godot --headless --editor --quit --path .`).
 
 - **World** — island counts, connectivity, determinism, chunk geometry, spawn
-  clearance, bridge landings, actual character movement and collision
-  boundaries; on the first six seeds, the sky past the shores (`sky_gap`: 0 on land, the
+  clearance, one current a link, its landings and mouths on firm ground of their islands and
+  apart, actual character movement and collision boundaries (coasts with no current off
+  them), walking into a mouth taking the Wanderer across to the landing and, from the
+  other side, back by the same current, the way one is carried from the middle of the sky,
+  steering out of a current over the sky a fall; on the first six seeds, the sky past the shores (`sky_gap`: 0 on land, the
   way to the nearest land 200 out); on the first eight, the Sky Jelly's lair (a large island
   that is not the start's, a firm clearing without trees or rocks, bushes round it).
-- **Terrain** — repeatable island and bridge artwork across different chunk
+- **Terrain** — repeatable island artwork across different chunk
   subdivisions, surface coverage, grass and flower settings, hanging roots and
   unchanged map geometry.
-- **Forest** — repeatable groves and tree art, trunk spacing, clear bridge
-  routes, circular colliders and actual movement into and around a tree.
+- **Forest** — repeatable groves and tree art, trunk spacing, clear currents' mouths and
+  landings and routes to them, circular colliders and actual movement into and around a tree.
 - **Props** — rock and bush placement rules, repeatable prop art, rock
   colliders that stop the player and bushes the player walks through.
 - **Sky Jelly** — over a stub of land rectangles: its art, health, safe touch, the first hit
@@ -2133,7 +2350,7 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   in flight or who stepped aside; coming from the land side by a brink and shoving over
   it; shots dodged from afar, not close up or in the stall; the wave's tumble and
   compression breaking the windup; sitting on a bush and waking; death. In the real
-  islands (`world`), a shove off the middle of a bridge is a fall.
+  islands (`world`), a shove toward the nearest shore is a fall.
 - **Mosquito** — every pose painted and distinct; the strip from the start of the windup,
   locked 0.25 s before the stab, the stab not before 0.6 s; the stab hurting a player on
   the strip on the ground and leaving it sated, not one behind it or in flight; a step

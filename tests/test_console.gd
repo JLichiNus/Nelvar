@@ -206,8 +206,25 @@ func _check_player(player: NelvarPlayer) -> void:
 	_run_ok("cooldowns off")
 	_check(player.no_cooldowns, "cooldowns off")
 	_run_ok("cooldowns on")
+	_run_ok("zoom on")
+	_check(player.free_zoom, "zoom on")
+	for i in 40:
+		player.adjust_zoom(0.8)
+	_check(player.camera.zoom.x < player.zoom_min, "free zoom stops at zoom_min")
+	_run_ok("zoom")
+	_check(not player.free_zoom and is_equal_approx(player.camera.zoom.x, player.zoom_min),
+		"zoom does not toggle or keeps the free zoom")
 	_run_ok("tp 300 200")
 	_check(player.global_position.is_equal_approx(Vector2(300, 200)), "tp to a point")
+	# A point in an answer reads "x, y" and its link is what /tp takes (a click runs it).
+	var line := "Гнездо: %s — рядом." % NelvarCommandTree.point(Vector2(-12.5, 40))
+	var link: Array = NelvarCommandTree.pieces(line).filter(func(p: Dictionary) -> bool:
+		return not p["point"].is_empty())
+	_check(NelvarCommandTree.plain(line) == "Гнездо: -12.5, 40 — рядом." and link.size() == 1
+		and link[0]["text"] == "-12.5, 40", "A point does not read as x, y: %s" % [link])
+	if link.size() == 1:
+		_run_ok("tp " + link[0]["point"])
+	_check(player.global_position.is_equal_approx(Vector2(-12.5, 40)), "The point's link does not tp there")
 	_run_ok("timescale 2")
 	_check(is_equal_approx(Engine.time_scale, 2.0), "timescale")
 	_run_ok("stats all")
@@ -234,6 +251,7 @@ func _check_enemies(_player: NelvarPlayer) -> void:
 	# A mini-boss: in its fight at once, spared by a bare /kill, killed by /miniboss kill.
 	_run_ok("spawn rhino")
 	_run_ok("kill")
+	_run_ok("miniboss")
 	await process_frame
 	var bosses := get_nodes_in_group(&"enemies").filter(func(e: Node) -> bool: return e is NelvarMiniBoss)
 	_check(bosses.size() == 1 and bosses[0].fighting() and not bosses[0].is_dead(),

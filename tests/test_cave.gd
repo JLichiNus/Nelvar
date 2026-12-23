@@ -219,19 +219,27 @@ func _check_reach(data: NelvarCaveData) -> void:
 	var context := "Seed %d: " % data.world_seed
 	var walk := func(point: Vector2) -> bool:
 		return data.has_clearance(point, BODY) and data.melt_depth(point) < 0.0
-	var seen := _flood(data, 20.0, walk)
-	var missing := 0
-	for hall in data.halls:
-		if not _hall_reached(data, hall, seen, 20.0):
-			missing += 1
+	var missing := _halls_missed(data, 20.0, walk)
 	_check(missing == 0, context + "%d halls cannot be walked to" % missing)
 	var wide := func(point: Vector2) -> bool: return data.wall_depth(point) < -26.0
-	var wide_seen := _flood(data, 16.0, wide)
-	var narrow := 0
-	for hall in data.halls:
-		if not _hall_reached(data, hall, wide_seen, 16.0):
-			narrow += 1
+	var narrow := _halls_missed(data, 16.0, wide)
 	_check(narrow == 0, context + "%d halls only through ways narrower than a hopper" % narrow)
+
+
+## Halls the flood from the start misses on a grid of `cell`. A slanting arch or slit leaves
+## a strip about as wide as the cell, which the grid can miss: what it finds cut off is
+## looked at again on a grid of 8.
+func _halls_missed(data: NelvarCaveData, cell: float, open: Callable) -> int:
+	var missed := 0
+	for size: float in [cell, 8.0]:
+		var seen := _flood(data, size, open)
+		missed = 0
+		for hall in data.halls:
+			if not _hall_reached(data, hall, seen, size):
+				missed += 1
+		if missed == 0:
+			break
+	return missed
 
 
 ## The Icicler's dark ceiling (ceiling_at): everywhere off the walls and out of the sun
@@ -532,7 +540,8 @@ func _check_walls_hold(_game: Node, data: NelvarCaveData, player: NelvarPlayer) 
 	await _fast_wait(3.5)
 
 
-## Floor 80 units from a wall straight ahead: [start, direction].
+## Floor 80 units from a wall straight ahead, stone all the way a walk along the wall goes
+## (_check_marks()): [start, direction].
 func _by_wall(data: NelvarCaveData) -> Array:
 	for passage in data.passages:
 		var along := passage.length() * 0.5
@@ -540,8 +549,12 @@ func _by_wall(data: NelvarCaveData) -> Array:
 		var normal := passage.direction_at(along).orthogonal()
 		var half := passage.half_width_at(along)
 		if data.wall_depth(center) < -half + 10.0 and data.has_clearance(center, BODY + 4.0) \
-				and data.fall_kind(center) == NelvarIceData.Fall.NONE and data.ice_at(center) == NelvarIceData.Surface.STONE:
-			return [center, normal]
+				and data.fall_kind(center) == NelvarIceData.Fall.NONE:
+			var stone := true
+			for step in range(0, 140, 10):
+				stone = stone and data.ice_at(center + normal.orthogonal() * step) == NelvarIceData.Surface.STONE
+			if stone:
+				return [center, normal]
 	return []
 
 
@@ -692,8 +705,9 @@ func _check_thin_landing(game: Node, data: NelvarCaveData, player: NelvarPlayer)
 		hopper.queue_free()
 
 
-## Ground just before a drop of `kind` (open water, a chasm away from its arches):
-## [start, direction] (empty if none).
+## Ground just before a drop of `kind` (open water, a chasm away from its arches) too wide
+## to walk over before the fall starts (FALL_TIME at a walk is 27): [start, direction]
+## (empty if none).
 func _edge_of(data: NelvarCaveData, kind: int) -> Array:
 	var tries: Array[Array] = []
 	if kind == NelvarIceData.Fall.WATER:
@@ -725,7 +739,8 @@ func _edge_of(data: NelvarCaveData, kind: int) -> Array:
 		for step in range(0, 200, 8):
 			var at := start + direction * step
 			if data.fall_kind(at, 8.0) == kind:
-				reached = data.arch_at(at) == null
+				reached = data.arch_at(at) == null and data.fall_kind(at + direction * 20.0) == kind \
+					and data.fall_kind(at + direction * 40.0) == kind
 				break
 			if data.wall_depth(at) > -(BODY + 2.0):
 				clear = false

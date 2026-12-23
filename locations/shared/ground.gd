@@ -12,7 +12,7 @@ extends RefCounted
 ## Hazards stay the map's own: it looks for enemies over a drop (fall_at) in its own
 ## physics step, shows the splash or the smoke and calls NelvarEnemy.fall().
 
-## Brinks that stop enemies but not the player (island shores, bridge sides) are on
+## Brinks that stop enemies but not the player (island shores) are on
 ## this physics layer of their own: a Runner dashing into one brakes, not stunned.
 const EDGE_LAYER := 128
 ## An enemy goes down once it is this far over a drop: its feet are not a point.
@@ -105,10 +105,10 @@ func path_distance(_point: Vector2) -> float:
 	return -1.0
 
 
-## The nearest point of a brink the player can fall off (an island's shore, a bridge's
-## side) within `reach` of the point, or Vector2.INF when there is none that near (open
-## ground: the arena, a map whose drops kill no one by a push). A pusher comes from the
-## other side, so its push goes toward it.
+## The nearest point of a brink the player can fall off (an island's shore) within `reach`
+## of the point, or Vector2.INF when there is none that near (open ground: the arena, a map
+## whose drops kill no one by a push). A pusher comes from the other side, so its push goes
+## toward it.
 func nearest_drop(_point: Vector2, _reach: float) -> Vector2:
 	return Vector2.INF
 

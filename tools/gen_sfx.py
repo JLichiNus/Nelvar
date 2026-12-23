@@ -516,6 +516,447 @@ def puffball_pop(variant: int) -> np.ndarray:
     return soft_edges(finish(sound, -5.0), 0.002, 0.08)
 
 
+# --- Линька (the cast skin) ----------------------------------------------------
+
+def shed_hum(_variant: int) -> np.ndarray:
+    """Линька, looped (6 s): the dry cast skin whispers on its own, a papery
+    crackle that comes and goes over a faint hollow tone, as if the empty
+    shell still breathed. Quiet and smooth: nothing in it strikes."""
+    rng = np.random.default_rng(91000)
+    t = seconds(6.8)
+    # The hollow inside the shell: two soft tones beating slowly.
+    hollow = np.sin(2 * np.pi * 196.0 * t) + 0.6 * np.sin(2 * np.pi * 197.3 * t + 1.0)
+    hollow *= 0.55 + 0.45 * wander(t, rng, 0.25)
+    # Papery crackle: sparse ticks through a bright band, in slow swells.
+    ticks = (rng.random(t.size) < 0.0016) * rng.standard_normal(t.size)
+    crackle = bandpass(ticks, 3400.0, 1.4)
+    crackle /= np.max(np.abs(crackle))
+    crackle *= np.clip(0.5 + 0.8 * wander(t, rng, 0.4), 0.0, 1.0)
+    rustle = bandpass(pink_noise(t.size, rng), 2200.0 * 1.2 ** wander(t, rng, 0.3), 0.9)
+    rustle /= np.max(np.abs(rustle))
+    rustle *= np.clip(0.3 + 0.5 * wander(t, rng, 0.2), 0.0, 1.0)
+    sound = 0.22 * hollow + 0.6 * crackle + 0.25 * rustle
+    return finish(seamless(sound, 0.8), -6.0)
+
+
+def shed_crack(_variant: int) -> np.ndarray:
+    """The Wanderer sheds: the old skin splits down the back with a dry crack
+    and crumbles, and a soft hollow breath goes out of it."""
+    rng = np.random.default_rng(92000)
+    t = seconds(1.3)
+    split = bandpass(rng.standard_normal(t.size), glide(t, [(0, 2600), (0.25, 1500)]), 1.2)
+    split *= np.exp(-t / 0.05) + 0.4 * (rng.random(t.size) < 0.01) * np.exp(-t / 0.25)
+    crumble_ticks = (rng.random(t.size) < 0.004) * rng.standard_normal(t.size)
+    crumble = bandpass(crumble_ticks, 3800.0, 1.2) * np.clip((t - 0.08) / 0.05, 0, 1) * np.exp(-t / 0.4)
+    breath = bandpass(pink_noise(t.size, rng), glide(t, [(0, 500), (1.3, 220)]), 1.1)
+    breath /= np.max(np.abs(breath))
+    breath *= np.clip(t / 0.15, 0, 1) * np.exp(-t / 0.45)
+    sound = split + 0.6 * crumble / max(np.max(np.abs(crumble)), 1e-6) + 0.35 * breath
+    return soft_edges(finish(sound, -4.0), 0.002, 0.1)
+
+
+# --- Тайник (the cache) and the Источник ----------------------------------------
+
+def spring_bubble(_variant: int) -> np.ndarray:
+    """The Источник, looped (6 s): warm water welling up — soft round bubbles
+    rising through it at random, each a little upward plop, over a faint
+    breath of steam. Calm: nothing in it strikes hard."""
+    rng = np.random.default_rng(97000)
+    t = seconds(6.8)
+    bubbles = np.zeros_like(t)
+    at = 0.05
+    while at < t[-1] - 0.2:
+        start = int(at * RATE)
+        length = int(rng.uniform(0.05, 0.11) * RATE)
+        local = np.arange(length) / RATE
+        base = rng.uniform(260.0, 620.0)
+        # A bubble's note rises as it closes at the surface.
+        phase = 2 * np.pi * np.cumsum(base * (1.0 + 1.6 * local / local[-1])) / RATE
+        bubble = np.sin(phase) * np.exp(-local / rng.uniform(0.02, 0.045))
+        bubble *= np.clip(local / 0.004, 0, 1) * rng.uniform(0.4, 1.0)
+        bubbles[start:start + length] += bubble[:max(0, min(length, t.size - start))]
+        at += rng.exponential(0.16) + 0.04
+    steam = bandpass(pink_noise(t.size, rng), 900.0 * 1.3 ** wander(t, rng, 0.3), 0.8)
+    steam /= np.max(np.abs(steam))
+    steam *= np.clip(0.45 + 0.4 * wander(t, rng, 0.25), 0.0, 1.0)
+    sound = lowpass(bubbles, 2400.0) + 0.18 * steam
+    return finish(seamless(sound, 0.8), -6.0)
+
+
+def cache_chime_ice(_variant: int) -> np.ndarray:
+    """The ice cave's hint that it hides a Тайник: far ice rings — two light
+    strikes on a thin sheet of ice, inharmonic glassy partials that hang and
+    die away, a cold shimmer between them. No direction, nothing like an
+    enemy: a sound of the place."""
+    rng = np.random.default_rng(98000)
+    t = seconds(3.2)
+    sound = np.zeros_like(t)
+    for strike, gain, pitch in ((0.0, 1.0, 1.0), (0.21, 0.7, 1.335), (0.47, 0.45, 1.19)):
+        local = np.clip(t - strike, 0.0, None)
+        on = (t >= strike).astype(float)
+        for ratio, part, decay in ((1.0, 1.0, 1.1), (2.76, 0.5, 0.6), (5.40, 0.28, 0.35), (8.93, 0.14, 0.2)):
+            freq = 1180.0 * pitch * ratio * rng.uniform(0.997, 1.003)
+            sound += on * gain * part * np.sin(2 * np.pi * freq * local) * np.exp(-local / decay)
+        tick = bandpass(rng.standard_normal(t.size), 6000.0, 1.5) * on * np.exp(-local / 0.004)
+        sound += 0.15 * gain * tick
+    shimmer = bandpass(pink_noise(t.size, rng), 5200.0, 2.0)
+    shimmer /= np.max(np.abs(shimmer))
+    sound += 0.04 * shimmer * np.exp(-t / 0.9)
+    return soft_edges(finish(sound, -5.0), 0.002, 0.4)
+
+
+def cache_drip(_variant: int) -> np.ndarray:
+    """Behind Тайник's wall of ice, looped (6 s): water dripping somewhere
+    warm — single drops falling into a puddle now and then, each a quick
+    "plink" with a short hollow echo off the grotto's ice."""
+    rng = np.random.default_rng(99000)
+    t = seconds(6.8)
+    drops = np.zeros_like(t)
+    at = 0.2
+    while at < t[-1] - 0.4:
+        start = int(at * RATE)
+        length = int(0.12 * RATE)
+        local = np.arange(length) / RATE
+        base = rng.uniform(900.0, 1500.0)
+        phase = 2 * np.pi * np.cumsum(base * (1.0 + 0.7 * np.clip(local / 0.02, 0, 1))) / RATE
+        drop = np.sin(phase) * np.exp(-local / 0.03) * np.clip(local / 0.002, 0, 1) * rng.uniform(0.5, 1.0)
+        for delay, gain in ((0.0, 1.0), (0.11, 0.28), (0.23, 0.1)):
+            begin = start + int(delay * RATE)
+            end = min(t.size, begin + length)
+            drops[begin:end] += gain * drop[:end - begin]
+        at += rng.uniform(0.5, 1.4)
+    room = lowpass(pink_noise(t.size, rng), 300.0)
+    room /= np.max(np.abs(room))
+    sound = drops + 0.05 * room
+    return finish(seamless(sound, 0.6), -7.0)
+
+
+def prism_turn(_variant: int) -> np.ndarray:
+    """A prism of ice turned a step on its foot (the ice cave's Тайник): a
+    short dry grind of ice on ice, then a clear glassy ring that hangs a
+    little — light, small, nothing like a hit on an enemy."""
+    rng = np.random.default_rng(99500)
+    t = seconds(1.1)
+    grind = bandpass(rng.standard_normal(t.size), 2600.0, 1.2)
+    grind *= np.clip(t / 0.005, 0, 1) * np.exp(-t / 0.05) * (0.6 + 0.4 * np.sin(2 * np.pi * 90.0 * t))
+    ring = np.zeros_like(t)
+    local = np.clip(t - 0.045, 0.0, None)
+    on = (t >= 0.045).astype(float)
+    for ratio, part, decay in ((1.0, 1.0, 0.35), (2.41, 0.45, 0.2), (4.13, 0.25, 0.12), (6.7, 0.1, 0.07)):
+        freq = 1960.0 * ratio * rng.uniform(0.998, 1.002)
+        ring += on * part * np.sin(2 * np.pi * freq * local) * np.exp(-local / decay)
+    sound = 0.55 * grind + 0.5 * ring
+    return soft_edges(finish(sound, -6.0), 0.001, 0.2)
+
+
+def beam_hiss(_variant: int) -> np.ndarray:
+    """Sunlight on the ice where Тайник is sealed, looped (4 s): ice softening
+    under warmth — a thin steady hiss of steam, tiny crackles of the surface
+    giving, a drop now and then. Quiet and warm."""
+    rng = np.random.default_rng(99600)
+    t = seconds(4.6)
+    hiss = bandpass(pink_noise(t.size, rng), 4200.0 * 1.15 ** wander(t, rng, 0.4), 1.4)
+    hiss /= np.max(np.abs(hiss))
+    hiss *= 0.55 + 0.25 * wander(t, rng, 0.5)
+    crackles = np.zeros_like(t)
+    at = 0.03
+    while at < t[-1] - 0.05:
+        start = int(at * RATE)
+        length = int(0.012 * RATE)
+        local = np.arange(length) / RATE
+        crackles[start:start + length] += rng.uniform(0.3, 1.0) * rng.standard_normal(length) * np.exp(-local / 0.002)
+        at += rng.exponential(0.09) + 0.01
+    crackles = bandpass(crackles, 5200.0, 1.0)
+    drops = np.zeros_like(t)
+    at = 0.4
+    while at < t[-1] - 0.2:
+        start = int(at * RATE)
+        length = int(0.08 * RATE)
+        local = np.arange(length) / RATE
+        base = rng.uniform(1100.0, 1600.0)
+        phase = 2 * np.pi * np.cumsum(base * (1.0 + 0.6 * np.clip(local / 0.02, 0, 1))) / RATE
+        drops[start:start + length] += 0.6 * np.sin(phase) * np.exp(-local / 0.025)
+        at += rng.uniform(0.7, 1.5)
+    sound = 0.5 * hiss + 0.35 * crackles + drops
+    return finish(seamless(sound, 0.5), -8.0)
+
+
+def cache_thaw(_variant: int) -> np.ndarray:
+    """Тайник's seal of ice gives way under the sun: a deep groan running
+    through the ice, a crack, then a long soft rush of meltwater and steam
+    sinking away, with a warm low swell under it — a reveal, not a blast."""
+    rng = np.random.default_rng(99700)
+    t = seconds(3.4)
+    groan_freq = 70.0 * (1.0 + 0.25 * np.clip(t / 0.6, 0, 1)) * 1.03 ** wander(t, rng, 3.0)
+    groan = np.sin(2 * np.pi * np.cumsum(groan_freq) / RATE) * np.clip(t / 0.08, 0, 1) * np.exp(-t / 0.5)
+    crack_at = 0.32
+    local = np.clip(t - crack_at, 0.0, None)
+    on = (t >= crack_at).astype(float)
+    crack = bandpass(rng.standard_normal(t.size), 1800.0, 0.8) * on * np.exp(-local / 0.06)
+    rush = lowpass(pink_noise(t.size, rng), 1800.0)
+    rush /= np.max(np.abs(rush))
+    rush *= on * np.clip(local / 0.25, 0, 1) * np.exp(-local / 1.2)
+    steam = bandpass(pink_noise(t.size, rng), 3800.0, 1.0)
+    steam /= np.max(np.abs(steam))
+    steam *= on * np.clip(local / 0.4, 0, 1) * np.exp(-local / 1.4)
+    swell = np.sin(2 * np.pi * 110.0 * t) + 0.5 * np.sin(2 * np.pi * 165.0 * t)
+    swell *= on * np.clip(local / 0.5, 0, 1) * np.exp(-local / 1.3)
+    sound = 0.6 * groan + 0.7 * crack + 0.55 * rush + 0.25 * steam + 0.18 * swell
+    return soft_edges(finish(sound, -4.0), 0.002, 0.6)
+
+
+def cache_chime_fire(_variant: int) -> np.ndarray:
+    """The volcano's hint that it hides a Тайник: stone cooling far off — a
+    few dry ticks and snaps of a crust contracting, a low settling knock, a
+    faint breath of heat between them. No direction, nothing like an enemy: a
+    sound of the place."""
+    rng = np.random.default_rng(98100)
+    t = seconds(3.0)
+    sound = np.zeros_like(t)
+    for strike, gain, centre in ((0.0, 0.8, 3400.0), (0.13, 1.0, 2600.0), (0.31, 0.55, 4200.0),
+                                 (0.62, 0.7, 3000.0), (0.74, 0.4, 5200.0), (1.25, 0.5, 2800.0)):
+        local = np.clip(t - strike, 0.0, None)
+        on = (t >= strike).astype(float)
+        snap = bandpass(rng.standard_normal(t.size), centre, 2.2) * on * np.exp(-local / rng.uniform(0.004, 0.012))
+        sound += gain * snap
+    knock_at = 0.45
+    local = np.clip(t - knock_at, 0.0, None)
+    on = (t >= knock_at).astype(float)
+    knock = np.sin(2 * np.pi * 95.0 * local) * on * np.exp(-local / 0.18) * np.clip(local / 0.004, 0, 1)
+    sound += 0.5 * knock
+    heat = lowpass(pink_noise(t.size, rng), 700.0)
+    heat /= np.max(np.abs(heat))
+    sound += 0.07 * heat * np.sin(np.pi * np.clip(t / t[-1], 0, 1))
+    return soft_edges(finish(sound, -5.0), 0.002, 0.5)
+
+
+def cache_chime_air(_variant: int) -> np.ndarray:
+    """The islands' hint that they hide a Тайник: wind high over the clouds —
+    a far gust swelling and sinking, a hollow breathy howl riding on it, a
+    thin whistle at its top. No direction, nothing like an enemy: a sound of
+    the place."""
+    rng = np.random.default_rng(98400)
+    t = seconds(3.4)
+    swell = np.sin(np.pi * np.clip(t / t[-1], 0, 1)) ** 1.5
+    gust = svf(pink_noise(t.size, rng), glide(t, [(0.0, 500.0), (1.4, 1400.0), (3.4, 600.0)]), 0.8, "low")
+    gust /= np.max(np.abs(gust))
+    howl = bandpass(pink_noise(t.size, rng), glide(t, [(0.0, 420.0), (1.5, 610.0), (3.4, 470.0)]) * 1.02 ** wander(t, rng, 1.2), 12.0)
+    howl /= np.max(np.abs(howl))
+    whistle = bandpass(pink_noise(t.size, rng), 1850.0 * 1.015 ** wander(t, rng, 2.0), 30.0)
+    whistle /= np.max(np.abs(whistle))
+    whistle *= np.clip(swell - 0.55, 0.0, None) * 2.2
+    sound = (0.6 * gust + 0.55 * howl) * swell + 0.22 * whistle
+    return soft_edges(finish(highpass(sound, 90.0), -6.0), 0.05, 0.6)
+
+
+def cache_chime_earth(_variant: int) -> np.ndarray:
+    """The giant forest's hint that it hides a Тайник: water dripping inside a
+    hollow trunk far off — a few drops falling into a pool in the dark, each a
+    round "plonk" with a long wooden boom of the hollow under it. No direction,
+    nothing like an enemy: a sound of the place."""
+    rng = np.random.default_rng(98600)
+    t = seconds(3.2)
+    sound = np.zeros_like(t)
+    for strike, gain, base in ((0.0, 1.0, 760.0), (0.42, 0.7, 980.0), (0.71, 0.5, 690.0), (1.35, 0.6, 860.0)):
+        start = int(strike * RATE)
+        length = int(0.16 * RATE)
+        local = np.arange(length) / RATE
+        phase = 2 * np.pi * np.cumsum(base * (1.0 + 0.9 * np.clip(local / 0.025, 0, 1))) / RATE
+        drop = np.sin(phase) * np.exp(-local / 0.04) * np.clip(local / 0.002, 0, 1)
+        for delay, echo in ((0.0, 1.0), (0.17, 0.32), (0.36, 0.12)):
+            begin = start + int(delay * RATE)
+            end = min(t.size, begin + length)
+            sound[begin:end] += gain * echo * drop[:end - begin]
+        local = np.clip(t - strike, 0.0, None)
+        on = (t >= strike).astype(float)
+        boom = np.sin(2 * np.pi * 120.0 * local) + 0.4 * np.sin(2 * np.pi * 183.0 * local)
+        sound += 0.22 * gain * on * boom * np.exp(-local / 0.35) * np.clip(local / 0.01, 0, 1)
+    air = lowpass(pink_noise(t.size, rng), 400.0)
+    air /= np.max(np.abs(air))
+    sound += 0.05 * air * np.sin(np.pi * np.clip(t / t[-1], 0, 1))
+    return soft_edges(finish(sound, -5.0), 0.002, 0.5)
+
+
+def bud_grow(_variant: int) -> np.ndarray:
+    """The sleeping bud by the giant breathes in a cloud of spores and grows
+    into a fly agaric (1.5 s): a soft wet swelling rising in pitch, the creak
+    of flesh stretching, a round pop as the cap opens. Soft and alive."""
+    rng = np.random.default_rng(98700)
+    t = seconds(1.8)
+    swell = svf(pink_noise(t.size, rng), glide(t, [(0.0, 180.0), (1.3, 900.0), (1.8, 500.0)]), 1.2, "low")
+    swell /= np.max(np.abs(swell))
+    swell *= np.clip(t / 0.3, 0, 1) * np.clip((1.6 - t) / 0.3, 0, 1)
+    creak_pitch = glide(t, [(0.0, 90.0), (1.4, 260.0)])
+    creak = np.sign(np.sin(2 * np.pi * np.cumsum(creak_pitch) / RATE)) * 0.5
+    creak = bandpass(creak, 700.0, 1.5) * np.clip(t / 0.5, 0, 1) * np.clip((1.4 - t) / 0.2, 0, 1)
+    local = np.clip(t - 1.42, 0.0, None)
+    on = (t >= 1.42).astype(float)
+    pop = np.sin(2 * np.pi * np.cumsum(220.0 + 400.0 * np.exp(-local / 0.03)) / RATE) * on * np.exp(-local / 0.07)
+    sound = 0.6 * swell + 0.25 * creak + 0.8 * pop
+    return soft_edges(finish(sound, -5.0), 0.01, 0.15)
+
+
+def amanita_bounce(_variant: int) -> np.ndarray:
+    """The fly agaric's cap squats under the Wanderer and springs them up: a
+    soft rubbery thump and a springy "boing" sliding up, a little wobble at
+    its end."""
+    rng = np.random.default_rng(98800)
+    t = seconds(0.7)
+    thump = lowpass(rng.standard_normal(t.size), 400.0) * np.exp(-t / 0.03)
+    thump /= np.max(np.abs(thump))
+    pitch = glide(t, [(0.0, 110.0), (0.25, 330.0), (0.7, 300.0)]) * (1.0 + 0.04 * np.sin(2 * np.pi * 14.0 * t) * np.clip(t / 0.3, 0, 1))
+    boing = np.sin(2 * np.pi * np.cumsum(pitch) / RATE) * np.clip(t / 0.01, 0, 1) * np.exp(-t / 0.22)
+    sound = 0.7 * thump + 0.6 * boing
+    return soft_edges(finish(sound, -5.0), 0.001, 0.12)
+
+
+def pipe_whistle(_variant: int) -> np.ndarray:
+    """An open side hole of the islands' hub, looped (4 s): wind blown out of a
+    round hole in the stone — a breathy reedy tone like a pipe, wavering a
+    little, over a soft rush of air. The game plays it at three pitches, one a
+    hole, so the hub whistles in a chord."""
+    rng = np.random.default_rng(98200)
+    t = seconds(4.6)
+    pitch = 740.0 * 1.012 ** wander(t, rng, 0.8)
+    tone = bandpass(pink_noise(t.size, rng), pitch, 22.0)
+    tone /= np.max(np.abs(tone))
+    over = bandpass(pink_noise(t.size, rng), pitch * 2.0, 18.0)
+    over /= np.max(np.abs(over))
+    air = bandpass(pink_noise(t.size, rng), 2600.0, 0.9)
+    air /= np.max(np.abs(air))
+    sound = (0.7 * tone + 0.18 * over + 0.3 * air) * (0.8 + 0.2 * wander(t, rng, 0.5))
+    return finish(seamless(sound, 0.5), -9.0)
+
+
+def pipe_wake(_variant: int) -> np.ndarray:
+    """The islands' hub stopped up, its dead vent wakes: a deep breath drawn in
+    under the stone, a hollow thump, then a roaring column of wind rushing up
+    and thinning away — big, but a place, not a beast."""
+    rng = np.random.default_rng(98300)
+    t = seconds(3.6)
+    rise = np.clip(t / 1.4, 0, 1)
+    growl_freq = 46.0 + 34.0 * rise
+    growl = np.sin(2 * np.pi * np.cumsum(growl_freq) / RATE) * rise * np.exp(-np.clip(t - 1.4, 0, None) / 0.6)
+    breath = svf(pink_noise(t.size, rng), glide(t, [(0.0, 200.0), (1.4, 900.0)]), 0.7, "low")
+    breath /= np.max(np.abs(breath))
+    breath *= rise * np.exp(-np.clip(t - 1.4, 0, None) / 0.3)
+    burst_at = 1.45
+    local = np.clip(t - burst_at, 0.0, None)
+    on = (t >= burst_at).astype(float)
+    thump = np.sin(2 * np.pi * 60.0 * local) * on * np.exp(-local / 0.14)
+    roar = svf(pink_noise(t.size, rng), glide(t, [(0.0, 800.0), (1.45, 800.0), (2.0, 3200.0), (3.6, 1500.0)]), 0.8, "low")
+    roar /= np.max(np.abs(roar))
+    roar *= on * np.clip(local / 0.08, 0, 1) * np.exp(-local / 1.2)
+    sound = 0.45 * growl / max(np.max(np.abs(growl)), 1e-6) + 0.35 * breath + 0.8 * thump + 0.75 * roar
+    return soft_edges(finish(sound, -3.0, 0.3), 0.002, 0.6)
+
+
+# --- Version Marks (every map) ------------------------------------------------
+
+def mark_hum(_variant: int) -> np.ndarray:
+    """A Version Mark, looped (6 s): a far, glassy chord that hangs in the air
+    as if heard from another reality — three soft tones beating slowly, a
+    faint shimmer above them and a breath of air. The game pitches it per
+    version (NelvarVersionMark.HUM_PITCH). Nothing in it strikes."""
+    rng = np.random.default_rng(93000)
+    t = seconds(6.8)
+    chord = np.zeros_like(t)
+    for freq, gain in ((262.0, 1.0), (392.0, 0.7), (523.5, 0.45), (524.6, 0.35)):
+        chord += gain * np.sin(2 * np.pi * freq * t + rng.uniform(0, 2 * np.pi))
+    chord *= 0.6 + 0.4 * wander(t, rng, 0.2)
+    shimmer = bandpass(pink_noise(t.size, rng), 3200.0 * 1.15 ** wander(t, rng, 0.5), 2.5)
+    shimmer /= np.max(np.abs(shimmer))
+    shimmer *= np.clip(0.35 + 0.5 * wander(t, rng, 0.3), 0.0, 1.0)
+    breath = bandpass(pink_noise(t.size, rng), 700.0, 0.8)
+    breath /= np.max(np.abs(breath))
+    sound = 0.3 * chord + 0.18 * shimmer + 0.12 * breath
+    return finish(seamless(sound, 0.8), -6.0)
+
+
+def mark_wake(_variant: int) -> np.ndarray:
+    """The trial begins: the chord swells up from nothing and rises a fifth,
+    air rushing in under it — the other version notices."""
+    rng = np.random.default_rng(94000)
+    t = seconds(1.4)
+    rise = glide(t, [(0.0, 196.0), (0.9, 294.0), (1.4, 294.0)])
+    phase = 2 * np.pi * np.cumsum(rise) / RATE
+    tone = np.sin(phase) + 0.6 * np.sin(1.5 * phase) + 0.3 * np.sin(2.0 * phase)
+    rush = bandpass(pink_noise(t.size, rng), glide(t, [(0.0, 500.0), (0.9, 2600.0), (1.4, 1200.0)]), 1.0)
+    rush /= np.max(np.abs(rush))
+    envelope = np.sin(0.5 * np.pi * np.clip(t / 0.9, 0, 1)) ** 2 * np.exp(-np.maximum(t - 0.9, 0) / 0.25)
+    sound = (0.4 * tone + 0.5 * rush) * envelope
+    return soft_edges(finish(sound, -4.0), 0.01, 0.08)
+
+
+def mark_claim(_variant: int) -> np.ndarray:
+    """The trial held: a clear bell of glassy partials rings out and fades in
+    a bright shimmer — the turn is the version's."""
+    rng = np.random.default_rng(95000)
+    t = seconds(2.2)
+    bell = np.zeros_like(t)
+    for ratio, gain, decay in ((1.0, 1.0, 0.9), (2.0, 0.5, 0.6), (2.76, 0.35, 0.45),
+                               (4.07, 0.2, 0.3), (1.5, 0.45, 0.8)):
+        bell += gain * np.sin(2 * np.pi * 523.0 * ratio * t) * np.exp(-t / decay)
+    bell *= np.clip(t / 0.004, 0, 1)
+    shimmer = bandpass(pink_noise(t.size, rng), 5200.0, 2.0)
+    shimmer /= np.max(np.abs(shimmer))
+    shimmer *= np.clip(t / 0.05, 0, 1) * np.exp(-t / 0.7)
+    sound = bell + 0.25 * shimmer
+    return soft_edges(finish(sound, -3.0), 0.002, 0.2)
+
+
+# --- Nests (every map) ----------------------------------------------------------
+
+def nest_hum(_variant: int) -> np.ndarray:
+    """A nest, looped (6 s): something busy inside it — a soft scrabble of
+    many small legs that swells and ebbs, a low hollow murmur under it. The
+    game pitches it per nest (NelvarNest.hum_pitch). Quiet, nothing strikes."""
+    rng = np.random.default_rng(96000)
+    t = seconds(6.8)
+    grains = (rng.random(t.size) < 0.006) * rng.standard_normal(t.size)
+    scrabble = bandpass(grains, 2600.0 * 1.2 ** wander(t, rng, 0.6), 1.2)
+    scrabble /= np.max(np.abs(scrabble))
+    scrabble *= np.clip(0.45 + 0.6 * wander(t, rng, 0.5), 0.0, 1.0)
+    murmur = bandpass(pink_noise(t.size, rng), 260.0 * 1.15 ** wander(t, rng, 0.3), 1.6)
+    murmur /= np.max(np.abs(murmur))
+    murmur *= 0.6 + 0.4 * wander(t, rng, 0.25)
+    sound = 0.55 * scrabble + 0.35 * murmur
+    return finish(seamless(sound, 0.8), -7.0)
+
+
+def nest_swell(_variant: int) -> np.ndarray:
+    """The nest swells before its brood comes out (1 s): the scrabble thickens
+    and rises, a creak of something stretched, ending in a soft burst."""
+    rng = np.random.default_rng(97000)
+    t = seconds(1.15)
+    grow = np.clip(t / 1.0, 0, 1) ** 1.5
+    grains = (rng.random(t.size) < 0.004 + 0.03 * grow) * rng.standard_normal(t.size)
+    scrabble = bandpass(grains, glide(t, [(0, 1800), (1.0, 3600)]), 1.4)
+    scrabble /= np.max(np.abs(scrabble))
+    creak = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 110), (1.0, 220)])) / RATE)
+    creak *= bandpass(rng.standard_normal(t.size), 900.0, 2.0) * 0.5 + 0.5
+    burst = bandpass(rng.standard_normal(t.size), 1200.0, 0.9) * np.exp(-np.maximum(t - 1.0, 0) / 0.03) * (t >= 1.0)
+    sound = (0.6 * scrabble + 0.25 * creak) * (0.2 + 0.8 * grow) * (t < 1.0) + 0.8 * burst
+    return soft_edges(finish(sound, -4.0), 0.02, 0.03)
+
+
+def nest_break(_variant: int) -> np.ndarray:
+    """The nest breaks: a dull crunch of packed earth and husk caving in, a
+    patter of bits falling, a last scatter of small legs running off."""
+    rng = np.random.default_rng(98000)
+    t = seconds(1.4)
+    crunch = bandpass(rng.standard_normal(t.size), glide(t, [(0, 900), (0.3, 400)]), 0.8) * np.exp(-t / 0.09)
+    thud = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 120), (0.3, 60)])) / RATE) * np.exp(-t / 0.12)
+    patter_grains = (rng.random(t.size) < 0.006) * rng.standard_normal(t.size)
+    patter = bandpass(patter_grains, 2400.0, 1.0) * np.clip((t - 0.05) / 0.05, 0, 1) * np.exp(-t / 0.45)
+    patter /= max(np.max(np.abs(patter)), 1e-6)
+    rate = glide(t, [(0, 45), (1.4, 18)])
+    legs = np.maximum(0, np.sin(2 * np.pi * np.cumsum(rate) / RATE)) ** 10
+    legs = bandpass(rng.standard_normal(t.size), 3400, 2.0) * legs * np.clip((t - 0.25) / 0.1, 0, 1) * np.exp(-t / 0.5)
+    sound = crunch + 0.6 * thud + 0.45 * patter + 0.3 * legs / max(np.max(np.abs(legs)), 1e-6)
+    return soft_edges(finish(sound, -3.5, 1.2), 0.002, 0.1)
+
+
 # --- the Mushroom (the giant forest) ---------------------------------------------
 
 def mushroom_wake(variant: int) -> np.ndarray:
@@ -1500,6 +1941,91 @@ def icicler_death(variant: int) -> np.ndarray:
         piece = ice_ring(x, 1500 + 1800 * rng.random(), 0.06, rng) * (t >= at)
         sound += piece / (1.5 + k * 0.3)
     return soft_edges(finish(sound, -3.0, 1.2), 0.001, 0.08)
+
+
+# --- the skater (the ice cave) ----------------------------------------------------
+
+def skater_carve(variant: int) -> np.ndarray:
+    """Blades cutting a ring in the ice: a bright scrape that rises as the ring closes, with
+    the beat of the strokes in it (2.0 s)."""
+    rng = np.random.default_rng(100000 + variant)
+    t = seconds(2.0)
+    scrape = bandpass(rng.standard_normal(t.size), glide(t, [(0, 2200 + 150 * variant), (2.0, 5200)]), 2.2)
+    scrape /= np.max(np.abs(scrape))
+    freq = glide(t, [(0, 900 + 60 * variant), (2.0, 1900)])
+    ring = np.sin(2 * np.pi * np.cumsum(freq) / RATE) * (0.6 + 0.4 * np.sin(2 * np.pi * 13 * t))
+    strokes = 0.65 + 0.35 * np.sin(2 * np.pi * 3.2 * t) ** 2
+    sound = (0.8 * scrape + 0.14 * ring) * strokes * (0.5 + 0.5 * t / 2.0)
+    return soft_edges(finish(sound, -8.0), 0.05, 0.12)
+
+
+def skater_crack(variant: int) -> np.ndarray:
+    """The ring is closed: a snap, and the ice inside creaks and crackles faster and faster
+    until the spikes come (0.6 s)."""
+    rng = np.random.default_rng(100100 + variant)
+    t = seconds(0.6)
+    snap = bandpass(rng.standard_normal(t.size), 3200 + 200 * variant, 1.0) * np.exp(-t / 0.015)
+    snaps = (rng.random(t.size) < glide(t, [(0, 0.0006), (0.6, 0.006)])).astype(float)
+    snaps = bandpass(snaps, 2900 + 200 * variant, 1.6)
+    snaps /= np.max(np.abs(snaps)) + 1e-9
+    groan = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 130), (0.6, 260)])) / RATE)
+    groan *= 0.5 + 0.5 * np.sign(np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 28), (0.6, 60)])) / RATE))
+    groan = lowpass(groan, 1100.0)
+    sound = snap + 0.8 * snaps + 0.45 * groan * np.minimum(1.0, t / 0.3)
+    return soft_edges(finish(sound, -3.0, 1.2), 0.001, 0.05)
+
+
+def skater_windup(variant: int) -> np.ndarray:
+    """It crouches: blades grinding on the spot, faster and higher (0.6 s)."""
+    rng = np.random.default_rng(100200 + variant)
+    t = seconds(0.6)
+    grit = 0.5 + 0.5 * np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 14), (0.6, 42)])) / RATE)
+    grind = bandpass(rng.standard_normal(t.size), glide(t, [(0, 1800 + 150 * variant), (0.6, 4600)]), 2.5) * grit
+    return soft_edges(finish(grind * np.minimum(1.0, t / 0.4), -6.0), 0.02, 0.04)
+
+
+def skater_dash(variant: int) -> np.ndarray:
+    """It shoots off: one long slice over the ice (0.45 s)."""
+    rng = np.random.default_rng(100300 + variant)
+    t = seconds(0.45)
+    slice_ = bandpass(rng.standard_normal(t.size), glide(t, [(0, 5600 + 200 * variant), (0.45, 2400)]), 2.0)
+    slice_ /= np.max(np.abs(slice_))
+    air = bandpass(pink_noise(t.size, rng), 900, 1.2)
+    air /= np.max(np.abs(air))
+    return soft_edges(finish((slice_ + 0.5 * air) * whoosh_envelope(t, 0.06), -4.0), 0.002, 0.05)
+
+
+def skater_bonk(variant: int) -> np.ndarray:
+    """Into a wall: a hollow knock and its blades ringing (0.5 s)."""
+    rng = np.random.default_rng(100400 + variant)
+    t = seconds(0.5)
+    knock = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 260 + 20 * variant), (0.12, 120)])) / RATE) * np.exp(-t / 0.05)
+    ring = ice_ring(t, 1500 + 120 * variant, 0.22, rng)
+    ring /= np.max(np.abs(ring))
+    return soft_edges(finish(knock + 0.4 * ring, -3.0, 1.2), 0.001, 0.08)
+
+
+def skater_hurt(variant: int) -> np.ndarray:
+    """A hit on its shell: a dry click and a short chirr (0.25 s)."""
+    rng = np.random.default_rng(100500 + variant)
+    t = seconds(0.25)
+    click = bandpass(rng.standard_normal(t.size), 1700 + 200 * variant, 1.4) * np.exp(-t / 0.012)
+    chirr = np.sin(2 * np.pi * (780 + 90 * variant) * t) * (0.5 + 0.5 * np.sign(np.sin(2 * np.pi * 62 * t))) * np.exp(-t / 0.07)
+    return soft_edges(finish(click + 0.4 * lowpass(chirr, 3000.0), -6.0, 1.1), 0.001, 0.04)
+
+
+def skater_death(variant: int) -> np.ndarray:
+    """Its legs give way: a falling chirr, the blades clinking on the ice (0.8 s)."""
+    rng = np.random.default_rng(100600 + variant)
+    t = seconds(0.8)
+    fall = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 900 + 60 * variant), (0.45, 240)])) / RATE)
+    fall *= (0.5 + 0.5 * np.sign(np.sin(2 * np.pi * 48 * t))) * np.exp(-t / 0.18)
+    sound = 0.7 * lowpass(fall, 2600.0)
+    for k in range(4):
+        at = 0.14 + 0.13 * k + 0.05 * rng.random()
+        x = np.maximum(t - at, 0)
+        sound += ice_ring(x, 1700 + 900 * rng.random(), 0.09, rng) * (t >= at) / (2.0 + 0.5 * k)
+    return soft_edges(finish(sound, -4.0, 1.1), 0.001, 0.08)
 
 
 # --- the cloud ray (the air islands, past the edge) --------------------------------
@@ -3174,6 +3700,28 @@ def frostbound_freeze(variant: int) -> np.ndarray:
 
 # name -> (builder, variants); 0 variants = a single file <name>.wav.
 SOUNDS = {
+    "shed_hum": (shed_hum, 0),
+    "shed_crack": (shed_crack, 0),
+    "mark_hum": (mark_hum, 0),
+    "spring_bubble": (spring_bubble, 0),
+    "cache_chime_ice": (cache_chime_ice, 0),
+    "cache_drip": (cache_drip, 0),
+    "prism_turn": (prism_turn, 0),
+    "beam_hiss": (beam_hiss, 0),
+    "cache_thaw": (cache_thaw, 0),
+    "cache_chime_fire": (cache_chime_fire, 0),
+    "cache_chime_air": (cache_chime_air, 0),
+    "cache_chime_earth": (cache_chime_earth, 0),
+    "bud_grow": (bud_grow, 0),
+    "amanita_bounce": (amanita_bounce, 0),
+    "pipe_whistle": (pipe_whistle, 0),
+    "pipe_wake": (pipe_wake, 0),
+    "mark_wake": (mark_wake, 0),
+    "mark_claim": (mark_claim, 0),
+    "nest_hum": (nest_hum, 0),
+    "nest_swell": (nest_swell, 0),
+    "nest_break": (nest_break, 0),
+
     "frostbound_slash": (frostbound_slash, 3),
     "frostbound_slash_hit": (frostbound_slash_hit, 3),
     "frostbound_spin": (frostbound_spin, 2),
@@ -3304,6 +3852,13 @@ SOUNDS = {
     "icicler_thrust": (icicler_thrust, 2),
     "icicler_hurt": (icicler_hurt, 3),
     "icicler_death": (icicler_death, 2),
+    "skater_carve": (skater_carve, 2),
+    "skater_crack": (skater_crack, 2),
+    "skater_windup": (skater_windup, 2),
+    "skater_dash": (skater_dash, 2),
+    "skater_bonk": (skater_bonk, 2),
+    "skater_hurt": (skater_hurt, 3),
+    "skater_death": (skater_death, 2),
 
     "cloud_ray_rise": (cloud_ray_rise, 2),
     "cloud_ray_charge": (cloud_ray_charge, 2),

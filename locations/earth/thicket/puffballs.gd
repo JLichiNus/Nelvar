@@ -10,6 +10,8 @@ extends Node
 ## bursts another puffball.
 
 signal burst(puffball: NelvarThicketData.Puffball)
+## A falling acorn struck the ground (burst_near()): Тайник's old puffballs burst from it too.
+signal shaken(point: Vector2, reach: float)
 
 const STEP := NelvarEarthData.PIXEL
 const CLOUD_RADIUS := Vector2(120.0, 170.0)
@@ -106,6 +108,7 @@ func setup(thicket: NelvarThicketData, arts: Array, the_player: NelvarPlayer, pa
 
 ## Bursts the whole puffballs within `reach` of the point (a falling acorn).
 func burst_near(point: Vector2, reach: float) -> void:
+	shaken.emit(point, reach)
 	for ball in balls:
 		if ball.spec.whole() and point.distance_to(ball.spec.center) < reach + ball.spec.radius:
 			burst_ball(ball)

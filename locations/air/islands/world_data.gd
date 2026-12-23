@@ -2,10 +2,11 @@ class_name NelvarWorldData
 extends RefCounted
 ## Authoritative geometry shared by generation, rendering and physics.
 
-## Shores and bridge sides sit on their own physics layer (NelvarGround.EDGE_LAYER): they
-## stop enemies but not the player, who can walk off them and fall into the clouds
-## (islands_main.gd).
+## Shores sit on their own physics layer (NelvarGround.EDGE_LAYER): they stop enemies but
+## not the player, who can walk off them and fall into the clouds (islands_main.gd).
 const EDGE_LAYER := NelvarGround.EDGE_LAYER
+## See in_polygon(): across the (+x, +y) way Geometry2D.is_point_in_polygon looks.
+const RAY_NUDGE := Vector2(0.01, -0.01)
 
 class Island:
 	var id: int
@@ -16,20 +17,44 @@ class Island:
 	var bounds: Rect2
 
 
-class Bridge:
+## Two islands joined by a wind current (NelvarWindCurrent; NelvarWorldGenerator._link_between):
+## `flow`, its points from `landing_a` on island_a to `landing_b` on island_b. It blows either
+## way: away from the end one steps into it at. Its mouths (`start` on island_a, `finish` on
+## island_b) lie on it just in from the shores; one crossing is set down at the far end, a
+## little further inland than the mouth there.
+class Link:
 	var island_a: int
 	var island_b: int
 	var start: Vector2
 	var finish: Vector2
-	var width: float
-	var polygon: PackedVector2Array
-	var bounds: Rect2
+	var landing_a: Vector2
+	var landing_b: Vector2
+	var flow := PackedVector2Array()
+
+	## The current's mouth on island `id` (one of the two), and where it sets down one coming
+	## to `id`.
+	func mouth_on(id: int) -> Vector2:
+		return start if id == island_a else finish
+
+	func landing_on(id: int) -> Vector2:
+		return landing_a if id == island_a else landing_b
+
+	## How far it crosses, for ordering (the shortest first).
+	func length() -> float:
+		return landing_a.distance_to(landing_b)
+
+	func joins(id: int) -> bool:
+		return id == island_a or id == island_b
+
+	## The island across from `id`.
+	func other(id: int) -> int:
+		return island_b if id == island_a else island_a
 
 
+## A piece of a shore.
 class Border:
 	var start: Vector2
 	var finish: Vector2
-	var shore: bool
 
 
 ## The Sky Jelly's lair (NelvarWorldGenerator._jelly_lair): a clearing on the large island
@@ -42,15 +67,97 @@ class JellyLair:
 	var appearance_seed: int
 
 
+## Линька (GDD §3.6, NelvarPropGenerator.place_shed()): a cloud ray's cast skin lying over a
+## few stones, and the circle before it (south) where the Wanderer sheds.
+class Shed:
+	var island_id: int
+	## The skin's front edge, middle (it lies north of it), and the circle's middle.
+	var skin: Vector2
+	var spot: Vector2
+	var radius := 40.0
+	var appearance_seed: int
+
+
+## A Version Mark (GDD §3.7, NelvarPropGenerator.place_marks()): where one version of the
+## Wanderer touched the islands; at most one on an island.
+class Mark:
+	var island_id: int
+	## NelvarMutation.Version.
+	var version := 0
+	var spot: Vector2
+	var radius := 40.0
+	var appearance_seed: int
+
+
+## A nest (GDD §3.8, NelvarPropGenerator.place_nests()): where one kind of the islands'
+## enemies comes from.
+class Nest:
+	enum Kind { MOSQUITO, RUNNER }
+	var kind := Kind.MOSQUITO
+	var island_id: int
+	## The body's middle on the grass.
+	var spot: Vector2
+	var radius := 40.0
+	var appearance_seed: int
+
+
+## Тайник (GDD §3.9, NelvarIslandsCacheStage): «Остров-свирель». A hub island with a plate over a
+## dead vent in its middle and three earth spouts round it; three plug stones lie in pits on
+## islands of the map, each at least MIN_CROSSINGS crossings by the links' currents from the hub.
+## The three stones in the spouts, the plate breaks loose and carries one up to the upper island,
+## out past the map: the Источник and two Линьки.
+class Cache:
+	var hub: int
+	## The islands the plug stones lie on (stone i in homes[i], on stones[i]).
+	var stones: Array[int] = []
+	var homes := PackedVector2Array()
+	## Each stone's way to the hub over the links (the fewest crossings): its island first, the
+	## hub last.
+	var routes: Array[PackedInt32Array] = []
+	var sky: int
+	var vent: Vector2
+	## The earth spouts round the vent (NelvarEarthSpout): a plug stone in each wakes it.
+	var sockets := PackedVector2Array()
+	## The upper island (high over the hub: drawn north of the vent): where the plate docks
+	## (straight over the vent), the Источник, its two Линьки.
+	var arrival: Vector2
+	var spring: Vector2
+	var spring_radius := 44.0
+	var sheds: Array[Shed] = []
+	## The upper island's shadow on the hub, straight under it.
+	var shadow: Vector2
+	var appearance_seed: int
+	## Kept clear of trees, rocks and bushes: a lane from `lane_from[i]` to `lane_to[i]`,
+	## `lane_width[i]` either side of it.
+	var lane_from := PackedVector2Array()
+	var lane_to := PackedVector2Array()
+	var lane_width := PackedFloat32Array()
+
+	## True for the hub and the upper island.
+	func owns(island_id: int) -> bool:
+		return island_id == hub or island_id == sky
+
+	func keep(from: Vector2, to: Vector2, width: float) -> void:
+		lane_from.append(from)
+		lane_to.append(to)
+		lane_width.append(width)
+
+	## True when a circle of `radius` at `point` reaches into a lane.
+	func blocks(point: Vector2, radius: float) -> bool:
+		for i in lane_from.size():
+			var closest := Geometry2D.get_closest_point_to_segment(point, lane_from[i], lane_to[i])
+			if point.distance_to(closest) < lane_width[i] + radius:
+				return true
+		return false
+
+
 class Chunk:
 	var rect: Rect2
 	var depth: int
 	var children: Array[Chunk] = []
 	var island_ids: Array[int] = []
-	var bridge_ids: Array[int] = []
 	var ground_polygons: Array[PackedVector2Array] = []
 	var ground_ids: Array[int] = []
-	var bridge_polygons: Array[PackedVector2Array] = []
 	var borders: Array[Border] = []
 
 	func find_leaf(point: Vector2) -> Chunk:
@@ -66,7 +173,9 @@ class Chunk:
 
 var world_seed: int
 var islands: Array[Island] = []
-var bridges: Array[Bridge] = []
+## The wind currents between the islands, one a link: every island but Тайник's upper one
+## is reached from the start by them.
+var links: Array[Link] = []
 var borders: Array[Border] = []
 var root: Chunk
 var leaves: Array[Chunk] = []
@@ -74,9 +183,47 @@ var bounds: Rect2
 var spawn_position: Vector2
 ## The Sky Jelly's lair, or null where none fitted (no mini-boss on the map then).
 var jelly_lair: JellyLair
+## Линька; null where none fitted. Placed after the trees and the props.
+var shed: Shed
+## The Version Marks, one a version (fewer only when four did not fit). Placed last.
+var marks: Array[Mark] = []
+## The nests (GDD §3.8), two of a kind at most. Placed after the marks.
+var nests: Array[Nest] = []
+## Тайник; null on a map without one (most). Placed after the lair, before the trees.
+var cache: Cache
 
 
-## The island the point is on (its id), or -1 on a bridge or over the sky.
+## True when a circle of `radius` at `point` reaches within `gap` of a current's mouth or of
+## where one sets down: Линька and the marks keep off them.
+func near_link(point: Vector2, radius: float, gap: float) -> bool:
+	for link in links:
+		for spot: Vector2 in [link.start, link.finish, link.landing_a, link.landing_b]:
+			if point.distance_to(spot) < radius + gap:
+				return true
+	return false
+
+
+## True for Тайник's hub or its upper island: Линька, the marks and the nests keep off them.
+func in_cache(island_id: int) -> bool:
+	return cache != null and cache.owns(island_id)
+
+
+## The fewest crossings by the links' currents from each island reached from `from` (its id:
+## the count; `from` itself 0).
+func crossings_from(from: int) -> Dictionary:
+	var seen := {from: 0}
+	var queue: Array[int] = [from]
+	while not queue.is_empty():
+		var island: int = queue.pop_front()
+		for link in links:
+			var next := link.other(island) if link.joins(island) else -1
+			if next >= 0 and not seen.has(next):
+				seen[next] = seen[island] + 1
+				queue.append(next)
+	return seen
+
+
+## The island the point is on (its id), or -1 over the sky.
 func island_at(point: Vector2) -> int:
 	if root == null:
 		return -1
@@ -84,7 +231,7 @@ func island_at(point: Vector2) -> int:
 	if chunk == null:
 		return -1
 	for id in chunk.island_ids:
-		if Geometry2D.is_point_in_polygon(point, islands[id].polygon):
+		if in_polygon(point, islands[id].polygon):
 			return id
 	return -1
 
@@ -96,12 +243,21 @@ func is_walkable(point: Vector2) -> bool:
 	if chunk == null:
 		return false
 	for id in chunk.island_ids:
-		if Geometry2D.is_point_in_polygon(point, islands[id].polygon):
-			return true
-	for id in chunk.bridge_ids:
-		if Geometry2D.is_point_in_polygon(point, bridges[id].polygon):
+		if in_polygon(point, islands[id].polygon):
 			return true
 	return false
+
+
+## Geometry2D.is_point_in_polygon counts crossings on a segment to a far point past the
+## polygon's (+x, +y) corner; when that segment runs through a vertex, both of its edges
+## count and the answer flips (a hairline from every vertex away from that corner: a spot
+## inside an island read as sky). A second ask RAY_NUDGE across the segment settles it: if
+## the two disagree, a third on the other side decides.
+static func in_polygon(point: Vector2, polygon: PackedVector2Array) -> bool:
+	var inside := Geometry2D.is_point_in_polygon(point, polygon)
+	if Geometry2D.is_point_in_polygon(point + RAY_NUDGE, polygon) == inside:
+		return inside
+	return Geometry2D.is_point_in_polygon(point - RAY_NUDGE, polygon)
 
 
 ## Like has_clearance, but checks only the borders of the leaves around the point:
@@ -124,7 +280,7 @@ func is_firm(point: Vector2, radius: float) -> bool:
 	return true
 
 
-## The closest point of a border (a shore, a bridge side) within `reach` of the point, or
+## The closest point of a shore within `reach` of the point, or
 ## Vector2.INF. It looks at the borders of every leaf the square round the point touches
 ## (a few dozen rectangles), not at all of them: a few times a second is cheap.
 func nearest_border(point: Vector2, reach: float) -> Vector2:
