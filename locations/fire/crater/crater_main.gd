@@ -104,10 +104,6 @@ var _held_giant := false
 ## Линька (GDD §3.6): its circle and the empty stone husk in the ash; null where none fitted.
 var shed: NelvarShed
 var shed_look: NelvarStoneHusk
-## Следы версий (GDD §3.7): their circles, each with its light among the actors.
-var marks: Array[NelvarVersionMark] = []
-## Гнёзда (GDD §3.8): the Pterodactyls' snag and the Fire Sharks' clutch in the lava, among the actors.
-var nests: Array[NelvarNest] = []
 ## Тайник (GDD §3.9): its hint, the lava bubbles on the shore (the real one first, its
 ## `gate`), the Источник (the fruit under the living tree) and the two Линьки under the real
 ## one's roof (hidden and held until it falls in), and the old Fire Shark that keeps to the
@@ -293,7 +289,7 @@ func _marks() -> void:
 		mark.spawner = enemy_spawner
 		mark.held = visit.preview
 		add_child(mark)
-		marks.append(mark)
+		keep_mark(mark)
 		_ride(look, spec.floe, spec.spot)
 		_ride(mark, spec.floe, spec.spot)
 
@@ -335,7 +331,7 @@ func put_nest(kind: NelvarEnemyKind, at: Vector2, appearance_seed: int) -> Nelva
 	nest.look = look
 	nest.add_child(look)
 	actors.add_child(nest)
-	nests.append(nest)
+	keep_nest(nest)
 	return nest
 
 

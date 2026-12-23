@@ -1,10 +1,11 @@
 extends "res://tests/support/enemy_test.gd"
-## The Skater (Конькобежец): it comes to the player and cuts a ring round them in ~2.2 s; the
+## The Skater (Конькобежец): it comes to the player and cuts a ring round them in ~1.85 s; the
 ## spikes come 0.6 s after it closes and hurt a player inside once, not one who walked out;
 ## a wave, its death or a hold breaks the ring up; where no ring fits it dashes along a strip
 ## shown 0.6 s ahead and fixed 0.25 s before, hurting a player on it and sparing one who
 ## steps aside; a wall stuns it, dashing or thrown into it; on a late map two cut one ring,
 ## which closes sooner; with a drop in the way of the ring it cuts none.
+## The ring done, it glides off along it with no sudden stop.
 ## Run: godot --headless --path . --script tests/test_skater.gd
 
 const SKATER_SCENE := preload("res://enemies/skater/skater.tscn")
@@ -92,9 +93,13 @@ func _check_art() -> void:
 	_fresh_world()
 	var skater := _add_skater(Vector2.ZERO)
 	var seen := {}
+	var painted := 0
 	for pose: NelvarSkater.Pose in NelvarSkater.Pose.values():
-		seen[NelvarSkaterArt.paint(skater, pose).get_data()] = true
-	_check(seen.size() == NelvarSkater.Pose.size(), "%d unique poses of %d" % [seen.size(), NelvarSkater.Pose.size()])
+		for frame in NelvarSkaterArt.frames(pose):
+			for heading: int in [0, 4, 8]:
+				painted += 1
+				seen[NelvarSkaterArt.paint(skater, pose, frame, heading).get_data()] = true
+	_check(seen.size() == painted, "%d unique looks of %d" % [seen.size(), painted])
 
 
 func _check_comes() -> void:
@@ -117,6 +122,8 @@ func _check_ring() -> void:
 	var cut := await _ring_until(ring, Phase.CRACK, 200)
 	var wanted := TAU * skater.ring_radius / skater.carve_speed * 60.0
 	var early := player.health < player.get_max_health()
+	var glides := skater.velocity.length()
+	_check(glides > skater.carve_speed * 0.8, "The ring closed, it stopped dead: %.0f a second" % glides)
 	var warned := await _ring_until(ring, Phase.SPIKES, 60)
 	await _wait_frames(20)
 	var lost := player.get_max_health() - player.health

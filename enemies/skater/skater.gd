@@ -5,7 +5,7 @@ extends NelvarEnemy
 ##
 ## 1. The ring (CARVE). With open floor round the player it closes to `ring_radius` and skates
 ##    round them (`ring_offset` off its middle at most), cutting a shining groove (NelvarSkaterRing). Closed
-##    (~2.2 s), the ice inside cracks and `crack_time` later spikes burst out of it. The
+##    (~1.85 s), the ice inside cracks and `crack_time` later spikes burst out of it. The
 ##    answer is to walk out, or to knock it off its ring: any push, hold or root breaks the
 ##    ring up. A player gone far outside, it gives up. One ring at a time in the world: the
 ##    others circle and wait.
@@ -22,11 +22,11 @@ extends NelvarEnemy
 ## side: two cut one ring, and it closes sooner.
 
 enum State { CHASE, JOIN, CARVE, WINDUP, DASH, RECOVER, STAGGER, STUNNED }
-enum Pose { GLIDE_0, GLIDE_1, CUT, WINDUP, DASH, DIZZY }
+enum Pose { STAND, GLIDE, CUT, BRAKE, WINDUP, DASH, DIZZY }
 
-const CANVAS := Vector2i(56, 42)
+const CANVAS := Vector2i(60, 48)
 ## The texel at its origin (the floor in the middle of its feet).
-const PIVOT := Vector2(28.0, 31.0)
+const PIVOT := Vector2(30.0, 31.0)
 const LAYER_WORLD := 1
 const GROUND_MASK := LAYER_WORLD | NelvarGround.EDGE_LAYER
 const DUST_SCRIPT := preload("res://enemies/runner/runner_dust.gd")
@@ -42,6 +42,15 @@ const RING_BODY := 16.0
 const DECIDE_STEP := 0.15
 ## Off its place on the ring by this much, something stopped it.
 const RING_SLACK := 24.0
+## It rides into a ring along it, turned no more than this (radians) as it starts; only after
+## `ANY_TURN_AFTER` seconds with no such ring it takes one with a sharper turn.
+const SMOOTH_TURN := 0.5
+const ANY_TURN_AFTER := 0.3
+## The look: how far it glides in one cycle of strokes (a push of either side) and on the
+## ring, and how fast it turns to its way (radians a second).
+const STROKE_LENGTH := 190.0
+const CUT_LENGTH := 170.0
+const TURN_SPEED := 11.0
 
 @export_category("Chase")
 @export var chase_speed: float = 260.0
@@ -54,7 +63,7 @@ const RING_SLACK := 24.0
 
 @export_category("Ring")
 @export var ring_radius: float = 120.0
-@export var carve_speed: float = 340.0
+@export var carve_speed: float = 408.0
 ## It looks for a ring with the player this far (the ring goes through where it stands)…
 @export var ring_range := Vector2(75.0, 170.0)
 ## …the player at most this far off its middle…
@@ -121,17 +130,21 @@ var _decide_left := 0.0
 var _ring_wait := 0.0
 var _move_velocity := Vector2.ZERO
 var _side := 1.0
-var _facing := 1.0
+## The way it is seen to face (radians), and the heading painted for it (_turn_look).
+var _heading := 0.0
+var _heading_step := 0
 var _aim := Vector2.RIGHT
 var _locked := false
 var _dash_from := Vector2.ZERO
 var _dash_hit := false
 var _ring: NelvarSkaterRing
 var _ring_index := -1
-var _step := 0.0
+## The cycle of its strokes, 0..1.
+var _stroke := 0.0
 var _chip_left := 0.0
 var _anim_time := 0.0
-var _pose := -1
+## The look on the body now: pose, frame, heading, lean.
+var _look := Vector4i(-1, 0, 0, 0)
 var _dust: NelvarRunnerDust
 var _probe := CircleShape2D.new()
 
@@ -159,7 +172,9 @@ func _ready() -> void:
 	_dust = DUST_SCRIPT.new()
 	add_child(_dust)
 	_seek_player()
-	_set_pose(Pose.GLIDE_0)
+	_heading = (_player.global_position - global_position).angle() if _player != null else 0.0
+	_heading_step = roundi(_heading / NelvarSkaterArt.STEP)
+	_set_look(Pose.STAND)
 
 
 # Freed by someone else mid-ring (the spawner, a restart): the ring must not wait for it.
@@ -309,7 +324,8 @@ func _hold_brink() -> void:
 			return
 
 
-## Toward the player to the distance of its attack, then round them.
+## To the circle of its attack's distance round the player, along its tangent, then round it:
+## one smooth line, which leads straight into the ring.
 func _update_chase(delta: float) -> void:
 	if not _player_alive():
 		_brake(delta)
@@ -318,12 +334,12 @@ func _update_chase(delta: float) -> void:
 	var distance := to.length()
 	var toward := to / distance if distance > 0.01 else Vector2.RIGHT
 	var keep := ring_radius if _cooldown_left <= 0.0 and not _ring_near() else wait_distance
-	var wanted := toward.orthogonal() * _side * 0.6
-	if distance > keep + 25.0:
-		wanted = toward
-	elif distance < keep - 25.0:
-		wanted = (wanted - toward * 0.6)
-	_glide(wanted * chase_speed, delta)
+	# Off the way to the player: up to a right angle at the circle, more inside it.
+	var turn := asin(minf(keep / maxf(distance, 1.0), 1.0))
+	if distance < keep:
+		turn += clampf((keep - distance) / 60.0, 0.0, 1.0) * PI / 4.0
+	var speed := chase_speed * lerpf(0.6, 1.0, clampf((distance - keep) / 80.0, 0.0, 1.0))
+	_glide(toward.rotated(-turn * _side) * speed, delta)
 	_decide_left -= delta
 	if _cooldown_left <= 0.0 and _decide_left <= 0.0:
 		_decide_left = DECIDE_STEP
@@ -360,14 +376,14 @@ func _decide(distance: float) -> void:
 			_enter(State.JOIN, 1.5)
 		return
 	if distance >= ring_range.x and distance <= ring_range.y:
-		var center := _find_center()
+		var center := _find_center(PI if _ring_wait >= ANY_TURN_AFTER else SMOOTH_TURN)
 		if center.is_finite():
 			_start_ring(center)
 			return
-	if distance < dash_range.x or distance > dash_range.y:
+	if distance > dash_range.y:
 		return
 	_ring_wait += DECIDE_STEP
-	if _ring_wait >= ring_patience and _clear_way(_player.global_position):
+	if distance >= dash_range.x and _ring_wait >= ring_patience and _clear_way(_player.global_position):
 		_start_windup()
 
 
@@ -381,14 +397,30 @@ func _ring_near() -> NelvarSkaterRing:
 
 
 ## The middle of a ring through where it stands, with the player near it (ring_offset) and
-## room all round; INF when none.
-func _find_center() -> Vector2:
+## room all round, that turns it by `max_turn` at most off its way (the least first); INF when
+## none.
+func _find_center(max_turn: float) -> Vector2:
 	var toward := global_position.direction_to(_player.global_position)
+	var turns := {}
 	for turn in RING_TURNS:
 		var center := global_position + toward.rotated(turn) * ring_radius
-		if center.distance_to(_player.global_position) <= ring_offset and _ring_room(center):
+		if center.distance_to(_player.global_position) <= ring_offset:
+			turns[center] = _turn_into(center)
+	var centers: Array = turns.keys()
+	centers.sort_custom(func(a: Vector2, b: Vector2) -> bool: return float(turns[a]) < float(turns[b]))
+	for center: Vector2 in centers:
+		if float(turns[center]) > max_turn:
+			break
+		if _ring_room(center):
 			return center
 	return Vector2.INF
+
+
+## How sharply (radians) it has to turn off its way to ride round `center`; standing, not at all.
+func _turn_into(center: Vector2) -> float:
+	if _move_velocity.length() <= 20.0:
+		return 0.0
+	return absf(PI / 2.0 - absf(_move_velocity.angle_to(center - global_position)))
 
 
 ## Nothing stands on the ring round `center` and it crosses no drop.
@@ -438,6 +470,8 @@ func _start_carve() -> void:
 	carve_sound.volume_db = -3.0
 	carve_sound.play()
 	_enter(State.CARVE)
+	# Its first step is along the ring already, not one more of its old way.
+	_update_carve(get_physics_process_delta_time())
 
 
 ## A late map: to the nearest point of another's ring, to cut the rest of it.
@@ -474,9 +508,11 @@ func _update_carve(delta: float) -> void:
 	_throw_chips(delta)
 	if done:
 		# Its part is cut: the ring goes on without it.
+		# The last step is a short one: it glides off along the ring at its full speed.
+		var out := global_position - _ring.center
+		_move_velocity = out.normalized().rotated(PI / 2.0 * _ring.way) * carve_speed
 		_ring = null
 		_end_attack()
-		_move_velocity = _move_velocity.limit_length(carve_speed)
 		_enter(State.RECOVER, recover_time)
 
 
@@ -590,33 +626,43 @@ func _throw_chips(delta: float) -> void:
 
 func _update_look(delta: float) -> void:
 	_spring(delta, 170.0, 11.0)
-	if absf(_move_velocity.x) > 25.0:
-		_facing = signf(_move_velocity.x)
-	_step += _move_velocity.length() * delta
-	var pose := Pose.GLIDE_0
+	var speed := _move_velocity.length()
+	var pose := Pose.STAND
+	var lean := 0
 	var shake := 0.0
 	match _state:
-		State.CHASE, State.JOIN, State.RECOVER:
-			# Long strokes, one leg pushing, then the other.
-			pose = [Pose.GLIDE_0, Pose.GLIDE_1][int(_step / 70.0) % 2]
+		State.CHASE, State.JOIN:
+			if speed > 25.0:
+				pose = Pose.GLIDE
+				_stroke += speed * delta / STROKE_LENGTH
 		State.CARVE:
 			pose = Pose.CUT
+			_stroke += speed * delta / CUT_LENGTH
+			if ring() != null:
+				lean = int(_ring.way)
+		State.RECOVER:
+			if speed > 40.0:
+				pose = Pose.BRAKE
+				_throw_chips(delta)
 		State.WINDUP:
 			pose = Pose.WINDUP
-			_facing = -1.0 if _aim.x < 0.0 else 1.0
 			if _locked:
 				shake = 1.0 if int(_anim_time * 28.0) % 2 == 0 else -1.0
 		State.DASH:
 			pose = Pose.DASH
-			_facing = -1.0 if _aim.x < 0.0 else 1.0
 		State.STAGGER, State.STUNNED:
 			pose = Pose.DIZZY
 	if _hold_left > 0.0:
 		pose = Pose.WINDUP
 		shake = 1.0 if int(_anim_time * 25.0) % 2 == 0 else -1.0
-	_set_pose(pose)
+	_stroke = fposmod(_stroke, 1.0)
+	if _state == State.WINDUP or _state == State.DASH:
+		_turn_look(_aim.angle(), delta)
+	elif speed > 25.0:
+		_turn_look(_move_velocity.angle(), delta)
+	_set_look(pose, lean)
 	visual.position = Vector2(shake * pixel_size, 0.0)
-	visual.scale = Vector2(_facing, 1.0) * (Vector2.ONE + _pulse) * _appear
+	visual.scale = Vector2(-1.0 if _flipped() else 1.0, 1.0) * (Vector2.ONE + _pulse) * _appear
 	shadow.scale = Vector2.ONE * _appear
 	if _state == State.WINDUP or _state == State.DASH:
 		var from := global_position if _state == State.WINDUP else _dash_from
@@ -627,11 +673,42 @@ func _update_look(delta: float) -> void:
 		stars.queue_redraw()
 
 
-func _set_pose(pose: Pose) -> void:
-	if pose == _pose:
+## Turns what is seen toward `angle`. The painted heading changes only once it is well past
+## the middle between two of them, so it does not flicker there.
+func _turn_look(angle: float, delta: float) -> void:
+	_heading = wrapf(rotate_toward(_heading, angle, TURN_SPEED * delta), -PI, PI)
+	var off := wrapf(_heading - _heading_step * NelvarSkaterArt.STEP, -PI, PI)
+	if absf(off) > NelvarSkaterArt.STEP * 0.6:
+		_heading_step = wrapi(_heading_step + roundi(off / NelvarSkaterArt.STEP), -8, 8)
+
+
+## Facing left it is the right one mirrored.
+func _flipped() -> bool:
+	return absi(_heading_step) > 4
+
+
+func _set_look(pose: Pose, lean: int = 0) -> void:
+	# From up through right to down: 0..8.
+	var heading := _heading_step + 4
+	var phase := _stroke
+	if _flipped():
+		heading = (8 - _heading_step if _heading_step > 0 else -8 - _heading_step) + 4
+		lean = -lean
+		# Mirrored, the other side pushes.
+		if pose == Pose.GLIDE:
+			phase = fposmod(phase + 0.5, 1.0)
+	var count := NelvarSkaterArt.frames(pose)
+	var look := Vector4i(pose, int(phase * count) % count, heading, lean)
+	if look == _look:
 		return
-	_pose = pose
-	body.texture = NelvarSkaterArt.body(self, pose)
+	_look = look
+	body.texture = NelvarSkaterArt.body(self, pose, look.y, heading, lean)
+
+
+## Every colour its look depends on, for the key of its textures.
+func palette() -> Array[Color]:
+	return [outline_color, body_deep, body_dark, body_color, body_light, leg_color, leg_back_color,
+		band_color, eye_color, blade_color, blade_light]
 
 
 # Little stars circling over it while it is dazed.
@@ -655,7 +732,7 @@ func _break_off() -> void:
 # Its legs give way in a spray of ice, and it fades.
 func _on_death() -> void:
 	_move_velocity = Vector2.ZERO
-	_set_pose(Pose.DIZZY)
+	_set_look(Pose.DIZZY)
 	stars.queue_redraw()
 	var parent := get_parent()
 	if parent != null:

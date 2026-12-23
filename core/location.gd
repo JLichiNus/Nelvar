@@ -38,8 +38,12 @@ const BOSS_CAP := NelvarRejection.BOSS_CAP
 const OBJECTIVE_REJECTION := "Достигнуть Отторжения"
 const OBJECTIVE_BOSS := "Убить мини-босса"
 const OBJECTIVE_BOSS_NAMED := "Убить %s"
+## The lines of what may be done besides (extras()).
+const EXTRA_NESTS := "Гнёзда"
+const EXTRA_MARKS := "Следы версий"
 
-## What objectives() says changed (the mini-boss was met, killed or lost).
+## What objectives() or extras() says changed (the mini-boss was met, killed or lost; a nest
+## was broken, a Version Mark spent).
 signal objectives_changed
 const INTERFACE := "res://ui/location_ui/location_ui.tscn"
 
@@ -97,6 +101,10 @@ var has_mini_boss := false
 ## Its death was counted, or it went missing (the cap is lifted either way).
 var mini_boss_down := false
 var _mini_boss_name := ""
+## Следы версий (GDD §3.7): their circles, each with its light among the actors (keep_mark()).
+var marks: Array[NelvarVersionMark] = []
+## Гнёзда (GDD §3.8) among the actors, whole or broken (keep_nest()).
+var nests: Array[NelvarNest] = []
 ## The interface's message line (the tests read it) and the info panel's status line.
 var message: Label:
 	get:
@@ -295,6 +303,34 @@ func objectives() -> Array[Dictionary]:
 		var text := OBJECTIVE_BOSS_NAMED % _mini_boss_name if not _mini_boss_name.is_empty() else OBJECTIVE_BOSS
 		list.append({id = &"mini_boss", text = text, done = mini_boss_down})
 	return list
+
+
+## What the map holds besides, none of it needed to leave: [{id, text, count, total}], the
+## nests broken and the Version Marks spent of those that stand on this map; no line for a
+## kind it has none of. Линька and Тайник are never told of here: they are finds.
+func extras() -> Array[Dictionary]:
+	var list: Array[Dictionary] = []
+	if not nests.is_empty():
+		var broken := nests.filter(func(nest: NelvarNest) -> bool: return nest.broken).size()
+		list.append({id = &"nests", text = EXTRA_NESTS, count = broken, total = nests.size()})
+	if not marks.is_empty():
+		var spent := marks.filter(func(mark: NelvarVersionMark) -> bool: return mark.spent).size()
+		list.append({id = &"marks", text = EXTRA_MARKS, count = spent, total = marks.size()})
+	return list
+
+
+## A nest the map put (the console's among them) is one of its nests: extras() counts it.
+func keep_nest(nest: NelvarNest) -> void:
+	nests.append(nest)
+	nest.broke.connect(objectives_changed.emit)
+	objectives_changed.emit()
+
+
+## A Version Mark the map put: extras() counts it.
+func keep_mark(mark: NelvarVersionMark) -> void:
+	marks.append(mark)
+	mark.finished.connect(objectives_changed.emit.unbind(1))
+	objectives_changed.emit()
 
 
 func _on_mini_boss_defeated() -> void:

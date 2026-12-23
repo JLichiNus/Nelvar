@@ -131,10 +131,6 @@ var _held_beast := false
 ## Линька (GDD §3.6): its circle and the hide in its ice flow; null where none fitted.
 var shed: NelvarShed
 var shed_look: NelvarFrozenHide
-## Следы версий (GDD §3.7): their circles, each with its light among the actors.
-var marks: Array[NelvarVersionMark] = []
-## Гнёзда (GDD §3.8): the Snowballs' burrows and the Skaters' clutches, among the actors.
-var nests: Array[NelvarNest] = []
 ## Тайник (GDD §3.9): its hint, the prisms and their light (the light melts the way in),
 ## the warm puddle and the two Линьки with their hides; all null or empty where the map has
 ## none. While the way in is frozen shut the map plays on the sealed walls and what lies in
@@ -342,7 +338,7 @@ func _marks() -> void:
 		mark.spawner = enemy_spawner
 		mark.held = visit.preview
 		add_child(mark)
-		marks.append(mark)
+		keep_mark(mark)
 
 
 ## Тайник: the prisms among the actors and the light they pass on (NelvarSunBeam), the
@@ -646,7 +642,7 @@ func put_nest(kind: NelvarEnemyKind, at: Vector2, appearance_seed: int) -> Nelva
 	nest.look = look
 	nest.add_child(look)
 	actors.add_child(nest)
-	nests.append(nest)
+	keep_nest(nest)
 	return nest
 
 

@@ -360,6 +360,16 @@ func _check_scene() -> void:
 			if data.giant_lair.floe != null else Vector2.ZERO)) < 2.0 and giant.state() == NelvarFireGiant.State.HEAP
 		and game.rejection_cap() == NelvarRejection.BOSS_CAP and ids == [&"rejection", &"mini_boss"],
 		"The Fire Giant: %s on its lair, cap %.0f, objectives %s" % [giant != null, game.rejection_cap(), ids])
+	# The nests and the Version Marks under the objectives: counted, the list told of a broken nest.
+	var list: Control = game.ui.get_node(^"HUD/Objectives")
+	var counts := [list._line(&"nests").get("count"), list._line(&"nests").get("total"), list._line(&"marks").get("total")]
+	var nest: NelvarNest = game.nests[0]
+	nest.broken = true
+	nest.broke.emit()
+	counts.append(list._line(&"nests").get("count"))
+	nest.broken = false
+	nest.broke.emit()
+	_check(counts == [0, data.nests.size(), data.marks.size(), 1], "The nests and marks on the list: %s" % [counts])
 	# It sits the other checks out (it would fight the player over the map).
 	if giant != null:
 		giant.process_mode = Node.PROCESS_MODE_DISABLED

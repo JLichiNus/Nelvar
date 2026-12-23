@@ -99,10 +99,6 @@ var _held_beetle := false
 ## Линька (GDD §3.6): its circle and the cicada's cast skin on the bark; null where none fitted.
 var shed: NelvarShed
 var shed_look: NelvarCicadaShell
-## Следы версий (GDD §3.7): their circles, each with its light among the actors.
-var marks: Array[NelvarVersionMark] = []
-## Гнёзда (GDD §3.8): the ants' hill and the Whistlers' bubbles, among the actors.
-var nests: Array[NelvarNest] = []
 ## Тайник (null on a map without one): its hint, the Источник and the two Линьки in the room,
 ## the old puffballs, the bud (its gate), the room.
 var cache: NelvarCache
@@ -332,7 +328,7 @@ func _marks() -> void:
 		mark.spawner = enemy_spawner
 		mark.held = visit.preview
 		add_child(mark)
-		marks.append(mark)
+		keep_mark(mark)
 
 
 ## Гнёзда: each nest among the actors at its spot, its look the hill or the bubbles (drawn
@@ -375,7 +371,7 @@ func put_nest(kind: NelvarEnemyKind, at: Vector2, appearance_seed: int, look_off
 	nest.hit_rect.position += look_offset
 	nest.add_child(nest.look)
 	actors.add_child(nest)
-	nests.append(nest)
+	keep_nest(nest)
 	return nest
 
 

@@ -570,7 +570,11 @@ the top right corner, under the frames-per-second counter when that is on, `Nelv
 `NelvarLocation.objectives()` gives `{id, text, done}` lines (`rejection`, and `mini_boss`
 on a map with one, named after its first fight), refreshed on `objectives_changed` and the
 Rejection's signals; a line done is ticked, struck through, flashes and chimes
-(`objective_done.wav`). The boss bar (`NelvarBossHud`, `boss_hud.tscn`) is part of every map's interface
+(`objective_done.wav`). Under a rule, quieter, stand `NelvarLocation.extras()`, what may be
+done besides: `{id, text, count, total}` lines (`nests` broken, `marks` spent, of those on
+the map; no line for none). The base class holds `nests` and `marks`; a map puts each in
+with `keep_nest()` / `keep_mark()`, which tie its signal to `objectives_changed`. Линька and
+Тайник are left out on purpose. The boss bar (`NelvarBossHud`, `boss_hud.tscn`) is part of every map's interface
 (`NelvarLocationUI.boss_hud`), hidden until a mini-boss tracks it; while it is up the
 mutations' toasts stand under it (`NelvarMutationHud.follow_boss_bar()`).
 
@@ -1118,7 +1122,12 @@ from the first map; with every kind held back nothing comes.
   a hall's floor, 55 off about half. One ring lives at a time (`_ring_near`). After
   `ring_patience` with no room: `WINDUP`, `DASH` (the strip is the Icicler's
   `NelvarIciclerThrustMark`; the mask loses Edges). A slide collision facing the dash, or
-  a push of `wall_speed` into World (`_check_thrown`), is `STUNNED`. Art: `NelvarSkaterArt`.
+  a push of `wall_speed` into World (`_check_thrown`), is `STUNNED`. It nears the player along
+  the tangent of its circle (`_update_chase`), so it rides into the ring with no sharp turn
+  (`SMOOTH_TURN`; any turn after `ANY_TURN_AFTER`) and glides off it at full speed. Art:
+  `NelvarSkaterArt` paints a small 3D figure in 16 headings (9, the left ones mirrored), each
+  look when first needed; strokes go by the distance covered, the seen heading turns at
+  `TURN_SPEED`.
   `/spawn skater`.
 - **Облачный скат** (`enemies/cloud_ray/`, the air islands only) — the first enemy that
   lives in the open sky past the edge: a kind with `NelvarEnemyKind.sky` comes only where

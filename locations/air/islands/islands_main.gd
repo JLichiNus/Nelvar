@@ -72,10 +72,6 @@ var _held_jelly := false
 ## Линька (GDD §3.6): its circle and the cloud ray's cast skin; null where none fitted.
 var shed: NelvarShed
 var shed_look: NelvarRaySkin
-## Следы версий (GDD §3.7): their circles, each with its light among the actors.
-var marks: Array[NelvarVersionMark] = []
-## Гнёзда (GDD §3.8): the Mosquitoes' rain basin and the Runners' nest in tall grass, among the actors.
-var nests: Array[NelvarNest] = []
 ## The wind currents of the links between the islands, one a link, under the actors; the one
 ## carrying the Wanderer now (null: none) and which way (NelvarWindCurrent.sense_at()).
 var currents: Array[NelvarWindCurrent] = []
@@ -310,7 +306,7 @@ func _marks() -> void:
 		mark.spawner = enemy_spawner
 		mark.held = visit.preview
 		add_child(mark)
-		marks.append(mark)
+		keep_mark(mark)
 
 
 ## Гнёзда: each nest among the actors at its spot, its look the rain basin or the tall grass, its
@@ -349,7 +345,7 @@ func put_nest(kind: NelvarEnemyKind, at: Vector2, appearance_seed: int) -> Nelva
 	nest.look = look
 	nest.add_child(look)
 	actors.add_child(nest)
-	nests.append(nest)
+	keep_nest(nest)
 	return nest
 
 

@@ -1947,15 +1947,15 @@ def icicler_death(variant: int) -> np.ndarray:
 
 def skater_carve(variant: int) -> np.ndarray:
     """Blades cutting a ring in the ice: a bright scrape that rises as the ring closes, with
-    the beat of the strokes in it (2.4 s)."""
+    the beat of the strokes in it (2.0 s)."""
     rng = np.random.default_rng(100000 + variant)
-    t = seconds(2.4)
-    scrape = bandpass(rng.standard_normal(t.size), glide(t, [(0, 2200 + 150 * variant), (2.4, 5200)]), 2.2)
+    t = seconds(2.0)
+    scrape = bandpass(rng.standard_normal(t.size), glide(t, [(0, 2200 + 150 * variant), (2.0, 5200)]), 2.2)
     scrape /= np.max(np.abs(scrape))
-    freq = glide(t, [(0, 900 + 60 * variant), (2.4, 1900)])
+    freq = glide(t, [(0, 900 + 60 * variant), (2.0, 1900)])
     ring = np.sin(2 * np.pi * np.cumsum(freq) / RATE) * (0.6 + 0.4 * np.sin(2 * np.pi * 13 * t))
     strokes = 0.65 + 0.35 * np.sin(2 * np.pi * 3.2 * t) ** 2
-    sound = (0.8 * scrape + 0.14 * ring) * strokes * (0.5 + 0.5 * t / 2.4)
+    sound = (0.8 * scrape + 0.14 * ring) * strokes * (0.5 + 0.5 * t / 2.0)
     return soft_edges(finish(sound, -8.0), 0.05, 0.12)
 
 
