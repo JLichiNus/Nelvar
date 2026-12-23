@@ -3,8 +3,10 @@ extends Resource
 ## Generation parameters of the ice cave (developer setting "Запускать игру на Льду"). Distances are world units; the cave is centred on the origin.
 
 @export_group("Cave")
-## The whole cave: solid ice all round it.
-@export var size: Vector2 = Vector2(5200.0, 4200.0)
+## The whole cave: solid ice all round it. Half of each side is a multiple of the grids over
+## it (the walls' samples 8, the reach check 20, the spawner's paths 32), so they line up
+## with each other and with the art pixels.
+@export var size: Vector2 = Vector2(6720.0, 5440.0)
 ## Solid ice kept along the edge of the map.
 @export var margin: float = 200.0
 ## Smallest ice between the edges of two halls.
@@ -12,15 +14,15 @@ extends Resource
 
 @export_group("Halls")
 ## The cold halls: the biggest, the main arenas.
-@export var cold_halls: Vector2i = Vector2i(2, 3)
+@export var cold_halls: Vector2i = Vector2i(3, 5)
 @export var cold_radius: Vector2 = Vector2(450.0, 650.0)
 ## Halls under a hole in the roof: sun, snow, pines.
-@export var sunny_halls: Vector2i = Vector2i(3, 5)
+@export var sunny_halls: Vector2i = Vector2i(5, 8)
 @export var sunny_radius: Vector2 = Vector2(260.0, 380.0)
-@export var plain_halls: Vector2i = Vector2i(5, 8)
+@export var plain_halls: Vector2i = Vector2i(9, 14)
 @export var plain_radius: Vector2 = Vector2(200.0, 320.0)
 ## Grottos at the ends of dead ends.
-@export var grottos: Vector2i = Vector2i(4, 7)
+@export var grottos: Vector2i = Vector2i(7, 12)
 @export var grotto_radius: Vector2 = Vector2(90.0, 150.0)
 ## Relative depth of the slow bends of a hall's outline.
 @export_range(0.0, 0.25, 0.01) var hall_wobble: float = 0.12
@@ -38,7 +40,7 @@ extends Resource
 ## Niches and pockets beside a passage (things stand in them).
 @export var niches: Vector2i = Vector2i(0, 3)
 ## Passages of smooth slippery ice.
-@export var icy_passages: Vector2i = Vector2i(2, 4)
+@export var icy_passages: Vector2i = Vector2i(3, 7)
 
 @export_group("Sun and snow")
 @export var skylight_radius: Vector2 = Vector2(160.0, 320.0)
@@ -49,12 +51,12 @@ extends Resource
 @export var pines_per_hall: Vector2i = Vector2i(2, 5)
 
 @export_group("Lakes")
-@export var frozen_lakes: Vector2i = Vector2i(2, 4)
+@export var frozen_lakes: Vector2i = Vector2i(3, 7)
 @export var frozen_radius: Vector2 = Vector2(160.0, 380.0)
-@export var melt_lakes: Vector2i = Vector2i(1, 2)
+@export var melt_lakes: Vector2i = Vector2i(2, 3)
 ## Too wide to walk across (300 a second, the ice gives in 1), not to run (450).
 @export var melt_radius: Vector2 = Vector2(180.0, 205.0)
-@export var open_lakes: Vector2i = Vector2i(1, 3)
+@export var open_lakes: Vector2i = Vector2i(2, 5)
 @export var open_radius: Vector2 = Vector2(90.0, 220.0)
 ## The band of melting ice round open water.
 @export var open_rim: Vector2 = Vector2(16.0, 30.0)
@@ -71,36 +73,36 @@ extends Resource
 @export var geyser_period: Vector2 = Vector2(14.0, 22.0)
 
 @export_group("Chasms")
-@export var chasms: Vector2i = Vector2i(2, 3)
+@export var chasms: Vector2i = Vector2i(3, 5)
 @export var arch_half_width: Vector2 = Vector2(25.0, 40.0)
-@export var crevasses: Vector2i = Vector2i(2, 4)
+@export var crevasses: Vector2i = Vector2i(3, 7)
 @export var crevasse_half_width: Vector2 = Vector2(14.0, 36.0)
 @export var bridge_half_length: float = 46.0
 
 @export_group("Creatures")
 ## Creatures frozen into the walls, seen through the translucent ice.
-@export var wall_creatures: Vector2i = Vector2i(14, 24)
+@export var wall_creatures: Vector2i = Vector2i(24, 41)
 @export_range(0.0, 1.0, 0.05) var wall_watching_share: float = 0.3
 ## Giants running through the ice between two passages.
-@export var giants: Vector2i = Vector2i(1, 2)
+@export var giants: Vector2i = Vector2i(2, 3)
 ## Creatures caught in ice flows at the foot of the walls.
-@export var embedded: Vector2i = Vector2i(6, 10)
+@export var embedded: Vector2i = Vector2i(10, 17)
 ## Bodies floating on each open water.
 @export var floaters: Vector2i = Vector2i(1, 3)
 
 @export_group("Things")
 ## Free ground kept between any two solid things (more than the player is wide).
 @export var passage_width: float = 46.0
-@export var small_crystals: Vector2i = Vector2i(60, 90)
-@export var medium_crystals: Vector2i = Vector2i(25, 40)
-@export var large_crystals: Vector2i = Vector2i(8, 14)
+@export var small_crystals: Vector2i = Vector2i(100, 155)
+@export var medium_crystals: Vector2i = Vector2i(43, 68)
+@export var large_crystals: Vector2i = Vector2i(14, 24)
 @export_range(0.0, 1.0, 0.05) var glowing_share: float = 0.3
-@export var boulders: Vector2i = Vector2i(15, 25)
-@export var stones: Vector2i = Vector2i(30, 45)
-@export var ice_stones: Vector2i = Vector2i(10, 16)
-@export var stalagmites: Vector2i = Vector2i(10, 20)
-@export var bones: Vector2i = Vector2i(6, 10)
-@export var statues: Vector2i = Vector2i(1, 2)
+@export var boulders: Vector2i = Vector2i(26, 43)
+@export var stones: Vector2i = Vector2i(51, 77)
+@export var ice_stones: Vector2i = Vector2i(17, 27)
+@export var stalagmites: Vector2i = Vector2i(17, 34)
+@export var bones: Vector2i = Vector2i(10, 17)
+@export var statues: Vector2i = Vector2i(2, 3)
 
 @export_group("Shed")
 ## Линька (GDD §3.6): a hide frozen into an ice flow at the foot of a south face, its circle

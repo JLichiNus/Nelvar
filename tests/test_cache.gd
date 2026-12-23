@@ -10,12 +10,15 @@ extends "res://tests/support/nelvar_test.gd"
 ## once Тайник is found; a held one is silent. A real shot turns a prism a step toward
 ## pointing away from the Wanderer. The cave scene, forced to have one, plays on the sealed
 ## walls with the grotto hidden; its prisms turned right, the light melts the mouth and the
-## ice thaws open.
+## ice thaws open. The things at the map's other walls stay as on the same seeds without it,
+## and none sticks out of the ice that seals it.
 ## Run: godot --headless --path . --script tests/test_cache.gd -- --seeds=4
 
 const PLAYER_SCENE := preload("res://player/player.tscn")
 const SHOT_SCENE := preload("res://attacks/wind_projectile/wind_projectile.tscn")
 const CELL := 24.0
+## What stands at the foot of the walls all over the map.
+const AT_WALLS: Array[int] = [NelvarIceData.Kind.DRIFT, NelvarIceData.Kind.ICE_BLOCK, NelvarIceData.Kind.EMBEDDED]
 
 
 ## A map's say(), counted.
@@ -51,6 +54,9 @@ func _check_generator(count: int) -> void:
 	var generator := NelvarCaveGenerator.new()
 	var placed := 0
 	var wrong: Array[String] = []
+	var with_cache := {}
+	var without := {}
+	var sticking := 0
 	for index in count:
 		var data := generator.generate(config, 20261127 + index * 7919)
 		if data == null or data.cache == null:
@@ -59,13 +65,49 @@ func _check_generator(count: int) -> void:
 		var why := _misplaced(data, config)
 		if why != "":
 			wrong.append("%d (%s)" % [data.world_seed, why])
+		_count_at_walls(data, with_cache)
+		sticking += _sticking(data)
+		config.cache_chance = 0.0
+		_count_at_walls(generator.generate(config, data.world_seed), without)
+		config.cache_chance = 1.0
 	_check(placed == count, "Тайник missing on %d of %d seeds with a chance of 1" % [count - placed, count])
 	_check(wrong.is_empty(), "Тайник misplaced: %s" % ", ".join(wrong))
+	_check(sticking == 0 and AT_WALLS.all(func(kind: int) -> bool:
+			return with_cache.get(kind, 0) > 0 and with_cache[kind] >= without.get(kind, 0) * 0.5),
+		"With Тайник the things at the walls (by kind) are %s, without %s; %d stick out of the sealed ice" % [
+			with_cache, without, sticking])
 	config.cache_chance = 0.0
 	var none := generator.generate(config, 20261127)
 	_check(none != null and none.cache == null and none.cache_hall == -1, "Тайник came with a chance of 0")
 	var chance := NelvarCaveConfig.new().cache_chance
 	_check(chance >= 0.08 and chance <= 0.12, "Тайник's chance is not about one map in ten: %s" % chance)
+
+
+## Adds the things of AT_WALLS on the map to `counts`, by kind.
+func _count_at_walls(data: NelvarCaveData, counts: Dictionary) -> void:
+	for thing in data.things:
+		if thing.kind in AT_WALLS:
+			counts[thing.kind] = counts.get(thing.kind, 0) + 1
+
+
+## The things on the floor of the sealed walls whose footprint reaches into the ice that
+## seals Тайник (floor on the open walls).
+func _sticking(data: NelvarCaveData) -> int:
+	var count := 0
+	for thing in data.things:
+		data.set_walls(data.cache.sealed)
+		if data.wall_depth(thing.position) > 0.0:
+			continue
+		var frozen: Array[Vector2] = []
+		for k in 32:
+			var point := thing.position + Vector2.from_angle(TAU * (k % 16) / 16.0) * thing.spread() * (1.0 if k < 16 else 0.5)
+			if data.wall_depth(point) > 0.0:
+				frozen.append(point)
+		data.set_walls(data.cache.open)
+		if frozen.any(func(point: Vector2) -> bool: return data.wall_depth(point) <= 0.0):
+			count += 1
+	data.set_walls(data.cache.open)
+	return count
 
 
 ## Why `data`'s Тайник is out of place ("" when it is not).

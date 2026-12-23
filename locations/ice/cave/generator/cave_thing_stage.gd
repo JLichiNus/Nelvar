@@ -1249,8 +1249,9 @@ func _spring_room(spot: Vector2, radius: float, shape: NelvarRadial) -> bool:
 	return true
 
 
-## Everything that stands in the grotto; anything at the edge of the sealed ice (it would
-## stick out of it; what lies inside the ice the map hides until it melts), on the hides'
+## Everything that stands in the grotto; anything at the edge of the ice the grotto and its
+## passage are sealed with (_by_sealed_ice(), not the map's other walls: it would stick out
+## of it; what lies inside the ice the map hides until it melts), on the hides'
 ## flows, on the way from them to their circles, round the circles and the puddle, round
 ## the prisms and where the Wanderer stands to turn them, on the right light's legs; and the
 ## pines whose crowns would hide any of these.
@@ -1263,7 +1264,8 @@ func _clear_cache(cache: NelvarCaveData.Cache, shape: NelvarRadial) -> void:
 		var gap := (_config.passage_width if thing.solid else 8.0) + thing.spread()
 		var clear := not (thing.solid and shape.signed_distance(thing.position) > -gap)
 		var sealed := _data.wall_depth(thing.position)
-		clear = clear and not (sealed > -(thing.spread() + 8.0) and sealed <= 0.0)
+		clear = clear and not (sealed > -(thing.spread() + 8.0) and sealed <= 0.0
+			and _by_sealed_ice(cache, thing.position, thing.spread() + 8.0))
 		clear = clear and thing.position.distance_to(cache.spring) >= cache.spring_radius + gap \
 			and not thing.crown_hides(cache.spring, cache.spring_radius)
 		for shed in cache.sheds:
@@ -1288,3 +1290,17 @@ func _clear_cache(cache: NelvarCaveData.Cache, shape: NelvarRadial) -> void:
 			kept.append(thing)
 	_data.sdf = open
 	_data.things = kept
+
+
+## Whether ice that seals the grotto or its passage (floor on the open walls, ice on the
+## sealed ones) lies within `reach` of the point, to a sample of the fields.
+func _by_sealed_ice(cache: NelvarCaveData.Cache, point: Vector2, reach: float) -> bool:
+	var at := (point - _data.sdf_origin) / NelvarCaveData.CELL
+	var r := reach / NelvarCaveData.CELL + 1.0
+	var w := _data.sdf_size.x
+	for y in range(maxi(ceili(at.y - r), 0), mini(floori(at.y + r), _data.sdf_size.y - 1) + 1):
+		for x in range(maxi(ceili(at.x - r), 0), mini(floori(at.x + r), w - 1) + 1):
+			var i := y * w + x
+			if cache.sealed[i] > 0.0 and cache.open[i] <= 0.0 and at.distance_squared_to(Vector2(x, y)) <= r * r:
+				return true
+	return false

@@ -318,7 +318,7 @@ func _grottos(rng: RandomNumberGenerator) -> void:
 	for hall in _data.halls:
 		centers.append(hall.shape.center)
 		reaches.append(hall.shape.reach())
-	for attempt in 700:
+	for attempt in 1200:
 		if placed >= wanted:
 			break
 		var radius := rng.randf_range(_config.grotto_radius.x, _config.grotto_radius.y)

@@ -1931,16 +1931,18 @@ shines in slanting shafts, snow falls and lies, pines grow; the biggest halls ar
 with frost, mist, ice pillars and geysers.
 
 `NelvarCaveGenerator` lays it out from the seed (parameters in
-`locations/ice/cave/cave_config.tres`) in a cave of 5200×4200 with solid ice all round:
+`locations/ice/cave/cave_config.tres`) in a cave of 6720×5440 with solid ice all round
+(enlarged ×1.3 a side on 2026-12-22; half of each side is a multiple of 8, 20 and 32, so the
+grids over it line up — keep it so when changing the size):
 
-- **Halls:** 2–3 cold arenas (radius 450–650), 3–5 sunny halls (260–380), 5–8 dark ones
-  (200–320) and 4–7 grottos (90–150), at least 220 of ice apart. The start is on the snow
+- **Halls:** 3–5 cold arenas (radius 450–650), 5–8 sunny halls (260–380), 9–14 dark ones
+  (200–320) and 7–12 grottos (90–150), at least 220 of ice apart. The start is on the snow
   of a sunny hall with a way out to the north, so it is in view at once.
 - **Passages:** a spanning tree of the Delaunay triangulation of the halls plus 35–50% of
   its other edges (loops: many ways to a place); edges grazing a third hall are left out;
   every hall has two ways out, every grotto hangs on one (dead ends). A passage winds, its
   half width wanders between 50 and 95, now and then it narrows to a slit (36, a hopper
-  gets through); niches and pockets beside it hold the things, the way stays free. 2–4
+  gets through); niches and pockets beside it hold the things, the way stays free. 3–7
   passages are smooth slippery ice. The big halls get 2–6 ice pillars (cover).
 - **The walls are one distance field** (`NelvarCaveData.sdf`, a sample every 8 units,
   exact near the outline, a distance transform further in). Walls thinner than a south
@@ -1951,17 +1953,17 @@ with frost, mist, ice pillars and geysers.
   over the walls.
 - **Zones:** sunny spots (160–320) with snow round them and in tongues into the passages,
   cold halls with soft edges (120), geysers' warmth (170–240), the icy passages, the grottos.
-- **Lakes:** 2–4 frozen (thin patches, creatures frozen in, some watch),
-  1–2 melting (300–400 across) and 1–3 of open water (a band of melting ice round it,
+- **Lakes:** 3–7 frozen (thin patches, creatures frozen in, some watch),
+  2–3 melting (300–400 across) and 2–5 of open water (a band of melting ice round it,
   bodies floating on it). Melting ice and open water are never on the only way anywhere:
   after each of them, each chasm and each crevasse the floor is searched from the start.
-- **Chasms** (2–3): one splits a hall (one end runs into the ice, the other tapers out on
+- **Chasms** (3–5): one splits a hall (one end runs into the ice, the other tapers out on
   the floor), the others cross passages. Ice arches (50–80 wide, at most 300 long) carry
   every needed way over them; narrow places (`leaps`) are crossed at a run (up to 34) or
-  in flight (up to 100). 2–4 short crevasses with snow bridges.
-- **Creatures:** 14–24 frozen in the walls 40–220 from the floor, seen from the passages
-  through the ice (~30% open an eye as the player walks by), one or two giants running
-  through the ice from one passage to another, 6–10 caught in ice flows at the foot of
+  in flight (up to 100). 3–7 short crevasses with snow bridges.
+- **Creatures:** 24–41 frozen in the walls 40–220 from the floor, seen from the passages
+  through the ice (~30% open an eye as the player walks by), two or three giants running
+  through the ice from one passage to another, 10–17 caught in ice flows at the foot of
   the south faces (some heads watch), the winged and the crawler besides the
   beast, fish and serpent.
 - **The Frozen Beast's lair** (`NelvarCaveLairStage`, `generator/cave_lair_stage.gd`,
