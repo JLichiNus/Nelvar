@@ -123,7 +123,8 @@ func _check_layout(data: NelvarCraterData, config: NelvarCraterConfig) -> void:
 		# Ember grass by a lava bubble at a broad floe's edge stands on that floe (and floats with it).
 		var floe := data.floe_under(thing.position)
 		_check(data.land_at(thing.position, floe) > thing.spread() * 0.5, context + "%s %d stands in the lava" % [name, thing.id])
-		if thing.kind == Kind.TREE:
+		# Тайник's own tree comes on top of the rim's trees.
+		if thing.kind == Kind.TREE and (data.cache == null or thing.position != data.cache.tree):
 			trees += 1
 		if thing.solid:
 			solids.append(thing)

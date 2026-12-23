@@ -87,7 +87,12 @@ func _physics_check() -> void:
 	var player: NelvarPlayer = game.player
 	var rock: NelvarProp = null
 	var bush: NelvarProp = null
+	# On a map with Тайник the upper island's props stand on its own level, over the Wanderer below.
+	var cache = game.world_data.cache
 	for node: NelvarProp in game.prop_nodes:
+		if cache != null and node.prop_data.island_id == cache.sky:
+			_check(node.get_parent() == game.sky_stage, "An upper island's prop is not on its level")
+			continue
 		_check(node.get_parent() == game.actors and node.z_index == player.z_index,
 			"Prop cannot sort against the player")
 		var collider := node.get_node_or_null("RockCollision") as CollisionShape2D
