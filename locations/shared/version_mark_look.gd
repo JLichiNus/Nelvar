@@ -24,14 +24,14 @@ const SIGNS := [
 		".x...x.",
 		"..xxx..",
 	],
-	[  # Earth: a stone on a stone
+	[  # Earth: a fir, two sharp tiers on a trunk
 		"...x...",
 		"..xxx..",
 		".xxxxx.",
-		".......",
+		"..xxx..",
 		".xxxxx.",
 		"xxxxxxx",
-		"xxxxxxx",
+		"...x...",
 	],
 	[  # Fire: a flame
 		"...x...",
