@@ -124,10 +124,11 @@ extends Resource
 @export var mark_radius: float = 40.0
 
 @export_group("Nests")
-## Гнёзда (GDD §3.8, NelvarNestPlaces: how far): this many of the Snowballs' drifts under the
-## holes in the roof; their bodies' radius.
-@export var nests: Vector2i = Vector2i(2, 3)
+## Гнёзда (GDD §3.8, NelvarNestPlaces: how far): this many, the Snowballs' drifts under the
+## holes in the roof and the Skaters' clutches by the frozen lakes in turn; their bodies' radii.
+@export var nests: Vector2i = Vector2i(3, 4)
 @export var snow_burrow_radius: float = 70.0
+@export var skater_clutch_radius: float = 60.0
 
 @export_group("Cache")
 ## Тайник (GDD §3.9): on about one map in ten a grotto of its own at the end of a passage,

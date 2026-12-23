@@ -1,0 +1,68 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://enemies/skater/skater.gd" id="1_script"]
+[ext_resource type="Script" path="res://enemies/icicler/thrust_mark.gd" id="2_strip"]
+[ext_resource type="Script" path="res://fx/occlusion_outline.gd" id="3_outline"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/skater_carve.tres" id="4_carve"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/skater_crack.tres" id="5_crack"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/spikes_rise.tres" id="6_spikes"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/skater_windup.tres" id="7_windup"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/skater_dash.tres" id="8_dash"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/skater_bonk.tres" id="9_bonk"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/skater_hurt.tres" id="10_hurt"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/skater_death.tres" id="11_death"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_skater"]
+radius = 16.0
+
+[node name="Skater" type="CharacterBody2D" groups=["enemies"]]
+collision_layer = 8
+collision_mask = 129
+motion_mode = 1
+script = ExtResource("1_script")
+max_health = 75.0
+contact_damage = 0.0
+death_duration = 0.4
+knockback_scale = 1.3
+carve_stream = ExtResource("4_carve")
+crack_stream = ExtResource("5_crack")
+spikes_stream = ExtResource("6_spikes")
+windup_stream = ExtResource("7_windup")
+dash_stream = ExtResource("8_dash")
+bonk_stream = ExtResource("9_bonk")
+hurt_stream = ExtResource("10_hurt")
+death_stream = ExtResource("11_death")
+
+[node name="Strip" type="Node2D" parent="."]
+script = ExtResource("2_strip")
+
+[node name="Shadow" type="Node2D" parent="."]
+
+[node name="Sprite" type="Sprite2D" parent="Shadow"]
+
+[node name="Visual" type="Node2D" parent="."]
+
+[node name="Body" type="Sprite2D" parent="Visual"]
+
+[node name="Stars" type="Node2D" parent="."]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, -8)
+shape = SubResource("CircleShape2D_skater")
+
+[node name="OcclusionOutline" type="CanvasGroup" parent="." node_paths=PackedStringArray("sources")]
+script = ExtResource("3_outline")
+sources = [NodePath("../Visual/Body")]
+outline_color = Color(0.85, 0.95, 1, 0.95)
+fill_color = Color(0.86, 0.95, 1, 0.2)
+
+[node name="CarveSound" type="AudioStreamPlayer2D" parent="."]
+max_distance = 1600.0
+panning_strength = 0.5
+bus = &"SFX"
+
+[node name="HurtSound" type="AudioStreamPlayer2D" parent="."]
+volume_db = -5.0
+max_distance = 1600.0
+panning_strength = 0.5
+bus = &"SFX"

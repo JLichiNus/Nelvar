@@ -37,6 +37,7 @@ const ENEMIES := {
 	"mushroom": {"scene": "res://enemies/mushroom/mushroom.tscn", "title": "Гриб (спит под видом дождевика)"},
 	# On the ceiling over the cursor: the dark hall's, or a circle round the cursor off one.
 	"icicler": {"scene": "res://enemies/icicler/icicler.tscn", "title": "Сосульник (на потолке)"},
+	"skater": {"scene": "res://enemies/skater/skater.tscn", "title": "Конькобежец"},
 	# Under the clouds at the cursor; with no sky there it still comes, and comes up anywhere.
 	"cloud_ray": {"scene": "res://enemies/cloud_ray/cloud_ray.tscn", "title": "Облачный скат (за краем островов)"},
 	# The thicket's mini-boss, at once in its fight with its bar (where the map has one), with

@@ -259,10 +259,10 @@ class Mark:
 
 ## A nest (GDD §3.8): where one kind of the cave's enemies comes from.
 class Nest:
-	enum Kind { SNOWBALL }
+	enum Kind { SNOWBALL, SKATER }
 	var kind := Kind.SNOWBALL
 	var hall := -1
-	## The body's middle on the floor: the drift under a hole in the roof.
+	## The body's middle on the floor: the drift under a hole in the roof, the clutch by a frozen lake.
 	var spot := Vector2.ZERO
 	var radius := 40.0
 	var appearance_seed := 0
@@ -357,7 +357,7 @@ var beast_lair: BeastLair
 var shed: Shed
 ## The Version Marks, one a version (fewer only when four did not fit).
 var marks: Array[Mark] = []
-## The nests (GDD §3.8): the Snowballs' drifts.
+## The nests (GDD §3.8): the Snowballs' drifts and the Skaters' clutches.
 var nests: Array[Nest] = []
 ## Тайник's grotto (-1: none): the layout makes it, the other stages keep out of it.
 var cache_hall := -1

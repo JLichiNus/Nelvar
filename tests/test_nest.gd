@@ -2,10 +2,10 @@ extends "res://tests/support/nelvar_test.gd"
 ## Гнёзда (GDD §3.8): near a whole nest its kind weighs more and has room for more; a
 ## broken one's kind weighs less, near or far. Hit, the nest swells and lets out a few of its
 ## kind beside it; broken, it counts as five kills for the level and the adaptation, none
-## for the Rejection. Every map puts three or four (the cave two or three), the kinds shared evenly,
+## for the Rejection. Every map puts three or four, the kinds shared evenly,
 ## far from the start and the lair, on open ground reached on foot (the ants' hill off the trails, the sharks'
 ## clutch in the lava by a shore or a broad floe's edge, the Snowballs' drift under a hole in
-## the roof); every look
+## the roof, the Skaters' clutch off the lakes); every look
 ## draws, wounds and breaks. The player coming near finds a few of its kind round it,
 ## waiting blind, out of the crowd, until the player is close: then all wake.
 ## Run: godot --headless --path . --script tests/test_nest.gd -- --seeds=3
@@ -165,7 +165,8 @@ func _check_guards() -> void:
 
 ## The nests' looks of the other maps: each is hit over what it draws and takes its wound
 ## and its break.
-var looks: Array[GDScript] = [NelvarRainBasin, NelvarGrassNest, NelvarSnagNest, NelvarMagmaClutch, NelvarSnowBurrow]
+var looks: Array[GDScript] = [NelvarRainBasin, NelvarGrassNest, NelvarSnagNest, NelvarMagmaClutch, NelvarSnowBurrow,
+	NelvarSkaterClutch]
 
 
 func _check_looks() -> void:
@@ -366,7 +367,7 @@ func _check_cave(count: int) -> void:
 			continue
 		var lair := data.beast_lair
 		var why := _spread(data.nests, data.spawn_position, lair.rest if lair != null else Vector2.INF,
-			config.nests, config.nests.y)
+			config.nests)
 		var walked := _cave_walked(data)
 		for nest in data.nests:
 			if nest.hall == data.start_hall or lair != null and nest.hall == lair.hall:

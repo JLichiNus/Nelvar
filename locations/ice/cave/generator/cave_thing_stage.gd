@@ -691,9 +691,10 @@ const NEST_HEIGHT := 110.0
 
 
 ## Гнёзда (NelvarCaveData.Nest): the Snowballs' drifts on the snow under the holes in the roof
-## (`nests` of them; NelvarNestPlaces: away from the start, where the Frozen Beast lands, the
-## marks, Линька and each other), the cave's only kind of nest; in another hall where no hole has room. Never in
-## the start's hall nor the beast's; on open floor reached on foot, off the drops, the lakes
+## and the Skaters' clutches on the shore of the frozen lakes, in turn (`nests` of them, two of
+## a kind at most; NelvarNestPlaces: away from the start, where the Frozen Beast lands, the
+## marks, Линька and each other); either in another hall where its own places have no room.
+## Never in the start's hall nor the beast's; on open floor reached on foot, off the drops, the lakes
 ## and the geysers' mouths. Runs last: the things round it and the pines whose crowns would
 ## hide it are cleared.
 func _nests(rng: RandomNumberGenerator) -> void:
@@ -731,6 +732,7 @@ func _nests(rng: RandomNumberGenerator) -> void:
 				drifts.append(spot)
 				halls.append(h)
 				break
+	var clutches := _clutch_spots(rng, order)
 	var lairs: Array[Vector2] = []
 	if lair != null:
 		lairs.append(lair.rest)
@@ -739,15 +741,49 @@ func _nests(rng: RandomNumberGenerator) -> void:
 		gaps.append(mark.spot)
 	if _data.shed != null:
 		gaps.append_array([_data.shed.spot, _data.shed.base])
-	for picked: Array in NelvarNestPlaces.pick([drifts], _data.spawn_position, lairs, gaps, rng, _config.nests):
+	for picked: Array in NelvarNestPlaces.pick([drifts, clutches], _data.spawn_position, lairs, gaps, rng, _config.nests):
 		var nest := NelvarCaveData.Nest.new()
-		nest.kind = NelvarCaveData.Nest.Kind.SNOWBALL
-		nest.hall = halls[picked[1]]
-		nest.spot = drifts[picked[1]]
-		nest.radius = _config.snow_burrow_radius
+		var snow: bool = picked[0] == 0
+		nest.kind = NelvarCaveData.Nest.Kind.SNOWBALL if snow else NelvarCaveData.Nest.Kind.SKATER
+		nest.spot = drifts[picked[1]] if snow else clutches[picked[1]]
+		nest.hall = halls[picked[1]] if snow else _data.hall_at(nest.spot)
+		nest.radius = _config.snow_burrow_radius if snow else _config.skater_clutch_radius
 		nest.appearance_seed = rng.randi()
 		_data.nests.append(nest)
 	_clear_nests()
+
+
+## Open spots for the Skaters' clutches: on the shore of the frozen lakes (the lakes
+## shuffled), then in the other halls (`order`), each inside a hall a nest may stand in.
+func _clutch_spots(rng: RandomNumberGenerator, order: Array) -> Array[Vector2]:
+	var spots: Array[Vector2] = []
+	var radius := _config.skater_clutch_radius
+	var allowed := func(h: int) -> bool:
+		return h >= 0 and h != _data.start_hall and h != _data.cache_hall \
+			and (_data.beast_lair == null or h != _data.beast_lair.hall)
+	var lakes: Array = range(_data.lakes.size()).filter(func(i: int) -> bool:
+		return _data.pools[i] == NelvarCaveData.Pool.FROZEN)
+	NelvarVersionMarkPlaces.shuffle(lakes, rng)
+	for i: int in lakes:
+		var shape := _data.lakes[i].shape
+		var found := 0
+		for _try in NEST_TRIES:
+			var spot := shape.point_at(rng.randf() * TAU, -(radius + rng.randf_range(34.0, 110.0)))
+			if allowed.call(_data.hall_at(spot)) and _nest_room(spot, radius):
+				spots.append(spot)
+				found += 1
+				if found >= NEST_SPOTS:
+					break
+	for h: int in order:
+		if not allowed.call(h):
+			continue
+		var shape := _data.halls[h].shape
+		for _try in NEST_TRIES:
+			var spot := shape.center.lerp(shape.point_at(rng.randf() * TAU, radius + 40.0), sqrt(rng.randf()) * 0.85)
+			if _data.hall_at(spot) == h and _nest_room(spot, radius):
+				spots.append(spot)
+				break
+	return spots
 
 
 func _nest_room(spot: Vector2, radius: float) -> bool:

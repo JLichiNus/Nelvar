@@ -1943,6 +1943,91 @@ def icicler_death(variant: int) -> np.ndarray:
     return soft_edges(finish(sound, -3.0, 1.2), 0.001, 0.08)
 
 
+# --- the skater (the ice cave) ----------------------------------------------------
+
+def skater_carve(variant: int) -> np.ndarray:
+    """Blades cutting a ring in the ice: a bright scrape that rises as the ring closes, with
+    the beat of the strokes in it (2.4 s)."""
+    rng = np.random.default_rng(100000 + variant)
+    t = seconds(2.4)
+    scrape = bandpass(rng.standard_normal(t.size), glide(t, [(0, 2200 + 150 * variant), (2.4, 5200)]), 2.2)
+    scrape /= np.max(np.abs(scrape))
+    freq = glide(t, [(0, 900 + 60 * variant), (2.4, 1900)])
+    ring = np.sin(2 * np.pi * np.cumsum(freq) / RATE) * (0.6 + 0.4 * np.sin(2 * np.pi * 13 * t))
+    strokes = 0.65 + 0.35 * np.sin(2 * np.pi * 3.2 * t) ** 2
+    sound = (0.8 * scrape + 0.14 * ring) * strokes * (0.5 + 0.5 * t / 2.4)
+    return soft_edges(finish(sound, -8.0), 0.05, 0.12)
+
+
+def skater_crack(variant: int) -> np.ndarray:
+    """The ring is closed: a snap, and the ice inside creaks and crackles faster and faster
+    until the spikes come (0.6 s)."""
+    rng = np.random.default_rng(100100 + variant)
+    t = seconds(0.6)
+    snap = bandpass(rng.standard_normal(t.size), 3200 + 200 * variant, 1.0) * np.exp(-t / 0.015)
+    snaps = (rng.random(t.size) < glide(t, [(0, 0.0006), (0.6, 0.006)])).astype(float)
+    snaps = bandpass(snaps, 2900 + 200 * variant, 1.6)
+    snaps /= np.max(np.abs(snaps)) + 1e-9
+    groan = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 130), (0.6, 260)])) / RATE)
+    groan *= 0.5 + 0.5 * np.sign(np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 28), (0.6, 60)])) / RATE))
+    groan = lowpass(groan, 1100.0)
+    sound = snap + 0.8 * snaps + 0.45 * groan * np.minimum(1.0, t / 0.3)
+    return soft_edges(finish(sound, -3.0, 1.2), 0.001, 0.05)
+
+
+def skater_windup(variant: int) -> np.ndarray:
+    """It crouches: blades grinding on the spot, faster and higher (0.6 s)."""
+    rng = np.random.default_rng(100200 + variant)
+    t = seconds(0.6)
+    grit = 0.5 + 0.5 * np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 14), (0.6, 42)])) / RATE)
+    grind = bandpass(rng.standard_normal(t.size), glide(t, [(0, 1800 + 150 * variant), (0.6, 4600)]), 2.5) * grit
+    return soft_edges(finish(grind * np.minimum(1.0, t / 0.4), -6.0), 0.02, 0.04)
+
+
+def skater_dash(variant: int) -> np.ndarray:
+    """It shoots off: one long slice over the ice (0.45 s)."""
+    rng = np.random.default_rng(100300 + variant)
+    t = seconds(0.45)
+    slice_ = bandpass(rng.standard_normal(t.size), glide(t, [(0, 5600 + 200 * variant), (0.45, 2400)]), 2.0)
+    slice_ /= np.max(np.abs(slice_))
+    air = bandpass(pink_noise(t.size, rng), 900, 1.2)
+    air /= np.max(np.abs(air))
+    return soft_edges(finish((slice_ + 0.5 * air) * whoosh_envelope(t, 0.06), -4.0), 0.002, 0.05)
+
+
+def skater_bonk(variant: int) -> np.ndarray:
+    """Into a wall: a hollow knock and its blades ringing (0.5 s)."""
+    rng = np.random.default_rng(100400 + variant)
+    t = seconds(0.5)
+    knock = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 260 + 20 * variant), (0.12, 120)])) / RATE) * np.exp(-t / 0.05)
+    ring = ice_ring(t, 1500 + 120 * variant, 0.22, rng)
+    ring /= np.max(np.abs(ring))
+    return soft_edges(finish(knock + 0.4 * ring, -3.0, 1.2), 0.001, 0.08)
+
+
+def skater_hurt(variant: int) -> np.ndarray:
+    """A hit on its shell: a dry click and a short chirr (0.25 s)."""
+    rng = np.random.default_rng(100500 + variant)
+    t = seconds(0.25)
+    click = bandpass(rng.standard_normal(t.size), 1700 + 200 * variant, 1.4) * np.exp(-t / 0.012)
+    chirr = np.sin(2 * np.pi * (780 + 90 * variant) * t) * (0.5 + 0.5 * np.sign(np.sin(2 * np.pi * 62 * t))) * np.exp(-t / 0.07)
+    return soft_edges(finish(click + 0.4 * lowpass(chirr, 3000.0), -6.0, 1.1), 0.001, 0.04)
+
+
+def skater_death(variant: int) -> np.ndarray:
+    """Its legs give way: a falling chirr, the blades clinking on the ice (0.8 s)."""
+    rng = np.random.default_rng(100600 + variant)
+    t = seconds(0.8)
+    fall = np.sin(2 * np.pi * np.cumsum(glide(t, [(0, 900 + 60 * variant), (0.45, 240)])) / RATE)
+    fall *= (0.5 + 0.5 * np.sign(np.sin(2 * np.pi * 48 * t))) * np.exp(-t / 0.18)
+    sound = 0.7 * lowpass(fall, 2600.0)
+    for k in range(4):
+        at = 0.14 + 0.13 * k + 0.05 * rng.random()
+        x = np.maximum(t - at, 0)
+        sound += ice_ring(x, 1700 + 900 * rng.random(), 0.09, rng) * (t >= at) / (2.0 + 0.5 * k)
+    return soft_edges(finish(sound, -4.0, 1.1), 0.001, 0.08)
+
+
 # --- the cloud ray (the air islands, past the edge) --------------------------------
 
 def cloud_ray_rise(variant: int) -> np.ndarray:
@@ -3767,6 +3852,13 @@ SOUNDS = {
     "icicler_thrust": (icicler_thrust, 2),
     "icicler_hurt": (icicler_hurt, 3),
     "icicler_death": (icicler_death, 2),
+    "skater_carve": (skater_carve, 2),
+    "skater_crack": (skater_crack, 2),
+    "skater_windup": (skater_windup, 2),
+    "skater_dash": (skater_dash, 2),
+    "skater_bonk": (skater_bonk, 2),
+    "skater_hurt": (skater_hurt, 3),
+    "skater_death": (skater_death, 2),
 
     "cloud_ray_rise": (cloud_ray_rise, 2),
     "cloud_ray_charge": (cloud_ray_charge, 2),

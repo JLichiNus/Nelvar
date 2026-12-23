@@ -1106,6 +1106,20 @@ from the first map; with every kind held back nothing comes.
   the windup or the thrust is `STAGGER`. Art: `NelvarIciclerArt` (cones painted per pose
   with up to three stages of cracks by lost health; side on, the Visual tilts to the
   aim). `/spawn icicler` puts it on the ceiling over the cursor.
+- **Конькобежец** (`enemies/skater/`, the ice cave only) — glides after the player
+  (`CHASE`: `_steer` round walls and `fall_at` drops, `_hold_brink` stops its own glide short
+  of a brink) and cuts a ring round them. The ring is a node of its own beside it,
+  `NelvarSkaterRing` (top_level, z −1, group `skater_rings`): `CUT`, `CRACK`, `SPIKES` (the hit),
+  `FADE`; it holds its cutters, each cutting to the next one's start, so on a late map a
+  second Skater joins with `join()` (`JOIN`). A cutter gone or `break_up()` fades it with no
+  spikes. `_find_center` looks for a middle `ring_radius` from the Skater, the player within
+  `ring_offset` of it, with `_ring_room` (shape queries round the ring on World and Edges,
+  and `fall_at`); a middle off the player matters: right on them the ring fits about 15% of
+  a hall's floor, 55 off about half. One ring lives at a time (`_ring_near`). After
+  `ring_patience` with no room: `WINDUP`, `DASH` (the strip is the Icicler's
+  `NelvarIciclerThrustMark`; the mask loses Edges). A slide collision facing the dash, or
+  a push of `wall_speed` into World (`_check_thrown`), is `STUNNED`. Art: `NelvarSkaterArt`.
+  `/spawn skater`.
 - **Облачный скат** (`enemies/cloud_ray/`, the air islands only) — the first enemy that
   lives in the open sky past the edge: a kind with `NelvarEnemyKind.sky` comes only where
   `NelvarGround.sky_gap(point, sky_room.y)` is in `sky_room` (180–600; -1 on every map but
@@ -1429,6 +1443,11 @@ Enemies:
   (`icicler_rise_*`), scrapes into a rising whine in the windup (`icicler_windup_*`),
   whistles in the thrust (`icicler_thrust_*`), clinks when hit (`icicler_hurt_*`) and
   splits with a crack and falling pieces (`icicler_death_*`).
+- **Skater** scrapes a rising ring as it cuts (`skater_carve_*`), the closed ring snaps and
+  crackles (`skater_crack_*`) and the spikes come up as the Ice Hopper's (`spikes_rise_*`);
+  it grinds on the spot before a dash (`skater_windup_*`), slices the ice in it
+  (`skater_dash_*`), knocks into walls (`skater_bonk_*`), clicks when hit
+  (`skater_hurt_*`) and falls with its blades clinking (`skater_death_*`).
 - **Cloud Ray** parts the clouds with a swelling rustle as it rises (`cloud_ray_rise_*`),
   hums up into a whistle as it charges (`cloud_ray_charge_*`), lets each clot go with a soft
   puff (`cloud_ray_shot_*`), whistles along the shore before its pass (`cloud_ray_pass_*`),
@@ -2034,7 +2053,7 @@ Playing it (`NelvarCaveMain`; the falls, the thin ice and the holes are the ice 
   (`block()`), so the spawner puts nothing behind them and the beast's dig out of a dead end
   stays in. The beast's death (`defeated`) shatters them.
 - **Enemies:** Ice Hoppers (weight 3), Shield Bearers (weight 1, at most 2, only in
-  halls: `spawn_room` 110), bands of 4–6 Snowballs (weight 1.5, at most 12 heads) and
+  halls: `spawn_room` 110), bands of 4–6 Snowballs (weight 1.5, at most 12 heads), Skaters (weight 2, at most 4) and
   Iciclers (weight 2, at most 4) on the dark ceiling (`ceiling_at`: any hall or passage
   `CEILING_INSET` 28 off the walls, where `sun_at` is under 0.05). The spawner only puts an enemy where the way on foot from the player is
   short (`path_distance`: `NelvarCavePaths`, a grid of 32 searched again when the player moves on), not in
@@ -2197,6 +2216,7 @@ godot --headless --path . --script tests/test_mushroom.gd
 godot --headless --path . --script tests/test_rhino_beetle.gd
 godot --headless --path . --script tests/test_sky_jelly.gd
 godot --headless --path . --script tests/test_icicler.gd
+godot --headless --path . --script tests/test_skater.gd
 godot --headless --path . --script tests/test_cloud_ray.gd
 godot --headless --path . --script tests/test_shield_bearer.gd
 godot --headless --path . --script tests/test_snowballs.gd

@@ -50,6 +50,7 @@ const TESTS := [
 	["frozen_beast", [], 120],
 	["sky_jelly", [], 120],
 	["icicler", [], 120],
+	["skater", [], 120],
 	["cloud_ray", [], 120],
 	["shield_bearer", [], 120],
 	["snowballs", [], 120],
