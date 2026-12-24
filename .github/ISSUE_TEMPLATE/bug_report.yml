@@ -1,0 +1,43 @@
+name: Bug report
+description: Something in the game doesn't work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to reproduce
+      description: The steps that lead to the bug, if you know them.
+  - type: input
+    id: seed
+    attributes:
+      label: Seed
+      description: The run's seed — press F12 in a run (or Settings → «Интерфейс»).
+      placeholder: "20261120"
+  - type: dropdown
+    id: wanderer
+    attributes:
+      label: Wanderer
+      options: [Vortex, Soul Devourer, Sculptor, Frostbound, Doesn't matter]
+  - type: dropdown
+    id: location
+    attributes:
+      label: Location
+      options: [Main menu, Air islands, Giant forest, Volcano, Ice cave, The Void, Doesn't matter]
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: OS, graphics card, and the Godot version if you run from source.
+      placeholder: Windows 11, RTX 3060, Godot 4.8
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots, logs
+      description: Anything else that helps — a screenshot, the Godot output.

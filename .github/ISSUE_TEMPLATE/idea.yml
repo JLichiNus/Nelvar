@@ -1,0 +1,16 @@
+name: Idea
+description: A suggestion for the game — a mutation, an enemy, a change
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What you would like to see, and why it would make the game better.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: What made you think of it — a situation in a run, another game, anything.
