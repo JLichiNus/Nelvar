@@ -3,8 +3,8 @@ extends Node2D
 ## Частокол (R, GDD §2.4.3): Ваятель встаёт в стойку на STANCE секунд — неподвижен и
 ## уязвим, по земле от него трещинами расходится кольцо радиуса. Потом он бьёт кулаками в
 ## землю, и под каждым врагом внутри кольца (не за стеной) из земли вырывается огромный
-## шип и ранит его на damage (сейчас это убивает любого обычного врага, но не того, чьё
-## здоровье выросло). Под Единственным — BOSS_SPIKES шипов разом, каждый с уроном
+## шип и ранит его на damage (мини-босс, в которого бьют через его хёртбокс, — такой же
+## враг: один шип). Под Единственным — BOSS_SPIKES шипов разом, каждый с уроном
 ## boss_damage. Пузыри Свистуна шипы лопают.
 ##
 ## Кольцо — эллипс на земле (радиусы radii: на экране вдвое ниже, чем шире, как все следы
@@ -123,8 +123,19 @@ func _release() -> void:
 	var mask := _sculptor.sight_mask if is_instance_valid(_sculptor) else 0
 	var count := 0
 	var bosses := {}
+	var struck := {}
 	for target in targets(get_world_2d(), global_position, _radii, mask):
 		if not is_instance_valid(target):
+			continue
+		# A mini-boss is hit through its hurtbox: it is one enemy, one spike under its feet.
+		var mini_boss := NelvarMiniBoss.of(target)
+		if mini_boss != null:
+			if mini_boss.is_dead() or struck.has(mini_boss):
+				continue
+			struck[mini_boss] = true
+			_raise(mini_boss.global_position)
+			target.call("take_damage", _damage)
+			count += 1
 			continue
 		if NelvarSculptorHits.is_boss(target):
 			var boss: Node = target

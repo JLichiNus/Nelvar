@@ -1,19 +1,26 @@
+---
+name: icon-handoff
+overview: "Передача между чатами: переделка иконок мутаций тела и правил во втором поколении (tools/icon_art.py) по процессу «10 вариантов — пользователь выбирает номер». Все 17 иконок переделаны."
+status: done
+isProject: false
+---
+
 # Передача: переделка иконок мутаций
 
-Для следующего чата. Иконки способностей всех четырёх Странников уже переделаны во втором поколении (`tools/icon_art.py`). Теперь по тому же процессу переделываем **иконки мутаций тела и правил**. Отвечать пользователю по-русски.
+Статус: **сделано** — все 17 иконок мутаций тела и правил переделаны во втором поколении (`tools/icon_art.py`), как раньше иконки способностей всех четырёх Странников. Документ оставлен как описание процесса и рендерера на будущее.
 
 ## Что переделываем
 
-Мутации способностей показывают иконку своей способности и значок в углу ([ui/mutations/mutation_icon.gd](../ui/mutations/mutation_icon.gd)). Их не трогаем. Свой рисунок есть у 17 мутаций, файлы `assets/textures/ui/mutation_<id>.png`:
+Мутации способностей показывают иконку своей способности и значок в углу ([ui/mutations/mutation_icon.gd](../../ui/mutations/mutation_icon.gd)). Их не трогаем. Свой рисунок есть у 17 мутаций, файлы `assets/textures/ui/mutation_<id>.png`:
 
 | Слой | id |
 |---|---|
 | Тело (фон BG_BODY, лиловая плоть) | light_body, stone_skin, fury, swelling, short_breath, hunger, overgrowth, thick_blood, restlessness |
 | Правила (фон BG_RULE, сланец) | hollow_vortex, rooting, storm_core, last_breath, greed, fragile_vessel, blood_price, forsaken |
 
-- **Готово** (второе поколение, `ART_MUTATIONS` в gen_ui.py, палитра `BODY_ART`): light_body (перо и линии скорости, seed 2), stone_skin (выпад разбивается о плиту, 6), fury (треснувшее сердце с лучами, 7), swelling (шар лопается по швам, 8), short_breath (залп, один снаряд ушёл вкривь, 13), hunger (вихрь крови в тёмную глотку, 11), overgrowth (крест исцеления, 7), thick_blood (тёмная капля с ярким ободом, 20), restlessness (двойная спираль наискось, 1) — слой «Тело» готов целиком. Правила (палитра RULE_ART в gen_ui.py): hollow_vortex (смерч с тёмной трещиной, 11), rooting (купол корней над землёй, 9), storm_core (молния-стрела вверх, 4), last_breath (каменное сердце на фоне вспышки, 13), greed (стопка монет с огнём, 5), fragile_vessel (каменное сердце со светящейся трещиной, 4). blood_price (песочные часы с кровью, 1), forsaken (веер карт: твоя светлая, чужие в трещинах, 4) — **все 17 мутаций переделаны**, старые `mut_*`, `MUTATION_ICONS` и неиспользуемые помощники из gen_ui.py удалены. Заметка: `focus.png`, `panel.png`, `toggle_on.png` расходятся с генератором ещё с коммита HEAD, полный прогон `gen_ui.py` без флагов их перезапишет. Снимок HUD в кратере не покажет greed/fragile_vessel: тамошний Странник их не берёт, `grant` вернёт false. Для правил в черновиках (variants4.py в scratchpad) палитра RULE: фон из BG_RULE с тёмной ступенью (4, 5, 8) внизу, рисунок фиолет → белый, камень — холодный сланец, обводка (10, 10, 20). Остальные идут по 3 за раз. У старых в `MUTATION_ICONS` сид теперь явный (100 + прежний индекс), чтобы удаление записи не сдвигало остальные. Ярость — сердце, поэтому Разбуханию нужен другой образ. Мрачные черепа для Ярости пользователь отверг: в пикселях не вышло.
-- Остальные пока рисуют старые пиксельные функции `mut_*` в [tools/gen_ui.py](../tools/gen_ui.py). Там же список `MUTATION_ICONS` и `make_mutation_icons(only)`. Пересборка: `python3 tools/gen_ui.py --mutation-icons [id...]`. Старых пиксельных `mut_*` больше нет.
-- Названия, стадии и описания — в [mutations/mutation_catalog.gd](../mutations/mutation_catalog.gd), например `M.create(&"light_body", "Лёгкое тело", ...)`. Смысл слоёв — GDD §3 и §3.5 «Слои мутаций и каталог».
+- **Готово** (второе поколение, `ART_MUTATIONS` в gen_ui.py, палитра `BODY_ART`): light_body (перо и линии скорости, seed 2), stone_skin (выпад разбивается о плиту, 6), fury (треснувшее сердце с лучами, 7), swelling (шар лопается по швам, 8), short_breath (залп, один снаряд ушёл вкривь, 13), hunger (вихрь крови в тёмную глотку, 11), overgrowth (крест исцеления, 7), thick_blood (тёмная капля с ярким ободом, 20), restlessness (двойная спираль наискось, 1) — слой «Тело» готов целиком. Правила (палитра RULE_ART в gen_ui.py): hollow_vortex (смерч с тёмной трещиной, 11), rooting (купол корней над землёй, 9), storm_core (молния-стрела вверх, 4), last_breath (каменное сердце на фоне вспышки, 13), greed (стопка монет с огнём, 5), fragile_vessel (каменное сердце со светящейся трещиной, 4). blood_price (песочные часы с кровью, 1), forsaken (веер карт: твоя светлая, чужие в трещинах, 4) — **все 17 мутаций переделаны**, старые `mut_*`, `MUTATION_ICONS` и неиспользуемые помощники из gen_ui.py удалены. Заметка (на момент передачи): `focus.png`, `panel.png`, `toggle_on.png` расходились с генератором, полный прогон `gen_ui.py` без флагов их перезапишет. Снимок HUD в кратере не покажет greed/fragile_vessel: тамошний Странник их не берёт, `grant` вернёт false. Для правил в черновиках (variants4.py в scratchpad) палитра RULE: фон из BG_RULE с тёмной ступенью (4, 5, 8) внизу, рисунок фиолет → белый, камень — холодный сланец, обводка (10, 10, 20). Ярость — сердце, поэтому Разбуханию нужен другой образ. Мрачные черепа для Ярости пользователь отверг: в пикселях не вышло.
+- Рисуют их функции из списка `ART_MUTATIONS` в [tools/gen_ui.py](../../tools/gen_ui.py). Пересборка: `python3 tools/gen_ui.py --mutation-icons [id...]`.
+- Названия, стадии и описания — в [mutations/mutation_catalog.gd](../../mutations/mutation_catalog.gd), например `M.create(&"light_body", "Лёгкое тело", ...)`. Смысл слоёв — GDD §3 и §3.5 «Слои мутаций и каталог».
 - Плитка мутации того же размера, что иконка способности: 24×24 арт-пикселя, сохраняется ×2 (48 px). Рисуется 1:1 в рамке; внизу поверх иконки идут точки стадий на тёмной полосе, так что нижние ~3 пикселя частично закрыты.
 
 ## Процесс, который нравится пользователю
@@ -82,7 +89,7 @@ nix-shell -p 'python3.withPackages(p: [p.numpy p.pillow])' --run "python3 ..."
 ~/.local/bin/godot-nelvar --headless --path . --script tests/test_ui.gd
 ```
 
-- Скриншоты: `Xvfb :97 -screen 0 1280x800x24 &`, затем `DISPLAY=:97 WAYLAND_DISPLAY= ~/.local/bin/godot-nelvar --path . --display-driver x11 --script <скрипт.gd> -- <out.png>`. Скрипт — SceneTree, который строит сцену, ждёт кадры и делает `root.get_texture().get_image().save_png(...)`. Для мутаций удобно выдать их консольной командой `/mutation give <id> [стадия]` ([ui/console/console_commands.gd](../ui/console/console_commands.gd)) и снять полосу мутаций HUD или экран выбора.
+- Скриншоты: `Xvfb :97 -screen 0 1280x800x24 &`, затем `DISPLAY=:97 WAYLAND_DISPLAY= ~/.local/bin/godot-nelvar --path . --display-driver x11 --audio-driver Dummy --script <скрипт.gd> -- <out.png>`. Скрипт — SceneTree, который в `_init()` ставит `load("res://core/game_settings.gd").persist = false`, строит сцену, ждёт кадры и делает `root.get_texture().get_image().save_png(...)`. Для мутаций удобно выдать их консольной командой `/mutation give <id> [стадия]` ([ui/console/console_commands.gd](../../ui/console/console_commands.gd)) и снять полосу мутаций HUD или экран выбора.
 - Шрифт для подписей на листах: `/nix/store/71ypi9h92rrm0dnj3ag4vxpfmmrgxfaa-dejavu-fonts-2.37/share/fonts/truetype/DejaVuSans(-Bold).ttf`.
 - Черновики и листы держать в scratchpad сессии, не в проекте.
 

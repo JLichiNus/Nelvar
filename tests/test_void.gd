@@ -323,9 +323,10 @@ func _check_hazards() -> void:
 
 ## The Only One: forms invulnerable, goes through the phases at their thresholds
 ## (invulnerable while it changes), dies and lifts the seal. Losing the fight
-## brings the next Void back with the same seed at the arena's door.
+## brings the next Void back with the same seed at the arena's door. Played as the Devourer,
+## so the ending keeps a version other than Air.
 func _check_boss() -> void:
-	var game = await _spawn(777)
+	var game = await _spawn(777, NelvarWanderers.SOUL_DEVOURER)
 	var data: NelvarVoidData = game.data
 	var player: NelvarPlayer = game.player
 	player.max_health = 1.0e6
@@ -378,8 +379,9 @@ func _check_boss() -> void:
 
 
 ## The end of the run after the Only One: the seal holds, the Void takes the Wanderer to the
-## sigil (no keys, no harm), three versions leave and the body takes the Only One's form,
-## then the ending reports it is over.
+## sigil (no keys, no harm), the three versions other than the Wanderer's own leave and the
+## body takes the Only One's form, then the ending reports it is over. `game` plays the
+## Devourer: Fire stays.
 func _check_ending(game) -> void:
 	var player: NelvarPlayer = game.player
 	var center: Vector2 = game.data.arena_center
@@ -393,12 +395,15 @@ func _check_ending(game) -> void:
 	ending.finished.connect(func() -> void: done[0] = true)
 	var stages: Array[StringName] = []
 	var most_lights := 0
+	var last_light := ""
 	var health := player.health
 	for frame in 60 * 70:
 		await physics_frame
 		if stages.is_empty() or stages[-1] != ending.stage:
 			stages.append(ending.stage)
 		most_lights = maxi(most_lights, _version_lights(ending))
+		if ending.stage == &"versions" and _version_lights(ending) == 1:
+			last_light = _version_light_names(ending)[0]
 		if ending.stage == &"versions" and not player.held:
 			_check(false, "The Wanderer is free while its versions leave it")
 		if player.held:
@@ -412,6 +417,12 @@ func _check_ending(game) -> void:
 		"The Wanderer did not end on the sigil, held")
 	_check(player.health == health, "The held Wanderer could be hurt")
 	_check(most_lights == 4, "%d versions came out of the body instead of four" % most_lights)
+	var fire := NelvarMutation.Version.FIRE
+	_check(ending.own_version == fire, "The ending kept version %d, not the Devourer's Fire" % ending.own_version)
+	_check(ending.version_order() == [fire, NelvarMutation.Version.AIR, NelvarMutation.Version.EARTH,
+		NelvarMutation.Version.ICE], "The versions came out as %s, not Fire first" % [ending.version_order()])
+	_check(last_light == "Version_%s" % NelvarMutation.VERSION_NAMES[fire],
+		"The version left in the body was '%s', not Fire" % last_light)
 	_check(_version_lights(ending) == 0, "A version outlived the ending")
 	_check(ending.form != null and is_equal_approx(ending.form.get_shader_parameter("void_amount"), 1.0),
 		"The Void did not fill the body")
@@ -419,13 +430,21 @@ func _check_ending(game) -> void:
 
 
 func _version_lights(ending: Node) -> int:
-	return ending.get_children().filter(func(child: Node) -> bool: return child is NelvarVersionLight).size()
+	return _version_light_names(ending).size()
+
+
+func _version_light_names(ending: Node) -> Array:
+	return ending.get_children().filter(func(child: Node) -> bool: return child is NelvarVersionLight) \
+		.map(func(child: Node) -> String: return String(child.name))
 
 
 ## Untyped: the scene script uses autoloads, which tests cannot name at compile time.
-func _spawn(world_seed: int):
+## `wanderer` (a NelvarWanderers id) plays the run as that Wanderer instead of Air.
+func _spawn(world_seed: int, wanderer: StringName = &""):
 	var game = (load("res://locations/void/void.tscn") as PackedScene).instantiate()
 	game.visit = NelvarVisit.standalone(game.definition, world_seed)
+	if not wanderer.is_empty():
+		game.visit.run.wanderer = wanderer
 	root.add_child(game)
 	await _wait_frames(2)
 	_check(game.data != null and game.data.world_seed == world_seed,

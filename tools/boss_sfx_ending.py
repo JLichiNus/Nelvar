@@ -110,7 +110,8 @@ def version_tear(variant: int) -> np.ndarray:
 
 
 def version_return(variant: int) -> np.ndarray:
-    """Air, the player's own version, sinks back into the body (1.5 s, then a soft close)."""
+    """The player's own version sinks back into the body (1.5 s, then a soft close); the game
+    pitches it per version."""
     rng = rng_for(940, variant)
     total = 2.2
     t = seconds(1.5)
@@ -163,7 +164,7 @@ SOUNDS = {
                              ["Нота натягивается и дрожит", "Смычок по струне, скрип", "Короткий подъём Шепарда"]),
     "version_tear": _entry("Финал", "Нить рвётся, версия уходит", version_tear,
                            ["Треск и падающая нота", "Лопнувшая струна и уходящий свист", "Медленно бьющееся стекло"]),
-    "version_return": _entry("Финал", "Воздух возвращается в тело", version_return,
+    "version_return": _entry("Финал", "Своя версия возвращается в тело", version_return,
                              ["Колокольчик задом наперёд и мягкий удар", "Мерцание скользит вниз", "Вдох, задержанный"]),
     "ending_fill": _entry("Финал", "Пустота заполняет тело", ending_fill,
                           ["Тёмный шум задом наперёд, падение Шепарда", "Вдох тёмного воздуха и гул",

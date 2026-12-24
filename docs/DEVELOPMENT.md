@@ -85,7 +85,7 @@ a scene change began).
   map's threat step: shown, or set for the enemies that come from now on and as the map's
   number for every living enemy but a mini-boss — from 3 the late moves; `/spawn` puts
   enemies with it).
-  `rhino` is the Rhino Beetle, `jelly` the Sky Jelly and `giant` the Fire Giant, in its fight at once with its bar
+  `rhino` is the Rhino Beetle, `jelly` the Sky Jelly, `giant` the Fire Giant and `beast` the Frozen Beast, in its fight at once with its bar
   and no lair (it neither caps the Rejection nor joins the objectives); `/miniboss kill` kills the map's mini-boss
   (or one called up) as if in the fight, reward and all, to try the way on without it; `/miniboss` alone says
   where it is and how far. `hopper` is the
@@ -372,8 +372,9 @@ each hitting what stands near it once per ridge), `NelvarRootRow` (one row at a 
 physics frame it roots the ground enemies inside it with `NelvarEnemy.apply_root()`, hurts them
 every `TICK` and coils `root_grip.png` round their feet; a new row withers the old one) and
 `NelvarPalisade` (the stance with its ring, then a spike under every enemy in the ground ellipse
-`radius × radius / 2`, killing it whatever its health; five spikes of `boss_damage` for the Only
-One). Things that grow out of the ground (spikes, tendrils) stand among the map's `Actors`
+`radius × radius / 2`, each hitting it for `damage` (1500%); a mini-boss, found through its
+`NelvarEnemyHurtbox` (`NelvarMiniBoss.of()`), is one enemy with one spike; five spikes of
+`boss_damage` for the Only One). Things that grow out of the ground (spikes, tendrils) stand among the map's `Actors`
 (`NelvarSculptorHits.stand()`), so they sort with the enemies by their feet; flat marks are laid
 on the ground like the Devourer's. **Roots** are a rule of every enemy (`enemies/enemy.gd`):
 `apply_root(duration)` keeps it from moving and from being pushed, and `_on_root()` lets it
@@ -917,7 +918,7 @@ from the first map; with every kind held back nothing comes.
   — a circle of 46 for its feet and a capsule hurtbox (180 × 44) along its 16-way facing,
   lifted with it in flight. States: `LAIR` (digs at `lair_spots`, faces `lair_faces`, walks
   between them; its dig sound carries 1100), `FIGHT` (turns at `turn_rate`, keeps
-  `keep_range`, `_steer` probes the floor and the trunks), `DIG → TOSS` (3 pebbles, 5 in
+  `keep_range`, `_steer` probes the floor and the trunks), `DIG → TOSS` (`pebbles` 5, `pebbles_2` 8 in
   phase 2, or one acorn taken from `NelvarFalling.take_acorn` by its horn:
   `NelvarRhinoClod`, its shadow and ring follow the player and lock, it lands on its own:
   hurts the player and enemies, bursts puffballs, an acorn `lay_acorn`s again), `BACKSTEP →
@@ -1490,8 +1491,8 @@ rings' charge, launch and turn, a shard hitting, and the squeeze's groan,
 rising spiral, the beacon of the way out at the gap and the final blast. Around
 the boss: its intro, a low presence that sinks with every phase, hits, phase
 shifts and death. The ending (`boss_sfx_ending.py`) adds the sigil calling again, a version
-leaving the body, being pulled taut, torn away, Air coming back, and the Void filling the
-body; the versions' sounds are pitched per version in the game.
+leaving the body, being pulled taut, torn away, the player's own version coming back, and
+the Void filling the body; the versions' sounds are pitched per version in the game.
 
 Hits, cracks and many rifts at once have a shortest gap and a voice limit, so a
 burst of them is heard as one event. Loops (`boss_presence`, `trail_crackle`,
@@ -1833,7 +1834,6 @@ falls away into clouds of ash far below. The camera looks down from the south, s
 side shows only where it faces the camera: tall under the south edge, narrowing round
 the east and west flanks, hidden behind the top in the north, where the edge looks
 straight down onto the clouds.
-by side.
 
 `NelvarCraterGenerator` lays it out from the seed (parameters in
 `locations/fire/crater/crater_config.tres`):
@@ -1919,9 +1919,9 @@ cap: the Fire Giant's trail has its own), within the 28 splashes. A **crack**
 warns with a glowing line growing along it, on the rim or cut short where it leaves a
 steady floe (the Fire Giant's eruption). A Fire Shark's
 magma spit makes the same blot (`add_blot(..., damage)`: 10 to the player) where it can
-land on firm ground or a steady floe. The spawner brings fire hoppers (weight 3) and Fire
-Sharks (weight 1, at most 2) and Pterodactyls (weight 1.5, at most 2) through
-`enemy_kinds`; sharks come up in the lake's lava (`NelvarCraterData.can_swim_at`), and
+land on firm ground or a steady floe. The spawner brings fire hoppers (weight 3), Fire
+Sharks (weight 1, at most 2), Pterodactyls (weight 1.5, at most 2) and Salamanders (weight 1,
+at most 2) through `enemy_kinds`; sharks come up in the lake's lava (`NelvarCraterData.can_swim_at`), and
 their boils light the lava as flares. A grabbed player is airborne, so the floes do not
 carry them and the lava does not burn them; a resting Pterodactyl is on the ground, so
 the floes carry it and a Fire Shark hunts it as it hunts Fire Hoppers.
@@ -2134,14 +2134,17 @@ Defeating the Only One does not lift the seal: the map starts `NelvarVoidEnding`
 the Only One's place). Its stages — `quiet`, `call`, `versions`, `form`, `after` — run on
 the map's own time (tweens of the ending node, so the pause stops them and leaving the map
 ends them), and then it emits `finished`; the map hands the run back to GameFlow if it is
-the one played (the main menu for now).
+the one played (`GameFlow.finish_run(true)`: the run's summary, won).
 
 - `NelvarPlayer.held`: no key moves, arms or zooms the Wanderer and nothing hurts it; the
   ending moves it itself. `NelvarLocationUI.hide_hud()` fades everything but the message
   line and stops the mutations.
 - The arena: `wake_sigil()` lights the sigil and the runes again, `reseal()` the seal.
 - The four versions are `NelvarVersionLight`s (a pixel halo of the reality's colour, a
-  light, sparks and a thread to the chest that sags, goes taut and snaps).
+  light, sparks and a thread to the chest that sags, goes taut and snaps). The one that
+  stays is `own_version`, the Wanderer director's `player_version` read when the ending
+  starts (Air without a director): it comes out first, at the top, the others after it in
+  the enum's order (`version_order()`), and those three are torn away (`torn_versions()`).
 - The body is moved into a `CanvasGroup` drawn with `wanderer_form.gdshader` (after the
   Only One's form shader: `drain` bleeds the colours out, `void_amount` fills it with the
   Void), and `NelvarWandererEcho` draws its sprites' outlines lagging behind it.
@@ -2156,7 +2159,7 @@ folder: it has a `.gdignore`). Install their dependencies with
 | script | writes |
 |---|---|
 | `gen_ui.py` | the pixel font `assets/fonts/nelvar_pixel.*`, its coloured variants `nelvar_<element>.*` (`NelvarMenuElement.font`: each reality's on its main menu button, its Wanderer slot and the Wanderer's name on the card), frames, toggles, cursors and ability icons in `assets/textures/ui/` |
-| `icon_art.py` | not run by itself: the second-generation skill icons' renderer for `gen_ui.py` (a large glyph drawn as vectors at 8x and reduced to 24x24 art pixels, volume, dark outline, glow on a dark tile); `gen_ui.py --art-icons [name...]` rewrites only the icons drawn with it (all Wanderers' skill icons; the Devourer's Swipe keeps its old drawing on the new tile; `--earth-icons` and `--ice-icons` rewrite only the Sculptor's or the Frostbound's) |
+| `icon_art.py` | not run by itself: the second-generation skill icons' renderer for `gen_ui.py` (a large glyph drawn as vectors at 8x and reduced to 24x24 art pixels, volume, dark outline, glow on a dark tile); `gen_ui.py --art-icons [name...]` rewrites only the icons drawn with it (all Wanderers' skill icons; the Devourer's Swipe keeps its old drawing on the new tile; `--earth-icons` and `--ice-icons` rewrite only the Sculptor's or the Frostbound's; `--mutation-icons [name...]` rewrites the body and rule mutations' own tiles, `ART_MUTATIONS`) |
 | `gen_menu_backgrounds.py` | the menu backgrounds `assets/textures/menu/bg_<element>.png` and their effect masks `bg_<element>_fx.png` (R glints, G glow, B sway) |
 | `gen_menu_logo.py` | the logo `assets/textures/menu/logo.png` and its glowing layer `logo_accent.png` |
 | `gen_vortex_sprites.py` | the Air Wanderer's sheets from its 3D model, two layers: `player/sprites/vortex_<animation>.png` (the vortex: idle, move and fly each way relative to the facing) and `torso_<animation>.png` (idle, move, fly and the attacks), a row per view, a column per frame, and their `SpriteFrames` `player_vortex_frames.tres`, `player_torso_frames.tres` (uids kept); `--preview FILE` also writes both layers together in six views enlarged, `--preview-only FILE` only that |
@@ -2223,6 +2226,8 @@ godot --headless --path . --script tests/test_salamander.gd
 godot --headless --path . --script tests/test_spider.gd
 godot --headless --path . --script tests/test_mushroom.gd
 godot --headless --path . --script tests/test_rhino_beetle.gd
+godot --headless --path . --script tests/test_fire_giant.gd
+godot --headless --path . --script tests/test_frozen_beast.gd
 godot --headless --path . --script tests/test_sky_jelly.gd
 godot --headless --path . --script tests/test_icicler.gd
 godot --headless --path . --script tests/test_skater.gd
@@ -2230,6 +2235,7 @@ godot --headless --path . --script tests/test_cloud_ray.gd
 godot --headless --path . --script tests/test_shield_bearer.gd
 godot --headless --path . --script tests/test_snowballs.gd
 godot --headless --path . --script tests/test_hopper.gd
+godot --headless --path . --script tests/test_spawner.gd
 godot --headless --path . --script tests/test_ants.gd
 godot --headless --path . --script tests/test_threat.gd
 godot --headless --path . --script tests/test_devourer.gd
@@ -2249,7 +2255,7 @@ player's controls `_press(direction)`, `_release()`, `_place(player, point)` and
 `_push(...)`. A test of one enemy in a bare world extends `tests/support/enemy_test.gd`
 (`_fresh_world()`, `_add_player()`). A new test extends one of them and gets a line in `TESTS` of
 `tests/run_all.gd` and one here. A new `class_name` is seen by `--script` runs only once
-the editor has scanned the project (open it, or `godot --headless --editor --quit --path .`).
+the project has been imported again (`godot --headless --import --path .`, or open the editor).
 
 - **World** — island counts, connectivity, determinism, chunk geometry, spawn
   clearance, one current a link, its landings and mouths on firm ground of their islands and
@@ -2267,8 +2273,8 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
 - **Props** — rock and bush placement rules, repeatable prop art, rock
   colliders that stop the player and bushes the player walks through.
 - **Sky Jelly** — over a stub of land rectangles: its art, health, safe touch, the first hit
-  asleep, ×0.3 up high, the flame swipe passing it high and hitting it low, a real wind shot
-  bursting a bubble and the sink, the lash on its strip and beside it, the rain and its
+  asleep, nothing taken while it flies, the flame swipe passing it high and hitting it low, a shot
+  bursting no bubble while it lets them go one at a time, the last one gone and the sink, the lash on its strip and beside it, the rain and its
   puddles, the grab near a brink (over the sky) and far from one (on land, unhurt), stepping,
   flying and a shove out of the ring, the hold, the push, the way back from the sky, phase 2
   and its tentacles, and the death.
@@ -2308,7 +2314,7 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   one outside; the Only One goes through its phases at their thresholds; its defeat
   keeps the seal and plays the whole ending (every stage in order, the Wanderer held
   and unhurt on the sigil, four versions out and none left, the body filled, the seal lit
-  again). Known failure (since
+  again); played as the Devourer, the Fire version stays and the other three are torn away. Known failure (since
   before 2026-11-29): with `--seeds=50 --walks=6` the bot falls once on seed 20365853.
 - **Mutations** — every mutation gains and costs at every stage; the meter
   ripens them; the player's own wait and get seized; other versions pick by
@@ -2383,10 +2389,54 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   lane locked 0.3 s before the shot; a player stepping aside after the lock, flying, or
   just shoved is not caught; across the channel the caught player is dragged over the lava
   and a fall into it takes them off the tongue; from the near bank it leaps the channel
-  and aims from across the lava; with no lava it pulls the player in and bites (8, no shove
+  and aims from across the lava; with no lava it pulls the player in and bites (14, no shove
   half a second later); three hits, a wave or compression tear the tongue off; a miss
   leaves it still for 1 s; pushed into the lava it dives (15) and comes out on the shore;
   its death lets the player go and counts.
+- **Spider** — hidden in the crown; the web slows a player on foot (not a flying one) and
+  catches an enemy for a while, then lets it walk out; the descent shows its shadow at least
+  1 s before the bite and locks the ring 0.35 s before the drop; a standing player is bitten,
+  one who walks off at the lock is not; it hangs low after the bite; a shot at the thread
+  drops it stunned; a wave in the descent spares the player; the wave tears the web (a shot
+  does not) and frees what it held; a torn web is mended while the player is far; a caught
+  enemy is bitten; no spawner head, one kill, the web outlives it; the late web spit.
+- **Rhino Beetle** — its art (every pose and direction, each different), health growing with
+  the map's number, the armour (×0.35 from the front, whole from behind, a shot into its rear
+  lands), phase 2 at half health (a roar, `pebbles_2` 8 pebbles); the toss (marks long before
+  the blow, the player on a locked mark hurt, one who stepped off not; an acorn by its horn
+  goes up as one big clod and lies down again); the ram (a step back with its strip, the
+  player hurt and not shoved, a sidestep spares them, a trunk sticks its horn); the kick
+  (behind: hurt, at its side: not); it cannot be turned over; the Frostbound's slash does not
+  break off its ram; the flight (the circle locks, the player inside hurt, one who left not,
+  compression drops it onto its feet); the dead end (it flies out); the reward (10 kills, a
+  mutation ripe, none of it to the Rejection); the cap; touching it is safe.
+- **Fire Giant** — in a bare world with lava past a line: its art, safe touch, health; the heap
+  (the first hit doubled, it wakes); the fists (hot: bigger circles, a locked circle hurts,
+  stepping off spares, the blow sticks); heat (the wave and damage spend it, at 0 it cools and
+  takes ×1.5); cooled for `cooled_time`, then the steam ring (hurts inside, not out) and a lost
+  boulder back; compression in a row holds it ever less; the wave (the player shoved ~110 and
+  not again at once, a sidestep spares them, an enemy on the strip hit); the throw (the circle
+  follows and hurts, at most two boulders); the boulders (broken or pushed into the lava: −3%;
+  sunk by itself: nothing; pulled back: hurts on its way); the volley (the middle shard hurts
+  the player); phase 2 (the eruption, lava does not hurt it, two boulders); the dead end (it
+  leaps to the player).
+- **Frozen Beast** — in a bare world of stone, ice, a thin patch, a crevasse and water: its
+  art, safe touch, health; asleep in its wall (the first hit doubled, it wakes, the burst's
+  cone hurts in it and not beside it); the shell; the run (the skid's tail on ice at least 4×
+  that on stone, the player on the strip hurt and not shoved, a sidestep spares them; into a
+  wall: stunned, a slab off, ×1.5; over a crevasse: −10%, it climbs and then brakes before the
+  brink); thin ice breaks under it and it swims out; the swipe; a push carries it farther on
+  ice and breaks its brace; compression mid-run on ice leaves it spinning; phase 2 (the shed,
+  two sectors); the dig (a shot does nothing to the bump, a wave tears it out; the exit's
+  ring); the dead end (it digs to the player).
+- **Icicler** — hidden on the ceiling; it crawls slower than a step and keeps to its ceiling;
+  the fall shows at least 1.2 s ahead and locks its ring 0.4 s before it; a standing player
+  is hit, a flying one and one who walks off at the lock are not; an enemy in the ring is
+  hit; no fall where the floor would not take it; stuck in the floor it is an obstacle,
+  pushes do not move it, hits hurt it more, and it gets up after 3 s; the thrust shows 0.6 s
+  ahead, locks 0.25 s before it, hits a player on the line and spares one who steps aside;
+  it backs off a player too near to thrust; a wave in the windup breaks it off; a wall
+  catches its point; the spawner puts it only under a dark ceiling; the late cascade.
 - **Cloud Ray** — over a bare edge (land east of x = 0, sky west of it): under the clouds
   it is off every layer, compression does not pick it and a hit does nothing; it stands
   180–320 out and never comes up closer to the land; from the start of the rise to the
@@ -2415,6 +2465,11 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   clump into three with the health split that the same wave does not hit again; a charge
   into a wall leaves three tumbling; a Snowball is a third of a kill, a clump a whole one;
   the spawner counts a clump and a Snowball as four.
+- **Spawner** — the numbers follow the threat step: step 2 the scene's own, at step 4 the crowd,
+  the pace and every kind's cap grow, and the enemies get the step as the map's number (late
+  moves from step 3); on a map the crowd is the enemies near the player: one left far and off
+  the screen holds no place, the next spawn hurries while the crowd is thin, and past
+  `recycle_time` it leaves.
 - **Threat** — the steps' tables, the step of each visit, the scaled start count,
   `max_alive`, interval and kind caps, step 0 keeping the scene's numbers, kinds held
   back from the first map, health on step 3, the tempered share per step.
@@ -2460,7 +2515,8 @@ the editor has scanned the project (open it, or `godot --headless --editor --qui
   ground, hits along its length once each and not beside it; the roots hold the ground enemies
   in their row (no moving, no push), hurt them every tick, and a new row withers the old one,
   letting go; the Palisade does nothing with no enemy around, roots the Sculptor in a
-  vulnerable stance, then kills those inside its ground ellipse at once; every animation in
+  vulnerable stance, then hits those inside its ground ellipse at once for its damage and none
+  outside, a mini-boss (the Rhino Beetle, through its hurtbox) with one spike; every animation in
   every view, the HUD's icons, the hit and the death.
 - **Frostbound** — its attacks and Стужа with Hoppers: the blade slash hits everyone in its arc
   in front and nobody behind or past its reach, chills by its share, waits its cooldown, and
