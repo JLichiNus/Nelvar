@@ -1332,6 +1332,12 @@ func _update_look(delta: float) -> void:
 			wake.ring(global_position, 0.5, true, 0.45)
 
 
+## Every look (NelvarEnemy).
+func ask_looks() -> void:
+	for pose: int in Pose.values():
+		NelvarSharkArt.body(self, pose)
+
+
 func _set_pose(pose: int) -> void:
 	if pose == _pose:
 		return

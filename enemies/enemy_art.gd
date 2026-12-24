@@ -5,14 +5,57 @@ extends RefCounted
 ## the same look, and the round shadow under them.
 
 static var _textures := {}
+## Painted ahead on a thread (NelvarArtWarmer): key -> Image, null once it is a texture.
+## Under _mutex; the rest is the main thread's alone.
+static var _ahead := {}
+static var _mutex := Mutex.new()
+## looks_of() is asking an enemy for its looks: texture() only writes them down here.
+static var _listing := false
+static var _listed: Array = []
 
 
 ## The texture painted by `painter` (-> Image) for `key`: the owner's name, what it is and
 ## everything its look depends on (sizes, colours), so a tuned enemy gets its own.
 static func texture(key: String, painter: Callable) -> ImageTexture:
-	if not _textures.has(key):
-		_textures[key] = ImageTexture.create_from_image(painter.call())
+	if _textures.has(key):
+		return _textures[key]
+	if _listing:
+		_listed.append([key, painter])
+		return null
+	_mutex.lock()
+	var image: Image = _ahead.get(key)
+	_ahead[key] = null
+	_mutex.unlock()
+	if image == null:
+		image = painter.call()
+	_textures[key] = ImageTexture.create_from_image(image)
 	return _textures[key]
+
+
+## The looks `enemy` may take that are not painted yet, [key, painter] each
+## (NelvarEnemy.ask_looks()). It need not be in the tree.
+static func looks_of(enemy: NelvarEnemy) -> Array:
+	_listed = []
+	_listing = true
+	enemy.ask_looks()
+	_listing = false
+	var looks := _listed
+	_listed = []
+	return looks
+
+
+## Paints a look of looks_of() for texture() to find; on any thread.
+static func paint_ahead(look: Array) -> void:
+	_mutex.lock()
+	var known := _ahead.has(look[0])
+	_mutex.unlock()
+	if known:
+		return
+	var image: Image = (look[1] as Callable).call()
+	_mutex.lock()
+	if not _ahead.has(look[0]):
+		_ahead[look[0]] = image
+	_mutex.unlock()
 
 
 ## A flat ellipse of `radii` texels in `color`, centred in its image.

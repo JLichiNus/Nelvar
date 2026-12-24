@@ -727,7 +727,8 @@ from the first map; with every kind held back nothing comes.
   its own element's hopper, a scene inherited from `hopper.tscn` with its colours and
   a `landing` (`NelvarHopperLanding`): what it leaves where it lands, now and then —
   resin that slows (`earth/`, the thicket), a gust funnel (`air/`, the islands: it
-  hurts the player, bends LMB shots, the wave blows it onto enemies), a blot of lava
+  hurts the player, bends LMB shots, the wave blows it onto enemies; its look goes by its age
+  alone, painted once a frame of its life), a blot of lava
   (`fire/`, the crater: `NelvarLavaSplashes.add_blot` through
   `NelvarGround.landing_host`), a volley of 8 ice shards flying out along the
   frost mark's rays (`ice/`, the cave; a landing
@@ -821,7 +822,7 @@ from the first map; with every kind held back nothing comes.
   player (`NelvarPlayer.grab`). Its origin is its shadow on the ground, the body
   `_height` over it (80 hunting) and, in the stoop, off it by `_offset`; its collider is a
   circle on the body (shoot the bird, not the shadow), and in the air its mask is empty and
-  `is_airborne()` true. The shadow and the ring of the grab are `NelvarPterodactylShadow`
+  `is_airborne()` true. The shadow (a shader) and the ring of the grab are `NelvarPterodactylShadow`
   (its `$Shadow`, z −1), the pass's lane `NelvarGroundLane` (top_level, z −1). It
   circles (`CIRCLE`), stoops (`STOOP`: the shadow follows the player at `stoop_follow` and
   locks), dives (`SWOOP`) and carries (`CARRY`) only along a way it checked beforehand with
@@ -1193,7 +1194,15 @@ blinking, a sound fading out and handing its dust or air to the parent on death
 whistler's pixel painting is in `NelvarRunnerArt` and `NelvarWhistlerArt` (the
 butterfly's in `NelvarButterflyArt`, the mosquito's in `NelvarMosquitoArt`, the shark's in `NelvarSharkArt`, the pterodactyl's in
 `NelvarPterodactylArt`, the salamander's in `NelvarSalamanderArt`), in the colours of
-their scenes' exports.
+their scenes' exports. Looks that take a millisecond or more each are painted ahead: the
+kind lists them in `ask_looks()` (a hopper asks its `landing`), and once a map is built
+`NelvarArtWarmer` (`NelvarLocation._warm_enemies()`, a child of the map) paints those of its
+spawner's kinds and of its marks' guests on one low-priority thread; what is not ready is
+painted on the spot. So a painter (`paint*`) reads only the enemy's exports, never the tree.
+
+What an enemy draws every frame is not drawn texel by texel in `_draw()`: that is a call a
+texel, hundreds a frame. Paint it once into `NelvarEnemyArt.texture()` (the gust, the ice
+shards) or let a shader work it out (the Pterodactyl's shadow).
 
 `NelvarEnemy.is_hidden()` (false by default) marks an enemy out of reach for now (a Fire
 Shark under the lava); the enemy itself keeps off the Enemies layer meanwhile, so shots
@@ -2238,6 +2247,9 @@ GitHub Actions runs the same (`.github/workflows/tests.yml`: Godot 4.8 for Linux
 `tests/readme_shots.gd` (not a test) saves the README's screenshots to `docs/images/`: the main
 menu and each elemental map with its own Wanderer (needs a display; see its header).
 `docs/images/` has a `.gdignore`, so Godot does not import them.
+`tests/bench.gd` (not a test either) measures the load, the frame at rest, with the full crowd
+of each map's own enemies (`--only=crowd`), far over the caps and in the last fight; compare
+before and after on a quiet machine, side by side, and see its header for the arguments.
 A test (`tests/support/nelvar_test.gd`) runs on the default settings and never reads or
 writes `user://settings.cfg` (`GameSettings.persist`); losing the window's focus neither
 pauses it nor caps its frame rate.
@@ -2276,6 +2288,7 @@ godot --headless --path . --script tests/test_shield_bearer.gd
 godot --headless --path . --script tests/test_snowballs.gd
 godot --headless --path . --script tests/test_hopper.gd
 godot --headless --path . --script tests/test_spawner.gd
+godot --headless --path . --script tests/test_art_warmer.gd
 godot --headless --path . --script tests/test_ants.gd
 godot --headless --path . --script tests/test_threat.gd
 godot --headless --path . --script tests/test_devourer.gd

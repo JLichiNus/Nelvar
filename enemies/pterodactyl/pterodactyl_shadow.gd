@@ -7,8 +7,10 @@ extends Node2D
 ## grows and darkens toward the dive, and the dashed ring of the grab shows round it, light
 ## once the point is locked; every line of the ring has a dark twin under it, so it shows
 ## on the shore's orange glow. Drawn in texels of the figures' grid, z -1 under everything
-## that stands.
+## that stands. The silhouette is worked out texel by texel on the GPU
+## (pterodactyl_shadow.gdshader), the ring is a child over it.
 
+const SHADER := preload("res://enemies/pterodactyl/pterodactyl_shadow.gdshader")
 const TEXEL := NelvarPixelArt.FIGURE_TEXEL
 const DASH_PERIOD := 15.0
 const DASH_ON := 9.0
@@ -32,6 +34,19 @@ var _locked := false
 var _progress := 0.0
 var _heading := 0.0
 var _age := 0.0
+var _shape: ShaderMaterial
+var _ring_mark: Node2D
+
+
+func _ready() -> void:
+	_shape = ShaderMaterial.new()
+	_shape.shader = SHADER
+	_shape.set_shader_parameter(&"texel", TEXEL)
+	_shape.set_shader_parameter(&"squash", sin(NelvarPterodactylArt.ELEVATION))
+	material = _shape
+	_ring_mark = Node2D.new()
+	_ring_mark.draw.connect(_draw_ring)
+	add_child(_ring_mark)
 
 
 func setup(pterodactyl: NelvarPterodactyl) -> void:
@@ -57,56 +72,42 @@ func show_shadow(height: float, span: float, stoop: float, ring: bool, locked: b
 	_locked = locked
 	_progress = progress
 	queue_redraw()
+	_ring_mark.visible = ring
+	if ring:
+		_ring_mark.queue_redraw()
 
 
 func _process(delta: float) -> void:
 	_age += delta
 
 
+# A lens with its tips drawn out (the wings) when open, an ellipse when folded; `half`
+# across the way it looks, `tall` along it (as seen when it looks up the screen).
 func _draw() -> void:
 	var high := clampf(_height / HIGH, 0.0, 1.0)
 	var half := lerpf(SPAN_LOW, SPAN_HIGH, high) * _span * (1.0 + 0.3 * _stoop)
 	var tall := maxf(half * (0.26 if _span > 0.7 else 0.42), TEXEL * 2.0)
+	if half <= 0.0:
+		return
 	var tint := color
 	tint.a = lerpf(color.a, color.a * 0.8, high) + 0.25 * _stoop
+	_shape.set_shader_parameter(&"tint", tint)
+	_shape.set_shader_parameter(&"rim", rim)
+	_shape.set_shader_parameter(&"half_span", half)
+	_shape.set_shader_parameter(&"tall", tall)
+	_shape.set_shader_parameter(&"heading", _heading)
+	_shape.set_shader_parameter(&"winged", _span > 0.7)
+	# Room for the rim round it, on the texels' grid (their middles are at whole TEXELs).
 	var squash := sin(NelvarPterodactylArt.ELEVATION)
 	var reach := maxf(half, tall / squash)
-	var cells := ceili(reach / TEXEL) + 1
-	var rows := ceili(reach * squash / TEXEL) + 1
-	var inside := {}
-	for y in range(-rows, rows + 1):
-		for x in range(-cells, cells + 1):
-			if _covers(Vector2(x, y) * TEXEL, half, tall, squash):
-				inside[Vector2i(x, y)] = true
-	var around := {}
-	for key: Vector2i in inside:
-		draw_rect(Rect2(Vector2(key) * TEXEL - Vector2.ONE * TEXEL * 0.5, Vector2(TEXEL, TEXEL)), tint)
-		for step: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
-			if not inside.has(key + step):
-				around[key + step] = true
-	# The light rim just outside it.
-	for key: Vector2i in around:
-		draw_rect(Rect2(Vector2(key) * TEXEL - Vector2.ONE * TEXEL * 0.5, Vector2(TEXEL, TEXEL)), rim)
-	if _ring:
-		_draw_ring()
-
-
-# A lens with its tips drawn out (the wings) when open, an ellipse when folded; `half`
-# across the way it looks, `tall` along it (as seen when it looks up the screen).
-func _covers(point: Vector2, half: float, tall: float, squash: float) -> bool:
-	var local := Vector2(point.x, point.y / squash).rotated(-_heading)
-	var n := Vector2(local.y / half, local.x * squash / tall)
-	if n.length_squared() > 1.0:
-		return false
-	if _span <= 0.7:
-		return true
-	return absf(n.y) <= 0.3 + 0.7 * (1.0 - absf(n.x))
+	var room := (Vector2(reach, reach * squash) / TEXEL).ceil() + Vector2(2.5, 2.5)
+	draw_rect(Rect2(-room * TEXEL, room * 2.0 * TEXEL), Color.WHITE)
 
 
 func _draw_ring() -> void:
 	var tint := lock_color if _locked else ring_color
 	tint.a *= lerpf(0.55, 1.0, _progress)
-	draw_circle(Vector2.ZERO, ring_radius, Color(tint, 0.12 + 0.12 * _progress))
+	_ring_mark.draw_circle(Vector2.ZERO, ring_radius, Color(tint, 0.12 + 0.12 * _progress))
 	var march := fmod(_age * 40.0, DASH_PERIOD)
 	var steps := maxi(16, ceili(TAU * ring_radius / TEXEL))
 	var cells: Array[Vector2] = []
@@ -120,4 +121,4 @@ func _draw_ring() -> void:
 
 
 func _cell(at: Vector2, tint: Color) -> void:
-	draw_rect(Rect2((at / TEXEL).floor() * TEXEL, Vector2(TEXEL, TEXEL)), tint)
+	_ring_mark.draw_rect(Rect2((at / TEXEL).floor() * TEXEL, Vector2(TEXEL, TEXEL)), tint)

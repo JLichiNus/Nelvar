@@ -1331,6 +1331,13 @@ func _turn(delta: float) -> void:
 		_heading = rotate_toward(_heading, NelvarPterodactylArt.heading_of(way), TURN_RATE * delta)
 
 
+## Every look (NelvarEnemy).
+func ask_looks() -> void:
+	for pose: Pose in Pose.values():
+		for direction in NelvarPterodactylArt.DIRECTIONS:
+			NelvarPterodactylArt.body(self, pose, direction)
+
+
 func _set_pose(pose: Pose) -> void:
 	var direction := NelvarPterodactylArt.direction_of(_heading, _facing)
 	if pose == _pose and direction == _direction:

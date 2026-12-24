@@ -862,6 +862,15 @@ static func sector_of(heading: Vector2) -> int:
 
 
 ## On its pass, the land is on its right (its +y side as it goes).
+## Every look (NelvarEnemy).
+func ask_looks() -> void:
+	for sector in SECTORS:
+		NelvarCloudRayArt.shadow(self, sector)
+	for pose: int in Pose.values():
+		for sector in SECTORS:
+			NelvarCloudRayArt.body(self, pose, sector)
+
+
 func _land_on_right() -> bool:
 	if ground == null:
 		return true

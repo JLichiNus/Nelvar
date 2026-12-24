@@ -52,6 +52,11 @@ func cancel(_hopper: NelvarHopper, mark_node: Node2D) -> void:
 		mark_node.queue_free()
 
 
+## The looks of what it leaves, to be painted ahead (NelvarEnemy.ask_looks()).
+func ask_looks() -> void:
+	pass
+
+
 ## The mark moves to where the hopper will land after a push or a bounce; false: it stays
 ## where it was put (the crater's lava comes where it was warned).
 func follows() -> bool:

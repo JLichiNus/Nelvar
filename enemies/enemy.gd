@@ -143,6 +143,13 @@ func _ready() -> void:
 		hurt_sound.stream = hurt_stream
 
 
+## Asks its art for every look it may take (NelvarEnemyArt.looks_of(): they are painted ahead
+## on a thread, NelvarArtWarmer), the commonest first. Only a kind whose looks take a
+## millisecond or more each does it. Called on one out of the tree, before its _ready().
+func ask_looks() -> void:
+	pass
+
+
 ## The living enemies on the ground, where the map's hazards reach them (not in the air).
 ## A map asks several times a frame, so the list is built once a frame and shared (read
 ## only): it is built again when one of it has died, left the ground or gone, or the

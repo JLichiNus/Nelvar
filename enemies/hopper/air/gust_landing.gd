@@ -26,3 +26,8 @@ func land(hopper: NelvarHopper, point: Vector2) -> void:
 	gust.add_to_group(group)
 	gust.position = hopper.get_parent().to_local(point) if hopper.get_parent() is Node2D else point
 	hopper.get_parent().add_child(gust)
+
+
+func ask_looks() -> void:
+	for frame in range(1, NelvarHopperGust.FRAME_COUNT):
+		NelvarHopperGust.frame_texture(frame)

@@ -620,30 +620,37 @@ func _fewest_from(lit: PackedInt32Array, most: int) -> int:
 func icy_at(point: Vector2) -> bool:
 	# No containers: this runs several times a physics frame (the player, every hopper).
 	var entries: Array = _passage_grid.get(_line_cell(point), _NO_ENTRIES)
-	var entry_count := entries.size()
-	for i in entry_count:
-		var entry: Vector2i = entries[i]
-		var passage := passages[entry.x]
+	# Most points asked about are in a hall: that is far cheaper to tell than the passages.
+	if entries.is_empty() or hall_depth(point) >= -10.0:
+		return false
+	# A passage's segments lie together in a cell, in order (_index_lines). Only its nearest
+	# one here counts (the first of equals).
+	var current := -1
+	var nearest := -1
+	var nearest_distance := INF
+	for entry: Vector2i in entries:
+		if entry.x != current:
+			if nearest >= 0 and _in_corridor(point, passages[current], nearest, nearest_distance):
+				return true
+			current = entry.x
+			nearest = -1
+			nearest_distance = INF
+		var passage := passages[current]
 		if not passage.icy:
 			continue
-		var a := passage.points[entry.y]
-		var closest := Geometry2D.get_closest_point_to_segment(point, a, passage.points[entry.y + 1])
-		var distance := point.distance_to(closest)
-		# Only the passage's nearest segment here counts (the first of equals).
-		var nearest := true
-		for j in entry_count:
-			var other: Vector2i = entries[j]
-			if j == i or other.x != entry.x:
-				continue
-			var d := point.distance_to(Geometry2D.get_closest_point_to_segment(point,
-				passage.points[other.y], passage.points[other.y + 1]))
-			if d < distance or (d == distance and j < i):
-				nearest = false
-				break
-		if nearest and distance < passage.half_width_at(passage.lengths[entry.y] + a.distance_to(closest)) + ICY_SPARE \
-				and hall_depth(point) < -10.0:
-			return true
-	return false
+		var distance := point.distance_to(Geometry2D.get_closest_point_to_segment(point,
+			passage.points[entry.y], passage.points[entry.y + 1]))
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest = entry.y
+	return nearest >= 0 and _in_corridor(point, passages[current], nearest, nearest_distance)
+
+
+## `distance` from segment `i` of the passage is within its icy corridor there.
+func _in_corridor(point: Vector2, passage: Passage, i: int, distance: float) -> bool:
+	var a := passage.points[i]
+	var closest := Geometry2D.get_closest_point_to_segment(point, a, passage.points[i + 1])
+	return distance < passage.half_width_at(passage.lengths[i] + a.distance_to(closest)) + ICY_SPARE
 
 
 # --- Light, snow, cold, warmth ----------------------------------------------------

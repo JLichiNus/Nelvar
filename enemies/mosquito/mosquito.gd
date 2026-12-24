@@ -872,6 +872,12 @@ func _update_look(delta: float) -> void:
 	shadow.scale = Vector2.ONE * _appear * (1.0 + 0.4 * bloat) * lerpf(1.0, 0.8, clampf(_height / 40.0, 0.0, 1.0))
 
 
+## Every look (NelvarEnemy).
+func ask_looks() -> void:
+	for pose: Pose in Pose.values():
+		NelvarMosquitoArt.body(self, pose)
+
+
 func _set_pose(pose: Pose) -> void:
 	if pose == _pose:
 		return

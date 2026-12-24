@@ -180,11 +180,23 @@ func _ready() -> void:
 		get_tree().node_added.disconnect(_on_node_added)
 		_forget_groups()
 		process_mode = Node.PROCESS_MODE_INHERIT
+	_warm_enemies()
 	built = true
 	build_finished.emit()
 	# F6: the map is the scene being played, with no GameFlow change that made it.
 	if get_tree().current_scene == self and not GameFlow.busy:
 		GameFlow.adopt(self)
+
+
+## The enemies the map brings, its Version Marks' guests after them, get their looks painted
+## on a thread (NelvarArtWarmer).
+func _warm_enemies() -> void:
+	if enemy_spawner == null:
+		return
+	var kinds := enemy_spawner.enemy_kinds.duplicate()
+	for mark in marks:
+		kinds.append_array(mark.guests)
+	NelvarArtWarmer.warm(self, kinds)
 
 
 ## The run's Wanderer (NelvarRunState.wanderer) takes the place of the one the scene was

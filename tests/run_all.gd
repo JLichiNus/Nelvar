@@ -56,6 +56,7 @@ const TESTS := [
 	["snowballs", [], 120],
 	["hopper", [], 120],
 	["spawner", [], 60],
+	["art_warmer", [], 60],
 	["ants", [], 120],
 	["threat", [], 120],
 	["devourer", [], 120],

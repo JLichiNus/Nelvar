@@ -516,6 +516,12 @@ func _restart_visual_tween() -> Tween:
 	return _visual_tween
 
 
+## Its own looks are cheap; what its landing leaves may not be (NelvarEnemy).
+func ask_looks() -> void:
+	if landing != null:
+		landing.ask_looks()
+
+
 func _cached_texture(kind: String, painter: Callable) -> ImageTexture:
 	var key := "hopper|%s|%s|%d|%s" % [
 		kind,
