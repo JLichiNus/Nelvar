@@ -100,6 +100,9 @@ func _check_location(location: NelvarLocationDef) -> void:
 		player.health_changed.emit(maximum * 0.2, maximum * 2.0)
 		await create_timer(NelvarHealthBar.CHIP_DELAY - 0.25 + NelvarHealthBar.CHIP_TIME + 0.15).timeout
 		_check(is_equal_approx(health._chip, 0.1), "%s: hits in a row held the HP bar's chip (%s)" % [name, health._chip])
+		# A maximum with a fraction (a mutation's percents): full health is not above it.
+		player.health_changed.emit(49.3, 49.3)
+		_check(health._label.text == "49 / 49", "%s: full health reads «%s»" % [name, health._label.text])
 		player.god_mode = false
 	game.say("проверка")
 	await process_frame

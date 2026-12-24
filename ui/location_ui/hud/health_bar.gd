@@ -113,7 +113,10 @@ func _on_health_changed(current: float, maximum: float) -> void:
 	_shown = true
 	_gauge.level = _ratio()
 	_gauge.base_color = _fill()
-	_label.text = "%d / %d" % [ceili(current), roundi(maximum)]
+	# Rounded up, so the last fraction of health never reads as 0; but a maximum with a
+	# fraction (mutations change it by percents) must not read as 50 / 49.
+	var whole := roundi(maximum)
+	_label.text = "%d / %d" % [mini(ceili(current), whole), whole]
 
 
 ## 0 above LOW_SHARE of health, rising to 1 at none.
