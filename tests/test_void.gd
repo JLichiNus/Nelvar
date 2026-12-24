@@ -349,7 +349,9 @@ func _check_boss() -> void:
 	boss.phase_changed.connect(func(phase: int) -> void: phases.append(phase))
 	_check(boss.max_health == NelvarTheOne.PHASE_HEALTH, "A phase does not have its own health")
 	for i in NelvarTheOne.PHASE_COUNT - 1:
+		player.health = player.get_max_health() * 0.5
 		boss.take_damage(boss.health + 1.0)
+		_check(player.health == player.get_max_health(), "Phase %d did not heal the player" % (i + 2))
 		var during := boss.health
 		_check(during == 0.0, "The bar did not empty at the end of phase %d" % (i + 1))
 		boss.take_damage(50.0)

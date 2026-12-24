@@ -2126,6 +2126,7 @@ death); a title card announces it and each phase. Its bar (health, a pale chip t
 catches up, one diamond per phase, the phase's line) and the title cards are the shared
 `NelvarBossHud` (`ui/location_ui/boss_hud.tscn`): `track()` follows the boss's
 `health_changed` and `phase_changed`, the map names the phases and sets their colours.
+Each phase change also heals the player to full (`_on_boss_phase` in `void_main.gd`).
 
 ### The ending
 
@@ -2316,7 +2317,7 @@ the project has been imported again (`godot --headless --import --path .`, or op
 - **Void** — walking cannot clear a leap but running can, flight covers every
   flight gap; a bot plays whole Voids from the spawn to the arena with the real
   player; the arena seals; every boss hazard hurts a player inside it and spares
-  one outside; the Only One goes through its phases at their thresholds; its defeat
+  one outside; the Only One goes through its phases at their thresholds, each healing the player; its defeat
   keeps the seal and plays the whole ending (every stage in order, the Wanderer held
   and unhurt on the sigil, four versions out and none left, the body filled, the seal lit
   again); played as the Devourer, the Fire version stays and the other three are torn away. Known failure (since

@@ -308,7 +308,9 @@ func _on_fight_started() -> void:
 	shake(0.7, 6.0)
 
 
+## The Only One breaks into its next phase: the Wanderer gets all its health back.
 func _on_boss_phase(phase: int) -> void:
+	player.heal(player.get_max_health())
 	boss_hud.set_phase_line(arena.boss.phase_title())
 	boss_hud.show_title(NelvarTheOne.PHASE_TITLES[phase].to_upper(), NelvarTheOne.PHASE_NUMERALS[phase], 0.9)
 	shake(0.9, 9.0)
