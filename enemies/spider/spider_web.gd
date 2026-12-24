@@ -20,9 +20,6 @@ extends Node2D
 ## outline and the roots are in its own coordinates. The art is painted once per look on
 ## the figures' texel grid (one texture per web, torn, and the steps of mending).
 
-## Fired when a player on foot steps into it (the map's hint).
-signal stuck
-
 const TEXEL := NelvarPixelArt.FIGURE_TEXEL
 ## The art's mending steps (set_weave): textures are kept per step.
 const WEAVE_STEPS := 8
@@ -67,7 +64,6 @@ var _torn_time := 0.0
 ## 0..1 while it is being mended (set_weave); 1 whole.
 var _weave := 1.0
 var _trail_left := 0.0
-var _holding_player := false
 var _caught: Array[NelvarEnemy] = []
 var _sprite: Sprite2D
 var _wraps: Node2D
@@ -257,11 +253,7 @@ func _hold_player(player: NelvarPlayer, delta: float) -> void:
 	if not player.is_airborne() and not player.is_falling() and contains(player.global_position):
 		player.slow_down(slow)
 		_trail_left = trail_time
-		if not _holding_player:
-			_holding_player = true
-			stuck.emit()
 		return
-	_holding_player = false
 	if _trail_left > 0.0:
 		_trail_left -= delta
 		if not player.is_airborne():

@@ -16,8 +16,8 @@ extends NelvarLocation
 ## Loading paints everything on several cores (NelvarThicketArt); the floor, the crowns'
 ## shade and the light are drawn on the GPU (NelvarThicketLight). The game starts once the
 ## floor's maps, the puffballs' looks and the art near the start are painted; the trunks and the
-## things stand and collide from the start, the rest of the art comes in nearest first while
-## the game runs. The walls are NelvarThicketWalls.
+## things stand and collide from the start, the rest of the art comes in while the game
+## runs, what is nearest to the player first. The walls are NelvarThicketWalls.
 ##
 ## Now and then Тайник (GDD §3.9, «Цепочка дождевиков»): the chain of old puffballs before a
 ## giant (NelvarOldPuffballs), the sleeping bud at its foot (NelvarSleepingBud) that grows into
@@ -32,9 +32,6 @@ const WATER_TIME := NelvarThicketData.COYOTE_TIME
 const WATER_DAMAGE := 10.0
 const WATER_TINT := Color(0.12, 0.34, 0.24, 0.0)
 const FALL_TIME := 0.6
-const HINT_WATER := "Вода не держит. Иди по кувшинкам и листьям, разбегись (Ctrl) или взлети (Shift)"
-const HINT_SINK := "Маленький лист тонет под весом. Не стой на нём"
-const HINT_WEB := "Липкая сеть. Волна её рвёт"
 const SPIDER_SCENE := preload("res://enemies/spider/spider.tscn")
 const RHINO_SCENE := preload("res://enemies/rhino_beetle/rhino_beetle.tscn")
 const MUSHROOM_SCENE := preload("res://enemies/mushroom/mushroom.tscn")
@@ -220,7 +217,6 @@ func _spiders() -> void:
 		for web: NelvarThicketData.Web in by_giant[id]:
 			var node := NelvarSpiderWeb.new()
 			node.setup(web.roots, web.appearance_seed)
-			node.stuck.connect(_on_web_stuck)
 			actors.add_child(node)
 			web_nodes.append(node)
 			spider.webs.append(node)
@@ -648,12 +644,6 @@ func _notification(what: int) -> void:
 			beetle.free()
 
 
-func _on_web_stuck() -> void:
-	if not _hinted.has(HINT_WEB):
-		_hinted[HINT_WEB] = true
-		say(HINT_WEB)
-
-
 ## F3: the ring's edge and the trunks' circles, the clearings and the trails, the oaks'
 ## reach, the puffballs (their own), the spore clouds, the rafts now, the webs (their
 ## outline and the spider's alarm round it), the spiders' perches and leashes, the
@@ -768,7 +758,7 @@ func _exit_tree() -> void:
 func _process(delta: float) -> void:
 	if data == null:
 		return
-	art.lay_in()
+	art.lay_in(player.global_position)
 	time += delta
 	var view := view_rect(200.0)
 	sway.update(time, view)
@@ -814,22 +804,18 @@ func _carry(next: float) -> void:
 		_riding = data.carrier_at(player.global_position, clock)
 		if _riding != null:
 			player.global_position += _riding.position_at(next) - _riding.position_at(clock)
-			if _riding.small() and not _hinted.has(HINT_SINK) and _riding.sink > 0.2:
-				_hinted[HINT_SINK] = true
-				say(HINT_SINK)
 	for enemy in NelvarEnemy.on_ground(get_tree()):
 		var carrier := data.carrier_at(enemy.global_position, clock, 0.0)
 		if carrier != null:
 			enemy.global_position += carrier.position_at(next) - carrier.position_at(clock)
 
 
-## The player goes into the water and comes back where they last stood safely, hurt; the
-## first time says what to do.
+## The player goes into the water and comes back where they last stood safely, hurt.
 func _plunge() -> void:
 	plunges += 1
 	NelvarPixelBurst.spawn(self, player.global_position, Color(0.6, 0.8, 0.74), 16)
 	_update_status()
-	guard.fall(WATER_TINT, WATER_DAMAGE, HINT_WATER)
+	guard.fall(WATER_TINT, WATER_DAMAGE)
 
 
 ## Hoppers blown into the water die.

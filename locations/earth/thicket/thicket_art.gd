@@ -67,20 +67,20 @@ func paint(map: NelvarLocation) -> NelvarThicketField:
 	_fallen_material = ShaderMaterial.new()
 	_fallen_material.shader = NelvarGiantTrunk.SHADER
 	for band in _field.band_count():
-		_queue.add(["field", band], 0.0, true)
+		_queue.add(["field", band])
 	for i in _data.puffballs.size():
-		_queue.add(["puff", _data.puffballs[i], i], 0.0, true)
+		_queue.add(["puff", _data.puffballs[i], i])
 	for i in _data.rafts.size():
-		_queue.add(["raft", _data.rafts[i], i], 0.0, true)
+		_queue.add(["raft", _data.rafts[i], i])
 	puff_arts.resize(_data.puffballs.size())
 	raft_arts.resize(_data.rafts.size())
 	var big := func(plan: NelvarGiantPainter.Plan, kind: String, parts: Array[Vector2i], node: Node2D) -> void:
-		var near := _distance(Rect2(Vector2(plan.from) * STEP, Vector2(plan.to - plan.from + Vector2i.ONE) * STEP))
+		var area := Rect2(Vector2(plan.from) * STEP, Vector2(plan.to - plan.from + Vector2i.ONE) * STEP)
 		var bands := []
 		bands.resize(parts.size())
 		_plans[plan] = [bands, parts.size(), node]
 		for slot in parts.size():
-			_queue.add([kind, plan, parts[slot], slot], near)
+			_queue.add_at([kind, plan, parts[slot], slot], area)
 	for giant in _data.giants:
 		var node := NelvarGiantTrunk.new()
 		node.setup(giant)
@@ -109,21 +109,14 @@ func paint(map: NelvarLocation) -> NelvarThicketField:
 		if thing.kind == Kind.DEW:
 			dews.append(node)
 		var size := maxf(thing.radius, maxf(thing.size.x, thing.size.y))
-		_queue.add(["thing", thing, node], thing.position.distance_to(_data.spawn_position) - size)
+		_queue.add_at(["thing", thing, node], Rect2(thing.position, Vector2.ZERO), size)
 		await map.breathe()
-	_queue.start(READY_REACH)
+	_queue.start(READY_REACH, _data.spawn_position)
 	await map.painted(_queue)
 	_field.finish()
 	var field := _field
 	_field = null
 	return field
-
-
-## How far a rect is from the start (0 inside it).
-func _distance(rect: Rect2) -> float:
-	var point := _data.spawn_position
-	return Vector2(maxf(maxf(rect.position.x - point.x, point.x - rect.end.x), 0.0),
-		maxf(maxf(rect.position.y - point.y, point.y - rect.end.y), 0.0)).length()
 
 
 ## Waits until all the art is painted and laid in (the tests).
@@ -136,10 +129,10 @@ func busy() -> bool:
 	return _queue != null and _queue.busy()
 
 
-## Every frame: lays in what the painters have done.
-func lay_in() -> void:
+## Every frame: lays in what the painters have done; the player is at `from`.
+func lay_in(from: Vector2) -> void:
 	if _queue.busy():
-		_queue.lay_in()
+		_queue.lay_in(from)
 
 
 ## Leaving while still painting: the painters drop what is left.

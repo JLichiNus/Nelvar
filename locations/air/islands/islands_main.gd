@@ -702,14 +702,14 @@ func _paint_world() -> void:
 	_style = world_view.terrain_style
 	_queue = paint_queue(_paint_job, _lay, "Air art")
 	for i in world_data.islands.size():
-		_queue.add(["island", i], 0.0, true)
+		_queue.add(["island", i])
 	for i in forest_data.trees.size():
-		_queue.add(["tree", i], 0.0, true)
+		_queue.add(["tree", i])
 	for i in prop_data.props.size():
-		_queue.add(["prop", i], 0.0, true)
+		_queue.add(["prop", i])
 	for i in world_data.links.size():
-		_queue.add(["band", i], 0.0, true)
-	_queue.start(0.0)
+		_queue.add(["band", i])
+	_queue.start()
 	await painted(_queue)
 
 

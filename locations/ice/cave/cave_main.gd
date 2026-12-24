@@ -48,9 +48,6 @@ const MARK_LIFE := 90.0
 const STRAIN_TIME := 1.0
 const STAND_RATE := 2.5
 const STILL_SPEED := 60.0
-const HINT_MELT := "Подтаявший лёд: не стой и не замедляйся на нём"
-const HINT_CHASM := "Пропасть. Ищи ледяную арку, разбегись (Ctrl) или взлети (Shift)"
-const HINT_OPEN := "Открытая вода не держит. Обойди или перелети (Shift)"
 const BEAST_SCENE := preload("res://enemies/frozen_beast/frozen_beast.tscn")
 const SNOWBALL_SCENE := preload("res://enemies/snowball/snowball.tscn")
 const SNOWBALL_HURT := preload("res://assets/audio/sfx/snow_hurt.tres")
@@ -210,7 +207,6 @@ func _build() -> void:
 	await aside(data.path_distance.bind(start))
 	player.sight_mask = NelvarCaveData.WALL_SIGHT_LAYER
 	hazards = NelvarIceHazards.new(data, player, self, snow_marks)
-	hazards.hints[Fall.CHASM] = HINT_CHASM
 	hazards.fell.connect(_update_status.unbind(1))
 	_geyser_stage.resize(data.geysers.size())
 	_blasted.clear()
@@ -811,9 +807,9 @@ func _paint_world() -> void:
 	_field = await aside(NelvarCaveField.build.bind(data))
 	_queue = paint_queue(_paint_job, _lay, "Cave art")
 	for i in data.frozen.size():
-		_queue.add(["frozen", data.frozen[i], i], 0.0, true)
+		_queue.add(["frozen", data.frozen[i], i])
 	for i in data.floaters.size():
-		_queue.add(["floater", data.floaters[i], i], 0.0, true)
+		_queue.add(["floater", data.floaters[i], i])
 	_frozen_arts.resize(data.frozen.size())
 	_floater_arts.resize(data.floaters.size())
 	for thing in data.things:
@@ -824,9 +820,9 @@ func _paint_world() -> void:
 		actors.add_child(node)
 		thing_nodes.append(node)
 		var size := maxf(thing.radius, maxf(thing.size.x, thing.size.y))
-		_queue.add(["thing", thing, node], thing.position.distance_to(data.spawn_position) - size)
+		_queue.add_at(["thing", thing, node], Rect2(thing.position, Vector2.ZERO), size)
 		await breathe()
-	_queue.start(READY_REACH)
+	_queue.start(READY_REACH, data.spawn_position)
 	await painted(_queue)
 	depths.setup(data, _frozen_arts, player)
 	await breathe()
@@ -996,7 +992,7 @@ func _process(delta: float) -> void:
 	if data == null:
 		return
 	if _queue.busy():
-		_queue.lay_in()
+		_queue.lay_in(player.global_position)
 	if _thaw >= 0.0:
 		_thaw_step(delta)
 	time += delta
@@ -1110,22 +1106,7 @@ func _physics_process(delta: float) -> void:
 	snow_marks.set_clock(snow_clock)
 	snow_marks.track_player(player.global_position, player.is_airborne() or player.is_falling() or hazards.falling)
 	_melting(delta)
-	_open_water_hint()
 	hazards.step(delta)
-
-
-## Stepping onto open water makes the next fall say why. Back on firm ground within the
-## coyote time, the hint is taken back: a later fall into a crevasse must not speak of water.
-func _open_water_hint() -> void:
-	if hazards.falling or player.is_airborne():
-		return
-	if data.water_depth(player.global_position) > 0.0:
-		if not _hinted.has(HINT_OPEN):
-			_hinted[HINT_OPEN] = true
-			hazards.next_hint = HINT_OPEN
-	elif hazards.next_hint == HINT_OPEN:
-		hazards.next_hint = ""
-		_hinted.erase(HINT_OPEN)
 
 
 ## Melting ice gives under a slow player: the strain grows while they creep on it (faster
@@ -1143,9 +1124,6 @@ func _melting(delta: float) -> void:
 	if strain >= 1.0:
 		strain = 0.0
 		breaks += 1
-		if not _hinted.has(HINT_MELT):
-			_hinted[HINT_MELT] = true
-			hazards.next_hint = HINT_MELT
 		hazards.break_at(point)
 
 

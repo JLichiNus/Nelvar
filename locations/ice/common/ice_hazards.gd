@@ -4,8 +4,8 @@ extends RefCounted
 ## (NelvarCaveMain). A step over a fall — a crevasse, an open hole or open water, the
 ## cave's chasms — holds for a moment (COYOTE_TIME: narrow ones are crossed at a run,
 ## wide ones by flight), then the player drops and comes back where they last stood
-## safely, hurt; the first fall of each kind says what to do. Thin ice holds a walking
-## or running player, not a standing or creeping one (slower than SLOW_SPEED): a moment
+## safely, hurt. Thin ice holds a walking or running player, not a standing or creeping
+## one (slower than SLOW_SPEED): a moment
 ## that slow cracks it, the crack breaks into a hole of open water unless the player gets
 ## away or speeds up, and the hole freezes over again. Hoppers blown into a fall die; a
 ## hopper landing on snow leaves a dent, on thin ice a crack that holds (it breaks at once
@@ -37,8 +37,6 @@ const HOLE_RADIUS := 40.0
 const FREEZE_TIME := 25.0
 const MAX_CRACKS := 8
 const MAX_HOLES := 16
-const HINT_WIDE := "Слишком широко. Разбегись (Ctrl) или взлети (Shift)"
-const HINT_THIN := "Тонкий лёд: иди или беги, не стой и не замедляйся"
 
 
 ## A crack spreading under the player on thin ice, or one that held.
@@ -54,7 +52,7 @@ signal fell(kind: int)
 
 var data: NelvarIceData
 var player: NelvarPlayer
-## Where the puffs go and whose say() shows the hints.
+## Where the puffs go.
 var host: NelvarLocation
 ## Hoppers landing on snow leave dents here (optional).
 var marks: NelvarSnowMarks
@@ -64,16 +62,12 @@ var plunges := 0
 var cracks_made := 0
 var holes_broken := 0
 var cracks: Array[Crack] = []
-## The falls themselves: the coyote time, the drop, the way back, the hints.
+## The falls themselves: the coyote time, the drop, the way back.
 var guard: NelvarFallGuard
 ## True from a fall until the player is back on their feet.
 var falling: bool:
 	get:
 		return guard.falling
-## The hint after the first fall of each kind (none for kinds left out).
-var hints := {Fall.CREVASSE: HINT_WIDE, Fall.WATER: HINT_THIN}
-## Shown after the next fall instead of the usual hint (the cave's melting ice says why).
-var next_hint := ""
 
 ## How fast the player really moved this physics frame (measure_speed()).
 var speed := INF
@@ -129,7 +123,7 @@ func step(delta: float) -> void:
 
 
 ## The player goes down (into a crack, the water or a chasm) and comes back on the
-## ground they last stood on safely, hurt. The first fall of a kind says what to do.
+## ground they last stood on safely, hurt.
 func fall(kind: int) -> void:
 	if kind == Fall.WATER:
 		plunges += 1
@@ -137,10 +131,8 @@ func fall(kind: int) -> void:
 	else:
 		falls += 1
 	var tint := WATER_TINT if kind == Fall.WATER else (CHASM_TINT if kind == Fall.CHASM else CREVASSE_TINT)
-	var hint: String = next_hint if not next_hint.is_empty() else hints.get(kind, "")
-	next_hint = ""
 	fell.emit(kind)
-	if await guard.fall(tint, FALL_DAMAGE, hint):
+	if await guard.fall(tint, FALL_DAMAGE):
 		_slow_time = 0.0
 
 

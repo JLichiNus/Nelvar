@@ -511,7 +511,7 @@ func _check_falls(game: Node, data: NelvarCraterData, player: NelvarPlayer) -> v
 	_check(game.burns == burns, "A moment over the lava was already a fall")
 
 
-## A floe that sinks takes whoever stands on it down: they burn and are told why.
+## A floe that sinks takes whoever stands on it down: they burn and come back.
 func _check_sinking(game: Node, data: NelvarCraterData, player: NelvarPlayer) -> void:
 	var floe: NelvarCraterData.Isle = null
 	for candidate in data.floes:
@@ -528,7 +528,7 @@ func _check_sinking(game: Node, data: NelvarCraterData, player: NelvarPlayer) ->
 	await _fast_wait(NelvarCraterData.DESCENT + 0.4)
 	_check(game.burns == burns + 1, "A sinking floe did not take the player down")
 	await _fast_wait(0.9)
-	_check(game.message.text == game.HINT_SINK, "Going down with a floe said nothing")
+	_check(not player.is_falling() and not game.guard.falling, "The player did not come back from a sunken floe")
 
 
 ## The first time after `after` the floe starts going down.

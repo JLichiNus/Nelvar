@@ -53,8 +53,6 @@ const BLOT_ENEMY_SHARE := 1.0 / 3.0
 const FRESH_DAMAGE := 4.0
 const FRESH_INTERVAL := 0.5
 const FRESH_SLOW := 0.6
-const HINT_SINK := "Эта плита уходит под лаву: когда её швы разгораются, сходи с неё"
-const HINT_FAR := "Лава не держит. Иди по плитам магмы, разбегись (Ctrl) или взлети (Shift)"
 const MAX_GEYSERS := 10
 const MAX_FLARES := 8
 const GIANT_SCENE := preload("res://enemies/fire_giant/fire_giant.tscn")
@@ -640,7 +638,7 @@ func _paint_world() -> void:
 	_field = await aside(NelvarCraterField.build_crater.bind(data))
 	_queue = paint_queue(_paint_job, _lay, "Volcano art")
 	for floe in data.floes:
-		_queue.add(["floe", floe], floe.center.distance_to(data.spawn_position) - floe.outer - floe.drift_reach())
+		_queue.add_at(["floe", floe], Rect2(floe.center, Vector2.ZERO), floe.outer + floe.drift_reach())
 	for thing in data.things:
 		var node := NelvarFireThing.new()
 		node.setup(thing)
@@ -649,9 +647,9 @@ func _paint_world() -> void:
 		# The living tree and the ember grass of a lava bubble at a floe's edge float with it.
 		_ride(node, data.floe_under(thing.position), node.global_position)
 		var size := maxf(thing.radius, maxf(thing.size.x, thing.size.y))
-		_queue.add(["thing", thing, node], thing.position.distance_to(data.spawn_position) - size)
+		_queue.add_at(["thing", thing, node], Rect2(thing.position, Vector2.ZERO), size)
 		await breathe()
-	_queue.start(READY_REACH)
+	_queue.start(READY_REACH, data.spawn_position)
 	await painted(_queue)
 
 
@@ -796,7 +794,7 @@ func _process(delta: float) -> void:
 	if data == null:
 		return
 	if _queue.busy():
-		_queue.lay_in()
+		_queue.lay_in(player.global_position)
 	time += delta
 	# After the player's own move this frame: never drawn past the edge.
 	_hold_on_summit()
@@ -1104,13 +1102,11 @@ func _enemies(_delta: float) -> void:
 
 
 ## Into the lava: the player sinks in a flash of sparks and comes back on safe ground,
-## burnt. The first time it says what went wrong (a sinking floe, or a step too far).
+## burnt.
 func _burn() -> void:
-	var last := _riding if _riding != null else data.carrier_at(player.global_position, clock, 60.0)
-	var sank := last != null and last.sinks() and (last.sink_at(clock) > 0.0 or last.warn_at(clock) > 0.0)
 	embers.burst(player.global_position, 24, 1.2)
 	embers.flame(player.global_position, 6, 12.0)
-	guard.fall(LAVA_TINT, LAVA_DAMAGE, HINT_SINK if sank else HINT_FAR)
+	guard.fall(LAVA_TINT, LAVA_DAMAGE)
 	_update_status()
 
 

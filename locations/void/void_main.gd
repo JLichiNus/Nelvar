@@ -129,10 +129,10 @@ func _paint_debris() -> void:
 	_distant_arts.resize(_distant_plan.size())
 	_queue = paint_queue(_paint_job, _lay, "Void art")
 	for i in data.debris.size():
-		_queue.add(["route", i], 0.0, true)
+		_queue.add(["route", i])
 	for i in _distant_plan.size():
-		_queue.add(["distant", i], 0.0, true)
-	_queue.start(0.0)
+		_queue.add(["distant", i])
+	_queue.start()
 	await painted(_queue)
 
 

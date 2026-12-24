@@ -531,7 +531,10 @@ a freeze in the middle of a fight. Until it is built (`built`, `build_finished`)
 preview's processing is off and `GameFlow.has_preview()` is false; if the tear covers the
 screen first, the rest is built in one go (`hurry`). Its painters are fewer and of low
 priority and what they finish is laid in a little a frame (`NelvarPaintQueue.patient`);
-the art that is not urgent is painted while the game runs. Its mini-boss, held out of the
+the art that is not urgent is painted while the game runs. On any map that late art is
+painted the same gentle way, by `threads / LATE_PAINTERS` painters of low priority (all of
+them would take the cores from the game: freezes on a weak or busy PC), what is nearest to
+the player first: the map's `_process` tells the queue where they are (`lay_in(from)`). Its mini-boss, held out of the
 tree, has its art painted on a thread meanwhile (`NelvarMiniBoss.warm_art()`), and the
 scenes its Version Marks may want load with the map's (`NelvarGuestKinds.load_scenes()`).
 Its view has no audio listener and draws only while the tear shows it (every third frame).
@@ -1817,8 +1820,7 @@ Playing it (`NelvarThicketMain`):
   whistlers' bubbles burst on trunks and float over low obstacles, the ants go round the
   trunks on their trail, and ants blown into the water drown like hoppers. The map itself
   puts the webs (`NelvarSpiderWeb`) and a spider (`NelvarSpider`) in the crown of each
-  giant that has them (`_spiders`, `spiders`, `web_nodes`); the first time the player is
-  stuck in a web it says how to tear it (`HINT_WEB`). It puts the Rhino Beetle at its lair
+  giant that has them (`_spiders`, `spiders`, `web_nodes`). It puts the Rhino Beetle at its lair
   (`_beetle`: `beetle`, with `falling`, `puffballs`, the data as its ground) and the lair's
   dug ground (`NelvarThicketLair`, `thicket_lair.gd`: pits by the bark and heaps of earth in
   the floor's art pixels), and makes it the map's mini-boss; a preview holds it out of the
@@ -1945,8 +1947,7 @@ comes back where they last stood safely: on the rim (clear of the lake, the edge
 geysers and any splash) or on a floe that never sinks, well in from its edge (then
 where that floe has drifted to). A floe carries whoever stands on it (hoppers too).
 Sinking eats a floe from the edge in, the same way on screen and for the logic; whoever
-is on it goes down with it. After the first fall the game says what to do («Эта плита
-уходит под лаву…», «Лава не держит…»). Every 7–12 s **lava splashes**
+is on it goes down with it. Every 7–12 s **lava splashes**
 over a shore or a broad floe's edge 250–800 from the player (`NelvarLavaSplashes`): it bulges
 and bubbles for 1.3 s, then a tongue of lava sloshes over (10 HP and a shove away from
 the lake); the fresh lava burns (4 HP every 0.5 s) and slows to 0.6 for 3 s, sets into a
@@ -2290,6 +2291,7 @@ godot --headless --path . --script tests/test_snowballs.gd
 godot --headless --path . --script tests/test_hopper.gd
 godot --headless --path . --script tests/test_spawner.gd
 godot --headless --path . --script tests/test_art_warmer.gd
+godot --headless --path . --script tests/test_paint_queue.gd
 godot --headless --path . --script tests/test_ants.gd
 godot --headless --path . --script tests/test_threat.gd
 godot --headless --path . --script tests/test_devourer.gd
@@ -2341,7 +2343,7 @@ the project has been imported again (`godot --headless --import --path .`, or op
   holds the player unharmed and carries them exactly as far as it drifts, a fall
   from it comes back onto it, a step into the lava and off the edge are falls
   that throw the player back hurt while a moment over the lava is not, a sinking
-  floe takes the player down and says why, a geyser hurts and throws (and a
+  floe takes the player down, a geyser hurts and throws (and a
   throw into the lava burns), a splash hurts and shoves, its fresh lava burns
   and slows and its crust does not, a hopper's blot hurts without a shove and
   spares its hopper, slows and keeps hoppers off till it sets, and hoppers die
