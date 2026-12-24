@@ -261,7 +261,7 @@ func _fallen_fits(fallen: NelvarThicketData.Fallen) -> bool:
 func _clearings(rng: RandomNumberGenerator) -> void:
 	var wanted := rng.randi_range(_config.clearings.x, _config.clearings.y)
 	var candidates: Array[Vector3] = []
-	for i in 420:
+	for i in 840:
 		var point := _random_floor_point(rng, 0.9)
 		var radius := rng.randf_range(_config.clearing_radius.x, _config.clearing_radius.y)
 		# Where a big one does not fit, a smaller one may.
@@ -289,8 +289,8 @@ func _clearings(rng: RandomNumberGenerator) -> void:
 		clearing.radius = candidates[best].z
 		_data.clearings.append(clearing)
 		candidates.remove_at(best)
-	for i in 80:
-		if _data.windows.size() >= 8:
+	for i in _config.sun_windows * 10:
+		if _data.windows.size() >= _config.sun_windows:
 			break
 		var point := _random_floor_point(rng, 0.88)
 		var radius := rng.randf_range(50.0, 110.0)

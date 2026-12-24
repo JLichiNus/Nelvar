@@ -13,7 +13,8 @@ extends CanvasLayer
 ## line; Tab takes it, ↑↓ walk the list (or the history when there is no
 ## list), Enter runs the command and closes the console, Esc just closes it.
 ## The answers stay over the game for a while and fade, the mouse wheel
-## scrolls them back while the console is open.
+## scrolls them back while the console is open. A world point in an answer
+## (NelvarCommandTree.point()) is a link while it is open: a click runs /tp there.
 ##
 ## The commands themselves are in NelvarConsoleCommands.
 
@@ -49,6 +50,7 @@ const GHOST_COLOR := Color(0.5, 0.5, 0.54)
 ## The greyed rest of the word starts this far after the text (past the caret).
 const GHOST_GAP := 3.0
 const ERROR_COLOR := Color(1.0, 0.46, 0.4)
+const POINT_COLOR := Color(0.5, 0.78, 1.0)
 ## A screen that lets the console open before a run puts its node in this group (the
 ## main menu: the Wanderer choice while it is open).
 const MENU_GROUP := &"console_menu"
@@ -76,7 +78,7 @@ var _status: Label
 var _suggestions: PanelContainer
 var _rows: VBoxContainer
 var _log: VBoxContainer
-## [{"label": Label, "time": msec}]
+## [{"label": RichTextLabel, "time": msec}]
 var _entries: Array[Dictionary] = []
 var _scroll := 0
 var _history: Array[String] = []
@@ -155,6 +157,7 @@ func open(text: String = "/") -> void:
 	_line.caret_column = text.length()
 	_line.show()
 	_line.grab_focus()
+	_set_log_clickable(true)
 	_refresh()
 
 
@@ -170,6 +173,7 @@ func close() -> void:
 	_line.hide()
 	_suggestions.hide()
 	_status.hide()
+	_set_log_clickable(false)
 	_scroll = 0
 	# Not into a screen that is going away under a scene change.
 	if is_instance_valid(_focus_before) and _focus_before.is_visible_in_tree() and not GameFlow.busy:
@@ -386,23 +390,56 @@ func _text_x(index: int) -> float:
 # --- Log -------------------------------------------------------------------
 
 func _print(text: String, kind: int) -> void:
-	var label := _label(text, OUTPUT_COLORS.get(kind, OUTPUT_COLORS[NelvarCommandTree.Output.INFO]))
+	var label := RichTextLabel.new()
+	label.fit_content = true
+	label.scroll_active = false
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.custom_minimum_size.x = LOG_WIDTH
+	label.focus_mode = Control.FOCUS_NONE
+	label.mouse_filter = Control.MOUSE_FILTER_STOP if _open else Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override(&"normal_font_size", FONT_SIZE)
+	label.add_theme_color_override(&"default_color",
+		OUTPUT_COLORS.get(kind, OUTPUT_COLORS[NelvarCommandTree.Output.INFO]))
 	label.add_theme_stylebox_override(&"normal", _box(Color(0.02, 0.02, 0.04, 0.6), 8.0, 2.0))
+	# Pieces, not BBCode: brackets in the text stay text.
+	for piece in NelvarCommandTree.pieces(text):
+		if piece["point"].is_empty():
+			label.add_text(piece["text"])
+		else:
+			label.push_meta(piece["point"])
+			label.push_color(POINT_COLOR)
+			label.add_text(piece["text"])
+			label.pop()
+			label.pop()
+	label.meta_clicked.connect(_on_point_clicked)
 	_log.add_child(label)
 	_entries.append({"label": label, "time": Time.get_ticks_msec()})
 	_log_dirty = true
 	while _entries.size() > LOG_LIMIT:
-		var old: Label = _entries.pop_front()["label"]
+		var old: RichTextLabel = _entries.pop_front()["label"]
 		old.queue_free()
 	_scroll = 0
-	print("[console] ", text)
+	print("[console] ", NelvarCommandTree.plain(text))
+
+
+## A point in the log clicked (only while open): the player goes there, as if
+## "/tp x y" were typed.
+func _on_point_clicked(point: Variant) -> void:
+	if _open:
+		_on_submitted("/tp %s" % point)
+
+
+## Points in the log take clicks only while the console is open: closed, the log
+## lets the mouse through to the game.
+func _set_log_clickable(clickable: bool) -> void:
+	for entry in _entries:
+		(entry["label"] as Control).mouse_filter = (Control.MOUSE_FILTER_STOP if clickable
+			else Control.MOUSE_FILTER_IGNORE)
 
 
 func _clear() -> void:
 	for entry in _entries:
-		(entry["label"] as Label).queue_free()
+		(entry["label"] as RichTextLabel).queue_free()
 	_entries.clear()
 	_scroll = 0
 	_log_dirty = true
@@ -427,7 +464,7 @@ func _layout_log() -> void:
 	_log_dirty = false
 	_log_fading = false
 	for i in range(from, _entries.size()):
-		var label: Label = _entries[i]["label"]
+		var label: RichTextLabel = _entries[i]["label"]
 		var shown := i <= newest and i > newest - count
 		var alpha := 1.0
 		if shown and not _open:

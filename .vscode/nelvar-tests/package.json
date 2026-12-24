@@ -20,7 +20,7 @@
 				},
 				"nelvarTests.parallel": {
 					"type": "integer",
-					"default": 10,
+					"default": 30,
 					"minimum": 1,
 					"description": "How many tests run at once, each in its own Godot process."
 				}

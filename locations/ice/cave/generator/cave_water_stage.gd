@@ -105,7 +105,7 @@ func _lakes(rng: RandomNumberGenerator) -> void:
 	var melts := rng.randi_range(_config.melt_lakes.x, _config.melt_lakes.y)
 	var frozen := rng.randi_range(_config.frozen_lakes.x, _config.frozen_lakes.y)
 	var placed := 0
-	for attempt in 120:
+	for attempt in 200:
 		if placed >= opens:
 			break
 		var radius := rng.randf_range(_config.open_radius.x, _config.open_radius.y)
@@ -115,9 +115,10 @@ func _lakes(rng: RandomNumberGenerator) -> void:
 			center = geyser.position + Vector2.from_angle(rng.randf() * TAU) * (geyser.mouth + radius + rng.randf_range(50.0, 110.0))
 		else:
 			var grottos: Array[NelvarCaveData.Hall] = []
-			for hall in _data.halls:
-				if hall.zone == Zone.GROTTO:
-					grottos.append(hall)
+			for h in _data.halls.size():
+				# Not Тайник's: no water where the puddle and the hides are.
+				if _data.halls[h].zone == Zone.GROTTO and h != _data.cache_hall:
+					grottos.append(_data.halls[h])
 			if grottos.is_empty():
 				continue
 			var grotto := grottos[rng.randi_range(0, grottos.size() - 1)]
@@ -126,7 +127,7 @@ func _lakes(rng: RandomNumberGenerator) -> void:
 		if _try_lake(rng, Pool.OPEN, center, radius):
 			placed += 1
 	placed = 0
-	for attempt in 120:
+	for attempt in 200:
 		if placed >= melts:
 			break
 		var radius := rng.randf_range(_config.melt_radius.x, _config.melt_radius.y)
@@ -143,14 +144,14 @@ func _lakes(rng: RandomNumberGenerator) -> void:
 		if _try_lake(rng, Pool.MELT, center, radius, round_shape):
 			placed += 1
 	placed = 0
-	for attempt in 200:
+	for attempt in 340:
 		if placed >= frozen:
 			break
 		var h := rng.randi_range(0, _data.halls.size() - 1)
 		var hall := _data.halls[h]
 		if hall.zone == Zone.GROTTO or h == _data.start_hall or (hall.zone != Zone.COLD and rng.randf() < 0.45):
 			continue
-		var shrink := 1.0 - 0.5 * float(attempt) / 200.0
+		var shrink := 1.0 - 0.5 * float(attempt) / 340.0
 		var radius := lerpf(_config.frozen_radius.x, _config.frozen_radius.y, rng.randf() * shrink)
 		radius = minf(radius, minf(hall.shape.axes.x, hall.shape.axes.y) * 0.62)
 		var center := hall.shape.center + Vector2.from_angle(rng.randf() * TAU) \
@@ -320,7 +321,7 @@ func _wall_creatures(rng: RandomNumberGenerator) -> void:
 	# Giants: long serpents through the ice between two passages, seen in parts.
 	var giants := rng.randi_range(_config.giants.x, _config.giants.y)
 	var made := 0
-	for attempt in 300:
+	for attempt in 500:
 		if made >= giants:
 			break
 		var radius := rng.randf_range(100.0, 160.0)

@@ -28,17 +28,8 @@ func _run() -> void:
 			_check(data.has_clearance(tree.position, tree.trunk_radius + config.shore_margin - 0.1),
 				"Tree trunk is too close to the shore")
 			var island := data.islands[tree.island_id]
-			for bridge in data.bridges:
-				var landing: Vector2
-				if bridge.island_a == tree.island_id:
-					landing = bridge.start
-				elif bridge.island_b == tree.island_id:
-					landing = bridge.finish
-				else:
-					continue
-				var closest := Geometry2D.get_closest_point_to_segment(tree.position, island.center, landing)
-				_check(tree.position.distance_to(closest) >= config.path_half_width + tree.trunk_radius - 0.1,
-					"A trunk obstructs a reserved bridge route")
+			_check(not NelvarForestGenerator.in_path(tree.position, tree.trunk_radius - 0.1, island, data, config),
+				"A trunk obstructs a current's mouth, landing or the route to them")
 			for other in layout.trees:
 				if other.id <= tree.id:
 					continue

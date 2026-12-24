@@ -37,6 +37,7 @@ const ENEMIES := {
 	"mushroom": {"scene": "res://enemies/mushroom/mushroom.tscn", "title": "Гриб (спит под видом дождевика)"},
 	# On the ceiling over the cursor: the dark hall's, or a circle round the cursor off one.
 	"icicler": {"scene": "res://enemies/icicler/icicler.tscn", "title": "Сосульник (на потолке)"},
+	"skater": {"scene": "res://enemies/skater/skater.tscn", "title": "Конькобежец"},
 	# Under the clouds at the cursor; with no sky there it still comes, and comes up anywhere.
 	"cloud_ray": {"scene": "res://enemies/cloud_ray/cloud_ray.tscn", "title": "Облачный скат (за краем островов)"},
 	# The thicket's mini-boss, at once in its fight with its bar (where the map has one), with
@@ -91,10 +92,15 @@ func register() -> void:
 	_tree.add(_hp())
 	_tree.add(_god())
 	_tree.add(_cooldowns())
+	_tree.add(_zoom())
 	_tree.add(_level())
 	_tree.add(_spawn())
 	_tree.add(_kill())
 	_tree.add(_mini_boss())
+	_tree.add(_shed())
+	_tree.add(_mark())
+	_tree.add(_nest())
+	_tree.add(_cache())
 	_tree.add(_spawner())
 	_tree.add(_threat())
 	_tree.add(_tp())
@@ -448,6 +454,21 @@ func _cooldowns() -> NelvarConsoleNode:
 	])
 
 
+func _zoom() -> NelvarConsoleNode:
+	var set_free := func(on: bool) -> void:
+		var player := _player()
+		if player == null:
+			return
+		player.free_zoom = on
+		_tree.good("Свободный зум %s." % ("включён" if on else "выключен"))
+	return N.literal("zoom", "бесконечное приближение/отдаление: переключить").runs(func(_a: Dictionary) -> void:
+		var player := _player()
+		if player != null:
+			set_free.call(not player.free_zoom)
+	).then(N.literal("on").runs(func(_a: Dictionary) -> void: set_free.call(true)), [
+		N.literal("off").runs(func(_a: Dictionary) -> void: set_free.call(false))])
+
+
 func _level() -> NelvarConsoleNode:
 	var set_level := func(value: int) -> void:
 		var player := _player()
@@ -595,22 +616,42 @@ func _ready_mini_boss(boss: NelvarMiniBoss) -> void:
 
 
 func _mini_boss() -> NelvarConsoleNode:
-	return N.literal("miniboss", "мини-босс карты").then(
+	return N.literal("miniboss", "мини-босс карты: где он").runs(_where_mini_boss).then(
 		N.literal("kill", "убить его (с наградой): проверить переходы без боя").runs(_kill_mini_boss))
+
+
+func _where_mini_boss(_a: Dictionary) -> void:
+	var player := _player()
+	if player == null:
+		return
+	var boss := _find_mini_boss()
+	if boss == null:
+		_tree.error("На карте нет живого мини-босса.")
+		return
+	# Not out yet (held in its lair): its place under the map's actors, which stand at the origin.
+	var at := boss.global_position if boss.is_inside_tree() else boss.position
+	_tree.info("Мини-босс %s: %s — %s от тебя%s." % [boss.display_name, NelvarCommandTree.point(at),
+		_num(roundf(at.distance_to(player.global_position))),
+		"" if boss.is_inside_tree() else "; ещё не выпущен на карту"])
+
+
+## The map's live mini-boss (its own, else any called from the console); null if none.
+func _find_mini_boss() -> NelvarMiniBoss:
+	var scene := _scene_tree.current_scene
+	var found: Variant = scene.get(&"mini_boss") if scene != null else null
+	var boss: NelvarMiniBoss = found if is_instance_valid(found) and found is NelvarMiniBoss else null
+	if boss != null and not boss.is_dead():
+		return boss
+	for node in _scene_tree.get_nodes_in_group(&"enemies"):
+		if node is NelvarMiniBoss and not (node as NelvarMiniBoss).is_dead():
+			return node
+	return null
 
 
 ## The map's mini-boss dies as if killed (its reward, +10% Rejection, the objective); with
 ## none on the map, one called from the console.
 func _kill_mini_boss(_a: Dictionary) -> void:
-	var scene := _scene_tree.current_scene
-	var found: Variant = scene.get(&"mini_boss") if scene != null else null
-	var boss: NelvarMiniBoss = found if is_instance_valid(found) and found is NelvarMiniBoss else null
-	if boss == null or boss.is_dead():
-		boss = null
-		for node in _scene_tree.get_nodes_in_group(&"enemies"):
-			if node is NelvarMiniBoss and not (node as NelvarMiniBoss).is_dead():
-				boss = node
-				break
+	var boss := _find_mini_boss()
 	if boss == null:
 		_tree.error("На карте нет живого мини-босса.")
 		return
@@ -619,6 +660,311 @@ func _kill_mini_boss(_a: Dictionary) -> void:
 		return
 	boss.take_damage(KILL_DAMAGE)
 	_tree.good("Мини-босс убит: %s." % boss.display_name)
+
+
+## Линька (GDD §3.6): where the map's is and what it would do now; `here` puts a new one
+## at the player, with the map's cast skin where it can stand (put_shed()), else the circle
+## alone; `next` makes the next map have one (NelvarShed.forced), `next off` takes that back.
+func _shed() -> NelvarConsoleNode:
+	return N.literal("shed", "Линька карты: где она и можно ли сбросить").runs(func(_a: Dictionary) -> void:
+		if NelvarShed.forced:
+			_tree.info("Следующая карта будет с Линькой.")
+		if _scene_tree.get_first_node_in_group(&"player") == null and NelvarShed.forced:
+			return
+		var player := _player()
+		if player == null:
+			return
+		var sheds := _sheds()
+		if sheds.is_empty():
+			_tree.error("На этой карте нет Линьки.")
+			return
+		for shed in sheds:
+			var at := shed.global_position
+			_tree.info("Линька: %s — %s от тебя; %s." % [NelvarCommandTree.point(at),
+				_num(roundf(at.distance_to(player.global_position))), _shed_state(shed, player)])
+	).then(N.literal("here", "новая Линька у игрока (с телом, где оно встанет)").runs(_put_shed), [
+		N.literal("next", "следующая карта — с Линькой").runs(_force_shed).then(
+			N.literal("off", "отменить").runs(_unforce_shed))]).used_at(EVERYWHERE)
+
+
+func _force_shed(_a: Dictionary) -> void:
+	NelvarShed.forced = true
+	_tree.good("Следующая карта будет с Линькой (Пустота пропускается).")
+
+
+func _unforce_shed(_a: Dictionary) -> void:
+	NelvarShed.forced = false
+	_tree.good("Следующая карта — как выпадет.")
+
+
+func _put_shed(_a: Dictionary) -> void:
+	var player := _player()
+	if player == null:
+		return
+	var scene := _scene_tree.current_scene
+	var near := player.global_position
+	var shed: NelvarShed = scene.call(&"put_shed", near) if scene.has_method(&"put_shed") else null
+	if shed != null:
+		_tree.good("Линька в %s от тебя: встань в круг." % _num(roundf(shed.global_position.distance_to(near))))
+		return
+	shed = NelvarShed.new()
+	shed.name = "ConsoleShed"
+	shed.map = scene if scene.has_method(&"say") else null
+	(player.owner if player.owner != null else scene).add_child(shed)
+	shed.global_position = near + Vector2(0.0, shed.radius * 2.0)
+	var why := " (телу нужна опора рядом: ствол великана или южная стена)" if scene.has_method(&"put_shed") else ""
+	_tree.good("Линька под игроком, только круг%s: встань в круг." % why)
+
+
+## Следы версий (GDD §3.7): where the map's are and what each would do now; with a
+## version, a new one of it (the circle and its light) at the player.
+func _mark() -> NelvarConsoleNode:
+	return N.literal("mark", "Следы версий: где они и можно ли начать").runs(func(_a: Dictionary) -> void:
+		var player := _player()
+		if player == null:
+			return
+		var marks := _version_marks()
+		if marks.is_empty():
+			_tree.error("На этой карте нет Следов версий.")
+			return
+		for mark in marks:
+			var at := mark.global_position
+			_tree.info("След %s: %s — %s от тебя; %s." % [NelvarMutation.version_name(mark.version),
+				NelvarCommandTree.point(at), _num(roundf(at.distance_to(player.global_position))),
+				_mark_state(mark, player)])
+	).then(N.choice("version", _version_options).runs(func(a: Dictionary) -> void:
+		var player := _player()
+		if player == null:
+			return
+		var scene := _scene_tree.current_scene
+		var parent := player.get_parent() if player.get_parent() != null else scene
+		var version: int = OWNERS[a["version"]]
+		var look := NelvarVersionMarkLook.new()
+		look.setup(version, randi())
+		parent.add_child(look)
+		var mark := NelvarVersionMark.new()
+		mark.name = "ConsoleMark"
+		mark.version = version
+		mark.map = scene if scene.has_method(&"say") else null
+		mark.spawner = _spawner_node()
+		mark.look = look
+		(player.owner if player.owner != null else scene).add_child(mark)
+		mark.global_position = player.global_position + Vector2(0.0, mark.radius * 2.0)
+		look.global_position = mark.global_position
+		_tree.good("След %s под игроком: встань в круг." % NelvarMutation.version_name(version))))
+
+
+func _version_options() -> Array:
+	var result := []
+	for key: String in OWNERS:
+		if OWNERS[key] != NelvarMutation.SPONTANEOUS:
+			result.append({"text": key, "hint": NelvarMutation.version_name(OWNERS[key])})
+	return result
+
+
+func _version_marks() -> Array[NelvarVersionMark]:
+	var result: Array[NelvarVersionMark] = []
+	var scene := _scene_tree.current_scene
+	if scene != null:
+		for node in scene.find_children("*", "Node2D", true, false):
+			if node is NelvarVersionMark:
+				result.append(node)
+	return result
+
+
+static func _mark_state(mark: NelvarVersionMark, player: NelvarPlayer) -> String:
+	match mark.state(player):
+		NelvarVersionMark.State.READY:
+			return "можно начать"
+		NelvarVersionMark.State.ACTIVE:
+			return "испытание идёт, осталось %d с" % ceili(mark.time_left)
+		NelvarVersionMark.State.SPENT:
+			return "уже пройден"
+		NelvarVersionMark.State.SILENT:
+			return "версии молчат (Отвергнутое)"
+	return "идёт бой с мини-боссом"
+
+
+## Гнёзда (GDD §3.8): where the map's nests are, whose, how far and how whole; with an
+## enemy of the map, a new nest of it just below the player (the map's look: put_nest());
+## `kill` breaks the nearest whole one, its reward counted.
+func _nest() -> NelvarConsoleNode:
+	return N.literal("nest", "Гнёзда карты: где они и целы ли").runs(func(_a: Dictionary) -> void:
+		var player := _player()
+		if player == null:
+			return
+		var spawner := _spawner_node()
+		var nests: Array[NelvarNest] = []
+		if spawner != null:
+			nests = spawner.nests()
+		if nests.is_empty():
+			_tree.error("На этой карте нет гнёзд.")
+			return
+		for nest in nests:
+			var at := nest.global_position
+			var far := at.distance_to(player.global_position)
+			var state := "разбито" if nest.broken else "цело, %d%% здоровья, %s" % [
+				roundi(nest.health_share() * 100.0),
+				"ты рядом: его враги чаще" if far <= spawner.nest_reach else "ты далеко"]
+			_tree.info("Гнездо %s: %s — %s от тебя; %s." % [_kind_title(nest.breeds()),
+				NelvarCommandTree.point(at), _num(roundf(far)), state])
+	).then(N.literal("kill", "разбить ближайшее целое гнездо (награда засчитывается)").runs(func(_a: Dictionary) -> void:
+		var player := _player()
+		var spawner := _spawner_node()
+		if player == null or spawner == null:
+			return
+		var nearest: NelvarNest = null
+		for nest in spawner.nests():
+			if not nest.broken and (nearest == null or nest.global_position.distance_to(player.global_position)
+					< nearest.global_position.distance_to(player.global_position)):
+				nearest = nest
+		if nearest == null:
+			_tree.error("Целых гнёзд нет.")
+			return
+		nearest.take_damage(nearest.max_health * 100.0)
+		_tree.good("Гнездо %s разбито." % _kind_title(nearest.breeds()))
+	), [N.choice("enemy", _nest_options).runs(func(a: Dictionary) -> void:
+		var player := _player()
+		var spawner := _spawner_node()
+		if player == null:
+			return
+		var scene := _scene_tree.current_scene
+		var kind: NelvarEnemyKind = null
+		if spawner != null:
+			for each in spawner.enemy_kinds:
+				if each.scene != null and each.scene.resource_path == ENEMIES[a["enemy"]]["scene"]:
+					kind = each
+		var at := player.global_position + Vector2(0.0, 90.0)
+		var nest: NelvarNest = null
+		if kind != null and scene.has_method(&"put_nest"):
+			nest = scene.call(&"put_nest", kind, at, randi())
+		if nest == null:
+			_tree.error("Гнездо такого врага эта карта не ставит.")
+			return
+		_tree.good("Гнездо %s под игроком." % ENEMIES[a["enemy"]]["title"]))])
+
+
+## Тайник (GDD §3.9): where the map's is, its way in, whether it is found, whether its way in
+## is open (else how much of its ice is left) and how much its Источник holds (its Линьки:
+## /shed); `here` puts a Источник just below the player (the map's look: put_spring(), else a
+## ring); `open` opens its way in (the cave: the ice thaws); `solve` turns its prisms the
+## right way; `next` makes the next map that has Тайники have one (NelvarCache.forced),
+## `next off` takes that back.
+func _cache() -> NelvarConsoleNode:
+	return N.literal("cache", "Тайник карты: где он, вход, Источник").runs(func(_a: Dictionary) -> void:
+		if NelvarCache.forced:
+			_tree.info("Следующая карта с Тайниками будет с Тайником.")
+		if _scene_tree.get_first_node_in_group(&"player") == null and NelvarCache.forced:
+			return
+		var player := _player()
+		if player == null:
+			return
+		var cache := _map_cache()
+		if cache == null:
+			_tree.error("На этой карте нет Тайника.")
+			return
+		var here := player.global_position
+		_tree.info("Тайник: %s — %s от тебя; %s." % [NelvarCommandTree.point(cache.where),
+			_num(roundf(cache.where.distance_to(here))), "найден" if cache.found else "ещё не найден"])
+		var gate := cache.gate if is_instance_valid(cache.gate) and not bool(cache.gate.call(&"is_dead")) else null
+		var closed := ""
+		if gate != null:
+			closed = str(gate.call(&"state_text")) if gate.has_method(&"state_text") \
+				else "закрыт, льда осталось %d%%" % roundi(float(gate.call(&"health_share")) * 100.0)
+		_tree.info("Вход: %s — %s." % [NelvarCommandTree.point(cache.entrance), closed if gate != null else "открыт"])
+		# The volcano: each bubble, the real one and the empty ones, with its signs.
+		if is_instance_valid(cache.gate) and cache.gate.has_method(&"details"):
+			for line: String in cache.gate.call(&"details"):
+				_tree.info(line)
+		if cache.spring != null:
+			_tree.info("Источник: %s." % ("иссяк" if cache.spring.spent
+				else "осталось %d%% максимума здоровья" % roundi(cache.spring.left * 100.0)))
+	).then(N.literal("here", "Источник у игрока").runs(func(_a: Dictionary) -> void:
+		var player := _player()
+		if player == null:
+			return
+		var scene := _scene_tree.current_scene
+		var near := player.global_position
+		var spring: NelvarSpring = scene.call(&"put_spring", near) if scene.has_method(&"put_spring") else null
+		if spring == null:
+			spring = NelvarSpring.put(player.owner if player.owner != null else scene, null,
+				near + Vector2(0.0, 88.0), 44.0)
+		_tree.good("Источник в %s от тебя: встань в него." % _num(roundf(spring.global_position.distance_to(near))))
+	), [N.literal("open", "открыть вход в Тайник").runs(func(_a: Dictionary) -> void:
+		var cache := _map_cache()
+		if cache == null or not is_instance_valid(cache.gate) or bool(cache.gate.call(&"is_dead")):
+			_tree.error("Закрытого Тайника здесь нет.")
+			return
+		cache.gate.call(&"thaw")
+		_tree.good("Вход в Тайник открывается.")
+	), N.literal("solve", "решить головоломку Тайника").runs(func(_a: Dictionary) -> void:
+		var cache := _map_cache()
+		if cache == null or not is_instance_valid(cache.gate) or not cache.gate.has_method(&"solve") \
+				or bool(cache.gate.call(&"is_dead")):
+			_tree.error("Закрытого Тайника с головоломкой здесь нет.")
+			return
+		cache.gate.call(&"solve")
+		_tree.good(str(cache.gate.call(&"solved_text")) if cache.gate.has_method(&"solved_text")
+			else "Призмы повёрнуты: свет идёт ко входу.")
+	), N.literal("next", "следующая карта с Тайниками — с Тайником").runs(func(_a: Dictionary) -> void:
+		NelvarCache.forced = true
+		_tree.good("Следующая карта с Тайниками будет с Тайником (в Пещере, на Вулкане, на Островах и в Чаще).")
+	).then(N.literal("off", "отменить").runs(func(_a: Dictionary) -> void:
+		NelvarCache.forced = false
+		_tree.good("Тайник — как выпадет.")))]).used_at(EVERYWHERE)
+
+
+func _map_cache() -> NelvarCache:
+	var scene := _scene_tree.current_scene
+	return scene.get(&"cache") as NelvarCache if scene != null and ("cache" in scene) else null
+
+
+## The map's own enemies (its spawner's kinds), for /nest.
+func _nest_options() -> Array:
+	var result := []
+	var spawner := _spawner_node()
+	if spawner == null:
+		return result
+	for kind in spawner.enemy_kinds:
+		var key := _kind_key(kind.scene.resource_path if kind.scene != null else "")
+		if key != "":
+			result.append({"text": key, "hint": ENEMIES[key]["title"]})
+	return result
+
+
+func _kind_key(path: String) -> String:
+	for key: String in ENEMIES:
+		if ENEMIES[key]["scene"] == path:
+			return key
+	return ""
+
+
+func _kind_title(path: String) -> String:
+	var key := _kind_key(path)
+	return ENEMIES[key]["title"] if key != "" else path.get_file().get_basename()
+
+
+func _sheds() -> Array[NelvarShed]:
+	var result: Array[NelvarShed] = []
+	var scene := _scene_tree.current_scene
+	if scene != null:
+		for node in scene.find_children("*", "Node2D", true, false):
+			if node is NelvarShed:
+				result.append(node)
+	return result
+
+
+static func _shed_state(shed: NelvarShed, player: NelvarPlayer) -> String:
+	match shed.state(player):
+		NelvarShed.State.READY:
+			return "можно сбросить"
+		NelvarShed.State.SPENT:
+			return "уже использована"
+		NelvarShed.State.EMPTY:
+			return "сбрасывать нечего"
+		NelvarShed.State.WEAK:
+			return "не хватит сил (здоровья не больше половины)"
+	return "идёт бой с мини-боссом"
 
 
 func _spawner() -> NelvarConsoleNode:
@@ -698,7 +1044,7 @@ func _teleport(player: NelvarPlayer, point: Vector2) -> void:
 		player.global_position = point
 		player.velocity = Vector2.ZERO
 		player.camera.reset_smoothing()
-	_tree.good("Игрок в точке %s, %s." % [_num(point.x), _num(point.y)])
+	_tree.good("Игрок в точке %s." % NelvarCommandTree.point(point))
 
 
 func _timescale() -> NelvarConsoleNode:

@@ -120,12 +120,18 @@ func _check_layout(data: NelvarCraterData, config: NelvarCraterConfig) -> void:
 	for thing in data.things:
 		var name: String = Kind.keys()[thing.kind]
 		_check(data.rim_depth(thing.position) > thing.spread() * 0.5, context + "%s %d hangs off the edge" % [name, thing.id])
-		_check(data.lava_depth(thing.position) < -thing.spread() * 0.5, context + "%s %d stands in the lava" % [name, thing.id])
-		if thing.kind == Kind.TREE:
+		# Ember grass by a lava bubble at a broad floe's edge stands on that floe (and floats with it).
+		var floe := data.floe_under(thing.position)
+		_check(data.land_at(thing.position, floe) > thing.spread() * 0.5, context + "%s %d stands in the lava" % [name, thing.id])
+		# Тайник's own tree comes on top of the rim's trees.
+		if thing.kind == Kind.TREE and (data.cache == null or thing.position != data.cache.tree):
 			trees += 1
 		if thing.solid:
 			solids.append(thing)
-			_check(data.distance_to_flows(thing.position) >= thing.spread() - 0.5,
+			# Тайник's tree stands under a lava bubble's roof: the bubble, not the tree, covers the road.
+			var under_roof := data.bubbles.any(func(bubble: NelvarCraterData.Bubble) -> bool:
+				return bubble.covers(thing.position))
+			_check(under_roof or data.distance_to_flows(thing.position) >= thing.spread() - 0.5,
 				context + "%s %d blocks a road" % [name, thing.id])
 			_check(thing.position.distance_to(data.spawn_position) >= config.spawn_clearance,
 				context + "something solid stands at the spawn")
@@ -141,13 +147,14 @@ func _check_layout(data: NelvarCraterData, config: NelvarCraterConfig) -> void:
 			_check(distance >= first.spread() + second.spread() + NelvarPlayer.BODY_RADIUS * 2.0,
 				context + "no passage between %s %d and %s %d" % [Kind.keys()[first.kind], first.id,
 					Kind.keys()[second.kind], second.id])
-	# The giant's lair: far from the start, on rock, its cape without geysers; lava near it,
+	# The giant's lair: far from the start, on a broad floe or on rock, its cape without geysers; lava near it,
 	# none deep in the rim.
 	var lair := data.giant_lair
 	_check(lair != null, context + "no lair")
 	if lair != null:
-		_check(lair.rest.distance_to(data.spawn_position) > 1400.0 and data.lava_depth(lair.rest) < -40.0
-			and data.rim_depth(lair.rest) > 60.0, context + "the lair at %s is near the start or off the rock" % lair.rest.round())
+		_check(lair.rest.distance_to(data.spawn_position) > 1400.0 and data.land_at(lair.rest, lair.floe) > 40.0
+			and data.rim_depth(lair.rest) > 60.0 and (lair.floe == null or lair.floe.broad and not lair.floe.sinks()),
+			context + "the lair at %s is near the start or in the lava" % lair.rest.round())
 		for geyser in data.geysers:
 			_check(lair.cape < 0 or geyser.cape != lair.cape, context + "a geyser on the lair's cape")
 		_check(data.nearest_drop(lair.rest, 300.0) != Vector2.INF, context + "no lava near the lair")
@@ -350,9 +357,20 @@ func _check_scene() -> void:
 	var giant: NelvarFireGiant = game.giant
 	var ids: Array = game.objectives().map(func(line: Dictionary) -> StringName: return line.id)
 	_check(giant != null and giant.is_inside_tree() and data.giant_lair != null
-		and giant.global_position.distance_to(data.giant_lair.rest) < 2.0 and giant.state() == NelvarFireGiant.State.HEAP
+		and giant.global_position.distance_to(data.giant_lair.rest + (data.giant_lair.floe.offset_at(game.clock)
+			if data.giant_lair.floe != null else Vector2.ZERO)) < 2.0 and giant.state() == NelvarFireGiant.State.HEAP
 		and game.rejection_cap() == NelvarRejection.BOSS_CAP and ids == [&"rejection", &"mini_boss"],
 		"The Fire Giant: %s on its lair, cap %.0f, objectives %s" % [giant != null, game.rejection_cap(), ids])
+	# The nests and the Version Marks under the objectives: counted, the list told of a broken nest.
+	var list: Control = game.ui.get_node(^"HUD/Objectives")
+	var counts := [list._line(&"nests").get("count"), list._line(&"nests").get("total"), list._line(&"marks").get("total")]
+	var nest: NelvarNest = game.nests[0]
+	nest.broken = true
+	nest.broke.emit()
+	counts.append(list._line(&"nests").get("count"))
+	nest.broken = false
+	nest.broke.emit()
+	_check(counts == [0, data.nests.size(), data.marks.size(), 1], "The nests and marks on the list: %s" % [counts])
 	# It sits the other checks out (it would fight the player over the map).
 	if giant != null:
 		giant.process_mode = Node.PROCESS_MODE_DISABLED

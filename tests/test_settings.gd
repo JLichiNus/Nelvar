@@ -34,8 +34,9 @@ const FADE_WAIT_MS := 2000
 const SAVED: Array[String] = [
 	"show_info_panel", "damage_vignette", "damage_vignette_directional",
 	"volumes", "mute_music_in_background", "pause_on_focus_loss", "max_fps", "vsync",
-	"window_mode", "background_fps", "brightness", "show_fps", "camera_shake", "reduce_flashes",
-	"mute_in_background", "run_mode", "confirm_run_exit", "console_without_modified",
+	"window_mode", "background_fps", "brightness", "show_fps", "show_coords", "camera_shake",
+	"reduce_flashes", "mute_in_background", "run_mode", "confirm_run_exit",
+	"console_without_modified",
 ]
 ## The settings without a file (window_mode 1: BORDERLESS).
 const DEFAULTS := {
@@ -44,7 +45,7 @@ const DEFAULTS := {
 	"volumes": {&"Master": 1.0, &"Music": 1.0, &"SFX": 1.0},
 	"mute_music_in_background": false, "pause_on_focus_loss": true, "max_fps": 0,
 	"vsync": true, "window_mode": 1, "background_fps": 30, "brightness": 1.0,
-	"show_fps": false, "camera_shake": 1.0, "reduce_flashes": false,
+	"show_fps": false, "show_coords": false, "camera_shake": 1.0, "reduce_flashes": false,
 	"mute_in_background": false, "run_mode": 0, "confirm_run_exit": true,
 	"console_without_modified": false,
 }

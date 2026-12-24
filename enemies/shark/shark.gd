@@ -30,8 +30,19 @@ extends NelvarEnemy
 ## shallow), it goes deep and comes up somewhere nearer (DEEP). Before it notices the
 ## player it circles its pool, and now and then bites a Fire Hopper or a resting
 ## Pterodactyl at the lava's edge.
+##
+## A lunge passing over the shore seam of a lava bubble (the "shark_rams" group:
+## NelvarLavaBubble.ram_point()) slams into the crust there instead of biting: the seam burns
+## through and the shark thrashes on the shore as after a bite. Its clots open the far seams
+## (NelvarMagmaSpit).
+##
+## The old shark of the bubbles (`keeper`, GDD §3.9): not the spawner's and out of its kind's
+## count (head_count() 0), bigger, crust grown on its fin (`crusted`). It keeps to its
+## `tether` (the map sets it to the bubble the Wanderer is near: it goes deep and comes up
+## there, and stays within tether_radius), and never dies: at no health it dives (AWAY) and
+## comes back away_time later, whole.
 
-enum State { ROAM, STALK, AMBUSH, BOIL, SURFACE, OUT, DIVE, LUNGE, LINGER, RETURN, DEEP, LEAP }
+enum State { ROAM, STALK, AMBUSH, BOIL, SURFACE, OUT, DIVE, LUNGE, LINGER, RETURN, DEEP, LEAP, AWAY }
 enum Pose { FIN_0, FIN_1, FIN_2, BOIL, SURFACE, SPIT, OUT, DIVE, LUNGE, LINGER_0, LINGER_1 }
 
 const DUST_SCRIPT := preload("res://enemies/runner/runner_dust.gd")
@@ -51,7 +62,7 @@ const SHORE_DIRECTIONS := 16
 const SURFACE_RING := 40.0
 const SURFACE_RINGS := 6
 ## States in which it is under the lava.
-const HIDDEN_STATES: Array[State] = [State.ROAM, State.STALK, State.AMBUSH, State.BOIL, State.DEEP]
+const HIDDEN_STATES: Array[State] = [State.ROAM, State.STALK, State.AMBUSH, State.BOIL, State.DEEP, State.AWAY]
 
 @export_category("Swimming")
 @export var swim_speed: float = 170.0
@@ -135,8 +146,18 @@ const HIDDEN_STATES: Array[State] = [State.ROAM, State.STALK, State.AMBUSH, Stat
 @export var leap_height: float = 40.0
 @export var leap_damage: float = 15.0
 
+@export_category("Keeper (the bubbles' old shark)")
+## Never dies, out of its kind's count; down at no health for away_time, then back whole.
+@export var keeper := false
+@export var away_time: float = 10.0
+## How far from its tether it may go.
+@export var tether_radius: float = 400.0
+
 @export_category("Visual")
 @export_range(1, 8, 1) var pixel_size: int = 3
+## Lumps of crust grown on its fins (the old shark).
+@export var crusted := false
+@export var crust_color := Color("5a4c46")
 @export var outline_color := Color("0d0806")
 @export var fin_color := Color("1c1412")
 @export var fin_glow := Color("ffe28a")
@@ -221,6 +242,12 @@ var _swim_sound_left := 0.0
 var _ripple_left := 0.0
 ## Shots that already hissed over the fin.
 var _hissed := {}
+## A keeper's place (Vector2.INF: none): it keeps within tether_radius of it.
+var tether := Vector2.INF
+## The lunge slams into a bubble's shore seam here (Vector2.INF: no seam on its way), and
+## that bubble.
+var _ram_at := Vector2.INF
+var _ram_by: Node
 var _dust: NelvarRunnerDust
 var _boil: NelvarSharkBoil
 var _mark: NelvarSharkLungeMark
@@ -282,9 +309,13 @@ func _physics_process(delta: float) -> void:
 		_attack_lock_left -= delta
 		_hunt_left -= delta
 		_leap_cooldown_left -= delta
-		if _in_lava_state() and _state != State.DEEP and _depth(global_position) < 0.0:
+		if _in_lava_state() and _state != State.DEEP and _state != State.AWAY and _depth(global_position) < 0.0:
 			# A sunk stone came up over it.
 			_go_deep(_target if _target != Vector2.INF else global_position)
+		elif tether.is_finite() and is_hidden() and _state != State.DEEP and _state != State.AWAY \
+				and global_position.distance_to(tether) > tether_radius + 60.0:
+			# A keeper strays no further: down and up again by its place.
+			_go_deep(tether)
 		match _state:
 			State.ROAM:
 				_update_roam(delta)
@@ -318,6 +349,10 @@ func _physics_process(delta: float) -> void:
 				_update_deep()
 			State.LEAP:
 				_update_leap()
+			State.AWAY:
+				if _state_time <= 0.0:
+					health = max_health
+					_go_deep(tether if tether.is_finite() else global_position)
 	_move(delta)
 	_hiss_shots()
 
@@ -400,6 +435,50 @@ func _let_go() -> void:
 ## The state it is in (tests, the console).
 func state() -> State:
 	return _state
+
+
+## A keeper is out of its kind's count (and the crowd's).
+func head_count() -> int:
+	return 0 if keeper else super()
+
+
+## A keeper never dies: it dives and comes back later, whole.
+func _die() -> void:
+	if not keeper:
+		super()
+		return
+	if _state == State.AWAY:
+		return
+	_break_off()
+	_under()
+	_mark.clear()
+	_swim_velocity = Vector2.ZERO
+	_knockback_velocity = Vector2.ZERO
+	_hold_left = 0.0
+	wake.ring(global_position, 0.6, true)
+	for i in 10:
+		var way := Vector2.from_angle(randf() * TAU)
+		_dust.emit(global_position + way * 6.0, way * randf_range(60.0, 140.0) + Vector2(0, -70),
+			[seam_color, wake_crest, mouth_color][i % 3], randf_range(0.3, 0.6), 1, -220.0)
+	NelvarOneShotSound.play(get_parent(), splat_stream, global_position, -4.0, 0.75, 0.0)
+	_enter(State.AWAY, away_time)
+
+
+## A keeper's place: it goes deep and comes up by it (Vector2.INF: it lives as any shark).
+func tether_to(point: Vector2) -> void:
+	if point == tether:
+		return
+	tether = point
+	if not point.is_finite():
+		return
+	_home = point
+	_target = Vector2.INF
+	if is_hidden() and _state != State.DEEP and _state != State.AWAY:
+		_go_deep(point)
+
+
+func _near_tether(point: Vector2) -> bool:
+	return not tether.is_finite() or point.distance_to(tether) <= tether_radius
 
 
 ## Where the bite's strip points.
@@ -487,7 +566,7 @@ func _wake() -> void:
 ## Back to its pool, without the player.
 func _go_roam() -> void:
 	_alerted = false
-	_home = global_position
+	_home = tether if tether.is_finite() else global_position
 	_target = Vector2.INF
 	_enter(State.ROAM)
 
@@ -592,7 +671,7 @@ func _update_stalk(delta: float) -> void:
 				_leaping = true
 				return
 			var shore := _shore_near(_player.global_position)
-			if shore != Vector2.INF:
+			if shore != Vector2.INF and _near_tether(shore):
 				_ambush(_player, shore)
 				return
 	if _spit_cooldown_left <= 0.0 and _can_attack() and _on_foot(_player):
@@ -616,7 +695,7 @@ func _stalk_point() -> Vector2:
 		var way := Vector2.from_angle(base + (k - 4) * 0.35 * _side)
 		for r in [stalk_range.x, (stalk_range.x + stalk_range.y) * 0.5, stalk_range.y]:
 			var spot: Vector2 = player_at + way * r
-			if _depth(spot) < surface_depth:
+			if _depth(spot) < surface_depth or not _near_tether(spot):
 				continue
 			var distance := spot.distance_squared_to(global_position)
 			if distance < best_distance:
@@ -805,6 +884,7 @@ func _plan_lunge() -> void:
 func _lunge() -> void:
 	_lunge_from = global_position
 	_return_to = global_position
+	_find_ram()
 	_enter(State.LUNGE, lunge_time)
 	_kick(Vector2(0.3, -0.25))
 	NelvarOneShotSound.play(get_parent(), lunge_stream, global_position, -1.0, randf_range(0.95, 1.05), 0.0)
@@ -819,6 +899,9 @@ func _update_lunge() -> void:
 	var t := clampf(1.0 - _state_time / maxf(_state_length, 0.01), 0.0, 1.0)
 	global_position = _lunge_from.lerp(_lunge_to, 1.0 - (1.0 - t) * (1.0 - t))
 	_lift = sin(PI * t) * lunge_height
+	if _ram_at.is_finite() and (global_position - _lunge_from).dot(_aim_dir) >= (_ram_at - _lunge_from).dot(_aim_dir):
+		_ram()
+		return
 	if t < 1.0:
 		return
 	_lift = 0.0
@@ -834,6 +917,40 @@ func _update_lunge() -> void:
 		_dust.emit(global_position + Vector2(randf_range(-20, 20), 0), Vector2(randf_range(-50, 50), randf_range(-40, -10)),
 			Color(0.3, 0.22, 0.18, 0.7), randf_range(0.4, 0.7), 2, 20.0)
 	_enter(State.LINGER, linger_time)
+
+
+## A bubble's shore seam on the lunge's way (NelvarLavaBubble.ram_point()): the nearest.
+func _find_ram() -> void:
+	_ram_at = Vector2.INF
+	_ram_by = null
+	for node in get_tree().get_nodes_in_group(&"shark_rams"):
+		var at: Vector2 = node.call(&"ram_point", _lunge_from, _lunge_to)
+		if at.is_finite() and (not _ram_at.is_finite() or at.distance_to(_lunge_from) < _ram_at.distance_to(_lunge_from)):
+			_ram_at = at
+			_ram_by = node
+
+
+## Head first into the crust at the seam: it burns through, no bite; the shark thrashes there
+## as after a bite (or drops back into the lava, if that is where it stopped).
+func _ram() -> void:
+	global_position = _ram_at
+	_lift = 0.0
+	_mark.clear()
+	_bite_cooldown_left = randf_range(bite_cooldown.x, bite_cooldown.y)
+	if is_instance_valid(_ram_by):
+		_ram_by.call(&"rammed", _ram_at)
+	_ram_at = Vector2.INF
+	_ram_by = null
+	_kick(Vector2(-0.3, 0.3))
+	NelvarOneShotSound.play(get_parent(), splat_stream, global_position, -2.0, 0.6, 0.0)
+	for i in 10:
+		var way := _aim_dir.rotated(PI + randf_range(-1.0, 1.0))
+		_dust.emit(global_position + way * 6.0, way * randf_range(50.0, 120.0) + Vector2(0, -60),
+			[body_color, body_light, seam_color][i % 3], randf_range(0.35, 0.6), 1 + i % 2, -160.0)
+	if _depth(global_position) > 0.0:
+		_splash_in()
+		return
+	_enter(State.LINGER, linger_time * 1.3)
 
 
 ## The jaws close: whoever is in the circle at the strip's end, on the ground, is bitten.
@@ -1035,7 +1152,7 @@ func _steer(direction: Vector2, probe: float) -> Vector2:
 func _separation() -> Vector2:
 	var push := Vector2.ZERO
 	for other in _pod:
-		if other == self or other.is_dead() or other._state == State.DEEP:
+		if other == self or other.is_dead() or other._state == State.DEEP or other._state == State.AWAY:
 			continue
 		var away := global_position - other.global_position
 		var distance := away.length()
@@ -1069,7 +1186,7 @@ func _blocked(from: Vector2, to: Vector2) -> bool:
 ## Moves it: in the lava never into shallower lava than swim_margin (unless deeper than
 ## where it is); on the shore it slides against walls (_update_linger).
 func _move(delta: float) -> void:
-	if not _in_lava_state() or _state == State.DEEP:
+	if not _in_lava_state() or _state == State.DEEP or _state == State.AWAY:
 		return
 	var step := (_swim_velocity + _knockback_velocity) * delta
 	_settle_knockback(delta)
@@ -1144,7 +1261,7 @@ func _clear_of_pod(spot: Vector2) -> bool:
 
 ## A shot passing over the fin hisses in the lava: it did not miss, it cannot hurt it there.
 func _hiss_shots() -> void:
-	if not is_hidden() or _state == State.DEEP:
+	if not is_hidden() or _state == State.DEEP or _state == State.AWAY:
 		return
 	var fin := global_position + Vector2(0.0, -12.0)
 	for node in get_tree().get_nodes_in_group(&"player_shots"):

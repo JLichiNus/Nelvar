@@ -5,7 +5,7 @@ extends Resource
 
 @export_group("Lake")
 ## Half-size of the lava lake that fills the crater almost to its brim.
-@export var lake_radius: Vector2 = Vector2(1960.0, 1840.0)
+@export var lake_radius: Vector2 = Vector2(2350.0, 2210.0)
 ## Relative depth of the slow bends of its shore.
 @export_range(0.0, 0.1, 0.005) var lake_wobble: float = 0.035
 @export_range(64, 512) var shore_vertices: int = 256
@@ -18,23 +18,23 @@ extends Resource
 @export var rim_min: float = 340.0
 ## Broad places where the edge bulges outwards: room to fight. The spawn is on the
 ## southern one.
-@export var terraces: Vector2i = Vector2i(2, 4)
+@export var terraces: Vector2i = Vector2i(3, 5)
 ## How far a terrace pushes the edge out, and its angular half-width (radians).
 @export var terrace_bulge: Vector2 = Vector2(200.0, 280.0)
-@export var terrace_spread: Vector2 = Vector2(0.16, 0.24)
+@export var terrace_spread: Vector2 = Vector2(0.13, 0.2)
 ## Open ground round the spawn.
 @export var spawn_clearance: float = 150.0
 
 @export_group("Capes and the vent")
 ## Tongues of rock reaching into the lake.
-@export var capes: Vector2i = Vector2i(3, 5)
+@export var capes: Vector2i = Vector2i(4, 6)
 @export var cape_half_width: Vector2 = Vector2(70.0, 100.0)
 ## How far a cape reaches from the shore.
 @export var cape_length: Vector2 = Vector2(150.0, 320.0)
 ## The vent in the middle of the lake.
 @export var vent_radius: Vector2 = Vector2(64.0, 84.0)
 ## Patches where the lava boils brighter.
-@export var boils: Vector2i = Vector2i(3, 5)
+@export var boils: Vector2i = Vector2i(4, 7)
 
 @export_group("Magma crust")
 ## Broad floes: the lake is shared out between places scattered over it, the bigger
@@ -49,11 +49,11 @@ extends Resource
 ## Open lava between the broad floes and the shore: from shore_ring.x (a step) at the
 ## shore's fords, `shore_fords` of them, to shore_ring.y.
 @export var shore_ring: Vector2 = Vector2(12.0, 360.0)
-@export var shore_fords: Vector2i = Vector2i(4, 6)
+@export var shore_fords: Vector2i = Vector2i(5, 7)
 ## Small floes: stepping stones in the open lava where the ring along the shore is wide and
 ## in the pools between the broad floes, each a step from the shore or from a floe; a
 ## bound on how many.
-@export var stones: Vector2i = Vector2i(18, 30)
+@export var stones: Vector2i = Vector2i(26, 43)
 ## A stone's radius before the bends.
 @export var floe_radius: Vector2 = Vector2(48.0, 120.0)
 ## Lava between a stone and the floe it grew from (or the shore): a step.
@@ -73,27 +73,78 @@ extends Resource
 @export var sink_time: Vector2 = Vector2(5.0, 8.0)
 
 @export_group("Geysers")
-@export var geysers: Vector2i = Vector2i(7, 10)
+@export var geysers: Vector2i = Vector2i(8, 12)
 ## Of them at the capes, as springboards out over the floes.
 @export var cape_geysers: int = 2
 @export var geyser_radius: Vector2 = Vector2(16.0, 22.0)
 @export var geyser_period: Vector2 = Vector2(10.0, 16.0)
 @export var geyser_spacing: float = 250.0
 
+@export_group("Shed")
+## Линька (GDD §3.6): an empty stone husk in a drift of cooled ash on the rim, its circle on
+## the ground before it (on screen: below) this far out from the husk's foot. At least this far
+## from the start and from where the Fire Giant lies (nearer only when nothing fits).
+## Share of maps that get a Линька at all (about one in six).
+@export_range(0.0, 1.0) var shed_chance: float = 0.175
+@export var shed_start_distance: float = 1200.0
+@export var shed_lair_distance: float = 800.0
+@export var shed_out: float = 70.0
+@export var shed_radius: float = 40.0
+
+@export_group("Version Marks")
+## Следы версий (GDD §3.7): one mark of each version (four) out on the capes and on the
+## terraces, else on the rim, at least this far from the start and from each other and
+## where the Fire Giant lies (3/4 and then half of it when four do not fit).
+@export var mark_start_distance: float = 1200.0
+@export var mark_apart: float = 1000.0
+@export var mark_radius: float = 40.0
+
+@export_group("Nests")
+## Гнёзда (GDD §3.8, NelvarNestPlaces: how many and how far): the Pterodactyls' snag on the
+## rock and the Fire Sharks' clutch in the lava by the shore; their bodies' radii.
+@export var snag_nest_radius: float = 28.0
+@export var clutch_radius: float = 44.0
+
+@export_group("Cache")
+## Тайник (GDD §3.9): on about one map in ten lava bubbles — humps of cooled crust by the lava on
+## the rim's shore, all alike at a glance; one hides Тайник (the Источник, the fruit under a
+## living tree, and two Линьки), the rest are empty. A bubble's crust opens to the Fire Shark's
+## fire only: its spit on the two far seams, its lunge into the seam by the lava.
+@export_range(0.0, 1.0) var cache_chance: float = 0.1
+## A bubble's radius (its outline is lobed round it by bubble_wobble of it) and how high its
+## hump stands.
+@export var bubble_radius: Vector2 = Vector2(162.0, 172.0)
+@export_range(0.0, 0.2) var bubble_wobble: float = 0.13
+@export var bubble_height: float = 54.0
+## The empty bubbles beside the real one: as many as fit of this many, never fewer than
+## the least (else no Тайник).
+@export var false_bubbles: Vector2i = Vector2i(3, 4)
+@export var false_bubbles_least: int = 2
+## No two bubbles nearer than this; the real one no nearer than this to the start.
+@export var bubble_apart: float = 600.0
+@export var cache_start_distance: float = 1500.0
+## The old Fire Shark that keeps to the bubbles: the Wanderer this near a bubble's middle draws
+## it there; it keeps this near the bubble; down at no health, it comes back this much later.
+@export var keeper_call: float = 650.0
+@export var keeper_leash: float = 400.0
+@export var keeper_away: float = 10.0
+## The fruit under the living tree where the Wanderer heals (its radius).
+@export var fruit_radius: float = 60.0
+
 @export_group("Things")
 ## Roads of cooled lava: the ring along the rim and spurs to the capes and terraces.
 @export var flow_half_width: Vector2 = Vector2(14.0, 20.0)
 ## Fumarole fields with smoke banks over them, and vents in each.
-@export var vent_fields: Vector2i = Vector2i(2, 3)
+@export var vent_fields: Vector2i = Vector2i(2, 4)
 @export var vents_per_field: Vector2i = Vector2i(2, 3)
-@export var rocks: Vector2i = Vector2i(30, 42)
-@export var crystal_clusters: Vector2i = Vector2i(9, 13)
-@export var snags: Vector2i = Vector2i(6, 10)
+@export var rocks: Vector2i = Vector2i(36, 50)
+@export var crystal_clusters: Vector2i = Vector2i(11, 16)
+@export var snags: Vector2i = Vector2i(7, 12)
 ## A burnt tree or two: almost nothing grows up here.
 @export var trees: Vector2i = Vector2i(0, 2)
-@export var ember_grass: Vector2i = Vector2i(32, 46)
-@export var ash_flowers: Vector2i = Vector2i(16, 24)
-@export var shrubs: Vector2i = Vector2i(10, 15)
+@export var ember_grass: Vector2i = Vector2i(38, 55)
+@export var ash_flowers: Vector2i = Vector2i(19, 29)
+@export var shrubs: Vector2i = Vector2i(12, 18)
 ## Free ground kept between any two solid things, and between them and any edge.
 @export var passage_width: float = 46.0
 ## Free ground beside a road, in addition to its half width.

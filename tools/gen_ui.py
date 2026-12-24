@@ -1470,31 +1470,16 @@ def _outlined(colors, outline):
     return colors
 
 
-def _bold_first_stem(mask):
-    """Утолщает только левый ствол буквы (первый столбец с вертикальным отрезком от 2 px):
-    буква шире всего на пиксель, просветы в «ш», «ж», «м» целы."""
-    xs = sorted({x for x, _ in mask})
-
-    def run(x):
-        ys = sorted(y for mx, y in mask if mx == x)
-        best = cur = 1
-        for a, b in zip(ys, ys[1:]):
-            cur = cur + 1 if b == a + 1 else 1
-            best = max(best, cur)
-        return best
-    stem = next((x for x in xs if run(x) >= 2), xs[0])
-    return ({(x + (1 if x > stem else 0), y) for x, y in mask}
-            | {(stem + 1, y) for x, y in mask if x == stem})
-
-
 def style_earth(mask, code):
-    """Серый камень с фаской, по нему вьются лианы, сверху редкие листики."""
-    body = _bold_first_stem(mask)
+    """Серый камень с фаской, по нему вьются лианы, сверху редкие листики.
+    Штрихи в пиксель, как у огня и воздуха, чтобы буквы были той же ширины:
+    свет сверху штриха, тень снизу."""
+    body = mask
     colors = {}
     for x, y in body:
-        if (x, y - 1) not in body or (x - 1, y) not in body:
+        if (x, y - 1) not in body:
             colors[(x, y)] = (196, 190, 176)  # грань к свету
-        elif (x, y + 1) not in body or (x + 1, y) not in body:
+        elif (x, y + 1) not in body:
             colors[(x, y)] = (108, 104, 96)
         else:
             colors[(x, y)] = (150, 144, 132)
@@ -1505,9 +1490,7 @@ def style_earth(mask, code):
     for x, y in body:
         if (x, y - 1) not in body and _h(code, x, y) < 0.15:
             colors[(x, y - 1)] = (120, 190, 80)  # листик над буквой
-    # Буква шире на утолщённый ствол.
-    extra = max(x for x, _ in body) - max(x for x, _ in mask) + 1
-    return _outlined(colors, (28, 30, 22)), extra
+    return _outlined(colors, (28, 30, 22)), 1
 
 
 EARTH_SHIFT = 1  # над буквами земли — только листики, хватит одной строки
@@ -1536,7 +1519,7 @@ def style_fire(mask, code):
 
 def style_ice(mask, code):
     """Голубой лёд в тёмно-синей обводке, по нему тянутся трещинки, снизу сосульки."""
-    body = _bold_first_stem(mask)
+    body = mask
     colors = {}
     for x, y in body:
         c = (226, 246, 255) if y <= 3 else (178, 226, 250) if y <= 6 else (128, 192, 236)
@@ -1551,8 +1534,7 @@ def style_ice(mask, code):
                 colors.setdefault((x, y + 1), (208, 226, 238))
                 if _h(code, x, y, 5) < 0.45:
                     colors.setdefault((x, y + 2), (156, 186, 210))
-    extra = max(x for x, _ in body) - max(x for x, _ in mask) + 1
-    return _outlined(colors, (16, 34, 70)), extra
+    return _outlined(colors, (16, 34, 70)), 1
 
 
 ICE_SHIFT = 0  # над буквами льда ничего нет, сосульки свисают вниз

@@ -28,7 +28,8 @@ yourself, who pick mutations for their own element, not yours.
   the Sculptor holds enemies with roots and pierces them with spikes, the
   Frostbound freezes them and shatters the frozen. Every enemy attack is shown
   before it lands.
-- **Procedural worlds.** Floating islands over a sea of clouds, a forest of
+- **Procedural worlds.** Floating islands joined by rivers of wind over a sea
+  of clouds, a forest of
   giants, a volcano's crater with drifting crust and a maze of ice caves, each
   with its own enemies and a mini-boss to hunt down — layout and pixel art alike
   generated from a seed.

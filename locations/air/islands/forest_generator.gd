@@ -1,14 +1,19 @@
 class_name NelvarForestGenerator
 extends RefCounted
-## Bounded clustered placement with clear hubs, bridge paths and trunk spacing; none in the
-## Sky Jelly's clearing.
+## Bounded clustered placement with clear hubs, paths to the currents' mouths and landings and trunk spacing; none
+## in the Sky Jelly's clearing, on Тайник's ways (NelvarWorldData.Cache.blocks()) nor on its
+## upper island.
 
 const LAIR_MARGIN := 20.0
+## Round a current's mouth (its swirl) and where one sets down.
+const LINK_CLEAR := 64.0
 
 
 func generate(world: NelvarWorldData, config: NelvarForestConfig) -> NelvarForestData:
 	var result := NelvarForestData.new()
 	for island in world.islands:
+		if world.cache != null and island.id == world.cache.sky:
+			continue
 		var rng := RandomNumberGenerator.new()
 		rng.seed = ("%d:forest:%d" % [world.world_seed, island.id]).hash()
 		var group_range := config.large_island_groups if island.large else config.small_island_groups
@@ -56,7 +61,7 @@ func _cluster(island: NelvarWorldData.Island, existing: NelvarForestData,
 			* rng.randf_range(0.3, 0.70) * island.radius
 		if center.distance_to(island.center) < config.hub_radius + 24.0:
 			continue
-		if in_lair(center, 0.0, world):
+		if in_lair(center, 0.0, world) or in_cache(center, 0.0, world):
 			continue
 		if in_path(center, 20.0, island, world, config):
 			continue
@@ -131,7 +136,7 @@ func _fits(tree: NelvarForestData.TreeSpec, island: NelvarWorldData.Island,
 		return false
 	if in_path(point, tree.trunk_radius, island, world, config):
 		return false
-	if in_lair(point, tree.trunk_radius, world):
+	if in_lair(point, tree.trunk_radius, world) or in_cache(point, tree.trunk_radius, world):
 		return false
 	for other in existing.trees:
 		if not _separated(tree, other, config):
@@ -152,20 +157,19 @@ func _separated(a: NelvarForestData.TreeSpec, b: NelvarForestData.TreeSpec,
 	return a.position.distance_squared_to(b.position) >= spacing * spacing
 
 
-## True when a circle crosses the reserved route from the island hub to one of its bridges.
+## True when a circle crosses the reserved routes from the island hub to a current's mouth and
+## to where a current sets one down, or comes near either.
 static func in_path(point: Vector2, radius: float, island: NelvarWorldData.Island,
 		world: NelvarWorldData, config: NelvarForestConfig) -> bool:
-	for bridge in world.bridges:
-		var landing: Vector2
-		if bridge.island_a == island.id:
-			landing = bridge.start
-		elif bridge.island_b == island.id:
-			landing = bridge.finish
-		else:
+	for link in world.links:
+		if not link.joins(island.id):
 			continue
-		var closest := Geometry2D.get_closest_point_to_segment(point, island.center, landing)
-		if point.distance_to(closest) < config.path_half_width + radius:
-			return true
+		for spot: Vector2 in [link.mouth_on(island.id), link.landing_on(island.id)]:
+			if point.distance_to(spot) < LINK_CLEAR + radius:
+				return true
+			var closest := Geometry2D.get_closest_point_to_segment(point, island.center, spot)
+			if point.distance_to(closest) < config.path_half_width + radius:
+				return true
 	return false
 
 
@@ -174,6 +178,12 @@ static func in_path(point: Vector2, radius: float, island: NelvarWorldData.Islan
 static func in_lair(point: Vector2, radius: float, world: NelvarWorldData) -> bool:
 	var lair := world.jelly_lair
 	return lair != null and point.distance_to(lair.clearing) < lair.radius + LAIR_MARGIN + radius
+
+
+## True when a circle of `radius` reaches onto Тайник's ways (its holes, vent, pits, slits,
+## landings and the rolls between them; NelvarIslandsCacheStage).
+static func in_cache(point: Vector2, radius: float, world: NelvarWorldData) -> bool:
+	return world.cache != null and world.cache.blocks(point, radius)
 
 
 ## True when the point is on the island and at least `clearance` away from its shore.

@@ -12,7 +12,7 @@ const SCRIPT_FAILED = 'Failed to load script "res://tests/';
 // Failure messages shown per test.
 const MESSAGES_SHOWN = 40;
 // Tests at once when nelvarTests.parallel is not set (or its default is not registered yet).
-const PARALLEL = 10;
+const PARALLEL = 30;
 
 function activate(context) {
 	const folder = (vscode.workspace.workspaceFolders || []).find((f) =>

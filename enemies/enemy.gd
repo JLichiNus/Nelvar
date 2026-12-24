@@ -70,6 +70,11 @@ var pace := 1.0
 ## enemy enters the tree, for a kind with a tempered move (NelvarEnemyKind.tempered_move).
 ## The concrete enemy then has one more move and looks different from half a screen away.
 var tempered := false
+## A nest's guard (NelvarNest.guards, GDD §3.8): it waits by the nest blind to the player
+## (_player_alive() is false, so it stands or idles as it would with no player) until the
+## nest wakes it or it is hit. The spawner neither counts it in the crowd and the caps nor
+## recycles it while it waits.
+var guarding := false
 ## max_health as the scene sets it, before the cards.
 var _base_max_health := 0.0
 var _dead := false
@@ -179,6 +184,8 @@ func apply_mutations(factors: Dictionary) -> void:
 func take_damage(amount: float, from: Vector2 = Vector2.INF) -> void:
 	if _dead:
 		return
+	if amount > 0.0:
+		guarding = false
 	var woken := false
 	if not _sleeper_hit and amount > 0.0 and _asleep():
 		_sleeper_hit = true
@@ -400,9 +407,10 @@ func _seek_player() -> void:
 		_player = get_tree().get_first_node_in_group(&"player") as Node2D
 
 
-## The player is there and alive (a stand-in without is_dead() counts as alive).
+## The player is there and alive (a stand-in without is_dead() counts as alive), and it
+## is no guard still waiting (guarding).
 func _player_alive() -> bool:
-	if not is_instance_valid(_player):
+	if guarding or not is_instance_valid(_player):
 		return false
 	return not (_player.has_method("is_dead") and _player.call("is_dead"))
 

@@ -47,6 +47,14 @@ const WALL_SIGHT_LAYER := 256
 const SEAL_SPARE := 40.0
 const SEAL_THICK := 28.0
 const SEAL_REACH := 220.0
+## Тайник's prisms (Cache.prisms): the ways each can be turned; the light falls on one when
+## it passes this near its middle; it is followed in steps of LIGHT_STEP, at most
+## LIGHT_REACH a leg and LIGHT_LEGS legs.
+const PRISM_TURNS := 8
+const PRISM_CATCH := 14.0
+const LIGHT_STEP := 4.0
+const LIGHT_REACH := 1400.0
+const LIGHT_LEGS := 16
 
 ## Hall kinds: a dark hall, a sunny one under a hole in the roof, a cold arena, a grotto
 ## at the end of a dead end.
@@ -227,6 +235,113 @@ class BeastLair:
 			or rel.length() < radius + 40.0
 
 
+## Линька (GDD §3.6): a hide frozen into an ice flow at the foot of a south face, and the
+## circle on the floor before it where the Wanderer sheds.
+class Shed:
+	var hall := -1
+	## Where the face meets the floor (the flow bulges out of it, NelvarFrozenHide), and the
+	## circle's middle straight below it.
+	var base := Vector2.ZERO
+	var spot := Vector2.ZERO
+	var radius := 40.0
+	var appearance_seed := 0
+
+
+## A Version Mark (GDD §3.7): where one version of the Wanderer touched the cave.
+class Mark:
+	var hall := -1
+	## NelvarMutation.Version.
+	var version := 0
+	var spot := Vector2.ZERO
+	var radius := 40.0
+	var appearance_seed := 0
+
+
+## A nest (GDD §3.8): where one kind of the cave's enemies comes from.
+class Nest:
+	enum Kind { SNOWBALL, SKATER }
+	var kind := Kind.SNOWBALL
+	var hall := -1
+	## The body's middle on the floor: the drift under a hole in the roof, the clutch by a frozen lake.
+	var spot := Vector2.ZERO
+	var radius := 40.0
+	var appearance_seed := 0
+
+
+## Тайник (GDD §3.9): a grotto of its own at the end of a passage, both frozen shut — the
+## passage's mouth is a face of ice like any other — until sunlight led to the mouth by
+## the prisms melts them open; in it the Источник and two Линьки.
+class Cache:
+	var hall := -1
+	## The passage from the hall it hangs on (from) to the grotto (to).
+	var passage := -1
+	## The walls with the grotto and its passage frozen shut (the map plays on these until
+	## they melt) and as they are: NelvarCaveData.sdf of each, the same grid.
+	var sealed := PackedFloat32Array()
+	var open := PackedFloat32Array()
+	## Where the passage's mouth was, on the face of the ice, and how near to it the light
+	## must land; the way into the ice there.
+	var mouth := Vector2.INF
+	var mouth_reach := 30.0
+	var inward := Vector2.UP
+	## The samples that differ between the two (indices into the fields), how far the thaw
+	## runs to each from the mouth through them (world units), the farthest, and the box
+	## round them (world).
+	var thaw_cells := PackedInt32Array()
+	var thaw_reach := PackedFloat32Array()
+	var thaw_far := 0.0
+	var thaw_box := Rect2()
+	## The prisms: the first stands in a shaft of sun under a crack in the roof (a Skylight
+	## of its own, `shaft`); turned right, each passes the light on to the next and the last
+	## to the mouth. The rest only lead the light astray.
+	var prisms: Array[Prism] = []
+	var shaft := -1
+	## The warm puddle: its middle and radius.
+	var spring := Vector2.ZERO
+	var spring_radius := 72.0
+	## The two Линьки: hides in one flow at the foot of the north face.
+	var sheds: Array[Shed] = []
+	var appearance_seed := 0
+
+	## The turns of the prisms that bring the light to the mouth (a stray one keeps its
+	## start).
+	func solution() -> PackedInt32Array:
+		var turns := PackedInt32Array()
+		for prism in prisms:
+			turns.append(prism.aim if prism.aim >= 0 else prism.turn)
+		return turns
+
+	func start_turns() -> PackedInt32Array:
+		var turns := PackedInt32Array()
+		for prism in prisms:
+			turns.append(prism.turn)
+		return turns
+
+
+## A prism of ice on the floor (Cache.prisms): light falling on it leaves it the way it is
+## turned, one of PRISM_TURNS ways (turn k: the angle k * TAU / PRISM_TURNS from east,
+## clockwise on screen).
+class Prism:
+	var spot := Vector2.ZERO
+	## How it stands when the map starts, and the turn that passes the light on (-1: a
+	## stray one, no turn of it is needed).
+	var turn := 0
+	var aim := -1
+	var appearance_seed := 0
+
+
+## Where the light goes (trace_light()): its way (from the first prism through each prism it
+## falls on to where it stops), the prisms it falls on in order, and whether it stops on
+## Тайник's mouth.
+class Light:
+	var points := PackedVector2Array()
+	var lit := PackedInt32Array()
+	var on_mouth := false
+
+	func end() -> Vector2:
+		return points[points.size() - 1]
+
+
 ## The cave's rectangle; solid ice all round.
 var bounds := Rect2()
 var halls: Array[Hall] = []
@@ -238,6 +353,16 @@ var chasms: Array[Chasm] = []
 var floaters: Array[Floater] = []
 ## The Frozen Beast's lair; null where none fitted (no mini-boss on the map).
 var beast_lair: BeastLair
+## Линька; null where none fitted.
+var shed: Shed
+## The Version Marks, one a version (fewer only when four did not fit).
+var marks: Array[Mark] = []
+## The nests (GDD §3.8): the Snowballs' drifts and the Skaters' clutches.
+var nests: Array[Nest] = []
+## Тайник's grotto (-1: none): the layout makes it, the other stages keep out of it.
+var cache_hall := -1
+## Тайник; null where the map has none.
+var cache: Cache
 ## Per lake: its kind (Pool) and, for open water, the band of melting ice round it.
 var pools := PackedInt32Array()
 var rims := PackedFloat32Array()
@@ -409,6 +534,85 @@ func set_seals(list: Array[PackedVector2Array]) -> void:
 	seals = list
 	if _paths != null:
 		_paths.block(seals, SEAL_THICK)
+
+
+## The walls are now `field` (a distance field on the same grid: Тайник's sealed or open
+## walls); the way on foot is found again on them.
+func set_walls(field: PackedFloat32Array) -> void:
+	sdf = field
+	_paths = null
+
+
+## Where the light goes with Тайник's prisms turned `turns`: from the first prism (in the
+## sun) the way it is turned, on through each prism it passes within PRISM_CATCH of (a
+## prism already lit ends it there), until it meets the walls (as they are now).
+func trace_light(turns: PackedInt32Array) -> Light:
+	var light := Light.new()
+	if cache == null or cache.prisms.is_empty():
+		return light
+	var at := 0
+	light.points.append(cache.prisms[0].spot)
+	light.lit.append(0)
+	for _leg in LIGHT_LEGS:
+		var leg := light_leg(at, turns[at])
+		var caught := int(leg.z)
+		if caught < 0:
+			var end := Vector2(leg.x, leg.y)
+			light.points.append(end)
+			light.on_mouth = end.distance_to(cache.mouth) < cache.mouth_reach
+			return light
+		light.points.append(cache.prisms[caught].spot)
+		if light.lit.has(caught):
+			return light
+		light.lit.append(caught)
+		at = caught
+	return light
+
+
+## One leg of the light: out of Тайник's prism `at` turned `turn`, the next prism it falls
+## on (z, its index, with x and y its spot), or where it meets the walls (z -1).
+func light_leg(at: int, turn: int) -> Vector3:
+	var prisms := cache.prisms
+	var prism_count := prisms.size()
+	var from := prisms[at].spot
+	var way := Vector2.from_angle(turn * TAU / PRISM_TURNS)
+	var gone := LIGHT_STEP
+	var point := from
+	while gone <= LIGHT_REACH:
+		point = from + way * gone
+		if wall_depth(point) > 0.0:
+			break
+		for j in prism_count:
+			if j != at and point.distance_squared_to(prisms[j].spot) < PRISM_CATCH * PRISM_CATCH:
+				return Vector3(prisms[j].spot.x, prisms[j].spot.y, j)
+		gone += LIGHT_STEP
+	return Vector3(point.x, point.y, -1)
+
+
+## The fewest of Тайник's prisms (the first counted) the light can fall on on its way to
+## the mouth, the prisms turned any way; `most` + 1 when it takes more than `most`.
+func fewest_to_mouth(most: int) -> int:
+	if cache == null or cache.prisms.is_empty():
+		return most + 1
+	return _fewest_from(PackedInt32Array([0]), most)
+
+
+func _fewest_from(lit: PackedInt32Array, most: int) -> int:
+	if lit.size() > most:
+		return most + 1
+	var at := lit[lit.size() - 1]
+	var best := most + 1
+	for turn in PRISM_TURNS:
+		var leg := light_leg(at, turn)
+		var caught := int(leg.z)
+		if caught < 0:
+			if Vector2(leg.x, leg.y).distance_to(cache.mouth) < cache.mouth_reach:
+				return lit.size()
+		elif not lit.has(caught):
+			var next := lit.duplicate()
+			next.append(caught)
+			best = mini(best, _fewest_from(next, most))
+	return best
 
 
 ## On the smooth ice of an icy passage: inside its corridor (and a little more), out of

@@ -84,6 +84,8 @@ func _check_location(location: NelvarLocationDef) -> void:
 		"%s: the panel does not show Air's abilities: «%s»" % [name, ui.controls_label.text])
 	if location.id == &"air_islands":
 		# A hit leaves a chip of the health lost on the bar; it catches up a moment later.
+		# Only the test's own hits: a Runner reaches the standing player within these seconds.
+		player.god_mode = true
 		var health: NelvarHealthBar = ui.get_node(^"HUD/HealthBar")
 		var maximum: float = player.get_max_health()
 		player.health_changed.emit(maximum * 0.5, maximum)
@@ -98,6 +100,7 @@ func _check_location(location: NelvarLocationDef) -> void:
 		player.health_changed.emit(maximum * 0.2, maximum * 2.0)
 		await create_timer(NelvarHealthBar.CHIP_DELAY - 0.25 + NelvarHealthBar.CHIP_TIME + 0.15).timeout
 		_check(is_equal_approx(health._chip, 0.1), "%s: hits in a row held the HP bar's chip (%s)" % [name, health._chip])
+		player.god_mode = false
 	game.say("проверка")
 	await process_frame
 	_check(ui.message.text == "проверка", "%s: say() shows nothing" % name)

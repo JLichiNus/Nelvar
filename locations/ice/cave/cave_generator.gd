@@ -8,7 +8,7 @@ extends NelvarCaveThingStage
 ## their snow, the icy passages and the start; chasms with ice arches, crevasses with
 ## snow bridges, geysers, the lakes (frozen, melting, open water), the Frozen Beast's lair
 ## in a face of the biggest cold hall, the creatures frozen into the lakes and the walls
-## and floating on the water, and everything standing on the floor.
+## and floating on the water, everything standing on the floor, and Линька.
 ##
 ## Every stage draws from its own seeded generator. After each chasm, crevasse and
 ## melting or open lake the floor is searched from the start: what would cut a hall off
@@ -35,6 +35,11 @@ func generate(config: NelvarCaveConfig, world_seed: int) -> NelvarCaveData:
 	_grid.clear()
 	_halls(_rng("halls"))
 	_graph(_rng("graph"))
+	# Тайник's grotto on about one map in ten (cache_chance), each on a stream of its own; the
+	# console may force it (NelvarCache.forced, /cache next). Before the grottos, so it has
+	# the first pick of the room between the halls; on a map without it nothing changes.
+	if _rng("cache_chance").randf() < _config.cache_chance or NelvarCache.forced:
+		_cache_grotto(_rng("cache_grotto"))
 	_grottos(_rng("grottos"))
 	_niches(_rng("niches"))
 	_columns(_rng("columns"))
@@ -55,6 +60,17 @@ func generate(config: NelvarCaveConfig, world_seed: int) -> NelvarCaveData:
 	_floaters(_rng("floaters"))
 	_things(_rng("things"))
 	_embedded(_rng("embedded"))
+	# Last, so the layout before it stays as it was: it clears the few things in its way. On
+	# about one map in six (shed_chance), rolled on a stream of its own.
+	# The console may force it (NelvarShed.forced, /shed next).
+	if _rng("shed_chance").randf() < _config.shed_chance or NelvarShed.forced:
+		_shed(_rng("shed"))
+	# After Линька, on a stream of its own: it clears the few things on its circles.
+	_marks(_rng("marks"))
+	# After the marks, on a stream of its own: it clears the few things round the nests.
+	_nests(_rng("nests"))
+	# Тайник in its grotto, last: it clears the things in its way.
+	_cache(_rng("cache"))
 	_data.finish()
 	var result := _data
 	_data = null

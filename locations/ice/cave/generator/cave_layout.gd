@@ -318,7 +318,7 @@ func _grottos(rng: RandomNumberGenerator) -> void:
 	for hall in _data.halls:
 		centers.append(hall.shape.center)
 		reaches.append(hall.shape.reach())
-	for attempt in 700:
+	for attempt in 1200:
 		if placed >= wanted:
 			break
 		var radius := rng.randf_range(_config.grotto_radius.x, _config.grotto_radius.y)
@@ -339,7 +339,10 @@ func _grottos(rng: RandomNumberGenerator) -> void:
 			if gap < 140.0:
 				fits = false
 				break
-			if _data.halls[h].is_main() and gap < nearest_gap:
+			# On a map with Тайник no grotto hangs on a sunny hall: a new way out of one could
+			# move the start (_cache_grotto() measures from where it will be).
+			if _data.halls[h].is_main() and gap < nearest_gap \
+					and not (_data.cache_hall >= 0 and _data.halls[h].zone == Zone.SUNNY):
 				nearest_gap = gap
 				nearest = h
 		if not fits or nearest < 0 or nearest_gap > 680.0:
@@ -397,6 +400,137 @@ func _grottos(rng: RandomNumberGenerator) -> void:
 			reaches.resize(reaches.size() - 1)
 			continue
 		placed += 1
+
+
+## Тайник's grotto: the smallest share of cache_axes it is made at, and how much further
+## than cache_start_distance its middle keeps from the start hall's.
+const CACHE_SHRINK := 0.85
+const CACHE_START_SPARE := 100.0
+## The hall it hangs on lies no further north than this (the way's heading, y).
+const CACHE_NORTH := -0.2
+
+
+## Тайник's grotto (GDD §3.9; only on a map that has one): wider than tall, its north face
+## flattened, so two hides fit side by side at its foot; hung like a grotto on one passage
+## from the nearest main hall that is no sunny one and not to the north of it (the way would
+## cut its north face), clear of the other halls and passages, its middle at least
+## cache_start_distance and a little more from the middle of the hall the start will be in
+## (_start_hall(): no way out is added to a sunny hall after this, so it stays; the last
+## stage measures from the start itself). Before the grottos, so it has the first pick of
+## the room; later tries make it a little smaller (no less than CACHE_SHRINK). Sets
+## _data.cache_hall; none fits: none, and no Тайник.
+func _cache_grotto(rng: RandomNumberGenerator) -> void:
+	var start := _start_hall()
+	if start < 0:
+		return
+	var start_at := _data.halls[start].shape.center
+	var inner := _data.bounds.grow(-_config.margin)
+	var tries := 900
+	for attempt in tries:
+		var shape := NelvarRadial.new()
+		shape.axes = _config.cache_axes * rng.randf_range(0.95, 1.05) * lerpf(1.0, CACHE_SHRINK, float(attempt) / tries)
+		shape.amplitudes.resize(NelvarRadial.HARMONICS)
+		shape.phases.resize(NelvarRadial.HARMONICS)
+		# k = 4 against the axes: the sides flattened, the corners full.
+		shape.amplitudes[2] = _config.cache_square
+		shape.phases[2] = PI
+		# A little unevenness from k = 6 up, too slight to bend the north face.
+		for i in range(4, NelvarRadial.HARMONICS):
+			shape.amplitudes[i] = rng.randf_range(0.0, 0.01)
+			shape.phases[i] = rng.randf() * TAU
+		var own := shape.reach()
+		var box := inner.grow(-own)
+		if box.size.x <= 0.0 or box.size.y <= 0.0:
+			return
+		shape.center = box.position + Vector2(rng.randf(), rng.randf()) * box.size
+		if shape.center.distance_to(start_at) < _config.cache_start_distance + CACHE_START_SPARE:
+			continue
+		var nearest := -1
+		var nearest_gap := INF
+		var fits := true
+		for h in _data.halls.size():
+			var other := _data.halls[h].shape
+			if shape.center.distance_to(other.center) - own - other.reach() > 681.0:
+				continue
+			var gap := _between(shape, other)
+			if gap < 140.0:
+				fits = false
+				break
+			# The way in comes from below or the side: from above it would cut the north face.
+			if _data.halls[h].is_main() and _data.halls[h].zone != Zone.SUNNY and gap < nearest_gap \
+					and shape.center.direction_to(other.center).y > CACHE_NORTH:
+				nearest_gap = gap
+				nearest = h
+		if not fits or nearest < 0 or nearest_gap > 680.0:
+			continue
+		var host := _data.halls[nearest].shape
+		var clear := true
+		for h in _data.halls.size():
+			if h == nearest:
+				continue
+			var other := _data.halls[h].shape
+			var closest := Geometry2D.get_closest_point_to_segment(other.center, host.center, shape.center)
+			if other.signed_distance(closest) > -(_config.passage_half_width.y + 90.0):
+				clear = false
+				break
+		if not clear:
+			continue
+		var way_from := host.center.lerp(shape.center, 0.35)
+		var way := Rect2(way_from, Vector2.ZERO).expand(shape.center)
+		for passage in _data.passages:
+			var limit := passage.widest() + _config.passage_half_width.y + 70.0
+			if _points_box(passage.points).grow(limit + 1.0).intersects(way, true) \
+					and _polyline_gap(passage, way_from, shape.center) < limit:
+				clear = false
+				break
+		if not clear:
+			continue
+		var grotto := NelvarCaveData.Hall.new()
+		grotto.shape = shape
+		grotto.zone = Zone.GROTTO
+		_data.halls.append(grotto)
+		var passage := _add_passage(rng, nearest, _data.halls.size() - 1, false)
+		var touching := false
+		for other in _data.passages:
+			if other == passage:
+				continue
+			var limit := other.widest() + passage.widest() + 60.0
+			var near := _points_box(other.points).grow(limit + 1.0)
+			for i in range(passage.points.size() / 3, passage.points.size()):
+				if near.has_point(passage.points[i]) and NelvarTrail.polyline_distance(other.points,
+						passage.points[i]) < limit:
+					touching = true
+					break
+			if touching:
+				break
+		if touching:
+			_data.passages.pop_back()
+			_data.halls[nearest].exits.pop_back()
+			_data.halls.pop_back()
+			continue
+		_data.cache_hall = _data.halls.size() - 1
+		return
+	push_warning("Ice cave %d: no place for Тайник's grotto" % _data.world_seed)
+
+
+## The hall the start will be in (_start(), before the zones): the sunny hall with the way
+## out heading most to the north; -1 with no sunny hall.
+func _start_hall() -> int:
+	var best := -1
+	var best_north := INF
+	for h in _data.halls.size():
+		var hall := _data.halls[h]
+		if hall.zone != Zone.SUNNY:
+			continue
+		var north := INF
+		for exit in hall.exits:
+			var passage := _data.passages[exit]
+			var mouth := passage.point_at(passage.length() * (0.22 if passage.from == h else 0.78))
+			north = minf(north, hall.shape.center.direction_to(mouth).y)
+		if north < best_north:
+			best_north = north
+			best = h
+	return best
 
 
 ## The box of a line's points.

@@ -35,8 +35,9 @@ enum Part { NONE, BODY, FIN, MOUTH }
 
 
 static func body(s: NelvarShark, pose: int) -> ImageTexture:
-	var key := "shark|%d|%d|%s" % [pose, s.pixel_size, [s.outline_color, s.fin_color, s.fin_glow,
-		s.body_color, s.body_light, s.seam_color, s.mouth_color, s.tooth_color, s.wake_crest]]
+	var key := "shark|%d|%d|%s|%s" % [pose, s.pixel_size, [s.outline_color, s.fin_color, s.fin_glow,
+		s.body_color, s.body_light, s.seam_color, s.mouth_color, s.tooth_color, s.wake_crest],
+		s.crust_color if s.crusted else ""]
 	return NelvarEnemyArt.texture(key, paint.bind(s, pose))
 
 
@@ -130,8 +131,10 @@ static func _shape_color(s: NelvarShark, x: float, y: float, u: float) -> Color:
 		var spread := 1.2 + (-14.5 - x) * 1.05
 		if absf(y) <= spread and not (x < -19.0 and absf(y) < (-19.0 - x) * 1.5):
 			return s.fin_glow if x < -21.0 else s.fin_color
-	# The dorsal fin: its leading edge glows.
+	# The dorsal fin: its leading edge glows; an old shark's is lumpy with crust grown on it.
 	if _in_dorsal(x, y):
+		if s.crusted and fposmod(x * 1.7 + y * 1.1 + sin(y * 1.3) * 1.5, 3.4) < 1.3:
+			return s.crust_color.lightened(0.15) if fposmod(x + y, 2.0) < 1.0 else s.crust_color
 		return s.fin_glow if not _in_dorsal(x + 1.3, y) or not _in_dorsal(x + 0.7, y - 0.7) else s.fin_color
 	# The pectoral fin, swept back below.
 	var top := _half_height((x + HALF_LENGTH) / (HALF_LENGTH * 2.0))

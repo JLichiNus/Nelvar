@@ -108,18 +108,22 @@ func _lair_spots(h: int) -> Array[Dictionary]:
 
 ## The first point of the ice from `from` along `way` (INF if none within `length`).
 func _face_along(from: Vector2, way: Vector2, length: float) -> Vector2:
-	if _data.wall_depth(from) > 0.0:
+	return face_along(_data, from, way, length)
+
+
+static func face_along(data: NelvarCaveData, from: Vector2, way: Vector2, length: float) -> Vector2:
+	if data.wall_depth(from) > 0.0:
 		return Vector2.INF
 	var gone := 0.0
 	while gone < length:
 		var next := from + way * (gone + STEP)
-		if _data.wall_depth(next) > 0.0:
+		if data.wall_depth(next) > 0.0:
 			# Back to the zero line.
 			var low := gone
 			var high := gone + STEP
 			for k in 5:
 				var middle := (low + high) * 0.5
-				if _data.wall_depth(from + way * middle) > 0.0:
+				if data.wall_depth(from + way * middle) > 0.0:
 					high = middle
 				else:
 					low = middle
@@ -130,9 +134,13 @@ func _face_along(from: Vector2, way: Vector2, length: float) -> Vector2:
 
 ## The way out of the ice at a point of a face (toward the floor).
 func _face_normal(point: Vector2) -> Vector2:
+	return face_normal(_data, point)
+
+
+static func face_normal(data: NelvarCaveData, point: Vector2) -> Vector2:
 	var d := 12.0
-	var grad := Vector2(_data.wall_depth(point + Vector2(d, 0.0)) - _data.wall_depth(point - Vector2(d, 0.0)),
-		_data.wall_depth(point + Vector2(0.0, d)) - _data.wall_depth(point - Vector2(0.0, d)))
+	var grad := Vector2(data.wall_depth(point + Vector2(d, 0.0)) - data.wall_depth(point - Vector2(d, 0.0)),
+		data.wall_depth(point + Vector2(0.0, d)) - data.wall_depth(point - Vector2(0.0, d)))
 	return -grad.normalized() if grad.length() > 0.01 else Vector2.ZERO
 
 

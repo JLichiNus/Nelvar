@@ -19,6 +19,8 @@ var _walk := PackedByteArray()
 var _free := 0
 ## What _with_blocked() found: the cells one could walk on that it blocks.
 var _newly_blocked := 0
+## _parts() of the walkable cells now, for reaches(); made at its first call after a block.
+var _now_parts: Array = []
 
 
 func _init(data: NelvarCaveData) -> void:
@@ -34,7 +36,26 @@ func block(box: Rect2, depth: Callable) -> bool:
 		return false
 	_walk = walk
 	_free -= _newly_blocked
+	_now_parts = []
 	return true
+
+
+## Whether the player can walk to `point` from the start, with the hazards blocked so far.
+func reaches(point: Vector2) -> bool:
+	var cell := Vector2i(((point - _data.bounds.position) / CELL).floor())
+	if cell.x < 0 or cell.y < 0 or cell.x >= _reach_size.x or cell.y >= _reach_size.y:
+		return false
+	if _walk[cell.y * _reach_size.x + cell.x] == 0:
+		return false
+	if _now_parts.is_empty():
+		_now_parts = _parts(_walk)
+		if _now_parts.is_empty():
+			return false
+	var row_runs: PackedInt32Array = _now_parts[2]
+	for r in range(row_runs[cell.y], row_runs[cell.y + 1]):
+		if (_now_parts[0] as PackedInt32Array)[r] <= cell.x and cell.x < (_now_parts[1] as PackedInt32Array)[r]:
+			return (_now_parts[3] as PackedInt32Array)[r] == _now_parts[4]
+	return false
 
 
 ## The open floor on the reachability grid (where the player fits): the walls' depth
@@ -110,9 +131,43 @@ func _with_blocked(box: Rect2, depth: Callable) -> PackedByteArray:
 ## where they overlap the runs of the row above (union-find), are found by native find()
 ## instead of a search cell by cell.
 func _reachable(walk: PackedByteArray, free: int) -> bool:
+	var parts := _parts(walk)
+	if parts.is_empty():
+		return false
+	var run_from: PackedInt32Array = parts[0]
+	var run_to: PackedInt32Array = parts[1]
+	var row_runs: PackedInt32Array = parts[2]
+	var parent: PackedInt32Array = parts[3]
+	var home: int = parts[4]
+	var w := _reach_size.x
+	var h := _reach_size.y
+	var total := 0
+	for r in parent.size():
+		if parent[r] == home:
+			total += run_to[r] - run_from[r]
+	if total < free * 0.97:
+		return false
+	for hall in _data.halls:
+		var cell := Vector2i(((hall.shape.center - _data.bounds.position) / CELL).floor())
+		var low := maxi(cell.x - 6, 0)
+		var high := mini(cell.x + 6, w - 1)
+		var found := false
+		for y in range(maxi(cell.y - 6, 0), mini(cell.y + 6, h - 1) + 1):
+			for r in range(row_runs[y], row_runs[y + 1]):
+				if parent[r] == home and run_from[r] <= high and run_to[r] > low:
+					found = true
+		if not found:
+			return false
+	return true
+
+
+## The runs of walkable cells of `walk`, row by row, joined into parts: [run_from, run_to,
+## row_runs, parent (each run's part), the start's part]; empty when the start's cell is not
+## walkable.
+func _parts(walk: PackedByteArray) -> Array:
 	var start := Vector2i(((_data.spawn_position - _data.bounds.position) / CELL).floor())
 	if walk[start.y * _reach_size.x + start.x] == 0:
-		return false
+		return []
 	var w := _reach_size.x
 	var h := _reach_size.y
 	# Runs [from, to) of each row; a row's runs are row_runs[y] up to row_runs[y + 1].
@@ -167,21 +222,4 @@ func _reachable(walk: PackedByteArray, free: int) -> bool:
 	for r in range(row_runs[start.y], row_runs[start.y + 1]):
 		if run_from[r] <= start.x and start.x < run_to[r]:
 			home = parent[r]
-	var total := 0
-	for r in parent.size():
-		if parent[r] == home:
-			total += run_to[r] - run_from[r]
-	if total < free * 0.97:
-		return false
-	for hall in _data.halls:
-		var cell := Vector2i(((hall.shape.center - _data.bounds.position) / CELL).floor())
-		var low := maxi(cell.x - 6, 0)
-		var high := mini(cell.x + 6, w - 1)
-		var found := false
-		for y in range(maxi(cell.y - 6, 0), mini(cell.y + 6, h - 1) + 1):
-			for r in range(row_runs[y], row_runs[y + 1]):
-				if parent[r] == home and run_from[r] <= high and run_to[r] > low:
-					found = true
-		if not found:
-			return false
-	return true
+	return [run_from, run_to, row_runs, parent, home]

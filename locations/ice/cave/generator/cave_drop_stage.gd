@@ -251,7 +251,7 @@ func _line_box(line: NelvarIceData.Crevasse) -> Rect2:
 ## Short crevasses in the floor of the halls, a snow bridge over each.
 func _crevasses(rng: RandomNumberGenerator) -> void:
 	var wanted := rng.randi_range(_config.crevasses.x, _config.crevasses.y)
-	for attempt in 80:
+	for attempt in 140:
 		if _data.crevasses.size() >= wanted:
 			break
 		var h := rng.randi_range(0, _data.halls.size() - 1)

@@ -6,7 +6,7 @@ extends Area2D
 ## Whistler's bubble), and a small shadow under it shows where that is.
 ##
 ## - On a player who is not protected by flight it bursts and hurts.
-## - A trunk or a rock bursts it; shores and bridge sides do not (it flies out over the
+## - A trunk or a rock bursts it; shores do not (it flies out over the
 ##   clouds and fades at the end of its way).
 ## - The LMB shot bursts it (take_damage, like an enemy on the Enemies layer).
 ## - The RMB wave bats it back (deflect): it flies on the way the wave goes, as fast, on

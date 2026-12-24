@@ -12,6 +12,9 @@ extends Area2D
 ## - LMB shots pass under it: it is high in the air.
 ## - The RMB wave turns it (deflect): it flies on the wave's way and comes down there,
 ##   burning the enemies it lands on, the shark too if it is still out of the lava.
+## - Falling on a far seam of a lava bubble (the "magma_catchers" group:
+##   NelvarLavaBubble.catch_magma()) it burns the seam through; no lava is left there (the
+##   volcano gives no blot by a bubble).
 
 const TEXEL := NelvarPixelArt.FIGURE_TEXEL
 const DUST_SCRIPT := preload("res://enemies/runner/runner_dust.gd")
@@ -199,6 +202,9 @@ func _land() -> void:
 	_landed = true
 	set_deferred("monitorable", false)
 	var at := _to
+	for node in get_tree().get_nodes_in_group(&"magma_catchers"):
+		if bool(node.call(&"catch_magma", at, radius)):
+			break
 	var player := get_tree().get_first_node_in_group(&"player") as NelvarPlayer
 	# The volcano's blot hits the player by itself.
 	if _blot == null and not _deflected and player != null and not player.is_airborne() \

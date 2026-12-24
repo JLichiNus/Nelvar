@@ -6,8 +6,11 @@ extends CanvasGroup
 ## из sources, а шейдер оставляет от неё только контур с лёгкой заливкой — и лишь
 ## на пикселях препятствий, которые стоят перед персонажем по Y-сортировке
 ## (их основание ниже, чем у родителя). Препятствия сообщают о себе через
-## add_occluder()/remove_occluder(). Поддерживаются Sprite2D без region/hframes
-## и AnimatedSprite2D.
+## add_occluder()/remove_occluder(). Поддерживаются Sprite2D без region/hframes,
+## AnimatedSprite2D и узлы, которые рисуют себя сами: у такого источника есть
+## outline_rect() -> Rect2 (где он рисуется, в своих координатах) и
+## draw_outline(on: CanvasItem) — рисует на `on` свой силуэт в своих координатах
+## (так обводятся гейзеры островов).
 
 const MAX_OCCLUDERS := 6
 const GRID_CELL := 256.0
@@ -111,7 +114,10 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	var owner_node := get_parent() as Node2D
-	if owner_node == null or _grid.is_empty() or not _on_screen(owner_node.global_position):
+	# A map drawn off screen (the next map made ahead) outlines nothing: the occluders are
+	# the shown map's.
+	if owner_node == null or _grid.is_empty() or get_viewport() != get_tree().root \
+			or not _on_screen(owner_node.global_position):
 		visible = false
 		return
 	_find_occluders(owner_node.global_position.y)
@@ -175,10 +181,14 @@ func _sources_rect() -> Rect2:
 	for source in sources:
 		if not is_instance_valid(source) or not source.is_visible_in_tree():
 			continue
-		var texture := _source_texture(source)
-		if texture == null:
-			continue
-		var rect := source.get_global_transform() * _source_rect(source, texture, false)
+		var rect: Rect2
+		if source.has_method(&"draw_outline"):
+			rect = source.get_global_transform() * (source.call(&"outline_rect") as Rect2)
+		else:
+			var texture := _source_texture(source)
+			if texture == null:
+				continue
+			rect = source.get_global_transform() * _source_rect(source, texture, false)
 		bounds = rect if first else bounds.merge(rect)
 		first = false
 	return bounds
@@ -189,10 +199,13 @@ func _draw_silhouette() -> void:
 	for source in sources:
 		if not is_instance_valid(source) or not source.is_visible_in_tree():
 			continue
+		_silhouette.draw_set_transform_matrix(into_local * source.get_global_transform())
+		if source.has_method(&"draw_outline"):
+			source.call(&"draw_outline", _silhouette)
+			continue
 		var texture := _source_texture(source)
 		if texture == null:
 			continue
-		_silhouette.draw_set_transform_matrix(into_local * source.get_global_transform())
 		_silhouette.draw_texture_rect(texture, _source_rect(source, texture, true), false)
 	_silhouette.draw_set_transform_matrix(Transform2D.IDENTITY)
 

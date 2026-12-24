@@ -36,6 +36,10 @@ signal pending_changed(pending: bool)
 signal mutation_applied(mutation: NelvarMutation, stage: int, owner: int, intercepted: bool)
 ## A mutation was taken away (console).
 signal mutation_removed(mutation: NelvarMutation)
+## Линька took one stage of `mutation` away; `stage` is what is left (0: it is gone).
+signal mutation_shed(mutation: NelvarMutation, stage: int)
+## A Version Mark gave the next turn (upcoming_owners()[0]) to `version`.
+signal turn_claimed(version: int)
 
 @export_category("Adaptation")
 @export var first_threshold: float = 100.0
@@ -149,9 +153,10 @@ func set_seed(value: int) -> void:
 
 
 ## Grows the meter (scaled by the adaptation_gain stat). Nothing grows while
-## the player's mutation waits.
+## the player's mutation waits, nor from a killing blow: `damaged` comes before the
+## player dies (health already 0), and a mutation must not ripen in the run's last moment.
 func add_adaptation(amount: float) -> void:
-	if state.pending or _player == null or _player.is_dead() or amount <= 0.0:
+	if state.pending or _player == null or _player.is_dead() or _player.health <= 0.0 or amount <= 0.0:
 		return
 	adaptation += amount * _player.stats.value(&"adaptation_gain")
 	while adaptation >= threshold and not state.pending:
@@ -294,6 +299,51 @@ func remove(id: StringName) -> bool:
 	state.order.erase(id)
 	_player.stats.set_source(_source(id), [])
 	mutation_removed.emit(_find(id))
+	return true
+
+
+## Линька (GDD §3.6) may take `id` off: received, and not Отвергнутое (the cards it gave
+## the enemies are theirs for the run).
+func can_shed(id: StringName) -> bool:
+	return state.stages.has(id) and id != &"forsaken" and _player != null
+
+
+## Линька: one stage of `id` comes off, both its sides with it — stage II becomes stage I,
+## stage I is gone and back in the draw. The count of mutations received stays (the
+## player's share does not grow back). The stage left, or -1 if `id` cannot be shed.
+func shed(id: StringName) -> int:
+	if not can_shed(id):
+		return -1
+	var mutation := _find(id)
+	var stage := int(state.stages[id]) - 1
+	if stage <= 0:
+		state.stages.erase(id)
+		state.owners.erase(id)
+		state.order.erase(id)
+		_player.stats.set_source(_source(id), [])
+	else:
+		state.stages[id] = stage
+		(state.owners[id] as Array[int]).resize(stage)
+		_player.stats.set_source(_source(id), mutation.modifiers_at(stage))
+	mutation_shed.emit(mutation, stage)
+	return stage
+
+
+## A Version Mark (GDD §3.7) may give the next turn to `version`: not while Отвергнутое
+## silences the other versions (the player's own turn is every turn then anyway).
+func can_claim_turn(version: int) -> bool:
+	return _player != null and version >= 0 and version < NelvarMutation.Version.size() \
+		and not forsaking()
+
+
+## A Version Mark's reward: the first owner of the queue becomes `version`. Not a mutation:
+## nothing ripens sooner. False if it cannot (can_claim_turn()).
+func claim_turn(version: int) -> bool:
+	if not can_claim_turn(version):
+		return false
+	state.queue[0] = version
+	queue_changed.emit()
+	turn_claimed.emit(version)
 	return true
 
 

@@ -52,7 +52,7 @@ func _check_prop(prop: NelvarPropData.PropSpec, props: NelvarPropData, world: Ne
 				context + "a prop hides under a tree crown")
 	if not prop.is_solid():
 		_check(not NelvarForestGenerator.in_path(prop.position, 0.0, island, world, forest_config),
-			context + "a bush stands on a bridge route")
+			context + "a bush stands on a current route")
 		return
 	_check(NelvarForestGenerator.inside_shore(prop.position, island,
 		prop.radius + forest_config.shore_margin - 0.1), context + "a rock is too close to the shore")
@@ -61,7 +61,7 @@ func _check_prop(prop: NelvarPropData.PropSpec, props: NelvarPropData, world: Ne
 	_check(prop.position.distance_to(world.spawn_position) >= forest_config.spawn_radius + prop.radius - 0.1,
 		context + "a rock blocks the spawn area")
 	_check(not NelvarForestGenerator.in_path(prop.position, prop.radius - 0.1, island, world, forest_config),
-		context + "a rock blocks a bridge route")
+		context + "a rock blocks a current route")
 	for tree in forest.trees:
 		_check(prop.position.distance_to(tree.position)
 			>= prop.radius + tree.trunk_radius + forest_config.passage_width - 0.1,
@@ -87,7 +87,12 @@ func _physics_check() -> void:
 	var player: NelvarPlayer = game.player
 	var rock: NelvarProp = null
 	var bush: NelvarProp = null
+	# On a map with Тайник the upper island's props stand on its own level, over the Wanderer below.
+	var cache = game.world_data.cache
 	for node: NelvarProp in game.prop_nodes:
+		if cache != null and node.prop_data.island_id == cache.sky:
+			_check(node.get_parent() == game.sky_stage, "An upper island's prop is not on its level")
+			continue
 		_check(node.get_parent() == game.actors and node.z_index == player.z_index,
 			"Prop cannot sort against the player")
 		var collider := node.get_node_or_null("RockCollision") as CollisionShape2D

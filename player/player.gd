@@ -38,6 +38,8 @@ const ABYSS_TINT := Color(0.45, 0.25, 0.85, 0.0)
 const LOW_HEALTH_SHARE := 0.3
 ## Standing still for mutations: slower than this counts as not moving.
 const STILL_SPEED := 12.0
+## The camera's zoom with the console's free zoom (/zoom): far past any map, deep into a pixel.
+const FREE_ZOOM_RANGE := Vector2(0.01, 100.0)
 ## After a shove the player stands firm this long: shoves do not add up (the enemies'
 ## rule 5), a new one in this time does nothing.
 const SHOVE_GUARD := 1.0
@@ -86,6 +88,13 @@ const AIR_STATS: Array[StringName] = [
 @export var flight_lift_duration: float = 0.12
 ## Share of the usual steering left while thrown through the air (launch()).
 @export var launch_control: float = 0.35
+## In a wind current (ride()): the share of their own speed they move across it, the share of
+## its speed they add or take away along it, how high the body hangs, and the share of the
+## speed kept when it sets them down.
+@export var ride_across: float = 0.5
+@export var ride_along: float = 0.25
+@export var ride_lift: float = 3.0
+@export var ride_keep: float = 0.5
 
 ## Slippery ground does not make it slide (the Frostbound, GDD §2.5.1): it ignores traction.
 @export var sure_footed: bool = false
@@ -133,6 +142,13 @@ var rejected := false
 var held := false
 ## Console (/cooldowns off): abilities are ready again right after use.
 var no_cooldowns := false
+## Console (/zoom): the wheel zooms with no limits but FREE_ZOOM_RANGE (only to keep the
+## camera sane); off again, the zoom comes back between zoom_min and zoom_max.
+var free_zoom := false:
+	set(value):
+		free_zoom = value
+		if not free_zoom and camera != null and not held:
+			camera.zoom = Vector2.ONE * clampf(camera.zoom.x, zoom_min, zoom_max)
 var aim_direction := Vector2.RIGHT
 ## Grip on the ground: 1 — ordinary ground, less — slippery (the ice maps' lakes).
 ## The map sets it every physics frame; it scales how fast the player speeds up and
@@ -192,11 +208,19 @@ var _is_dead := false
 var _landing_pending := false
 # Пустота: тело проваливается в пропасть, управление отключено.
 var _is_falling := false
+## Above the map's own level (the islands' upper island, GDD §3.9): nothing of the level below
+## reaches them (no damage, no shove, no grab). The map sets it.
+var aloft := false
 # Бросок (гейзер вулкана): тело летит по дуге, управление ослаблено.
 var _launch_time := 0.0
 var _launch_duration := 0.0
 var _launch_push := Vector2.ZERO
 var _launch_height := 0.0
+# Ветер (поток островов, ride()): несёт, пока карта просит об этом каждый шаг.
+var _ride_flow := Vector2.ZERO
+var _ride_asked := false
+var _riding := false
+var _ride_time := 0.0
 # Толчок (shove()): добавка к скорости, которая гаснет к концу толчка.
 var _shove_push := Vector2.ZERO
 var _shove_time := 0.0
@@ -344,7 +368,8 @@ func adjust_zoom(multiplier: float) -> void:
 	# A scene that holds the Wanderer frames it itself.
 	if held:
 		return
-	var value := clampf(camera.zoom.x * multiplier, zoom_min, zoom_max)
+	var limits := FREE_ZOOM_RANGE if free_zoom else Vector2(zoom_min, zoom_max)
+	var value := clampf(camera.zoom.x * multiplier, limits.x, limits.y)
 	camera.zoom = Vector2.ONE * value
 
 
@@ -352,6 +377,10 @@ func _physics_process(delta: float) -> void:
 	# Slows asked before this step (by nodes stepped earlier) or after the last one count.
 	move_scale = _slow_asked
 	_slow_asked = 1.0
+	var riding := _ride_asked and not (_is_dead or _is_falling or held or is_grabbed() or _tethered)
+	_ride_asked = false
+	if riding != _riding:
+		_set_riding(riding)
 	if _is_dead or _is_falling:
 		return
 	if held:
@@ -380,6 +409,9 @@ func _physics_process(delta: float) -> void:
 	)
 	if is_launched():
 		_update_launch(direction, delta)
+		return
+	if _riding:
+		_update_ride(direction, delta)
 		return
 	# Бег возможен только в движении: остановка его сбрасывает.
 	if direction == Vector2.ZERO:
@@ -517,7 +549,7 @@ func slow_down(factor: float) -> void:
 
 
 func is_airborne() -> bool:
-	return _speed_boost_state == SpeedBoostState.ACTIVE or is_launched() or is_grabbed()
+	return _speed_boost_state == SpeedBoostState.ACTIVE or is_launched() or is_grabbed() or _riding
 
 
 ## True while thrown through the air (launch()).
@@ -532,7 +564,7 @@ func is_launched() -> bool:
 ## From then the player stands firm for SHOVE_GUARD (and the stretch): another shove in that time does
 ## nothing. In the air, falling, dead or held, nothing happens. True if it shoved.
 func shove(push: Vector2, duration: float) -> bool:
-	if _is_dead or _is_falling or held or is_airborne() or duration <= 0.0 \
+	if _is_dead or _is_falling or held or aloft or is_airborne() or duration <= 0.0 \
 			or _shove_guard_left > 0.0 or _tethered:
 		return false
 	var stretched := duration * clampf(1.0 / maxf(traction, 0.01), 1.0, SHOVE_ICE_STRETCH)
@@ -610,6 +642,51 @@ func _update_launch(direction: Vector2, delta: float) -> void:
 	_update_animation(direction)
 
 
+## Carried by a wind current (the islands' NelvarWindCurrent) this physics step at `flow` (world
+## units a second): the map asks every step it holds them, before the player moves. In it the
+## player is airborne (enemies below and low stones do not touch them), aims and attacks, and
+## steers a little: across it at ride_across of their speed, along it faster or slower by
+## ride_along of its speed. The first step it is not asked they are down, keeping ride_keep of
+## the speed.
+func ride(flow: Vector2) -> void:
+	_ride_flow = flow
+	_ride_asked = true
+
+
+## True while a wind current carries them (ride()).
+func is_riding() -> bool:
+	return _riding
+
+
+func _set_riding(on: bool) -> void:
+	_riding = on
+	_ride_time = 0.0
+	var lift := flight_height if _speed_boost_state == SpeedBoostState.ACTIVE else 0.0
+	if on:
+		_end_shove()
+		_is_running = false
+		set_collision_mask_value(LOW_OBSTACLE_LAYER_NUMBER, false)
+		body_visual.stop_tween()
+		return
+	velocity *= ride_keep
+	body_visual.position.y = body_visual.rest_position.y - lift
+	if _speed_boost_state != SpeedBoostState.ACTIVE and not is_grabbed():
+		set_collision_mask_value(LOW_OBSTACLE_LAYER_NUMBER, true)
+
+
+func _update_ride(direction: Vector2, delta: float) -> void:
+	_ride_time += delta
+	var speed := stats.value(&"move_speed") * move_scale
+	var own := direction * speed
+	var axis := _ride_flow.normalized()
+	var ahead := own.dot(axis)
+	var push := clampf(ahead / maxf(speed, 1.0), -1.0, 1.0) * ride_along * _ride_flow.length()
+	velocity = _ride_flow + axis * push + (own - axis * ahead) * ride_across
+	move_and_slide()
+	body_visual.position.y = body_visual.rest_position.y - ride_lift - sin(_ride_time * 5.0) * 2.0
+	_update_animation(direction)
+
+
 ## Taken up by `carrier` (an enemy that carries the player: the Pterodactyl). From now
 ## the carrier places the player every physics frame (carry_to) and lets go (release); in
 ## its claws the player cannot move or fly but aims and attacks, and is airborne (lava,
@@ -643,7 +720,7 @@ func carry_to(point: Vector2, height: float) -> void:
 ## Can be taken up now (grab() would take): on the ground, not standing firm after a shove,
 ## not on a tongue (tether() takes on the same terms).
 func is_grabbable() -> bool:
-	return not (_is_dead or _is_falling or held or rejected or is_airborne() or _shove_guard_left > 0.0
+	return not (_is_dead or _is_falling or held or rejected or aloft or is_airborne() or _shove_guard_left > 0.0
 		or _tethered)
 
 
@@ -843,7 +920,7 @@ func recover_at(point: Vector2) -> void:
 ## `lingering`: a burn that ticks (a sting puddle): it gives no invulnerability, so it does
 ## not shield the player from the next real hit.
 func take_damage(amount: float, from: Vector2 = Vector2.INF, piercing := false, lingering := false) -> void:
-	if _is_dead or god_mode or rejected or held or is_flight_protected() \
+	if _is_dead or god_mode or rejected or held or aloft or is_flight_protected() \
 			or (_invulnerability_left > 0.0 and not piercing) or amount <= 0.0:
 		return
 	amount *= _damage_taken_multiplier()
@@ -855,6 +932,15 @@ func take_damage(amount: float, from: Vector2 = Vector2.INF, piercing := false, 
 		return
 	if not lingering:
 		_invulnerability_left = stats.value(&"invulnerability")
+
+
+## Health given up, not lost to a wound (Линька, GDD §3.6): no adaptation, no vignette, no
+## invulnerability, past armor and god mode. Never kills: at most all but a sliver goes.
+func pay_health(amount: float) -> void:
+	if _is_dead or amount <= 0.0:
+		return
+	health = maxf(health - amount, minf(health, 1.0))
+	_emit_health()
 
 
 ## Console: health straight to `value` (kept within 0..maximum), past armor,
