@@ -105,6 +105,13 @@ func path_distance(_point: Vector2) -> float:
 	return -1.0
 
 
+## Where an enemy that goes on foot heads from the point to get over to the player's part of
+## the map by a crossing (the islands' wind currents), or Vector2.INF: it is there already,
+## or there is no such crossing (most maps).
+func crossing(_point: Vector2) -> Vector2:
+	return Vector2.INF
+
+
 ## The nearest point of a brink the player can fall off (an island's shore) within `reach`
 ## of the point, or Vector2.INF when there is none that near (open ground: the arena, a map
 ## whose drops kill no one by a push). A pusher comes from the other side, so its push goes

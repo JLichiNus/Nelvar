@@ -15,6 +15,9 @@ extends NelvarEnemy
 ## короче (double_jump_*): тусклая отметка второго приземления видна с мига первого, а
 ## посидеть между прыжками он успевает. За прыжком стихии и второй оставляет свой след.
 ## Отталкивание в прыжке и сидя, сжатие и корни второй прыжок отменяют.
+##
+## Игрок на другом острове: большинство прыжков (crossing_chance) — к устью ветряного потока,
+## что ведёт к нему (ground.crossing); приземлился в устье — поток несёт его через небо.
 
 
 enum State { IDLE, JUMPING }
@@ -37,6 +40,13 @@ enum State { IDLE, JUMPING }
 ## Its attack: touching it hurts this much while it is in a jump (contact_damage), not
 ## while it sits.
 @export var jump_damage: float = 10.0
+
+@export_category("Crossing")
+## With the player on another island: the share of its jumps that go toward the current
+## leading there (the rest at random, as ever)…
+@export var crossing_chance: float = 0.75
+## …this far to either side of the way (radians), till one jump reaches it.
+@export var crossing_spread: float = 0.5
 
 @export_category("Double jump")
 ## On a late map: the chance a landing is followed at once by a second jump…
@@ -108,6 +118,12 @@ func _physics_process(delta: float) -> void:
 	if is_dead():
 		return
 	_landing_cooldown -= delta
+	if _update_ride(delta):
+		visual.position.y = -_ride_height() * pixel_size
+		return
+	if _state == State.IDLE:
+		# Held in the current it hangs there still.
+		visual.position.y = -_ride_height() * pixel_size
 
 	if _hold_left > 0.0:
 		_update_hold(delta)
@@ -134,7 +150,24 @@ func _grip() -> float:
 
 ## В прыжке враг над землёй: лава и выбросы его не трогают.
 func is_airborne() -> bool:
-	return _state == State.JUMPING and not is_dead()
+	return super() or _state == State.JUMPING and not is_dead()
+
+
+func can_ride() -> bool:
+	return not is_dead()
+
+
+func wants_ride() -> bool:
+	return _state == State.IDLE and super()
+
+
+# Поток подхватил: замах, отметка и второй прыжок пропадают.
+func _on_ride() -> void:
+	_cancel_landing()
+	_cancel_second()
+	_jump_velocity = Vector2.ZERO
+	_restart_visual_tween().tween_property(visual, "scale", Vector2.ONE, landing_recovery)
+	_enter_idle()
 
 
 # Удержание (R-сжатие): враг замирает сплющенным, не прыгает и не отлетает.
@@ -207,6 +240,14 @@ func _update_idle(delta: float) -> void:
 func _plan_jump(reach: float = 1.0) -> bool:
 	var direction := Vector2.from_angle(randf() * TAU)
 	var distance := randf_range(jump_distance_min, jump_distance_max) * reach
+	var mouth := _mouth_wanted()
+	if mouth.is_finite():
+		var to := mouth - global_position
+		direction = to.normalized()
+		if to.length() <= jump_distance_max * reach:
+			distance = to.length()
+		else:
+			direction = direction.rotated(randf_range(-crossing_spread, crossing_spread))
 	if ground != null:
 		# Несколько попыток в разные стороны; если опасно везде — пропускаем прыжок.
 		var found := false
@@ -221,6 +262,14 @@ func _plan_jump(reach: float = 1.0) -> bool:
 			return false
 	_planned_velocity = direction * distance / maxf(jump_duration, 0.01)
 	return true
+
+
+## The mouth of the current it jumps toward this time; INF: anywhere, as ever.
+func _mouth_wanted() -> Vector2:
+	_seek_player()
+	if ground == null or not _player_alive() or randf() >= crossing_chance:
+		return Vector2.INF
+	return ground.crossing(global_position)
 
 
 func _start_jump() -> void:

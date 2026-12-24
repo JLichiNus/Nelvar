@@ -1206,6 +1206,7 @@ enemies and the spawner know of a map: `fall_at` (the map's own kind of drop),
 `is_safe_landing` and `can_spawn_at` are abstract, so a map's data that leaves one
 out does not load; `is_walkable`, `grip_at` (ice), `path_distance` (the cave's
 maze), `nearest_drop` (a brink a push can send the player over: none on open ground),
+`crossing` (where one on foot heads to reach the player's island: none but on the islands),
 `resting_spots` (bushes for a butterfly: none), `is_firm_drop` (where the Pterodactyl may
 drop the player: off every drop by the body's radius and clear of solid things; the crater
 answers `is_safe_landing` and clear of solid things), `swim_depth` and `can_swim_at` (lava a
@@ -1525,8 +1526,9 @@ Off the ground the player keeps going for a moment (`COYOTE_TIME` in
 `locations/air/islands/islands_main.gd`), longer is a fall: they sink into the clouds,
 lose 10 HP and come back where they last stood firmly (`SAFE_CLEARANCE` from any edge).
 The flight (Shift) carries them over the sky, even from island to island, but landing in
-it is a fall too, unless on a current. Height differences are not implemented yet. Enemies
-keep to their islands (they do not use the currents) except the Cloud Ray, which lives past the edge in
+it is a fall too, unless on a current. Height differences are not implemented yet. The
+enemies that go on foot cross between the islands by the currents (see Wind currents); the
+Cloud Ray lives past the edge in
 the sky round them (`NelvarIslandsGround.sky_gap`; the spawner's `Resource_kind_cloud_ray`
 has `sky`).
 
@@ -1567,6 +1569,22 @@ and its wind (`_draw_wind()`): streaks with a bright head, chevrons down its mid
 tumbling leaves. Calm, they run out from both ends at `CALM` of the speed and die down before
 the middle; a rider asks `blow(sense)` every step and all of them run its whole length that way
 (eased by `PICK_UP`, `DIE_DOWN`). `wind.wav` loops quietly at each mouth. A preview's currents take nothing until `release()`.
+
+Enemies on foot (`NelvarEnemy.can_ride()`: the Runner, the hoppers, the Snowballs that come
+as guests) cross by the currents after the Wanderer. The map tells its ground which island
+they are on or being carried to (`NelvarIslandsGround.follow()`: one search over the links,
+the fewest crossings, when it changes); `NelvarGround.crossing(point)` then gives an enemy on
+another island the mouth to make for (the island's middle first where a bay cuts the straight
+way; INF on the Wanderer's own island and on every other map). `NelvarEnemy._crossing()` asks
+it every `CROSSING_STEP`; a hopper asks as it plans a jump (`crossing_chance`,
+`crossing_spread`). The map's `_carry_enemies()` takes one that `wants_ride()` in the mouth of
+the link it needs (`way_from()`) and in no other, and over the sky any that can ride; the rest
+there `fall()`. It asks `NelvarEnemy.ride(flow)` every step while the current holds it: the
+enemy calls `_update_ride()` first in its physics step, is airborne, does nothing of its own
+and is not stopped by the brinks. Pushed out of the width over the sky, it falls; stopped on
+the far ground by something in the way, it is set down there. A new enemy on foot needs
+`can_ride()`, `_update_ride()`, `_on_ride()` (break off what it does) and `_crossing()` in its
+chase.
 
 A plug stone rolled into a mouth, or off a shore onto a current, rides it too
 (`NelvarPlugStone.ride()`, state `CARRIED`: along it at `SPEED` the way `sense_at()` says, drawn to its middle, hanging

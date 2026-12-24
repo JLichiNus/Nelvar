@@ -277,6 +277,7 @@ func _check_gameplay() -> void:
 	_release()
 	_check(game.falls == falls_steered + 1, "Steered out of a current over the sky, the Wanderer did not fall")
 	await _wait_recovered(player)
+	await _check_enemies_cross(game)
 	# A Butterfly's shove toward the nearest brink: a fall.
 	var drop: Vector2 = game.enemy_spawner.get_ground().nearest_drop(coast, 220.0)
 	player.position = coast
@@ -305,6 +306,89 @@ func _check_gameplay() -> void:
 	_check(game.world_view.details.show_chunks, "F3 does not show the chunks")
 	game.queue_free()
 	await process_frame
+
+
+## The enemies that go on foot cross by the currents to the island the Wanderer is on, over two
+## of them if need be; not off it; a push out of one over the sky is a fall.
+func _check_enemies_cross(game: Node) -> void:
+	var data: NelvarWorldData = game.world_data
+	var player: NelvarPlayer = game.player
+	game.enemy_spawner.set_process(false)
+	for enemy in get_nodes_in_group(&"enemies"):
+		if not enemy is NelvarMiniBoss:
+			enemy.free()
+	# Two links in a row: from `far` over `middle` to `near`.
+	var near := -1
+	var far := -1
+	var first: NelvarWorldData.Link
+	var last: NelvarWorldData.Link
+	for link in data.links:
+		for other in data.links:
+			if near < 0 and other != link and other.joins(link.island_b) and not other.joins(link.island_a) \
+					and data.crossings_from(link.island_a).get(other.other(link.island_b), 0) == 2:
+				near = link.island_a
+				far = other.other(link.island_b)
+				first = other
+				last = link
+	_check(near >= 0, "No two currents in a row")
+	if near < 0:
+		return
+	await _place(player, last.landing_on(near))
+	var kinds := {
+		"runner": "res://enemies/runner/runner.tscn",
+		"hopper": "res://enemies/hopper/air/hopper_air.tscn",
+		"snowball": "res://enemies/snowball/snowball.tscn",
+	}
+	var walkers := {}
+	for kind: String in kinds:
+		var walker := load(kinds[kind]).instantiate() as NelvarEnemy
+		walker.ground = game.footing
+		walker.position = first.landing_on(far) + Vector2(walkers.size() * 30.0 - 30.0, 0.0)
+		game.actors.add_child(walker)
+		walkers[kind] = walker
+	await physics_frame
+	# A Snowball rolls after a player its band has noticed.
+	(walkers["snowball"] as NelvarSnowball).forget_range = 100000.0
+	(walkers["snowball"] as NelvarSnowball).band.alert()
+	var crossed := {}
+	for frame in 60 * 60:
+		await physics_frame
+		player.global_position = last.landing_on(near)
+		player.health = player.get_max_health()
+		for kind: String in walkers:
+			if is_instance_valid(walkers[kind]) and data.island_at(walkers[kind].global_position) == near \
+					and not walkers[kind].is_riding():
+				crossed[kind] = true
+		if crossed.size() == walkers.size():
+			break
+	for kind: String in kinds:
+		_check(crossed.has(kind), "The %s did not cross to the Wanderer's island (%s)" % [kind,
+			"on %d, from %d to %d" % [data.island_at(walkers[kind].global_position), far, near]
+			if is_instance_valid(walkers[kind]) else "gone"])
+	# On the Wanderer's island a mouth takes nobody.
+	for kind: String in walkers:
+		if is_instance_valid(walkers[kind]):
+			walkers[kind].free()
+	var runner := load(kinds["runner"]).instantiate() as NelvarRunner
+	runner.ground = game.footing
+	runner.position = last.mouth_on(near)
+	game.actors.add_child(runner)
+	await _wait_frames(2)
+	_check(not runner.is_riding(), "A current took a Runner off the Wanderer's island")
+	# Pushed out over the sky it falls.
+	runner.call("_enter", NelvarRunner.State.CHASE)
+	runner.global_position = last.mouth_on(last.other(near))
+	await _wait_frames(4)
+	_check(runner.is_riding() and runner.is_airborne(), "A mouth did not take a Runner crossing to the Wanderer")
+	var current: NelvarWindCurrent = game.currents[data.links.find(last)]
+	runner.global_position = current.point_at((current.shore_a + current.shore_b) * 0.5)
+	await physics_frame
+	_check(runner.is_riding(), "The current lost the Runner over the sky")
+	runner.apply_knockback(current.way_at(current.length * 0.5).orthogonal() * 700.0)
+	await _wait_frames(20)
+	_check(not is_instance_valid(runner) or runner.is_dead(), "Pushed out of the current, the Runner did not fall")
+	if is_instance_valid(runner):
+		runner.free()
 
 
 ## True when a current takes a point on the way off the coast at `shore` toward `out`.

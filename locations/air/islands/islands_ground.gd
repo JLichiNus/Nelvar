@@ -8,10 +8,16 @@ extends NelvarGround
 enum Fall { NONE, SKY }
 
 const SKY_QUIET := 240.0
+## The straight way to a mouth is looked over for sky this often (world units).
+const WAY_STEP := 40.0
 
 var world: NelvarWorldData
 var forest: NelvarForestData
 var props: NelvarPropData
+## The island the Wanderer is on or is being carried to (follow()), and by which link one goes
+## toward it from each other island: its id -> the index in world.links.
+var _wanted := -1
+var _ways := {}
 
 
 func _init(world_data: NelvarWorldData, forest_data: NelvarForestData,
@@ -27,6 +33,47 @@ func _init(world_data: NelvarWorldData, forest_data: NelvarForestData,
 ## crosses it.
 func fall_at(point: Vector2) -> int:
 	return Fall.NONE if world.is_walkable(point) else Fall.SKY
+
+
+## The map says where the Wanderer is, an island's id (over the sky, -1: the last one stands).
+## A new one: the ways to it over the links from every island, the fewest crossings.
+func follow(island: int) -> void:
+	if island < 0 or island == _wanted:
+		return
+	_wanted = island
+	_ways.clear()
+	var queue: Array[int] = [island]
+	while not queue.is_empty():
+		var at: int = queue.pop_front()
+		for i in world.links.size():
+			var link := world.links[i]
+			if not link.joins(at):
+				continue
+			var next := link.other(at)
+			if next != island and not _ways.has(next):
+				_ways[next] = i
+				queue.append(next)
+
+
+## The link (its index in world.links) that leads from the island toward the Wanderer's; -1:
+## none, or it is theirs.
+func way_from(island: int) -> int:
+	return _ways.get(island, -1)
+
+
+## The mouth of the current toward the Wanderer's island; with a bay on the straight way to
+## it, the island's middle first (from there the ways to the mouths are kept clear).
+func crossing(point: Vector2) -> Vector2:
+	var island := world.island_at(point)
+	var way := way_from(island)
+	if way < 0:
+		return Vector2.INF
+	var mouth := world.links[way].mouth_on(island)
+	var steps := ceili(point.distance_to(mouth) / WAY_STEP)
+	for i in range(1, steps):
+		if not world.is_walkable(point.lerp(mouth, float(i) / steps)):
+			return world.islands[island].center
+	return mouth
 
 
 ## Anywhere: a hopper that jumps at a brink bounces off it.

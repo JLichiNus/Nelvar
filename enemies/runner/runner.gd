@@ -15,7 +15,8 @@ extends NelvarEnemy
 ##
 ## Walking, it keeps off the brinks of the air islands (NelvarGround.EDGE_LAYER); a dash
 ## and its skid carry it past them, and over the sky it goes down through the clouds
-## (the map calls fall()): a player at a brink can sidestep and let it fly off.
+## (the map calls fall()): a player at a brink can sidestep and let it fly off. With the
+## player on another island it makes for the wind current that leads there and rides it.
 ##
 ## Slower than a walking player, so it can be kited, but it catches up when
 ## the player stops to fight.
@@ -173,6 +174,8 @@ func _physics_process(delta: float) -> void:
 	if is_dead():
 		return
 	_seek_player()
+	if _update_ride(delta):
+		return
 
 	if _hold_left > 0.0:
 		_update_hold(delta)
@@ -243,6 +246,21 @@ func _on_root() -> void:
 	_move_velocity = Vector2.ZERO
 
 
+func can_ride() -> bool:
+	return not is_dead()
+
+
+func wants_ride() -> bool:
+	return _state == State.CHASE and super()
+
+
+# A wind current takes it (it may be mid-dash, past a brink): it only flies.
+func _on_ride() -> void:
+	_cancel_dash()
+	_enter(State.CHASE)
+	_move_velocity = Vector2.ZERO
+
+
 func is_stunned() -> bool:
 	return _state == State.STUNNED and not is_dead()
 
@@ -270,8 +288,9 @@ func _update_chase(delta: float) -> void:
 	if not _player_alive():
 		_move_velocity = _move_velocity.move_toward(Vector2.ZERO, chase_acceleration * delta)
 		return
-	var target := _chase_target()
-	var to_target := target - _ground()
+	# On another island: to the current that leads to the player's.
+	var mouth := _crossing(delta)
+	var to_target := mouth - global_position if mouth.is_finite() else _chase_target() - _ground()
 	var wanted := Vector2.ZERO
 	if to_target.length() > 12.0:
 		wanted = _steer(to_target.normalized()) * chase_speed
@@ -527,6 +546,8 @@ func _update_look(delta: float) -> void:
 		State.STUNNED:
 			pose = Pose.DIZZY
 			eye = Eye.DIZZY
+	if is_riding():
+		pose = Pose.DASH
 	if _hold_left > 0.0:
 		pose = Pose.CROUCH
 		eye = Eye.BLINK
@@ -537,7 +558,7 @@ func _update_look(delta: float) -> void:
 	_set_look(pose, eye)
 
 	body.position = Vector2(0.0, -_feet_height() - bob * pixel_size)
-	visual.position = Vector2(shake * pixel_size, _feet_height() - roundf(_hop) * pixel_size)
+	visual.position = Vector2(shake * pixel_size, _feet_height() - roundf(_hop + _ride_height()) * pixel_size)
 	visual.scale = Vector2(_facing, 1.0) * (Vector2.ONE + _pulse) * _appear
 	shadow.scale = Vector2.ONE * _appear
 

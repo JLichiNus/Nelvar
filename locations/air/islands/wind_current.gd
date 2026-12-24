@@ -8,8 +8,8 @@ extends Node2D
 ## Whoever steps into a mouth, or comes down on it over the sky (off a brink, out of a flight),
 ## is taken (takes()), and sense_at() says which way: +1 from the first island to the second, -1
 ## back. The map carries the Wanderer along it (flow(): its way at SPEED, a pull back to its
-## middle), a plug stone rides it too (NelvarPlugStone), each the way it came in. Enemies do not
-## use it.
+## middle), a plug stone rides it too (NelvarPlugStone), each the way it came in, and
+## so do the enemies that go on foot, crossing after the Wanderer (the map's _carry_enemies()).
 ##
 ## Drawn under the actors, only while on screen: a band baked once (dithered, its edges
 ## brighter), a swirl at each mouth, streaks, chevrons and a few leaves. Calm, they run out over
