@@ -23,6 +23,9 @@ const LATE_FROM := 3
 const CROSSING_STEP := 0.25
 ## Set down by a wind current, it slides on with this share of its speed.
 const RIDE_KEEP := 0.5
+## The longest step of _spring(), seconds. One step a frame is unstable from ~0.09 s on: the
+## squash would grow every frame, and the sprite with it, without end.
+const SPRING_STEP := 1.0 / 30.0
 
 @export_category("Health")
 @export var max_health: float = 40.0
@@ -505,10 +508,14 @@ func _kick(amount: Vector2) -> void:
 	_pulse += amount
 
 
-## The squash springs back (`stiffness`, `damping`).
+## The squash springs back (`stiffness`, `damping`); a long frame goes in steps of SPRING_STEP
+## at most.
 func _spring(delta: float, stiffness: float, damping: float) -> void:
-	_pulse_velocity += (-stiffness * _pulse - damping * _pulse_velocity) * delta
-	_pulse += _pulse_velocity * delta
+	var steps := maxi(1, ceili(delta / SPRING_STEP))
+	var step := delta / steps
+	for i in steps:
+		_pulse_velocity += (-stiffness * _pulse - damping * _pulse_velocity) * step
+		_pulse += _pulse_velocity * step
 
 
 ## True while the eyes are shut in a blink of `length` seconds, now and then.

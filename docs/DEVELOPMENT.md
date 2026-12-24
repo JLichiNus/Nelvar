@@ -1185,7 +1185,8 @@ knockback) are set in its scene. `contact_damage` is what touching it does right
 is 0 unless it attacks with its body (a Hopper in a jump, a Runner dashing): bumping into
 an enemy is harmless (ENEMIES.md, rule 7). The player's `armor` stat (percent, capped at
 `MAX_ARMOR`) cuts every hit it takes. The base also has what the kinds share:
-the player (`_seek_player`, `_player_alive`), the springy squash (`_kick`, `_spring`),
+the player (`_seek_player`, `_player_alive`), the springy squash (`_kick`, `_spring`: a long frame
+is cut into steps of `SPRING_STEP`, or the spring blows up below ~10 FPS),
 blinking, a sound fading out and handing its dust or air to the parent on death
 (`_leave_behind`). The art is painted once per look and kept by `NelvarEnemyArt`
 (also the round shadow; the whistler's bubbles use it too); the runner's and the
