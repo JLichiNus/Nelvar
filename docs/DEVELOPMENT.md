@@ -2198,6 +2198,11 @@ A long test is split into parts that run at once: `void` (its seeds, hazards and
 `void/walks1..3` (the bot's walks, `--fights=0 --first-walk=N --walks=2`); `--only=void` takes them all.
 Each test has a time limit in `TESTS` (`--timeout=S` sets one for all): past it, or as soon
 as the test's script fails to compile (Godot would hang), the test is killed and fails.
+GitHub Actions runs the same (`.github/workflows/tests.yml`: Godot 4.8 for Linux, `--import`,
+`run_all.gd -- --parallel=4` for the runner's four cores) on every pull request and every push to `main`.
+`tests/readme_shots.gd` (not a test) saves the README's screenshots to `docs/images/`: the main
+menu and each elemental map with its own Wanderer (needs a display; see its header).
+`docs/images/` has a `.gdignore`, so Godot does not import them.
 A test (`tests/support/nelvar_test.gd`) runs on the default settings and never reads or
 writes `user://settings.cfg` (`GameSettings.persist`); losing the window's focus neither
 pauses it nor caps its frame rate.

@@ -1,0 +1,27 @@
+Nelvar assets licence
+
+Copyright (c) 2026 Arseniy Lykov and Alexander Zatuliveter
+
+The following parts of Nelvar are licensed under the Creative Commons
+Attribution-NonCommercial 4.0 International licence (CC BY-NC 4.0):
+
+  - images: every .png and .svg file in the repository, including the logo,
+    sprites, tiles, icons and textures;
+  - fonts: assets/fonts/;
+  - sound effects: every .wav file in the repository;
+  - the asset generators that produce them: tools/;
+  - the design documents: docs/VISION.md, docs/GDD.md, docs/LORE.md and
+    docs/ENEMIES.md.
+
+You may share and adapt them for non-commercial purposes, as long as you
+credit Nelvar and its authors, link to the licence and say what you changed.
+
+Summary:   https://creativecommons.org/licenses/by-nc/4.0/
+Full text: https://creativecommons.org/licenses/by-nc/4.0/legalcode
+
+Not covered by this licence:
+
+  - the music in assets/audio/music/, which belongs to third parties; see
+    CREDITS.md for its terms;
+  - the source code (everything not listed above), which is licensed under
+    the MIT licence in LICENCE.

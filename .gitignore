@@ -2,9 +2,22 @@
 .godot/
 /android/
 
+# Exported builds
+/build/
+*.pck
+
 # Python
 __pycache__/
 *.pyc
+.venv/
 
 # VS Code: per-machine settings (paths etc.)
 .vscode/settings.json
+
+# Local working notes and agent settings (not published)
+.plans/
+.claude/
+
+# OS files
+.DS_Store
+Thumbs.db
