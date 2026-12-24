@@ -59,6 +59,7 @@ var _route_arts: Array[NelvarDebrisPainter.Art] = []
 var _distant_plan: Array = []
 var _distant_arts: Array[NelvarDebrisPainter.Art] = []
 var _painter := NelvarDebrisPainter.new()
+var _queue: NelvarPaintQueue
 
 @onready var sky: NelvarCloudSea = $Sky
 @onready var distant: Parallax2D = $Distant
@@ -90,13 +91,15 @@ func _build() -> void:
 	screen.name = "Screen"
 	add_child(screen)
 	_plan_distant()
-	_paint_debris()
-	_build_world()
+	await _paint_debris()
+	await _build_world()
 	var threads := NelvarVoidThreads.new()
 	threads.name = "Threads"
 	threads.setup(data)
 	world_layer.add_child(threads)
+	await breathe()
 	_build_distant()
+	await breathe()
 	_sky_material = sky.backdrop_material()
 	sky.set_world_seed(world_seed)
 	motes.color = Color(0.66, 0.52, 1.0, 0.5)
@@ -124,13 +127,13 @@ func _build() -> void:
 func _paint_debris() -> void:
 	_route_arts.resize(data.debris.size())
 	_distant_arts.resize(_distant_plan.size())
-	var queue := NelvarPaintQueue.new(_paint_job, _lay, "Void art")
+	_queue = paint_queue(_paint_job, _lay, "Void art")
 	for i in data.debris.size():
-		queue.add(["route", i], 0.0, true)
+		_queue.add(["route", i], 0.0, true)
 	for i in _distant_plan.size():
-		queue.add(["distant", i], 0.0, true)
-	queue.start(0.0)
-	queue.wait()
+		_queue.add(["distant", i], 0.0, true)
+	_queue.start(0.0)
+	await painted(_queue)
 
 
 ## Runs on the painters: pixels only.
@@ -161,6 +164,7 @@ func _build_world() -> void:
 		node.setup(data.debris[i], _route_arts[i])
 		world_layer.add_child(node)
 		debris_nodes.append(node)
+		await breathe()
 	_route_arts = []
 
 
@@ -181,6 +185,8 @@ func _process(_delta: float) -> void:
 func _exit_tree() -> void:
 	if relocating:
 		return
+	if _queue != null:
+		_queue.stop()
 	if _monolith_task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_monolith_task)
 		_monolith_task = -1

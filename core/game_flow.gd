@@ -70,6 +70,10 @@ var _tear: NelvarRejectionTear
 var _preview: NelvarLocation
 var _preview_view: SubViewport
 var _preview_key: Array = []
+## The next map still being built in its view (it is no _preview till it is whole), and
+## whether foresee() is still at work on it, from the loading on.
+var _preview_coming: NelvarLocation
+var _foreseeing := false
 ## The map the preview was made from: asked again by it, nothing is done.
 var _preview_from: NelvarLocation
 var _preview_turn := 0
@@ -143,7 +147,9 @@ func enter(id: StringName, entry: StringName = NelvarVisit.START) -> bool:
 ## The run's next map, made ahead (NelvarRejection asks at 90%): a preview
 ## (NelvarVisit.foresee()) with no enemies, built in a SubViewport that draws only while
 ## the Rejection's cracks show it. Its scene and world load on a thread; the map itself is
-## made on the main thread when they are in. Nothing if it is made or being made already.
+## then built on the main thread a little a frame (NelvarLocation.breathe()), beside the map
+## being played, and is there to be seen once it is whole. Nothing if it is made or being
+## made already.
 func foresee(map: NelvarLocation) -> void:
 	if map == null or map != location or run == null or _preview_from == map:
 		return
@@ -157,9 +163,10 @@ func foresee(map: NelvarLocation) -> void:
 	_drop_preview()
 	_preview_key = key
 	_preview_from = map
+	_foreseeing = true
 	var turn := _preview_turn
 	var ahead := Thread.new()
-	ahead.start(_load_ahead.bind(target.scene, visit.seed))
+	ahead.start(_load_ahead.bind(target.scene, visit.seed, true))
 	while ahead.is_alive():
 		await get_tree().process_frame
 	var loaded: Array = ahead.wait_to_finish()
@@ -170,14 +177,48 @@ func foresee(map: NelvarLocation) -> void:
 	if preview == null:
 		if made != null:
 			made.free()
+		_foreseeing = false
 		return
 	preview.visit = visit
 	preview.prepared = loaded[1]
+	# Making its scene took a part of this frame. Then its backdrops' shaders, compiled when
+	# first drawn: ahead of the map, one a frame, not all of them as it comes into the tree.
+	await get_tree().process_frame
+	for sea: NelvarCloudSea in preview.find_children("*", "NelvarCloudSea", true, false):
+		if turn != _preview_turn:
+			break
+		await _warm_shader(sea.shader)
+	if turn != _preview_turn:
+		preview.free()
+		return
 	_preview_view = _make_preview_view()
 	add_child(_preview_view)
+	_preview_coming = preview
 	_preview_view.add_child(preview)
+	if not preview.built:
+		await preview.build_finished
+	# Dropped meanwhile, the map is freed and nothing goes on from here.
+	_preview_coming = null
+	_foreseeing = false
 	_preview = preview
 	_tear.show_preview(_preview_view)
+
+
+## `shader` drawn once where nobody sees it, a few texels of it: it is compiled from then on.
+func _warm_shader(shader: Shader) -> void:
+	var view := SubViewport.new()
+	view.disable_3d = true
+	view.size = Vector2i(2, 2)
+	view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var rect := ColorRect.new()
+	rect.size = Vector2(2.0, 2.0)
+	rect.material = ShaderMaterial.new()
+	(rect.material as ShaderMaterial).shader = shader
+	view.add_child(rect)
+	add_child(view)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	view.queue_free()
 
 
 ## The next map made ahead is there to be seen.
@@ -213,6 +254,17 @@ func _drop_preview() -> void:
 		_preview_view.queue_free()
 	_preview_view = null
 	_preview = null
+	_preview_coming = null
+	_foreseeing = false
+
+
+## The screen is covered and the next map is still being made: no game to spare any more,
+## so what is left of it is built in one go, and waited for.
+func _finish_preview() -> void:
+	while _foreseeing:
+		if is_instance_valid(_preview_coming):
+			_preview_coming.hurry = true
+		await get_tree().process_frame
 
 
 ## The Rejection (NelvarRejection): the reality of `map`, the map being played, throws the
@@ -320,13 +372,19 @@ func _change_to_map(next_run: NelvarRunState, target: NelvarLocationDef, entry: 
 	var visit := NelvarVisit.next(next_run, target, entry)
 	var tear := rejected.is_valid()
 	# The Rejection with the next map made ahead already: it becomes the map, nothing loads.
+	# Being made still, it will be by the time the screen is covered.
 	var ahead: Thread = null
-	if not (tear and _foreseen(visit)):
+	if not (tear and (_foreseeing or _foreseen(visit))):
 		ahead = Thread.new()
 		ahead.start(_load_ahead.bind(target.scene, visit.seed))
 	if tear:
 		await _tear.cover(location.player, target.reality)
 		_hold()
+		await _finish_preview()
+		if ahead == null and not _foreseen(visit):
+			# It came to nothing after all.
+			ahead = Thread.new()
+			ahead.start(_load_ahead.bind(target.scene, visit.seed))
 	else:
 		await _cover()
 	var loaded: Array = [null, null]
@@ -368,7 +426,7 @@ func _change_to_map(next_run: NelvarRunState, target: NelvarLocationDef, entry: 
 			await map.tree_entered
 		await get_tree().process_frame
 		map.relocating = false
-		map.awaken(visit)
+		await map.awaken(visit)
 	elif not map.is_node_ready():
 		await map.ready
 	_activate(map)
@@ -380,11 +438,11 @@ func _change_to_map(next_run: NelvarRunState, target: NelvarLocationDef, entry: 
 	_busy = false
 
 
-## The next map made ahead is `visit`'s and built (and has its Линька and its Тайник, if
+## The next map made ahead is `visit`'s (and has its Линька and its Тайник, if
 ## the console forced them after it was made: NelvarShed.forced, NelvarCache.forced; a map
 ## that has no Тайник yet leaves it forced for the next).
 func _foreseen(visit: NelvarVisit) -> bool:
-	return is_instance_valid(_preview) and _preview.is_node_ready() \
+	return is_instance_valid(_preview) \
 		and _preview_key == [visit.location.id if visit.location != null else &"", visit.number] \
 		and (not NelvarShed.forced or _preview.get(&"shed") != null) \
 		and (not NelvarCache.forced or _preview.get(&"cache") != null or not ("cache" in _preview))
@@ -402,12 +460,14 @@ func _take_preview() -> NelvarLocation:
 
 
 ## On a thread: the map's scene and its world made ahead, [scene, prepared] (null where
-## there is none).
-static func _load_ahead(path: String, world_seed: int) -> Array:
+## there is none); with `guests`, the scenes its Version Marks may want too, kept loaded by
+## the third (a preview must not stop the game to load them).
+static func _load_ahead(path: String, world_seed: int, guests := false) -> Array:
 	var packed := load(path) as PackedScene
 	if packed == null:
 		return [null, null]
-	return [packed, NelvarLocation.prepare_scene(packed, world_seed)]
+	return [packed, NelvarLocation.prepare_scene(packed, world_seed),
+		NelvarGuestKinds.load_scenes() if guests else []]
 
 
 func _change_to_menu() -> void:

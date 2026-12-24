@@ -406,6 +406,18 @@ func _enter_tree() -> void:
 		hum_sound.play()
 
 
+func warm_art() -> void:
+	NelvarSkyJellyArt.warm(NelvarSkyJellyArt.look_of(self))
+
+
+func stop_warming() -> void:
+	NelvarSkyJellyArt.stop_warming()
+
+
+func _exit_tree() -> void:
+	stop_warming()
+
+
 func _physics_process(delta: float) -> void:
 	if is_dead():
 		return

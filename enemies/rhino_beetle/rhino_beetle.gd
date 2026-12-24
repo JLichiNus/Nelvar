@@ -388,8 +388,16 @@ func _enter_tree() -> void:
 		NelvarRhinoBeetleArt.warm(_look)
 
 
-func _exit_tree() -> void:
+func warm_art() -> void:
+	NelvarRhinoBeetleArt.warm(NelvarRhinoBeetleArt.look_of(self))
+
+
+func stop_warming() -> void:
 	NelvarRhinoBeetleArt.stop_warming()
+
+
+func _exit_tree() -> void:
+	stop_warming()
 
 
 func _physics_process(delta: float) -> void:

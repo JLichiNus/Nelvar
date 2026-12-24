@@ -59,9 +59,10 @@ func _init(data: NelvarThicketData, player: NelvarPlayer, actors: Node2D, sway: 
 ## together. The trunks and the things stand (and collide) at once and get their art when it
 ## is painted. Waits for the floor's maps, the puffballs' and rafts' looks and
 ## everything within READY_REACH of the start; the rest is painted while the game runs.
-## Returns the floor's maps, built.
-func paint() -> NelvarThicketField:
-	_queue = NelvarPaintQueue.new(_paint_job, _lay, "Thicket art")
+## Returns the floor's maps, built. `map` paces it (NelvarLocation.breathe()): a map made
+## ahead is painted over many frames.
+func paint(map: NelvarLocation) -> NelvarThicketField:
+	_queue = map.paint_queue(_paint_job, _lay, "Thicket art")
 	_field = NelvarThicketField.start(_data, FIELD_BANDS)
 	_fallen_material = ShaderMaterial.new()
 	_fallen_material.shader = NelvarGiantTrunk.SHADER
@@ -87,6 +88,7 @@ func paint() -> NelvarThicketField:
 		trunk_nodes.append(node)
 		var plan := _giant_painter.plan_trunk(giant)
 		big.call(plan, "trunk", plan.bands(), node)
+		await map.breathe()
 	if _data.fallen != null:
 		var plan := _giant_painter.plan_fallen(_data.fallen)
 		big.call(plan, "fallen", plan.bands(), null)
@@ -108,8 +110,9 @@ func paint() -> NelvarThicketField:
 			dews.append(node)
 		var size := maxf(thing.radius, maxf(thing.size.x, thing.size.y))
 		_queue.add(["thing", thing, node], thing.position.distance_to(_data.spawn_position) - size)
+		await map.breathe()
 	_queue.start(READY_REACH)
-	_queue.wait()
+	await map.painted(_queue)
 	_field.finish()
 	var field := _field
 	_field = null

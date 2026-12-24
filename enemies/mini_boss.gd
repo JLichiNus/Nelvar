@@ -90,6 +90,23 @@ func _ready() -> void:
 	health_changed.emit.call_deferred(health, max_health)
 
 
+## Its art painted on a thread while it is still out of the tree, held back by a map made
+## ahead (NelvarLocation.set_mini_boss()): nothing of it is left to paint when it comes.
+func warm_art() -> void:
+	pass
+
+
+## The painting stops (a mini-boss that leaves, or was never let out).
+func stop_warming() -> void:
+	pass
+
+
+## A held one dropped with its map never was in the tree: no _exit_tree stops its painting.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		stop_warming()
+
+
 ## Its health on this map: base_health, health_growth more for every map before it.
 func boss_health() -> float:
 	return base_health * (1.0 + health_growth * (map_number() - 1))

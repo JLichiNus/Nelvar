@@ -157,25 +157,32 @@ func _build() -> void:
 		fail("Лес не сложился")
 		return
 	walls = NelvarThicketWalls.build(data, world_layer)
+	await breathe()
 	add_outlines(_draw_outlines)
 	# The wind high up in the crowns; the grass and the flecks of sun move with it.
 	sway = NelvarSway.new(Vector4(0.65, 0.0045, 0.0012, 1.5), Vector4(0.35, 0.011, -0.006, 2.4))
-	var field := _paint_world()
+	var field: NelvarThicketField = await _paint_world()
 	light = NelvarThicketLight.new(data, ground, shade, shine, pollen_layer)
 	light.setup(field, art.glows)
+	await breathe()
 	guard = NelvarFallGuard.new(self, player, WATER_TIME, FALL_TIME)
 	guard.safe_position = enter_player()
 	falling.setup(data, player, actors, puffballs)
+	await breathe()
 	leaves.setup(data.world_seed, player)
+	await breathe()
 	ants.setup(data, player)
 	ants.squashed.connect(_on_ant_squashed)
-	_spiders()
-	_mushrooms()
+	await _spiders()
+	await _mushrooms()
 	_beetle()
+	await breathe()
 	_shed()
-	_marks()
-	_nests()
+	await breathe()
+	await _marks()
+	await _nests()
 	_cache()
+	await breathe()
 	_watch_cap()
 	puffballs.burst.connect(_update_status.unbind(1))
 	enemy_spawner.start(data)
@@ -227,6 +234,7 @@ func _spiders() -> void:
 		else:
 			actors.add_child(spider)
 			spiders.append(spider)
+		await breathe()
 
 
 ## The Mushrooms asleep among the puffballs (NelvarMushroom), with the map's spore clouds.
@@ -243,6 +251,7 @@ func _mushrooms() -> void:
 		else:
 			actors.add_child(mushroom)
 			mushrooms.append(mushroom)
+		await breathe()
 
 
 ## The Rhino Beetle at its lair's first spot, digging; the map's mini-boss.
@@ -329,6 +338,7 @@ func _marks() -> void:
 		mark.held = visit.preview
 		add_child(mark)
 		keep_mark(mark)
+		await breathe()
 
 
 ## Гнёзда: each nest among the actors at its spot, its look the hill or the bubbles (drawn
@@ -338,6 +348,7 @@ func _nests() -> void:
 		var of_ants := spec.kind == NelvarThicketData.Nest.Kind.ANTS
 		var offset := spec.bark - spec.spot if spec.bark.is_finite() else Vector2.ZERO
 		put_nest(_spawner_kind(ANT_SCENE if of_ants else WHISTLER_SCENE), spec.spot, spec.appearance_seed, offset)
+		await breathe()
 
 
 ## A nest of `kind` (the ants' or the Whistlers'; null for any other) at `at` among the
@@ -718,7 +729,8 @@ func _draw_outlines(on: NelvarDebugOutlines) -> void:
 ## get their looks. Returns the floor's maps.
 func _paint_world() -> NelvarThicketField:
 	art = NelvarThicketArt.new(data, player, actors, sway)
-	var field := art.paint()
+	var field: NelvarThicketField = await art.paint(self)
+	await breathe()
 	spores.palette = NelvarSporeClouds.SPORES
 	spores.plume_palette = NelvarSporeClouds.JET
 	spores.setup(data, PackedVector2Array(), PackedVector2Array())
@@ -727,6 +739,7 @@ func _paint_world() -> NelvarThicketField:
 	spore_clouds.player = player
 	spore_clouds.setup(spores, data.world_seed)
 	add_child(spore_clouds)
+	await breathe()
 	puffballs.setup(data, art.puff_arts, player, actors, spore_clouds)
 	rafts.setup(data, art.raft_arts)
 	return field

@@ -518,34 +518,48 @@ From 90% the next map is made ahead: `GameFlow.foresee(map)` loads it on a threa
 makes it in a `SubViewport` of its own (the screen's size and scale), as a preview —
 `NelvarVisit.foresee()`: the same map, seed and number the run's next visit will have, on
 a copy of the run. A preview map (`NelvarLocation` with `visit.preview`) has no Rejection,
-its spawner is held (`NelvarEnemySpawner.held`: start() is kept for release()), its
-player is off and unseen (its camera frames the view), its interface and the layers over
-the world are off and hidden, and its nodes leave their groups, so nobody finds its player
-or its enemies. It waits only for its urgent art (`NelvarPaintQueue.patient`); the rest is
-painted while the game runs. Its view has no audio listener and draws only while the tear
-shows it (every third frame). The location cursor and the occlusion outlines ignore a
-scene drawn off screen.
+its spawner is held (`NelvarEnemySpawner.held`: start() is kept for release()), its player
+is off and unseen (its camera frames the view), its interface and the layers over the
+world are off and hidden, and its nodes leave their groups, so nobody finds its player or
+its enemies. It is built beside the fight going on, so never in one go: a map's `_build()`
+is a coroutine that calls `await breathe()` between its steps (a preview goes on in the
+next frame once it has used `BUILD_SHARE_USEC` of this one), `await painted(queue)` for
+its urgent art and `await aside(work)` for long sums (on a thread). In a map built the
+usual way none of the three ever stops, and all of it is there after its `_ready()`. **A
+new step of `_build()` longer than a couple of milliseconds needs one of them**, or it is
+a freeze in the middle of a fight. Until it is built (`built`, `build_finished`) the
+preview's processing is off and `GameFlow.has_preview()` is false; if the tear covers the
+screen first, the rest is built in one go (`hurry`). Its painters are fewer and of low
+priority and what they finish is laid in a little a frame (`NelvarPaintQueue.patient`);
+the art that is not urgent is painted while the game runs. Its mini-boss, held out of the
+tree, has its art painted on a thread meanwhile (`NelvarMiniBoss.warm_art()`), and the
+scenes its Version Marks may want load with the map's (`NelvarGuestKinds.load_scenes()`).
+Its view has no audio listener and draws only while the tear shows it (every third frame).
+Before it comes into the tree its backdrops' shaders are compiled one a frame
+(`GameFlow._warm_shader()`). The location cursor and the occlusion outlines ignore a scene
+drawn off screen.
 
-Then `GameFlow.reject(map)` carries the run on to `NelvarRunState.next_location()`: a
-map of a reality this run has not been in, picked by the run's seed and the visit's
-number; the Void once all four are done. No curtain: `NelvarRejectionTear`
+Then `GameFlow.reject(map)` carries the run on to `NelvarRunState.next_location()`: a map
+of a reality this run has not been in, picked by the run's seed and the visit's number;
+the Void once all four are done. No curtain: `NelvarRejectionTear`
 (`fx/rejection/rejection_tear.gd` on `GameFlow`'s layer 3, over the world's layers, under
 the HUD's 4) slows time to 10% (the Wanderer with it), then `NelvarCrackWeb`
 (`crack_web.gd`) crawls winding, branching cracks out from the Wanderer and parts them;
-they are drawn into a mask one texel per art pixel, and `rejection_tear.gdshader` shows
+they are drawn into a mask one texel per art pixel (thousands of segments, one mesh in one
+draw call: `crack_web.gdshader` places its vertices), and `rejection_tear.gdshader` shows
 the preview through them (black if it is not made yet: `/rejection` makes it then), the
 old world pushed away and greyed, sparks off the tips and chips off the edges, the screen
-shaking. Once it fills the screen the maps change and nothing is built: the preview
-itself leaves its view (`relocating`: its `_exit_tree` stops nothing) and becomes the
-scene, and `NelvarLocation.awaken()` wakes it — the run's visit, its groups back, its
-player on the run (`NelvarPlayer.take_run()`), a fresh interface, the Rejection, the
-enemies let loose (`NelvarEnemySpawner.release()`). Without a preview (not made in time)
-the map is built as by `enter()`. The landing: a flash, a shockwave over the new map, a burst of sparks, time
-picking up from 30%. Sounds: `assets/audio/sfx/rejection_*.wav`
-(`tools/gen_rejection_sounds.py`). From the start of the tear the player cannot be hurt
-(`NelvarPlayer.rejected`). The left reality's meter goes into the run's
-sum, the next map starts with full health; everything else of the run carries as with
-`enter()`.
+shaking. Once it fills the screen the maps change and nothing is built: the preview itself
+leaves its view (`relocating`: its `_exit_tree` stops nothing) and becomes the scene, and
+`NelvarLocation.awaken()` wakes it — the run's visit, its groups back, its player on the
+run (`NelvarPlayer.take_run()`), a fresh interface, the Rejection, the enemies let loose
+(`NelvarEnemySpawner.release()`), over a few frames, the first wave last. Without a
+preview (not made in time) the map is built as by `enter()`. The landing: a flash, a
+shockwave over the new map, a burst of sparks, time picking up from 30%. Sounds:
+`assets/audio/sfx/rejection_*.wav` (`tools/gen_rejection_sounds.py`). From the start of
+the tear the player cannot be hurt (`NelvarPlayer.rejected`). The left reality's meter
+goes into the run's sum, the next map starts with full health; everything else of the run
+carries as with `enter()`.
 
 A map's mini-boss holds the reality (GDD §1.2, §4.17): `NelvarRejection.set_level` keeps
 the level at `cap()` — the map's `rejection_cap()` (`NelvarLocation`: `BOSS_CAP` 90 while

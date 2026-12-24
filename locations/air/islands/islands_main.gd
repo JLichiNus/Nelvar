@@ -108,6 +108,8 @@ var falls: int:
 var _island_arts: Array[NelvarIslandArt] = []
 var _tree_arts: Array[NelvarTreeArt] = []
 var _prop_arts: Array[NelvarPropArt] = []
+var _bands: Array[Image] = []
+var _queue: NelvarPaintQueue
 var _terrain_painter := NelvarTerrainPainter.new()
 var _tree_painter := NelvarTreePainter.new()
 var _prop_painter := NelvarPropPainter.new()
@@ -157,9 +159,9 @@ func _build() -> void:
 	world_data = made[0]
 	forest_data = made[1]
 	prop_data = made[2]
-	_paint_world()
+	await _paint_world()
 	world_view.hidden_island = world_data.cache.sky if world_data.cache != null else -1
-	world_view.build(world_data, _island_arts)
+	await world_view.build(world_data, _island_arts, breathe)
 	cloud_sea.texel_size = world_view.terrain_style.pixel_size
 	cloud_sea.set_world_seed(world_data.world_seed)
 	wind.texel_size = world_view.terrain_style.pixel_size
@@ -168,23 +170,29 @@ func _build() -> void:
 		node.setup(forest_data.trees[i], _tree_arts[i])
 		actors.add_child(node)
 		tree_nodes.append(node)
+		await breathe()
 	for i in prop_data.props.size():
 		var node := NelvarProp.new()
 		node.setup(prop_data.props[i], _prop_arts[i])
 		actors.add_child(node)
 		prop_nodes.append(node)
+		await breathe()
 	_island_arts = []
 	_tree_arts = []
 	_prop_arts = []
 	guard = NelvarFallGuard.new(self, player, COYOTE_TIME, FALL_TIME, 0.35)
 	guard.safe_position = enter_player()
 	var ground := NelvarIslandsGround.new(world_data, forest_data, prop_data)
-	_currents()
+	await breathe()
+	await _currents()
 	_jelly(ground)
+	await breathe()
 	_shed()
-	_marks()
-	_nests()
+	await breathe()
+	await _marks()
+	await _nests()
 	_cache()
+	await breathe()
 	_watch_cap()
 	enemy_spawner.start(ground)
 	show_seed()
@@ -217,10 +225,12 @@ func _currents() -> void:
 		var link := world_data.links[i]
 		var current := NelvarWindCurrent.new()
 		current.name = "Current%d" % i
-		current.setup(link.flow, link.island_a, link.island_b, world_data, world_data.world_seed + 977 * i)
+		current.setup(link.flow, link.island_a, link.island_b, world_data, world_data.world_seed + 977 * i, _bands[i])
 		current.held = visit.preview
 		layer.add_child(current)
 		currents.append(current)
+		await breathe()
+	_bands = []
 
 
 ## The Sky Jelly grazing over its clearing, its furrows on the grass round it; the map's
@@ -307,6 +317,7 @@ func _marks() -> void:
 		mark.held = visit.preview
 		add_child(mark)
 		keep_mark(mark)
+		await breathe()
 
 
 ## Гнёзда: each nest among the actors at its spot, its look the rain basin or the tall grass, its
@@ -315,6 +326,7 @@ func _nests() -> void:
 	for spec in world_data.nests:
 		var of_mosquito := spec.kind == NelvarWorldData.Nest.Kind.MOSQUITO
 		put_nest(_spawner_kind(MOSQUITO_SCENE if of_mosquito else RUNNER_SCENE), spec.spot, spec.appearance_seed)
+		await breathe()
 
 
 ## A nest of `kind` (the Mosquitoes' or the Runners'; null for any other) at `at` among the
@@ -660,22 +672,31 @@ func _notification(what: int) -> void:
 		jelly.free()
 
 
-## The islands, the trees, the rocks and the bushes, all painted on several
+## Dropped while its art is still painted (a preview): the painters drop what is left.
+func _exit_tree() -> void:
+	if not relocating and _queue != null:
+		_queue.stop()
+
+
+## The islands, the trees, the rocks, the bushes and the currents' bands, all painted on several
 ## cores before the first frame (NelvarPaintQueue: all of it is urgent, the map is small).
 func _paint_world() -> void:
 	_island_arts.resize(world_data.islands.size())
 	_tree_arts.resize(forest_data.trees.size())
 	_prop_arts.resize(prop_data.props.size())
+	_bands.resize(world_data.links.size())
 	_style = world_view.terrain_style
-	var queue := NelvarPaintQueue.new(_paint_job, _lay, "Air art")
+	_queue = paint_queue(_paint_job, _lay, "Air art")
 	for i in world_data.islands.size():
-		queue.add(["island", i], 0.0, true)
+		_queue.add(["island", i], 0.0, true)
 	for i in forest_data.trees.size():
-		queue.add(["tree", i], 0.0, true)
+		_queue.add(["tree", i], 0.0, true)
 	for i in prop_data.props.size():
-		queue.add(["prop", i], 0.0, true)
-	queue.start(0.0)
-	queue.wait()
+		_queue.add(["prop", i], 0.0, true)
+	for i in world_data.links.size():
+		_queue.add(["band", i], 0.0, true)
+	_queue.start(0.0)
+	await painted(_queue)
 
 
 ## Runs on the painters.
@@ -691,12 +712,17 @@ func _paint_job(job: Array) -> Variant:
 			return art
 		"tree":
 			return _tree_painter.paint(forest_data.trees[i], style)
+		"band":
+			return NelvarWindCurrent.paint_band(world_data.links[i].flow)
 	return _prop_painter.paint(prop_data.props[i], style)
 
 
 ## On the main thread: the textures made, the art kept in its place.
 func _lay(job: Array, result: Variant, _late: bool) -> void:
 	var i: int = job[1]
+	if job[0] == "band":
+		_bands[i] = result
+		return
 	result.bake()
 	match job[0]:
 		"island":

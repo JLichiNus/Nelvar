@@ -319,8 +319,15 @@ func _check_rejection(game, run: NelvarRunState) -> void:
 	# finds its player, the very map the Rejection will go to.
 	_check(console.execute("/rejection 91").is_empty(), "/rejection 91 refused")
 	var asked := Time.get_ticks_msec()
+	var building := 0
+	var seen := false
 	while not _flow.has_preview() and Time.get_ticks_msec() - asked < 15000:
 		await process_frame
+		if is_instance_valid(_flow._preview_coming):
+			building += 1
+			seen = seen or get_nodes_in_group(&"player") != [game.player]
+	_check(building >= 5 and not seen,
+		"The next map was not built a little a frame (%d frames), or its player was found meanwhile" % building)
 	var preview = _flow._preview
 	_check(preview != null and preview.visit.preview and not preview.player.visible, "No next map was made ahead at 90%")
 	var preview_seed := -1

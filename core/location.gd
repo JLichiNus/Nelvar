@@ -27,11 +27,20 @@ extends Node2D
 ## to set_mini_boss(). While it lives the Rejection stops at BOSS_CAP (rejection_cap()); its
 ## death gives the last share and the map's objectives() say what is left to leave the map.
 ##
+## A preview is built while another map is played, so its _build() goes on over many frames:
+## between its steps it calls `await breathe()`, it waits for its art with `await painted()`
+## and does its long sums with `await aside()`. A map built the usual way, behind the
+## curtain or opened on its own, never stops at any of them: all of it is there when its
+## _ready() is over. A new step of _build() that takes more than a couple of milliseconds
+## needs one of the three.
+##
 ## A map that moves keeps two clocks here: `time` for its look (its _process advances it:
 ## shaders, the wind its plants lean in, `sway`) and `clock` for what it does (its
 ## _physics_process advances it: floes, rafts, geysers).
 
 const ZOOM_STEP := 1.15
+## How much of a frame of the game a preview takes to build itself (breathe()).
+const BUILD_SHARE_USEC := 2000
 ## Below FULL the reality holds while the mini-boss lives (NelvarRejection.BOSS_CAP).
 const BOSS_CAP := NelvarRejection.BOSS_CAP
 ## The meter's first line and the mini-boss's (objectives()).
@@ -45,6 +54,8 @@ const EXTRA_MARKS := "Следы версий"
 ## What objectives() or extras() says changed (the mini-boss was met, killed or lost; a nest
 ## was broken, a Version Mark spent).
 signal objectives_changed
+## _build() is over and the map is ready to be seen, a preview too (`built`).
+signal build_finished
 const INTERFACE := "res://ui/location_ui/location_ui.tscn"
 
 ## This map in the catalog (locations/): its reality and title come from there.
@@ -91,9 +102,19 @@ var rejection: NelvarRejection
 ## Moving from a preview's view to the screen (GameFlow, awaken()): leaving that tree is no
 ## leaving of the map — a map's _exit_tree stops nothing then.
 var relocating := false
+## _build() is over (a preview's goes on after its _ready()): build_finished.
+var built := false
+## A preview no longer built beside a game: the rest of it in one go (GameFlow, the screen
+## covered).
+var hurry := false
 ## A preview's: the layers it hid and each node's groups it left, given back by awaken().
 var _hidden_layers: Array[CanvasLayer] = []
 var _groups := {}
+## A preview being built: its nodes come into the tree since its last pause, still in their
+## groups; when its share of this frame began; its sums on a thread (aside()).
+var _fresh: Array[Node] = []
+var _breath := 0
+var _aside: Thread
 ## The map's mini-boss (set_mini_boss()), null on a map without one or once it is gone.
 var mini_boss: NelvarMiniBoss
 ## The map has (or had) a mini-boss: the objective stays on the list after its death.
@@ -133,6 +154,9 @@ func _enter_tree() -> void:
 	var own_player := _cast_player(get_node(^"Actors/Player") as NelvarPlayer, spawner)
 	if visit.preview:
 		_quiet(own_player)
+		# Nothing in it moves until it is built.
+		process_mode = Node.PROCESS_MODE_DISABLED
+		get_tree().node_added.connect(_on_node_added)
 	# Before the player is ready: its mutations and health come from the run.
 	own_player.attach(visit.run)
 	var interface := get_node(^"Interface") as NelvarLocationUI
@@ -149,12 +173,15 @@ func _ready() -> void:
 		rejection.setup(self, visit.run.rejection)
 		add_child(rejection)
 	ui.show_rejection(rejection, visit.run.rejection)
-	NelvarPaintQueue.patient = visit.preview
-	_build()
-	NelvarPaintQueue.patient = false
+	_breath = Time.get_ticks_usec()
+	await _build()
 	ui.show_objectives(self)
 	if visit.preview:
-		_forget_groups(self)
+		get_tree().node_added.disconnect(_on_node_added)
+		_forget_groups()
+		process_mode = Node.PROCESS_MODE_INHERIT
+	built = true
+	build_finished.emit()
 	# F6: the map is the scene being played, with no GameFlow change that made it.
 	if get_tree().current_scene == self and not GameFlow.busy:
 		GameFlow.adopt(self)
@@ -208,23 +235,89 @@ func _quiet(own_player: NelvarPlayer) -> void:
 			_hidden_layers.append(layer)
 
 
-## A preview's nodes leave their groups: whoever looks for the player or the enemies
-## ("player", "enemies") must find the ones played, never these. awaken() gives them back.
-func _forget_groups(node: Node) -> void:
-	var left: Array[StringName] = []
-	for group in node.get_groups():
-		if not String(group).begins_with("_"):
-			node.remove_from_group(group)
-			left.append(group)
-	if not left.is_empty():
-		_groups[node] = left
-	for child in node.get_children():
-		_forget_groups(child)
+func _on_node_added(node: Node) -> void:
+	if node == self or is_ancestor_of(node):
+		_fresh.append(node)
+
+
+## A preview's nodes leave their groups before any frame of the game sees them: whoever
+## looks for the player or the enemies ("player", "enemies") must find the ones played, never
+## these. awaken() gives them back.
+func _forget_groups() -> void:
+	for node in _fresh:
+		if not is_instance_valid(node):
+			continue
+		var left: Array[StringName] = []
+		for group in node.get_groups():
+			if not String(group).begins_with("_"):
+				node.remove_from_group(group)
+				left.append(group)
+		if not left.is_empty():
+			_groups[node] = left
+	_fresh.clear()
+
+
+## True while this map is built beside the one being played, over many frames.
+func _unhurried() -> bool:
+	return visit != null and visit.preview and not built and not hurry
+
+
+## Between two steps of _build(): a preview that has used up its share of the frame
+## (BUILD_SHARE_USEC) goes on in the next one. Any other map does not stop.
+func breathe() -> void:
+	if _unhurried() and Time.get_ticks_usec() - _breath >= BUILD_SHARE_USEC:
+		await _next_frame()
+
+
+func _next_frame() -> void:
+	_forget_groups()
+	await get_tree().process_frame
+	_breath = Time.get_ticks_usec()
+
+
+## The urgent jobs of `queue` (started) are in: waited for on the spot, or frame by frame
+## in a preview.
+func painted(queue: NelvarPaintQueue) -> void:
+	while _unhurried() and queue.waiting():
+		await _next_frame()
+		queue.lay_in()
+	queue.wait()
+
+
+## What `work` returns: done on the spot, or on a thread in a preview, which waits for it
+## frame by frame. `work` touches no node and makes no texture, and nothing else touches
+## what it works on meanwhile.
+func aside(work: Callable) -> Variant:
+	if not _unhurried():
+		return work.call()
+	_aside = Thread.new()
+	_aside.start(work)
+	while _aside.is_alive():
+		await _next_frame()
+	var result: Variant = _aside.wait_to_finish()
+	_aside = null
+	return result
+
+
+## The map's queue of painters, a patient one in a preview.
+func paint_queue(paint: Callable, lay: Callable, title: String) -> NelvarPaintQueue:
+	var queue := NelvarPaintQueue.new(paint, lay, title)
+	queue.patient = visit.preview
+	return queue
+
+
+## Beside the maps' own (every class of a node gets it): a preview dropped while its sums run
+## waits for the thread.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_EXIT_TREE and not relocating and _aside != null:
+		_aside.wait_to_finish()
+		_aside = null
 
 
 ## The preview becomes the map played (GameFlow, at the Rejection, once it is on screen):
 ## the run's own visit `real` (the same map and seed), its groups back, its player on the
-## run and seen, a fresh interface bound to it, the Rejection, the enemies let loose.
+## run and seen, a fresh interface bound to it, the Rejection, the enemies let loose; over a
+## few frames, the first wave last.
 func awaken(real: NelvarVisit) -> void:
 	visit = real
 	for node: Node in _groups:
@@ -247,11 +340,13 @@ func awaken(real: NelvarVisit) -> void:
 		rejection.setup(self, real.run.rejection)
 		add_child(rejection)
 	ui.show_rejection(rejection, real.run.rejection)
-	_let_loose()
 	ui.show_objectives(self)
+	await get_tree().process_frame
+	_let_loose()
 	if enemy_spawner != null:
 		enemy_spawner.threat = NelvarThreat.of_visit(real)
-		enemy_spawner.release()
+		await get_tree().process_frame
+		await enemy_spawner.release()
 
 
 ## A preview has no enemies (NelvarVisit.preview): the ones a map puts in itself, outside its
@@ -269,6 +364,8 @@ func set_mini_boss(boss: NelvarMiniBoss) -> void:
 	mini_boss_down = false
 	_mini_boss_name = ""
 	boss.location_number = visit.number + 1 if visit != null else 0
+	if visit != null and visit.preview:
+		boss.warm_art()
 	boss.fight_started.connect(func() -> void:
 		_mini_boss_name = boss.objective_name
 		objectives_changed.emit())
@@ -361,9 +458,10 @@ func _renew_interface() -> void:
 	ui = fresh
 
 
-## Builds and starts the map for world_seed. On a generation failure: fail().
+## Builds and starts the map for world_seed. On a generation failure: fail(). A step that
+## takes long is followed by `await breathe()` (see the top).
 func _build() -> void:
-	pass
+	await breathe()
 
 
 ## What the map at `scene` makes ahead for `for_seed`: its script's static prepare()

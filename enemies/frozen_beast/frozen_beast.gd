@@ -561,8 +561,16 @@ func _enter_tree() -> void:
 			heart_sound.play()
 
 
-func _exit_tree() -> void:
+func warm_art() -> void:
+	NelvarFrozenBeastArt.warm(NelvarFrozenBeastArt.look_of(self))
+
+
+func stop_warming() -> void:
 	NelvarFrozenBeastArt.stop_warming()
+
+
+func _exit_tree() -> void:
+	stop_warming()
 
 
 func _physics_process(real_delta: float) -> void:

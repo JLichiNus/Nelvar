@@ -190,20 +190,24 @@ func _build() -> void:
 	# Тайник's way in frozen shut: everything plays on the sealed walls until they thaw.
 	if data.cache != null:
 		data.set_walls(data.cache.sealed)
-	_wall_lines = NelvarCaveWalls.segments(data)
+	_wall_lines = await aside(NelvarCaveWalls.segments.bind(data))
 	wall_bodies = NelvarCaveWalls.build(_wall_lines, world_layer)
+	await breathe()
 	add_outlines(_draw_outlines)
 	# A faint draught along the passages; the plants under the sun lean with it.
 	sway = NelvarSway.new(Vector4(0.5, 0.004, 0.0015, 1.1), Vector4(0.3, 0.01, -0.005, 1.9))
-	_paint_world()
+	await _paint_world()
 	_setup_ground()
+	await breathe()
 	_setup_light()
 	_setup_skylights()
+	await breathe()
 	_setup_steam()
+	await breathe()
 	var start := enter_player()
 	data.path_origin = start
 	# The spawner's path grid, built now rather than on the first spawn.
-	data.path_distance(start)
+	await aside(data.path_distance.bind(start))
 	player.sight_mask = NelvarCaveData.WALL_SIGHT_LAYER
 	hazards = NelvarIceHazards.new(data, player, self, snow_marks)
 	hazards.hints[Fall.CHASM] = HINT_CHASM
@@ -214,10 +218,13 @@ func _build() -> void:
 		_blasted.append({})
 	geysers.setup(data)
 	_beast()
+	await breathe()
 	_shed()
-	_marks()
-	_nests()
+	await breathe()
+	await _marks()
+	await _nests()
 	_cache()
+	await breathe()
 	_watch_cap()
 	enemy_spawner.start(data)
 	show_seed()
@@ -339,6 +346,7 @@ func _marks() -> void:
 		mark.held = visit.preview
 		add_child(mark)
 		keep_mark(mark)
+		await breathe()
 
 
 ## Тайник: the prisms among the actors and the light they pass on (NelvarSunBeam), the
@@ -613,6 +621,7 @@ func _nests() -> void:
 	for spec in data.nests:
 		var scene := SNOWBALL_SCENE if spec.kind == NelvarCaveData.Nest.Kind.SNOWBALL else SKATER_SCENE
 		put_nest(_spawner_kind(scene), spec.spot, spec.appearance_seed)
+		await breathe()
 
 
 ## A nest of `kind` (the Snowballs' or the Skaters'; null for any other) at `at` among the
@@ -799,8 +808,8 @@ func _draw_outlines(on: NelvarDebugOutlines) -> void:
 ## frame (NelvarPaintQueue); the rest after. Each thing stands at once and gets its art when
 ## painted.
 func _paint_world() -> void:
-	_field = NelvarCaveField.build(data)
-	_queue = NelvarPaintQueue.new(_paint_job, _lay, "Cave art")
+	_field = await aside(NelvarCaveField.build.bind(data))
+	_queue = paint_queue(_paint_job, _lay, "Cave art")
 	for i in data.frozen.size():
 		_queue.add(["frozen", data.frozen[i], i], 0.0, true)
 	for i in data.floaters.size():
@@ -816,9 +825,11 @@ func _paint_world() -> void:
 		thing_nodes.append(node)
 		var size := maxf(thing.radius, maxf(thing.size.x, thing.size.y))
 		_queue.add(["thing", thing, node], thing.position.distance_to(data.spawn_position) - size)
+		await breathe()
 	_queue.start(READY_REACH)
-	_queue.wait()
+	await painted(_queue)
 	depths.setup(data, _frozen_arts, player)
+	await breathe()
 	floaters.setup(data, _floater_arts)
 	_frozen_arts = []
 	_floater_arts = []

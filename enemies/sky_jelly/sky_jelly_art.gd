@@ -1,7 +1,8 @@
 class_name NelvarSkyJellyArt
 extends RefCounted
 ## The Sky Jelly's pixel art (NelvarSkyJelly): its dome in every pose, painted once a look and
-## kept for every jelly. The dome is round, so a pose has no directions: only its pulse and
+## kept for every jelly; warm() paints them on a worker thread, a pose it has not got to yet
+## is painted when it is asked for. The dome is round, so a pose has no directions: only its pulse and
 ## its state (Pose). Images are NelvarSkyJelly.CANVAS texels, the rim's middle at PIVOT.
 ##
 ## A dome is a flattened half-ellipsoid over its rim (an ellipse seen from a little above),
@@ -43,8 +44,13 @@ const SHAPES := {
 const BUBBLES: Array[Vector2] = [Vector2(-0.6, 0.3), Vector2(0.0, 0.34), Vector2(0.6, 0.3),
 	Vector2(0.0, 0.74)]
 
-## [body, crack, sheen 0..SHEEN_FRAMES-1] a look and pose, and their textures.
+## [body, crack, sheen 0..SHEEN_FRAMES-1] a look and pose (warm() fills it on a thread), and
+## their textures.
+static var _images := {}
 static var _textures := {}
+static var _mutex := Mutex.new()
+static var _warm_task := -1
+static var _stop := false
 
 
 ## The colours a jelly is painted in, from its exports.
@@ -66,10 +72,43 @@ static func look_of(j: NelvarSkyJelly) -> Look:
 	return look
 
 
-## Every pose's images, painted now (a jelly calls it before its first frame).
+## Paints every pose on one worker thread (once a look).
 static func warm(look: Look) -> void:
+	if _warm_task >= 0 and not WorkerThreadPool.is_task_completed(_warm_task):
+		return
+	if _warm_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_warm_task)
+	_stop = false
+	_warm_task = WorkerThreadPool.add_task(_warm_all.bind(look), false, "Sky jelly art")
+
+
+static func stop_warming() -> void:
+	if _warm_task < 0:
+		return
+	_stop = true
+	WorkerThreadPool.wait_for_task_completion(_warm_task)
+	_warm_task = -1
+
+
+static func _warm_all(look: Look) -> void:
 	for pose: int in SHAPES:
-		body(look, pose)
+		if _stop:
+			return
+		_images_of(look, pose)
+
+
+## [body, cracks, sheen frames...] of `pose`, painted now if warm() has not got to them.
+static func _images_of(look: Look, pose: int) -> Array[Image]:
+	var key := "%s|%d" % [look.key, pose]
+	_mutex.lock()
+	var images: Variant = _images.get(key)
+	_mutex.unlock()
+	if images == null:
+		images = paint(look, pose)
+		_mutex.lock()
+		_images[key] = images
+		_mutex.unlock()
+	return images
 
 
 static func body(look: Look, pose: int) -> ImageTexture:
@@ -117,7 +156,7 @@ static func _layers(look: Look, pose: int) -> Array:
 	var key := "%s|%d" % [look.key, pose]
 	if not _textures.has(key):
 		var made: Array = []
-		for image: Image in paint(look, pose):
+		for image in _images_of(look, pose):
 			made.append(ImageTexture.create_from_image(image))
 		_textures[key] = made
 	return _textures[key]

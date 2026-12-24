@@ -103,6 +103,7 @@ var _single_kind: NelvarEnemyKind
 var _away_time := {}
 var _recycle_left := 0.0
 
+const RELEASE_SHARE_USEC := 4000
 ## How often the enemies away are looked at (seconds).
 const RECYCLE_STEP := 0.5
 ## Guests out of a mark's light may come past a full crowd by this many.
@@ -133,12 +134,24 @@ func start(ground: NelvarGround = null) -> void:
 		_start_asked = true
 		_held_ground = ground
 		return
-	if enemy_scene == null and enemy_kinds.is_empty():
-		push_warning("Не назначена сцена врага для спавнера.")
+	if not _open(ground):
 		return
-	_ground = ground
 	for _i in _initial_count():
 		_try_spawn()
+	_go_on()
+
+
+## The ground the enemies come on; false with no enemies to bring.
+func _open(ground: NelvarGround) -> bool:
+	if enemy_scene == null and enemy_kinds.is_empty():
+		push_warning("Не назначена сцена врага для спавнера.")
+		return false
+	_ground = ground
+	return true
+
+
+## After the first wave: the rest one by one.
+func _go_on() -> void:
 	_spawn_time_left = next_interval()
 	set_process(true)
 
@@ -303,13 +316,24 @@ func get_ground() -> NelvarGround:
 	return _ground
 
 
-## The map made ahead is the one played now: the enemies come, as start() asked.
+## The map made ahead is the one played now: the enemies come, as start() asked, the first
+## wave over a few frames (the maps are changing: RELEASE_SHARE_USEC of each at most).
 func release() -> void:
 	held = false
-	if _start_asked:
-		_start_asked = false
-		start(_held_ground)
-		_held_ground = null
+	if not _start_asked:
+		return
+	_start_asked = false
+	var ground := _held_ground
+	_held_ground = null
+	if not _open(ground):
+		return
+	var since := Time.get_ticks_usec()
+	for _i in _initial_count():
+		_try_spawn()
+		if Time.get_ticks_usec() - since >= RELEASE_SHARE_USEC:
+			await get_tree().process_frame
+			since = Time.get_ticks_usec()
+	_go_on()
 
 
 func _process(delta: float) -> void:

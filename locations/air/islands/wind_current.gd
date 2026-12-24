@@ -92,22 +92,15 @@ var _leaves: Array[PackedFloat32Array] = []
 
 
 ## `flow_points`: its points, from the first island to the second; `world`: to tell where the
-## shores are.
+## shores are; `band`: its band, painted ahead (paint_band()), painted now without it.
 func setup(flow_points: PackedVector2Array, first: int, second: int, world: NelvarWorldData,
-		appearance_seed: int) -> void:
+		appearance_seed: int, band: Image = null) -> void:
 	points = flow_points
 	island_a = first
 	island_b = second
-	_lengths.resize(points.size())
-	length = 0.0
-	for i in points.size():
-		if i > 0:
-			length += points[i - 1].distance_to(points[i])
-		_lengths[i] = length
-	_bounds = Rect2(points[0], Vector2.ZERO)
-	for point in points:
-		_bounds = _bounds.expand(point)
-	_bounds = _bounds.grow(HALF_WIDTH + SWIRL + 8.0)
+	_lengths = _lengths_of(points)
+	length = _lengths[-1]
+	_bounds = _bounds_of(points)
 	shore_a = 0.0
 	while shore_a < length and world.island_at(point_at(shore_a)) == island_a:
 		shore_a += 4.0
@@ -124,7 +117,28 @@ func setup(flow_points: PackedVector2Array, first: int, second: int, world: Nelv
 	for k in maxi(2, roundi(length / 140.0)):
 		_leaves.append(PackedFloat32Array([rng.randf(), rng.randf_range(-0.6, 0.6),
 			rng.randf() * TAU, rng.randi_range(0, LEAVES.size() - 1)]))
-	_bake_band()
+	_band = ImageTexture.create_from_image(band if band != null else paint_band(points))
+	_band_corner = (_bounds.position / STEP).floor() * STEP
+
+
+## How far along the flow each of its points is.
+static func _lengths_of(flow_points: PackedVector2Array) -> PackedFloat32Array:
+	var lengths := PackedFloat32Array()
+	lengths.resize(flow_points.size())
+	var along := 0.0
+	for i in flow_points.size():
+		if i > 0:
+			along += flow_points[i - 1].distance_to(flow_points[i])
+		lengths[i] = along
+	return lengths
+
+
+## All that is drawn of a flow lies in this.
+static func _bounds_of(flow_points: PackedVector2Array) -> Rect2:
+	var bounds := Rect2(flow_points[0], Vector2.ZERO)
+	for point in flow_points:
+		bounds = bounds.expand(point)
+	return bounds.grow(HALF_WIDTH + SWIRL + 8.0)
 
 
 func _ready() -> void:
@@ -256,19 +270,22 @@ func _physics_process(delta: float) -> void:
 
 # --- Drawing -----------------------------------------------------------------------------
 
-## The band: every art pixel within its width, a sparse dither inside, its edges brighter,
-## fading out at both ends.
-func _bake_band() -> void:
-	var corner := (_bounds.position / STEP).floor()
-	var size := Vector2i(((_bounds.end / STEP).ceil() - corner)) + Vector2i.ONE
+## The band of a flow: every art pixel within its width, a sparse dither inside, its edges
+## brighter, fading out at both ends. Safe on a thread.
+static func paint_band(flow_points: PackedVector2Array) -> Image:
+	var lengths := _lengths_of(flow_points)
+	var whole := lengths[-1]
+	var bounds := _bounds_of(flow_points)
+	var corner := (bounds.position / STEP).floor()
+	var size := Vector2i(((bounds.end / STEP).ceil() - corner)) + Vector2i.ONE
 	var nearest := PackedFloat32Array()
 	nearest.resize(size.x * size.y)
 	nearest.fill(INF)
 	var alongs := PackedFloat32Array()
 	alongs.resize(size.x * size.y)
-	for i in points.size() - 1:
-		var a := points[i]
-		var b := points[i + 1]
+	for i in flow_points.size() - 1:
+		var a := flow_points[i]
+		var b := flow_points[i + 1]
 		var ab := b - a
 		var span := ab.length_squared()
 		var box := Rect2(a, Vector2.ZERO).expand(b).grow(HALF_WIDTH + STEP)
@@ -282,7 +299,7 @@ func _bake_band() -> void:
 				var index := y * size.x + x
 				if distance < nearest[index]:
 					nearest[index] = distance
-					alongs[index] = _lengths[i] + sqrt(span) * t
+					alongs[index] = lengths[i] + sqrt(span) * t
 	var image := Image.create(size.x, size.y, false, Image.FORMAT_RGBA8)
 	for y in size.y:
 		for x in size.x:
@@ -291,7 +308,7 @@ func _bake_band() -> void:
 			if distance >= HALF_WIDTH:
 				continue
 			var along := alongs[index]
-			var fade := smoothstep(0.0, 90.0, along) * smoothstep(0.0, 90.0, length - along)
+			var fade := smoothstep(0.0, 90.0, along) * smoothstep(0.0, 90.0, whole - along)
 			var cell := Vector2i(x, y) + Vector2i(corner)
 			var color := Color.TRANSPARENT
 			if distance > HALF_WIDTH - STEP * 1.2:
@@ -302,8 +319,7 @@ func _bake_band() -> void:
 				color = BAND
 			if color.a > 0.0 and fade * 16.0 > NelvarPixelArt.bayer(cell) * 0.6:
 				image.set_pixel(x, y, color)
-	_band = ImageTexture.create_from_image(image)
-	_band_corner = corner * STEP
+	return image
 
 
 func _px(at: Vector2, color: Color) -> void:

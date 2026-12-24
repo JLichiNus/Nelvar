@@ -160,9 +160,10 @@ func _build() -> void:
 	data.landing_host = splashes
 	# Hot gusts over the top; plants lean with them.
 	sway = NelvarSway.new(Vector4(0.65, 0.004, 0.0015, 1.4), Vector4(0.35, 0.012, -0.005, 2.3))
-	_paint_world()
+	await _paint_world()
 	_setup_ground()
 	_setup_sky()
+	await breathe()
 	player.set_collision_mask_value(NelvarFireData.LAVA_LAYER_NUMBER, false)
 	guard = NelvarFallGuard.new(self, player, NelvarCraterData.COYOTE_TIME, SINK_TIME, 0.25)
 	guard.spot = _safe_spot
@@ -173,10 +174,13 @@ func _build() -> void:
 		_geyser_thrown.append({})
 	splashes.struck.connect(_on_splash)
 	_giant()
+	await breathe()
 	_shed()
-	_marks()
-	_nests()
+	await breathe()
+	await _marks()
+	await _nests()
 	_cache()
+	await breathe()
 	_float_riders()
 	_watch_cap()
 	enemy_spawner.start(data)
@@ -292,6 +296,7 @@ func _marks() -> void:
 		keep_mark(mark)
 		_ride(look, spec.floe, spec.spot)
 		_ride(mark, spec.floe, spec.spot)
+		await breathe()
 
 
 ## Гнёзда: each nest among the actors at its spot, its look the snag or the clutch, its kind the
@@ -302,6 +307,7 @@ func _nests() -> void:
 		var nest := put_nest(_spawner_kind(PTERO_SCENE if first else SHARK_SCENE), spec.spot, spec.appearance_seed)
 		if nest != null:
 			_ride(nest, spec.floe, spec.spot)
+		await breathe()
 
 
 ## A nest of `kind` (the Pterodactyls' or the Fire Sharks'; null for any other) at `at` among the actors, hit over
@@ -630,8 +636,9 @@ func _paint_world() -> void:
 	critters.setup(data, player, embers)
 	geysers.setup(data, embers)
 	# The ground map first, its rows on all the painters (none of the queue's run yet).
-	_field = NelvarCraterField.build_crater(data)
-	_queue = NelvarPaintQueue.new(_paint_job, _lay, "Volcano art")
+	await breathe()
+	_field = await aside(NelvarCraterField.build_crater.bind(data))
+	_queue = paint_queue(_paint_job, _lay, "Volcano art")
 	for floe in data.floes:
 		_queue.add(["floe", floe], floe.center.distance_to(data.spawn_position) - floe.outer - floe.drift_reach())
 	for thing in data.things:
@@ -643,8 +650,9 @@ func _paint_world() -> void:
 		_ride(node, data.floe_under(thing.position), node.global_position)
 		var size := maxf(thing.radius, maxf(thing.size.x, thing.size.y))
 		_queue.add(["thing", thing, node], thing.position.distance_to(data.spawn_position) - size)
+		await breathe()
 	_queue.start(READY_REACH)
-	_queue.wait()
+	await painted(_queue)
 
 
 ## Runs on the painters.

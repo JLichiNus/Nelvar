@@ -16,9 +16,14 @@ const WAIT_LIMIT_MS := 60000
 
 ## Painters: one a physical core, more slow each other down.
 static var threads := clampi(OS.get_processor_count() >> 1, 2, 12)
-## Set while a map made ahead builds (NelvarLocation, a preview): nothing is waited for
-## but the jobs marked urgent, the rest is painted while the game runs.
-static var patient := false
+## A map made ahead (NelvarLocation.paint_queue()) is painted beside the map being played: by
+## this share of the painters, and what they finish is laid in SHARE_USEC a frame at most.
+const PATIENT_PAINTERS := 3
+const SHARE_USEC := 2000
+
+## A map's made ahead: nothing is waited for but the jobs marked urgent,
+## the rest is painted while the game runs, all of it out of the game's way.
+var patient := false
 
 var _paint: Callable
 var _lay: Callable
@@ -35,8 +40,11 @@ var _group_left := 0
 ## Follow-ups running: token -> task id.
 var _tasks := {}
 var _token := 0
-## Finished on the painters, not laid in yet: [job, result, urgent, token or -1].
+## Finished on the painters, not laid in yet: [job, result, urgent, token or -1]; those the
+## main thread has taken, laid in up to _next.
 var _done: Array = []
+var _taken: Array = []
+var _next := 0
 var _lock := Mutex.new()
 ## Not laid in yet: all, the urgent ones.
 var _left := 0
@@ -78,7 +86,7 @@ func start(reach: float) -> void:
 func wait() -> void:
 	var since := Time.get_ticks_msec()
 	while _wanted > 0:
-		lay_in()
+		_lay_in(false)
 		if _wanted > 0:
 			if _overdue(since, "urgent", _wanted):
 				return
@@ -89,7 +97,7 @@ func wait() -> void:
 func finish() -> void:
 	var since := Time.get_ticks_msec()
 	while _left > 0:
-		lay_in()
+		_lay_in(false)
 		if _left > 0:
 			if _overdue(since, "all", _left):
 				return
@@ -111,6 +119,11 @@ func busy() -> bool:
 	return _left > 0
 
 
+## The urgent jobs are not all in yet.
+func waiting() -> bool:
+	return _wanted > 0
+
+
 ## On the main thread, from `lay`: one more job, painted as soon as a painter is free.
 func then(job: Variant) -> void:
 	_left += 1
@@ -120,13 +133,24 @@ func then(job: Variant) -> void:
 	_tasks[_token] = WorkerThreadPool.add_task(_follow.bind(job, _laying_urgent, _token), true, _name)
 
 
-## Lays in what the painters have finished since the last call (main thread).
+## Lays in what the painters have finished since the last call (main thread); a patient
+## queue, as much of it as fits in SHARE_USEC, the rest on the next call.
 func lay_in() -> void:
-	_lock.lock()
-	var done := _done
-	_done = []
-	_lock.unlock()
-	for entry: Array in done:
+	_lay_in(patient)
+
+
+func _lay_in(share: bool) -> void:
+	var until := Time.get_ticks_usec() + SHARE_USEC
+	if _next >= _taken.size():
+		_lock.lock()
+		_taken = _done
+		_done = []
+		_lock.unlock()
+		_next = 0
+	while _next < _taken.size():
+		var entry: Array = _taken[_next]
+		_taken[_next] = null
+		_next += 1
 		_left -= 1
 		if entry[2]:
 			_wanted -= 1
@@ -137,6 +161,8 @@ func lay_in() -> void:
 			_group_left -= 1
 		_laying_urgent = entry[2]
 		_lay.call(entry[0], entry[1], not entry[2])
+		if share and Time.get_ticks_usec() >= until:
+			break
 	_laying_urgent = false
 	_advance()
 
@@ -150,6 +176,8 @@ func stop() -> void:
 	for task: int in _tasks.values():
 		WorkerThreadPool.wait_for_task_completion(task)
 	_tasks.clear()
+	_taken = []
+	_next = 0
 	_left = 0
 	_wanted = 0
 
@@ -171,7 +199,8 @@ func _run(jobs: Array, urgent: bool) -> void:
 	_group_jobs = jobs
 	_group_urgent = urgent
 	_group_left = jobs.size()
-	_group = WorkerThreadPool.add_group_task(_paint_group, jobs.size(), threads, true, _name)
+	var painters := maxi(threads / PATIENT_PAINTERS, 1) if patient else threads
+	_group = WorkerThreadPool.add_group_task(_paint_group, jobs.size(), painters, not patient, _name)
 
 
 func _paint_group(index: int) -> void:
