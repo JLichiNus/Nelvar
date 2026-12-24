@@ -991,9 +991,12 @@ func _plan_leap(at: Vector2) -> bool:
 	var best := INF
 	for i in LEAP_DIRECTIONS:
 		var way := Vector2.from_angle(PI * i / LEAP_DIRECTIONS)
-		var ahead := _edge_along(at, way)
-		var behind := _edge_along(at, -way)
-		if ahead == Vector2.INF or behind == Vector2.INF:
+		# No further than would still be narrower than the best so far.
+		var ahead := _edge_along(at, way, minf(leap_width, best))
+		if ahead == Vector2.INF:
+			continue
+		var behind := _edge_along(at, -way, minf(leap_width, best - at.distance_to(ahead) + 1.0))
+		if behind == Vector2.INF:
 			continue
 		var width := ahead.distance_to(behind)
 		var out_ahead := ahead + way * (swim_margin + 10.0)
@@ -1009,11 +1012,11 @@ func _plan_leap(at: Vector2) -> bool:
 	return best < INF
 
 
-## The lava's edge from `at` along `way`, no further than leap_width (Vector2.INF: none).
-func _edge_along(at: Vector2, way: Vector2) -> Vector2:
+## The lava's edge from `at` along `way`, no further than `reach` (Vector2.INF: none).
+func _edge_along(at: Vector2, way: Vector2, reach: float) -> Vector2:
 	var d := 4.0
-	while d <= leap_width:
-		if _depth(at + way * d) > 0.0:
+	while d <= reach:
+		if ground == null or ground.is_lava_at(at + way * d):
 			return at + way * d
 		d += 4.0
 	return Vector2.INF

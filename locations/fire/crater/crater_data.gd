@@ -459,6 +459,14 @@ func swim_depth(point: Vector2) -> float:
 	return lava_depth_at(point, now)
 
 
+## Lava at the point now: on a floe (most of what is asked) the lake need not be measured.
+func is_lava_at(point: Vector2) -> bool:
+	for floe: Isle in _floes_near(point):
+		if floe.depth_at(point, now) >= 0.0:
+			return false
+	return lava_depth(point) > 0.0
+
+
 ## A Fire Shark may come up here: deep enough, and not by the vent (its fountains and
 ## haze would hide the fin).
 func can_swim_at(point: Vector2, radius: float) -> bool:

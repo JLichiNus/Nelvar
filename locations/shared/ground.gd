@@ -132,6 +132,12 @@ func swim_depth(_point: Vector2) -> float:
 	return -INF
 
 
+## There is lava to swim in at the point: swim_depth() over 0, and cheaper where the map can
+## tell it without the depth.
+func is_lava_at(point: Vector2) -> bool:
+	return swim_depth(point) > 0.0
+
+
 ## Room for a new swimmer of `radius` (the spawner's question for NelvarEnemyKind.swims).
 func can_swim_at(_point: Vector2, _radius: float) -> bool:
 	return false

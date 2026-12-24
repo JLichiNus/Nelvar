@@ -1219,7 +1219,8 @@ maze), `nearest_drop` (a brink a push can send the player over: none on open gro
 `crossing` (where one on foot heads to reach the player's island: none but on the islands),
 `resting_spots` (bushes for a butterfly: none), `is_firm_drop` (where the Pterodactyl may
 drop the player: off every drop by the body's radius and clear of solid things; the crater
-answers `is_safe_landing` and clear of solid things), `swim_depth` and `can_swim_at` (lava a
+answers `is_safe_landing` and clear of solid things), `is_lava_at` (yes or no, far cheaper on
+a floe than the depth: the Shark's search for a leap), `swim_depth` and `can_swim_at` (lava a
 Fire Shark swims and comes up in: none; the crater answers from `lava_depth_at` at its
 clock, away from the vent), `sky_gap` (how far out in the open sky past an edge a point
 is: -1, no such sky; the islands answer it) have answers for open ground; `drop_span(from,
