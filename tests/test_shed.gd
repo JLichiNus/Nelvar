@@ -209,7 +209,7 @@ func _check_crater(count: int) -> void:
 
 
 ## The ice cave puts its Линька far from the start and from where the Frozen Beast lands,
-## the hide at the foot of a south face, the circle on open floor walked to from the start,
+## the ice cast at the foot of a south face, the circle on open floor walked to from the start,
 ## nothing solid in it.
 func _check_cave(count: int) -> void:
 	var config := NelvarCaveConfig.new()

@@ -235,11 +235,11 @@ class BeastLair:
 			or rel.length() < radius + 40.0
 
 
-## Линька (GDD §3.6): a hide frozen into an ice flow at the foot of a south face, and the
+## Линька (GDD §3.6): a block of ice with a hollow in it at the foot of a south face, and the
 ## circle on the floor before it where the Wanderer sheds.
 class Shed:
 	var hall := -1
-	## Where the face meets the floor (the flow bulges out of it, NelvarFrozenHide), and the
+	## Where the face meets the floor (the block grows out of it, NelvarIceCast), and the
 	## circle's middle straight below it.
 	var base := Vector2.ZERO
 	var spot := Vector2.ZERO
@@ -299,7 +299,7 @@ class Cache:
 	## The warm puddle: its middle and radius.
 	var spring := Vector2.ZERO
 	var spring_radius := 72.0
-	## The two Линьки: hides in one flow at the foot of the north face.
+	## The two Линьки: blocks of ice at the foot of the north face.
 	var sheds: Array[Shed] = []
 	var appearance_seed := 0
 

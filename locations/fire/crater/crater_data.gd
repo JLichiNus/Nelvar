@@ -258,7 +258,7 @@ class Lair:
 		return point.distance_to(arena) < arena_radius + margin or point.distance_to(rest) < 90.0 + margin
 
 
-## Линька (GDD §3.6): an empty stone husk in cooled ash on the rim or on a broad floe, and the
+## Линька (GDD §3.6): an empty stone husk (a fire worm's head) in cooled ash on the rim or on a broad floe, and the
 ## circle before it (on screen: below) where the Wanderer sheds.
 class Shed:
 	## The husk's foot (its origin) and the circle's middle out from it; on a floe, where they

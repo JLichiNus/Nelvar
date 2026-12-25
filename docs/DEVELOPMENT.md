@@ -94,7 +94,7 @@ a scene change began).
 - `/shed` — where the map's Линька is (GDD §3.6), how far, and whether it would open now;
   `/shed here` puts a new one by the player with the map's cast skin (`put_shed()` of the
   map: on the islands and the volcano always; in the forest on the bark of a giant within
-  400; in the cave in a flow on a south face within 240 above), else the circle alone just
+  400; in the cave a block of ice on a south face within 240 above), else the circle alone just
   below the player; `/shed next` (also on the Wanderer choice) makes the next map placing a
   Линька have one whatever the roll (`NelvarShed.forced`, skipped by the Void, dropped in
   the main menu), `/shed next off` takes it back;

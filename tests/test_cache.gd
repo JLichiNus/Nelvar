@@ -122,7 +122,7 @@ func _misplaced(data: NelvarCaveData, config: NelvarCaveConfig) -> String:
 	for shed in cache.sheds:
 		spots.append(shed.spot)
 		if data.wall_depth(shed.base + Vector2(0.0, -16.0)) <= 0.0 or data.wall_depth(shed.base + Vector2(0.0, 16.0)) >= 0.0:
-			return "a hide off the north face"
+			return "an ice cast off the north face"
 	for spot in spots:
 		if spot.distance_to(data.spawn_position) < config.cache_start_distance:
 			return "too near the start"
@@ -283,7 +283,7 @@ func _shoot(world: Node2D, from: Vector2, direction: Vector2) -> bool:
 	return is_instance_valid(shot) and not shot.is_queued_for_deletion()
 
 
-## The cave forced to have one: its prisms and light, the two Линьки with their hides, the
+## The cave forced to have one: its prisms and light, the two Линьки with their ice casts, the
 ## spring, the hint; the map on the sealed walls with the grotto hidden and silent and the
 ## light off the mouth. The prisms turned right, the light lands on the mouth, the prisms
 ## lock and it melts; the ice thaws
@@ -307,11 +307,13 @@ func _check_scene() -> void:
 	var beam: NelvarSunBeam = game.sun_beam
 	_check(game.cache != null and game.spring != null and beam != null
 		and game.cache_prisms.size() == data.cache.prisms.size()
-		and sheds.size() == 2 and sheds.all(func(shed: NelvarShed) -> bool: return shed.look is NelvarFrozenHide)
+		and sheds.size() == 2 and sheds.all(func(shed: NelvarShed) -> bool: return shed.look is NelvarIceCast)
 		and data.sdf == data.cache.sealed and not game.spring.visible and game.spring.held
 		and sheds.all(func(shed: NelvarShed) -> bool: return shed.held) and not beam.light.on_mouth
 		and not NelvarCache.forced,
 		"The cave did not build its Тайник whole and sealed, or left the next one forced")
+	_check(sheds.all(func(shed: NelvarShed) -> bool: return not shed.look.is_lit()),
+		"The ice casts' light shows through the sealed ice")
 	beam.solve()
 	await _wait_frames(20)
 	var first: NelvarSunPrism = game.cache_prisms[0]
@@ -331,5 +333,8 @@ func _check_scene() -> void:
 		and game.cache.found,
 		"Melted, the ice did not thaw open (opened %s, open walls %s, spring shown %s), or the player inside did not find Тайник" % [
 			beam.opened, data.sdf == data.cache.open, game.spring.visible])
+	sheds[0].look.set_spent()
+	_check(not sheds[0].look.is_lit() and sheds[1].look.is_lit(),
+		"Thawed, an ice cast has no light, or a spent one keeps it")
 	game.queue_free()
 	await _silence()

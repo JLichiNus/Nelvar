@@ -125,9 +125,9 @@ var _wall_lines := {}
 var beast: NelvarFrozenBeast
 var lair_node: NelvarCaveLair
 var _held_beast := false
-## Линька (GDD §3.6): its circle and the hide in its ice flow; null where none fitted.
+## Линька (GDD §3.6): its circle and the ice cast; null where none fitted.
 var shed: NelvarShed
-var shed_look: NelvarFrozenHide
+var shed_look: NelvarIceCast
 ## Тайник (GDD §3.9): its hint, the prisms and their light (the light melts the way in),
 ## the warm puddle and the two Линьки with their hides; all null or empty where the map has
 ## none. While the way in is frozen shut the map plays on the sealed walls and what lies in
@@ -284,14 +284,14 @@ func _beast() -> void:
 		actors.add_child(beast)
 
 
-## Линька: the hide in its ice flow at the foot of the face among the actors, the circle on
+## Линька: the ice cast at the foot of the face among the actors, the circle on
 ## the floor before it.
 func _shed() -> void:
 	var spec := data.shed
 	if spec == null:
 		return
-	shed_look = NelvarFrozenHide.new()
-	shed_look.name = "ShedHide"
+	shed_look = NelvarIceCast.new()
+	shed_look.name = "ShedCast"
 	shed_look.setup(spec.appearance_seed)
 	shed_look.position = actors.to_local(spec.base + Vector2.DOWN * NelvarCaveGenerator.SHED_FRONT)
 	actors.add_child(shed_look)
@@ -306,17 +306,17 @@ func _shed() -> void:
 	shed.taken()
 
 
-## A Линька from the console (/shed here): the hide in a flow at the foot of a south face
+## A Линька from the console (/shed here): the ice cast at the foot of a south face
 ## above `near` (global; straight up first, then further to its sides), within SHED_REACH
-## each way, its circle below it; null when there is no such face (the flow needs one).
+## each way, its circle below it; null when there is no such face (the block needs one).
 func put_shed(near: Vector2) -> NelvarShed:
 	for k in 11:
 		var side := 48.0 * ceili(k / 2.0) * (1.0 if k % 2 == 0 else -1.0)
 		var base := NelvarCaveThingStage.face_along(data, near + Vector2(side, 0.0), Vector2.UP, SHED_REACH)
 		if not base.is_finite() or not NelvarCaveThingStage.shed_face(data, base):
 			continue
-		var look := NelvarFrozenHide.new()
-		look.name = "ConsoleShedHide"
+		var look := NelvarIceCast.new()
+		look.name = "ConsoleShedCast"
 		look.setup(randi())
 		actors.add_child(look)
 		look.global_position = base + Vector2.DOWN * NelvarCaveGenerator.SHED_FRONT
@@ -346,7 +346,7 @@ func _marks() -> void:
 
 
 ## Тайник: the prisms among the actors and the light they pass on (NelvarSunBeam), the
-## hides of its two Линьки in one flow at the foot of the north face with their circles
+## ice casts of its two Линьки at the foot of the north face with their circles
 ## before them, the warm puddle, and the hint that the map has it. While the ice holds,
 ## everything in the grotto and every thing standing in the sealed ice is hidden, and the
 ## Линьки and the Источник are held (silent: their sounds would lead through the ice) until
@@ -372,8 +372,8 @@ func _cache() -> void:
 	add_child(sun_beam)
 	for i in spec.sheds.size():
 		var shed_spec := spec.sheds[i]
-		var look := NelvarFrozenHide.new()
-		look.name = "CacheHide%d" % i
+		var look := NelvarIceCast.new()
+		look.name = "CacheCast%d" % i
 		look.setup(shed_spec.appearance_seed)
 		look.position = actors.to_local(shed_spec.base + Vector2.DOWN * NelvarCaveGenerator.SHED_FRONT)
 		actors.add_child(look)
