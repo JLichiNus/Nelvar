@@ -1042,12 +1042,8 @@ func _tp() -> NelvarConsoleNode:
 			_teleport(player, Vector2(a["x"], a["y"])))))
 
 
-# No camera slide to the new place; dead or falling into the abyss, the player stays.
 func _teleport(player: NelvarPlayer, point: Vector2) -> void:
-	if not player.is_dead() and not player.is_falling():
-		player.global_position = point
-		player.velocity = Vector2.ZERO
-		player.camera.reset_smoothing()
+	player.teleport(point)
 	_tree.good("Игрок в точке %s." % NelvarCommandTree.point(point))
 
 

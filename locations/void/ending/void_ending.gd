@@ -11,8 +11,9 @@ extends Node2D
 ##              realities' colours (NelvarVersionLight), the player's own first, at the
 ##              top. The three others are torn away into the Void one by one, their threads
 ##              snapping, and the colour drains from the body with each. The player's own
-##              version (the Wanderer's element: `own_version`) sinks back in.
-##   form     — the Void fills the body (wanderer_form.gdshader), its contours start to lag
+##              version (the Wanderer's element: `own_version`) sinks back in, tints the
+##              body and glows in its chest, a small ember.
+##   form     — the Void fills the body (wanderer_form.gdshader) and swallows the ember, its contours start to lag
 ##              behind it (NelvarWandererEcho), and a pillar of light rises from the sigil
 ##              as when the Only One formed, with the same sound. The title gives the
 ##              Wanderer its new name, with the words that once announced the Only One.
@@ -46,8 +47,12 @@ const ORBIT_RADIUS := 74.0
 const ORBIT_SPEED := 0.9
 ## A version's own pitch, for the sounds of its leaving.
 const PITCH: Array[float] = [1.0, 0.79, 0.89, 1.12]
-## Where the chest is above the body's origin (the player's Body node).
-const CHEST := Vector2(0.0, -14.0)
+## How much of its own element the body holds once the version is back in it, and how bright
+## the ember in its chest is.
+const OWN_TINT := 0.6
+const EMBER := 0.85
+## The chest of the smallest body (Air's), the others are measured against: chest_offset().
+const CHEST_HEIGHT := 18.0
 ## The fade to black at the very end: over the HUD and the titles, under GameFlow's curtain.
 const FADE_LAYER := 100
 const FADE_TIME := 3.5
@@ -69,6 +74,8 @@ var own_version: int = NelvarMutation.Version.AIR
 var _clock := 0.0
 ## The versions' lights while they circle the body: {light, angle, radius}.
 var _orbit: Array[Dictionary] = []
+## The player's own version, back in the chest till the Void fills the body.
+var _ember: NelvarVersionLight
 var _form_group: CanvasGroup
 var _remains: Array[CPUParticles2D] = []
 var _presence: AudioStreamPlayer2D
@@ -140,7 +147,13 @@ func torn_versions() -> Array[int]:
 
 ## The chest of the Wanderer's body, global (where the versions come out).
 func chest_position() -> Vector2:
-	return player.body_visual.global_position + CHEST
+	return player.body_visual.global_position + chest_offset()
+
+
+## The chest above the body's origin (the player's Body node): where the Wanderer aims from,
+## as tall as this one is.
+func chest_offset() -> Vector2:
+	return Vector2(0.0, player.aim_pivot.position.y - player.body_visual.rest_position.y)
 
 
 # --- Quiet ---------------------------------------------------------------------
@@ -192,6 +205,10 @@ func _call() -> bool:
 		waited += 0.1
 	player.held = true
 	player.aim_pivot.visible = false
+	# A shake of its own ability stops with its keys.
+	create_tween().tween_property(player.camera, "offset", Vector2.ZERO, 0.3)
+	# What burns around it dims, so that only its versions circle it next.
+	create_tween().tween_method(player.set_aura, 1.0, 0.5, 2.0)
 	var director := player.get_node_or_null(^"Mutations")
 	if director != null:
 		director.process_mode = Node.PROCESS_MODE_DISABLED
@@ -224,7 +241,7 @@ func _versions() -> bool:
 		var version := order[place]
 		var light := NelvarVersionLight.new()
 		light.name = "Version_%s" % NelvarMutation.VERSION_NAMES[version]
-		light.color = NelvarMutation.version_color(version)
+		light.color = NelvarVersionLight.COLORS[version]
 		add_child(light)
 		light.global_position = chest_position()
 		light.anchor = chest_position()
@@ -268,15 +285,18 @@ func _versions() -> bool:
 	var back := create_tween().set_parallel()
 	back.tween_method(func(r: float) -> void: own_state["radius"] = r, ORBIT_RADIUS, 0.0, 1.5) \
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-	back.tween_property(own, "brightness", 0.6, 1.5)
+	back.tween_property(own, "brightness", EMBER, 1.5)
 	NelvarBossSound.play(&"version_return", self, chest_position(), 0.0, PITCH[own_version])
 	if not await _wait(1.5):
 		return false
-	_orbit.erase(own_state)
-	NelvarVoidFx.burst(self, to_local(chest_position()), 18, own.color, 120.0, 0.6)
+	# It stays there (in _orbit, at no distance: it follows the chest).
+	own.settle()
+	_ember = own
+	NelvarVersionLight.sparks(self, to_local(chest_position()), 18, own.color, 120.0, 0.6)
 	NelvarVoidFx.flash_light(self, to_local(chest_position()), own.color, 1.6, 200.0, 0.8)
 	_jolt(own.color, 0.55)
-	own.queue_free()
+	form.set_shader_parameter("own_color", own.color)
+	create_tween().tween_method(_set_form.bind(&"own_amount"), 0.0, OWN_TINT, 1.2)
 	create_tween().tween_method(_set_form.bind(&"drain"), drained, 0.9, 1.2)
 	map.say_lines([ALONE_LINE], LINE_HOLD, 0.4)
 	return await _wait(4.2)
@@ -363,6 +383,9 @@ func _form() -> bool:
 	fill.tween_method(_set_form.bind(&"rim_amount"), 0.0, 0.55, 3.2)
 	fill.tween_method(_set_form.bind(&"distort"), 0.0, 0.3, 3.2).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
 	fill.tween_property(echo, "strength", 1.0, 3.0)
+	fill.tween_method(player.set_aura, 0.5, 0.0, 3.0)
+	# The ember goes out inside it: the new Only One shows none.
+	fill.tween_property(_ember, "brightness", 0.0, 2.4).set_trans(Tween.TRANS_SINE)
 	# The Only One's own sound of forming: its boom lands as the body fills.
 	if not await _wait(0.6):
 		return false
@@ -376,6 +399,8 @@ func _form() -> bool:
 		create_tween().tween_method(_set_form.bind(&"split"), 0.7, 0.0, 0.35)
 	if not await _wait(1.5):
 		return false
+	_orbit.clear()
+	_ember.queue_free()
 	_formed(ground)
 	if not await _wait(1.0):
 		return false
@@ -422,14 +447,15 @@ func _formed(ground: Vector2) -> void:
 	# It shines and smoulders as the Only One did.
 	var body := player.body_visual
 	var light := NelvarVoidFx.make_light(NelvarVoidFx.VIOLET, 0.0, 420.0)
-	light.position = body.position + CHEST
+	light.position = body.position + chest_offset()
 	_form_group.add_child(light)
 	create_tween().tween_property(light, "energy", 1.1, 1.5)
+	var size := -chest_offset().y / CHEST_HEIGHT
 	for colour: Color in [Color(0.04, 0.02, 0.08, 0.9), NelvarVoidFx.VIOLET]:
 		var emitter := NelvarVoidFx.spark_emitter(colour, colour == NelvarVoidFx.VIOLET)
 		emitter.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-		emitter.emission_rect_extents = Vector2(9.0, 16.0)
-		emitter.position = body.position + CHEST + Vector2(0.0, -6.0)
+		emitter.emission_rect_extents = Vector2(9.0, 16.0) * size
+		emitter.position = body.position + chest_offset() + Vector2(0.0, -6.0)
 		emitter.direction = Vector2(0.0, -1.0)
 		emitter.spread = 25.0
 		emitter.gravity = Vector2(0.0, -30.0)
@@ -439,7 +465,7 @@ func _formed(ground: Vector2) -> void:
 		emitter.amount = 7 if colour == NelvarVoidFx.VIOLET else 12
 		emitter.emitting = true
 		player.add_child(emitter)
-	_presence = NelvarBossSound.hold(&"boss_presence", player, body.position + CHEST, 0.9)
+	_presence = NelvarBossSound.hold(&"boss_presence", player, body.position + chest_offset(), 0.9)
 
 
 # --- After ---------------------------------------------------------------------

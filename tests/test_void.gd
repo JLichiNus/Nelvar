@@ -381,9 +381,9 @@ func _check_boss() -> void:
 
 
 ## The end of the run after the Only One: the seal holds, the Void takes the Wanderer to the
-## sigil (no keys, no harm), the three versions other than the Wanderer's own leave and the
-## body takes the Only One's form, then the ending reports it is over. `game` plays the
-## Devourer: Fire stays.
+## sigil (no keys, no harm), the three versions other than the Wanderer's own leave, its own
+## goes back into its chest and the body takes the Only One's form, then the ending reports it is
+## over. `game` plays the Devourer: Fire stays, the souls and fire around the body go out.
 func _check_ending(game) -> void:
 	var player: NelvarPlayer = game.player
 	var center: Vector2 = game.data.arena_center
@@ -425,7 +425,15 @@ func _check_ending(game) -> void:
 		NelvarMutation.Version.ICE], "The versions came out as %s, not Fire first" % [ending.version_order()])
 	_check(last_light == "Version_%s" % NelvarMutation.VERSION_NAMES[fire],
 		"The version left in the body was '%s', not Fire" % last_light)
-	_check(_version_lights(ending) == 0, "A version outlived the ending")
+	_check(_version_lights(ending) == 0, "A version's light shows in the Only One's form")
+	_check(is_zero_approx(player.aura.strength), "The Devourer's fire burns on in the Void's form")
+	var closest := INF
+	for i in NelvarVersionLight.COLORS.size():
+		for j in i:
+			var a := NelvarVersionLight.COLORS[i]
+			var b := NelvarVersionLight.COLORS[j]
+			closest = minf(closest, Vector3(a.r, a.g, a.b).distance_to(Vector3(b.r, b.g, b.b)))
+	_check(closest > 0.35, "Two versions' lights look alike: %.2f apart" % closest)
 	_check(ending.form != null and is_equal_approx(ending.form.get_shader_parameter("void_amount"), 1.0),
 		"The Void did not fill the body")
 	_check(game.arena.resealed, "The seal did not light up again for the next Wanderer")

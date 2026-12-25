@@ -3,13 +3,24 @@ extends Node2D
 ## One of the four versions that share the Wanderer's body, seen apart from it for a moment
 ## at the end of the run (NelvarVoidEnding): a small light of its reality's colour, tied to
 ## the body by a thin thread. Whoever moves it sets its position and `anchor` (the body's
-## chest, global) every frame; snap() breaks the thread.
+## chest, global) every frame; snap() breaks the thread, settle() leaves it in the chest.
 
 const GRID := 3.0
-## The halo's radius, in art pixels.
+## The halo's radius, in art pixels: circling the body, and settled in its chest.
 const HALO := 4
+const HALO_SETTLED := 2
+## The elements' colours here, by NelvarMutation.Version. Not the menu's accents
+## (NelvarMutation.version_color()): those are pale, ice is all but white, and as small
+## lights on the dark floor the four could not be told apart. Muted all the same: pure
+## colours glare in the dark.
+const COLORS: Array[Color] = [
+	Color(0.8, 0.84, 0.86),  # Air: white, the only one
+	Color(0.48, 0.64, 0.36),  # Earth
+	Color(0.8, 0.46, 0.29),  # Fire
+	Color(0.38, 0.53, 0.78),  # Ice
+]
 
-## Its reality's accent (NelvarMutation.version_color()).
+## Its element's colour (COLORS).
 var color := Color.WHITE
 ## Where the thread goes, global.
 var anchor := Vector2.ZERO
@@ -20,23 +31,40 @@ var strain := 0.0
 
 var _time := 0.0
 var _thread := true
+var _settled := false
 var _glow: Node2D
 var _light: PointLight2D
 var _trail: CPUParticles2D
+
+static var _flat: CanvasItemMaterial
+
+
+## The material its pixels are drawn with: neither added to what is behind them nor lit
+## by the lights around, either of which burns the colour out to white.
+static func flat_material() -> CanvasItemMaterial:
+	if _flat == null:
+		_flat = CanvasItemMaterial.new()
+		_flat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	return _flat
+
+
+## Sparks of `spark_color` bursting from `at` (NelvarVoidFx.burst()) that keep their colour.
+static func sparks(parent: Node, at: Vector2, amount: int, spark_color: Color, speed: float,
+		lifetime: float) -> void:
+	NelvarVoidFx.burst(parent, at, amount, spark_color, speed, lifetime).material = flat_material()
 
 
 func _ready() -> void:
 	z_index = 4
 	_glow = Node2D.new()
 	_glow.name = "Glow"
-	var add := CanvasItemMaterial.new()
-	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	_glow.material = add
+	_glow.material = flat_material()
 	_glow.draw.connect(_draw_glow)
 	add_child(_glow)
 	_light = NelvarVoidFx.make_light(color, 0.0, 170.0)
 	add_child(_light)
 	_trail = NelvarVoidFx.spark_emitter(color)
+	_trail.material = flat_material()
 	_trail.amount = 16
 	_trail.lifetime = 0.7
 	_trail.spread = 180.0
@@ -55,15 +83,21 @@ func snap() -> void:
 		return
 	_thread = false
 	var parent := get_parent()
-	NelvarVoidFx.burst(parent, parent.to_local(global_position), 30, color, 280.0, 0.8)
-	NelvarVoidFx.burst(parent, parent.to_local(anchor), 12, color, 140.0, 0.5)
+	sparks(parent, parent.to_local(global_position), 30, color, 280.0, 0.8)
+	sparks(parent, parent.to_local(anchor), 12, color, 140.0, 0.5)
 	NelvarVoidFx.flash_light(parent, parent.to_local(global_position), color, 2.2, 300.0, 0.7)
+
+
+## It is back in the body: a small ember in the chest, no thread, no trail.
+func settle() -> void:
+	_thread = false
+	_settled = true
 
 
 func _process(delta: float) -> void:
 	_time += delta
-	_light.energy = 1.1 * brightness
-	_trail.emitting = brightness > 0.3
+	_light.energy = 0.6 * brightness
+	_trail.emitting = brightness > 0.3 and not _settled
 	_glow.queue_redraw()
 
 
@@ -72,20 +106,23 @@ func _draw_glow() -> void:
 		return
 	if _thread:
 		_draw_thread()
-	# The halo: a pixel disc, brightest and whitest in the middle.
-	for y in range(-HALO, HALO + 1):
-		for x in range(-HALO, HALO + 1):
+	# The halo: a pixel disc of its colour, one pale pixel in the middle.
+	var halo := HALO_SETTLED if _settled else HALO
+	for y in range(-halo, halo + 1):
+		for x in range(-halo, halo + 1):
 			var d := Vector2(x, y).length()
-			if d > HALO + 0.3:
+			if d > halo + 0.3:
 				continue
 			var shade := color
-			if d < 1.2:
-				shade = color.lerp(Color.WHITE, 0.65)
+			if d < 0.5:
+				shade = color.lerp(Color.WHITE, 0.35)
+				shade.a = brightness
+			elif d < 1.5:
 				shade.a = brightness
 			elif d < 2.3:
-				shade.a = brightness * 0.6
+				shade.a = brightness * 0.7
 			else:
-				shade.a = brightness * 0.22 * (1.0 - (d - 2.3) / (HALO - 1.9))
+				shade.a = brightness * 0.3 * (1.0 - (d - 2.3) / (HALO - 1.9))
 			_dot(Vector2(x, y) * GRID, shade)
 
 

@@ -33,7 +33,8 @@ were removed; they are kept in git under the tag `alpha-maps` (commit `63583bc`)
 
 Debug keys: **F3** shows occupied chunks, collision boundaries, trunk circles,
 rock footprints and island IDs; **F4** (a modified run only) fills the
-adaptation meter at once.
+adaptation meter at once; **Alt+LMB** (a modified run only) puts the player where it is
+clicked, as `/tp` does, without an attack (`NelvarPlayer._unhandled_input()`, `teleport()`).
 
 ### Console
 
@@ -50,7 +51,7 @@ few seconds; the mouse wheel scrolls them back while the console is open.
 is standard or modified; nothing is saved. A standard run finds the console locked:
 only `/help`, `/modified` and `/clear` answer, any other command says it needs the
 modified mode. `/modified` (`GameMode.set_modified()`) opens every command, the
-start's own commands and **F4**, and the HUD shows a red dot in the lower left corner, under the health bar
+start's own commands, **F4** and **Alt+LMB**, and the HUD shows a red dot in the lower left corner, under the health bar
 (`ui/location_ui/hud/modified_mark.gd`). It stays modified until the main menu:
 closing the Wanderer choice (`main_menu.gd`) and every way back to the menu
 (`GameFlow`) call `GameMode.reset()`; «Ещё раз» and `/restart` keep it. Nothing that
@@ -2197,14 +2198,22 @@ the one played (`GameFlow.finish_run(true)`: the run's summary, won).
   ending moves it itself. `NelvarLocationUI.hide_hud()` fades everything but the message
   line and stops the mutations.
 - The arena: `wake_sigil()` lights the sigil and the runes again, `reseal()` the seal.
-- The four versions are `NelvarVersionLight`s (a pixel halo of the reality's colour, a
-  light, sparks and a thread to the chest that sags, goes taut and snaps). The one that
+- `NelvarPlayer.set_aura()` puts out what burns around the body: the Devourer's souls go
+  as the sigil calls, its light and sparks as the Void fills it; the others have nothing.
+- The four versions are `NelvarVersionLight`s (a pixel halo of the element's colour, a
+  light, sparks and a thread to the chest that sags, goes taut and snaps). Their colours
+  are `NelvarVersionLight.COLORS`, not the menu's pale accents, and their pixels are drawn
+  unshaded and not additive: otherwise all four burn out to white. They circle the chest
+  at the height this Wanderer aims from (`chest_offset()`). The one that
   stays is `own_version`, the Wanderer director's `player_version` read when the ending
   starts (Air without a director): it comes out first, at the top, the others after it in
   the enum's order (`version_order()`), and those three are torn away (`torn_versions()`).
+  It then sinks into the chest, a small ember (`settle()`) that goes out as the Void fills
+  the body: the new Only One shows none.
 - The body is moved into a `CanvasGroup` drawn with `wanderer_form.gdshader` (after the
-  Only One's form shader: `drain` bleeds the colours out, `void_amount` fills it with the
-  Void), and `NelvarWandererEcho` draws its sprites' outlines lagging behind it.
+  Only One's form shader: `drain` bleeds the colours out, `own_amount` tints it with its own
+  element, `void_amount` fills it with the Void), and `NelvarWandererEcho` draws its
+  sprites' outlines lagging behind it.
 
 ## Frame log
 
@@ -2405,7 +2414,8 @@ the project has been imported again (`godot --headless --import --path .`, or op
   player; the arena seals; every boss hazard hurts a player inside it and spares
   one outside; the Only One goes through its phases at their thresholds, each healing the player; its defeat
   keeps the seal and plays the whole ending (every stage in order, the Wanderer held
-  and unhurt on the sigil, four versions out and none left, the body filled, the seal lit
+  and unhurt on the sigil, four versions out of
+  different colours and none left, the body filled, the seal lit
   again); played as the Devourer, the Fire version stays and the other three are torn away. Known failure (since
   before 2026-11-29): with `--seeds=50 --walks=6` the bot falls once on seed 20365853.
 - **Mutations** — every mutation gains and costs at every stage; the meter
@@ -2415,8 +2425,8 @@ the project has been imported again (`godot --headless --import --path .`, or op
   health, level and mutations, a waiting choice included.
 - **Giant forest** — the layout, the floor, the art, the hazards and the real scene
   (see «The giant forest»).
-- **Console** — hints, errors and every command; a standard run's lock and
-  `/modified`, and the setting that lets every command in and turns the run modified at the
+- **Console** — hints, errors and every command; Alt+LMB teleports only in a modified run
+  and does not attack; a standard run's lock and `/modified`, and the setting that lets every command in and turns the run modified at the
   first closed one; the commands before a run (`/start`, `/seed`) and none of the run's
   there (see «Console»).
 - **Flow** — a run's seed reproduces its visits and its first map; `GameFlow` brings the
