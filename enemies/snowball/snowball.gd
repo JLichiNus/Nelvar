@@ -225,6 +225,8 @@ var _state_time := 0.0
 ## The way it looks, radians (screen: 0 right, PI/2 down).
 var _facing := PI * 0.5
 var _move_velocity := Vector2.ZERO
+## The grip under it this physics step, asked of the ground once.
+var _grip_now := 1.0
 var _side := 1.0
 var _clump := false
 ## A push has broken the clump; it falls apart at the end of the frame.
@@ -484,6 +486,7 @@ func _physics_process(delta: float) -> void:
 	if _update_ride(delta):
 		return
 	var grip := _grip()
+	_grip_now = grip
 	if _hold_left > 0.0:
 		_move_velocity = Vector2.ZERO
 		if _count_hold(delta):
@@ -1085,7 +1088,7 @@ func _steer(direction: Vector2) -> Vector2:
 
 ## How far it rolls on before it stops, at its speed and on this grip.
 func _stop_distance() -> float:
-	var accel := roll_accel * maxf(_grip(), min_grip)
+	var accel := roll_accel * maxf(_grip_now, min_grip)
 	var speed := _move_velocity.length()
 	return maxf(speed * speed / (2.0 * accel), 24.0)
 

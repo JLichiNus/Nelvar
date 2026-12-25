@@ -49,6 +49,7 @@ func _run() -> void:
 			_check_ceiling(data)
 		if index == 0:
 			_check_grip(data)
+			_check_drops(data)
 			_check_walls(data)
 			_check_field(data)
 			_check_art(data)
@@ -337,6 +338,30 @@ func _check_grip(data: NelvarCaveData) -> void:
 		if grip != NelvarIceData.grip_of(data.ice_at(point)):
 			differ += 1
 	_check(differ == 0 and icy > 0, "The grip differs from the surface's at %d points (%d of 3000 icy)" % [differ, icy])
+
+
+## fall_kind() takes a short way too: it says what the depths do, along the cracks, over
+## their bridges and arches, in the open lakes and away from them all.
+func _check_drops(data: NelvarCaveData) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12
+	var middles := PackedVector2Array()
+	for crack: NelvarIceData.Crevasse in data.crevasses + (data.chasms as Array):
+		middles.append_array(crack.points)
+	for i in data.lakes.size():
+		if data.pools[i] == Pool.OPEN:
+			middles.append_array(data.lakes[i].shape.polygon(24))
+	var differ := 0
+	var kinds := {}
+	for i in 6000:
+		var point := middles[i % middles.size()] + Vector2.from_angle(rng.randf() * TAU) * rng.randf() * 120.0
+		for margin: float in [0.0, NelvarGround.DROP_MARGIN]:
+			var kind := data.fall_kind(point, margin)
+			kinds[kind] = true
+			if kind != data._fall_by_depth(point, margin):
+				differ += 1
+	_check(differ == 0 and kinds.size() == 4, "fall_kind() differs from the depths at %d points (kinds seen: %s)" % [
+		differ, kinds.keys()])
 
 
 ## The collision, the queries and the shader's field see one boundary.

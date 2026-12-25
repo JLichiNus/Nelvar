@@ -390,6 +390,14 @@ var _hall_grid := {}
 var _passage_grid := {}
 ## Cell of LINE_CELL -> Vector2i(chasm index, segment index) near it.
 var chasm_grid := {}
+## Cell of _drop_cells, world units: LINE_CELL divides by it, so each lies in one cell of the
+## lines' grids.
+const DROP_CELL := 32.0
+## Cell of DROP_CELL -> what a point of it can fall into (_drops_in()), listed when first
+## asked. Holes are not here: they come and go.
+var _drop_cells := {}
+## The drops are final (finish()): _drop_cells may be kept.
+var _drops_known := false
 ## The spawner's path grid, made on the first path_distance().
 var _paths: NelvarCavePaths
 
@@ -826,8 +834,28 @@ func grip_at(point: Vector2) -> float:
 
 
 ## What a step onto the point leads into: a crevasse, a chasm, the water (an open hole or
-## open water), nothing.
+## open water), nothing. Enemies on foot ask it a hundred times a physics step (is_walkable()),
+## so it looks only at what lies in the point's cell: most have nothing. It says the same as
+## the depths (crevasse_depth(), chasm_depth(), water_depth()).
 func fall_kind(point: Vector2, margin: float = 0.0) -> int:
+	if margin < 0.0 or not _drops_known:
+		return _fall_by_depth(point, margin)
+	var cell := Vector2i((point / DROP_CELL).floor())
+	var known: Variant = _drop_cells.get(cell)
+	if known == null:
+		known = _drops_in(cell)
+		_drop_cells[cell] = known
+	var drops: PackedInt32Array = known
+	if not drops.is_empty():
+		var kind := _fall_among(drops, point, margin)
+		if kind != Fall.NONE:
+			return kind
+	if not holes.is_empty() and hole_depth(point) > margin:
+		return Fall.WATER
+	return Fall.NONE
+
+
+func _fall_by_depth(point: Vector2, margin: float) -> int:
 	if crevasse_depth(point) > margin:
 		return Fall.CREVASSE
 	if chasm_depth(point) > margin:
@@ -835,6 +863,94 @@ func fall_kind(point: Vector2, margin: float = 0.0) -> int:
 	if water_depth(point) > margin or hole_depth(point) > margin:
 		return Fall.WATER
 	return Fall.NONE
+
+
+## The drop of `drops` (_drops_in()) the point is over by more than `margin`.
+func _fall_among(drops: PackedInt32Array, point: Vector2, margin: float) -> int:
+	var i := 0
+	while i < drops.size():
+		var kind := drops[i]
+		var index := drops[i + 1]
+		var end := i + 3 + drops[i + 2]
+		if kind == Fall.WATER:
+			if lakes[index].shape.signed_distance(point) - rims[index] > margin:
+				return kind
+			i = end
+			continue
+		var line: Crevasse = crevasses[index] if kind == Fall.CREVASSE else chasms[index]
+		# By its nearest segment (the first of equals), as the samples do.
+		var nearest := INF
+		var along := 0.0
+		var half := 0.0
+		for k in range(i + 3, end):
+			var segment := drops[k]
+			var a := line.points[segment]
+			var closest := Geometry2D.get_closest_point_to_segment(point, a, line.points[segment + 1])
+			var distance := point.distance_to(closest)
+			if distance < nearest:
+				nearest = distance
+				along = line.lengths[segment] + a.distance_to(closest)
+				half = maxf(line.half_widths[segment], line.half_widths[segment + 1])
+		i = end
+		# Further from it than it is wide there (and a little for the rounding).
+		if nearest > half + 0.1:
+			continue
+		if kind == Fall.CREVASSE:
+			if line.depth_at(nearest, along) > margin:
+				return kind
+		elif line.raw_depth(nearest, along) > margin:
+			var on_arch := false
+			for arch in chasms[index].arches:
+				if arch.distance(point) - arch.half_width <= margin:
+					on_arch = true
+					break
+			if not on_arch:
+				return kind
+	return Fall.NONE
+
+
+## The drops some point of the cell may be over, in fall_kind()'s order, each as its Fall, its
+## index and how many segments follow: a crack's that can be the nearest to a point of the
+## cell (0 for a lake). Bridges and arches are left to _fall_among().
+func _drops_in(cell: Vector2i) -> PackedInt32Array:
+	var drops := PackedInt32Array()
+	var middle := (Vector2(cell) + Vector2(0.5, 0.5)) * DROP_CELL
+	# From the middle to a corner, and a little for the rounding.
+	var spare := DROP_CELL * 0.5 * sqrt(2.0) + 0.5
+	_cracks_in(drops, Fall.CREVASSE, crevasses, _crevasse_grid.get(_cell(middle), _NO_ENTRIES), middle, spare)
+	_cracks_in(drops, Fall.CHASM, chasms, chasm_grid.get(_line_cell(middle), _NO_ENTRIES), middle, spare)
+	for i in lakes.size():
+		if pools[i] == Pool.OPEN and middle.distance_to(lakes[i].shape.center) < _lake_reaches[i] + spare:
+			drops.append_array([Fall.WATER, i, 0])
+	return drops
+
+
+func _cracks_in(drops: PackedInt32Array, kind: int, lines: Array, entries: Array, middle: Vector2, spare: float) -> void:
+	# A line's segments lie together, in order (_index_lines()).
+	var from := 0
+	while from < entries.size():
+		var index: int = entries[from].x
+		var line: Crevasse = lines[index]
+		var distances := PackedFloat32Array()
+		var nearest := INF
+		var reached := false
+		var to := from
+		while to < entries.size() and entries[to].x == index:
+			var i: int = entries[to].y
+			var distance := middle.distance_to(Geometry2D.get_closest_point_to_segment(middle,
+				line.points[i], line.points[i + 1]))
+			distances.append(distance)
+			nearest = minf(nearest, distance)
+			reached = reached or distance - spare < maxf(line.half_widths[i], line.half_widths[i + 1])
+			to += 1
+		if reached:
+			var segments := PackedInt32Array()
+			for k in distances.size():
+				if distances[k] <= nearest + spare * 2.0:
+					segments.append(entries[from + k].y)
+			drops.append_array([kind, index, segments.size()])
+			drops.append_array(segments)
+		from = to
 
 
 ## Ground nobody can stand on: the ice of the walls, a crevasse, a chasm, the water
@@ -969,3 +1085,5 @@ func index_chasms() -> void:
 func finish() -> void:
 	index_chasms()
 	super()
+	_drop_cells.clear()
+	_drops_known = true

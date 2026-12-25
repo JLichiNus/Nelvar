@@ -1118,7 +1118,9 @@ from the first map; with every kind held back nothing comes.
   for `break_guard` take neither hits nor pushes (the same wave would hit the new ones
   again). A charge into a World body breaks it too. Its own roll never takes it over a
   brink: the way and its sides are probed every few units (`_safe_way`), and a step that
-  still ended over a drop with no push is taken back (`_hold_brink`). The marks on the
+  still ended over a drop with no push is taken back (`_hold_brink`). A band asks
+  `is_walkable` a hundred times a physics step, so the cave answers it by cells
+  (`NelvarCaveData.fall_kind`, §The ice cave). The marks on the
   floor are `NelvarHuddleMark` and `NelvarChargeMark` (top_level, z −1), the art
   `NelvarSnowballArt` (front, side and back views). The console's `/spawn snowballs N`
   brings one band.
@@ -2039,6 +2041,11 @@ grids over it line up — keep it so when changing the size):
   half width wanders between 50 and 95, now and then it narrows to a slit (36, a hopper
   gets through); niches and pockets beside it hold the things, the way stays free. 3–7
   passages are smooth slippery ice. The big halls get 2–6 ice pillars (cover).
+- **What a step falls into is told by cells.** Every enemy on foot asks `is_walkable` over
+  and over, so `NelvarCaveData.fall_kind` keeps, per cell of `DROP_CELL` (32 units), the
+  segments of cracks and the open lakes a point there can be over (`_drops_in`, listed when
+  first asked, after `finish()`): mostly none. It answers exactly as the depths do. The
+  drops do not change during play; the broken holes do, so they are asked on their own.
 - **The walls are one distance field** (`NelvarCaveData.sdf`, a sample every 8 units,
   exact near the outline, a distance transform further in). Walls thinner than a south
   face needs are cut into the floor first, crumbs of ice and cut-off pockets of floor go.
@@ -2412,8 +2419,8 @@ the project has been imported again (`godot --headless --import --path .`, or op
   drifts on it, things clear of the ice and the drops, creatures where they can
   be seen, bodies on open water), that every hall can be walked to without
   melting ice or water and through ways wider than a hopper, the wall over every
-  south face, that the collision, the queries and the shader's field see one
-  boundary, the floor and light maps against the queries, repeatable art for
+  south face, that `grip_at` and `fall_kind` (short ways both) say what the full
+  queries do, that the collision, the queries and the shader's field see one boundary, the floor and light maps against the queries, repeatable art for
   every kind, creature and crystal, and in the real
   scene: the walls hold even in flight, melting ice gives under a creeper and not
   under a runner and at once under a stander, open water and a chasm drop the
