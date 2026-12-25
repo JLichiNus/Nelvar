@@ -14,8 +14,22 @@ uniform float glitch = 0.0;
 uniform float time = 0.0;
 uniform vec4 flash_color : source_color = vec4(1.0);
 uniform float flash_amount = 0.0;
+// Drawn on the ring mesh (void_screen.gd): only the band the wave touches.
+uniform bool ring_only = false;
+uniform vec2 view_size = vec2(1.0);
+
+// Half the width of the shockwave, in screen heights.
+const float RING_HALF = 0.05;
 
 #include "res://locations/shared/pixel_noise.gdshaderinc"
+
+void vertex() {
+	if (ring_only) {
+		// VERTEX is a direction, UV.x the edge of the band: 0 inner, 1 outer.
+		float reach = shock_radius + mix(-1.04, 1.04, UV.x) * RING_HALF;
+		VERTEX = shock_center * view_size + VERTEX * max(reach, 0.0) * view_size.y;
+	}
+}
 
 void fragment() {
 	vec2 uv = SCREEN_UV;
@@ -24,7 +38,7 @@ void fragment() {
 	if (shock_strength > 0.0) {
 		vec2 d = (uv - shock_center) * vec2(aspect, 1.0);
 		float dist = length(d);
-		ring = max(0.0, 1.0 - abs(dist - shock_radius) / 0.05) * shock_strength;
+		ring = max(0.0, 1.0 - abs(dist - shock_radius) / RING_HALF) * shock_strength;
 		if (dist > 0.0001) {
 			uv -= d / dist * ring * 0.022 / vec2(aspect, 1.0);
 		}

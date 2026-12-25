@@ -340,7 +340,7 @@ func _apply() -> void:
 	_form.modulate.a = presence
 	_pool.queue_redraw()
 	_aura_light.queue_redraw()
-	_light.energy = (LIGHT_ENERGY[phase] * (0.85 + 0.15 * sin(_time * 2.3)) + _flare) * presence
+	NelvarVoidFx.set_energy(_light, (LIGHT_ENERGY[phase] * (0.85 + 0.15 * sin(_time * 2.3)) + _flare) * presence)
 	_light.position.y = _rig.position.y - LIGHT_HEIGHT
 	if _shown_phase != phase:
 		_shown_phase = phase

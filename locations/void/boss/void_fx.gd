@@ -12,6 +12,9 @@ const DEEP := Color(0.32, 0.12, 0.7)
 const DARK := Color(0.03, 0.01, 0.07)
 ## Particles are squares this many world units wide, on the art's 3-unit grid.
 const SPARK_SIZE := 3.0
+## A light weaker than this changes nothing on screen (less than one step of 255 on the
+## arena's stone), but still costs as much as a bright one.
+const DARK_LIGHT := 0.02
 
 static var _light_texture: Texture2D
 static var _spark_texture: Texture2D
@@ -54,6 +57,12 @@ static func make_light(color: Color, energy: float, radius: float) -> PointLight
 	return light
 
 
+## Sets a light's energy and puts it out while that is too little to see.
+static func set_energy(light: PointLight2D, energy: float) -> void:
+	light.energy = energy
+	light.enabled = energy >= DARK_LIGHT
+
+
 ## A light that flares up at `at` and dies away by itself.
 static func flash_light(parent: Node, at: Vector2, color: Color, energy: float, radius: float,
 		time: float) -> void:
@@ -61,7 +70,8 @@ static func flash_light(parent: Node, at: Vector2, color: Color, energy: float, 
 	light.position = at
 	parent.add_child(light)
 	var tween := light.create_tween()
-	tween.tween_property(light, "energy", 0.0, time).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tween.tween_method(func(value: float) -> void: set_energy(light, value), light.energy, 0.0, time) \
+		.set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	tween.tween_callback(light.queue_free)
 
 

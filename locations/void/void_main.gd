@@ -25,6 +25,9 @@ const ARENA_LINES: Array[String] = [
 ## The words under the Only One's name when it forms (and when the Wanderer takes its place).
 const FORMED_SUBTITLE := "Пустота обрела форму"
 const DISTANT_DEBRIS := 46
+## The monolith must reach this far past the view to count as covering it: a shake moves the
+## camera after the check.
+const COVER_MARGIN := 24.0
 ## Said after a fall at a crossing that needs more than a step.
 const HINT_LEAP := "Слишком далеко для шага. Разбегись: Ctrl на ходу."
 const HINT_FLIGHT := "Шагом здесь не пройти. Взлети: Shift."
@@ -102,6 +105,7 @@ func _build() -> void:
 	await breathe()
 	_sky_material = sky.backdrop_material()
 	sky.set_world_seed(world_seed)
+	sky.view_updated.connect(_on_view_updated)
 	motes.color = Color(0.66, 0.52, 1.0, 0.5)
 	arena.setup(data, player, monolith_node, world_layer)
 	arena.fight_started.connect(_on_fight_started)
@@ -166,6 +170,15 @@ func _build_world() -> void:
 		debris_nodes.append(node)
 		await breathe()
 	_route_arts = []
+
+
+## The camera has moved. On the arena the monolith often fills the whole view: the sky and
+## the far-off debris under it are not drawn then.
+func _on_view_updated(_shift: Vector2, _breath: float) -> void:
+	var view := get_viewport().get_canvas_transform().affine_inverse() * get_viewport().get_visible_rect()
+	var hidden := monolith_node.covers(view.grow(COVER_MARGIN))
+	sky.covered = hidden
+	distant.visible = not hidden
 
 
 ## Runs on a worker thread: pixels only, textures are made on the main thread.

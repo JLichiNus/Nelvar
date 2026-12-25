@@ -39,6 +39,17 @@ signal view_updated(shift: Vector2, breath: float)
 ## lakes over NelvarIceDepths). Off, the backdrop is opaque.
 @export var transparent := false
 
+## Nothing of it can be seen now (the ground covers the whole view): neither painted nor
+## drawn, but it drifts on and still tells its view (view_updated).
+var covered := false:
+	set(value):
+		if covered == value:
+			return
+		covered = value
+		visible = not value
+		_viewport.render_target_update_mode = \
+			SubViewport.UPDATE_DISABLED if value else SubViewport.UPDATE_ALWAYS
+
 var _viewport: SubViewport
 var _sea: ColorRect
 var _sprite: Sprite2D

@@ -2,14 +2,18 @@ class_name NelvarVoidScreen
 extends CanvasLayer
 ## Screen effects of the Void fight: shockwaves from a point in the world, the
 ## picture tearing (glitch), a flash, and slow motion. The full-screen pass is only
-## drawn while one of them runs. Found by others through the group "void_screen"
+## drawn while one of them runs; a shockwave alone redraws only the ring it bends. Found by others through the group "void_screen"
 ## (see NelvarVoidFx).
 
 const GameSettingsScript := preload("res://core/game_settings.gd")
 const SHADER := preload("res://locations/void/void_screen.gdshader")
 const SHOCK_TIME := 0.75
+## Sides of the ring mesh. Its outer corners stand out a little, so the sides between them
+## still clear the wave.
+const RING_SIDES := 96
 
 var _rect: ColorRect
+var _ring: MeshInstance2D
 var _material: ShaderMaterial
 var _time := 0.0
 var _shock_at := Vector2.ZERO
@@ -34,6 +38,31 @@ func _ready() -> void:
 	_rect.material = _material
 	_rect.visible = false
 	add_child(_rect)
+	_ring = MeshInstance2D.new()
+	_ring.mesh = _ring_mesh()
+	_ring.material = _material
+	_ring.visible = false
+	add_child(_ring)
+	# The shader places it: the mesh's own bounds say nothing.
+	RenderingServer.canvas_item_set_custom_rect(_ring.get_canvas_item(), true,
+		Rect2(-1.0e5, -1.0e5, 2.0e5, 2.0e5))
+
+
+## A closed band of directions; void_screen.gdshader puts its edges around the wave.
+static func _ring_mesh() -> ArrayMesh:
+	var points := PackedVector2Array()
+	var uvs := PackedVector2Array()
+	for i in RING_SIDES + 1:
+		var direction := Vector2.from_angle(TAU * i / RING_SIDES)
+		points.append_array([direction, direction / cos(PI / RING_SIDES)])
+		uvs.append_array([Vector2.ZERO, Vector2.RIGHT])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLE_STRIP, arrays)
+	return mesh
 
 
 func shock(at: Vector2, strength: float) -> void:
@@ -83,9 +112,10 @@ func _process(delta: float) -> void:
 	_shock_age += real
 	_glitch_left = maxf(0.0, _glitch_left - real)
 	var shock_on := _shock_age < SHOCK_TIME
-	var active := shock_on or _glitch_left > 0.0 or _flash > 0.005
-	_rect.visible = active
-	if not active:
+	var everywhere := _glitch_left > 0.0 or _flash > 0.005
+	_rect.visible = everywhere
+	_ring.visible = shock_on and not everywhere
+	if not everywhere and not shock_on:
 		return
 	var viewport := get_viewport()
 	var size := viewport.get_visible_rect().size
@@ -96,6 +126,8 @@ func _process(delta: float) -> void:
 	_material.set_shader_parameter("shock_strength", _shock_power * (1.0 - k) if shock_on else 0.0)
 	_material.set_shader_parameter("glitch", _glitch_power * clampf(_glitch_left * 4.0, 0.0, 1.0))
 	_material.set_shader_parameter("time", _time)
+	_material.set_shader_parameter("ring_only", _ring.visible)
+	_material.set_shader_parameter("view_size", size)
 	_material.set_shader_parameter("flash_amount", _flash)
 
 

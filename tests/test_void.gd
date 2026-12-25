@@ -321,12 +321,44 @@ func _check_hazards() -> void:
 	await process_frame
 
 
+## The monolith is drawn by the parts of it that hold anything, and hides the sky where it
+## fills the view; a light with nothing left to give is put out.
+func _check_monolith_drawing(game) -> void:
+	var node: NelvarVoidDebris = game.monolith_node
+	while node.art == null:
+		await process_frame
+	var art := node.art
+	for layer: Array in [["surface", art.surface_image, art.surface_tiles],
+			["underside", art.underside_image, art.underside_tiles], ["glow", art.glow_image, art.glow_tiles]]:
+		var image: Image = layer[1]
+		var drawn := Image.create(image.get_width(), image.get_height(), false, image.get_format())
+		for tile: Rect2i in layer[2]:
+			drawn.blit_rect(image, tile, tile.position)
+		# A clear pixel may keep a colour nobody sees.
+		image = image.duplicate()
+		image.premultiply_alpha()
+		drawn.premultiply_alpha()
+		_check(drawn.get_data() == image.get_data(), "Part of the monolith's %s is not drawn" % layer[0])
+	var centre: Vector2 = game.data.arena_center
+	_check(node.covers(Rect2(centre - Vector2(300.0, 200.0), Vector2(600.0, 400.0))),
+		"The monolith does not cover its own middle")
+	_check(not node.covers(Rect2(centre + Vector2(500.0, 300.0), Vector2(600.0, 400.0))),
+		"The monolith covers a view past its edge")
+	var light := NelvarVoidFx.make_light(NelvarVoidFx.VIOLET, 1.0, 100.0)
+	NelvarVoidFx.set_energy(light, 0.0)
+	_check(not light.enabled, "A light with no energy is still lit")
+	NelvarVoidFx.set_energy(light, 1.0)
+	_check(light.enabled, "A light did not come back on")
+	light.free()
+
+
 ## The Only One: forms invulnerable, goes through the phases at their thresholds
 ## (invulnerable while it changes), dies and lifts the seal. Losing the fight
 ## brings the next Void back with the same seed at the arena's door. Played as the Devourer,
 ## so the ending keeps a version other than Air.
 func _check_boss() -> void:
 	var game = await _spawn(777, NelvarWanderers.SOUL_DEVOURER)
+	await _check_monolith_drawing(game)
 	var data: NelvarVoidData = game.data
 	var player: NelvarPlayer = game.player
 	player.max_health = 1.0e6

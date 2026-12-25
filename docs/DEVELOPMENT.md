@@ -2175,6 +2175,14 @@ Voids with the real player, from the spawn to the arena, without a single fall.
 The layout comes from `NelvarVoidGenerator` (seeded like the air map), the art
 from `NelvarDebrisPainter`, the sky from `locations/void/void_sky.gdshader`.
 
+A light costs the GPU something on every pixel of every item it touches, so the monolith (as
+big as the arena, lit by every attack) is not drawn as three whole sprites. The painter keeps
+the squares of each layer that hold anything (`Art.surface_tiles`, `underside_tiles`,
+`glow_tiles`) and bakes them into a mesh per `CHUNK` texels: a light is worked out only on
+the chunks it reaches, and the nearly empty underside and glow cost next to nothing. Where
+the monolith fills the whole view (`NelvarVoidDebris.covers()`), the sky
+(`NelvarCloudSea.covered`) and the far-off debris are not drawn.
+
 ### The Only One
 
 Stepping into the arena on the monolith starts the fight (`NelvarVoidArena`):
@@ -2193,7 +2201,9 @@ the next attack and plays it through the boss's helpers (`wait`, `spawn`,
 The fight is lit by the boss and its attacks (violet 2D lights on the dark
 arena), throws pixel sparks, and shakes the picture itself (`NelvarVoidScreen`:
 shockwaves, tearing, colour fringes, slow motion at phase changes and at its
-death); a title card announces it and each phase. Its bar (health, a pale chip that
+death; a wave alone redraws only its ring, not the screen). Lights of the fight change their
+energy through `NelvarVoidFx.set_energy()`, which puts out one too weak to see: it would cost
+as much as a bright one. A title card announces the boss and each phase. Its bar (health, a pale chip that
 catches up, one diamond per phase, the phase's line) and the title cards are the shared
 `NelvarBossHud` (`ui/location_ui/boss_hud.tscn`): `track()` follows the boss's
 `health_changed` and `phase_changed`, the map names the phases and sets their colours.
@@ -2432,7 +2442,7 @@ the project has been imported again (`godot --headless --import --path .`, or op
 - **Void** — walking cannot clear a leap but running can, flight covers every
   flight gap; a bot plays whole Voids from the spawn to the arena with the real
   player; the arena seals; every boss hazard hurts a player inside it and spares
-  one outside; the Only One goes through its phases at their thresholds, each healing the player; its defeat
+  one outside; the monolith's tiles lose no pixel and it covers only what it fills; the Only One goes through its phases at their thresholds, each healing the player; its defeat
   keeps the seal and plays the whole ending (every stage in order, the Wanderer held
   and unhurt on the sigil, four versions out of
   different colours and none left, the body filled, the seal lit

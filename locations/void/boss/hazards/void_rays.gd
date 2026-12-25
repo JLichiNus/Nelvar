@@ -35,10 +35,23 @@ func _draw_glow() -> void:
 		var angle := _angles[i] + age * spin * (1.0 if i % 2 == 0 else -0.6)
 		var half := _widths[i] * (0.5 + strength)
 		var reach := length * (0.3 + 0.7 * minf(k * 3.0, 1.0))
+		var shimmer := strength * (0.8 + 0.2 * sin(age * 13.0 + i))
+		# Three beams one inside another, brighter towards the axis. Drawn side by side, each
+		# strip with the light of all that overlap there: a beam fills a good part of the
+		# screen, and drawn over one another they cost twice as much.
+		var light := Color(0.0, 0.0, 0.0, 0.0)
+		var outer := half
 		for layer in 3:
-			var w := half * (1.0 - layer * 0.3)
-			var color := VIOLET.lerp(PALE, layer / 2.0)
-			color.a = strength * (0.1 + layer * 0.08) * (0.8 + 0.2 * sin(age * 13.0 + i))
-			_glow.draw_colored_polygon(PackedVector2Array([Vector2.ZERO,
-				Vector2.from_angle(angle - w) * reach, Vector2.from_angle(angle + w) * reach]), color)
+			var part := VIOLET.lerp(PALE, layer / 2.0)
+			var alpha := 0.1 + layer * 0.08
+			light = Color(light.r + part.r * alpha, light.g + part.g * alpha, light.b + part.b * alpha,
+				light.a + alpha)
+			var color := Color(light.r / light.a, light.g / light.a, light.b / light.a, light.a * shimmer)
+			var inner := half * (1.0 - (layer + 1) * 0.3) if layer < 2 else 0.0
+			var strips := [[-outer, -inner], [inner, outer]] if inner > 0.0 else [[-outer, outer]]
+			for strip: Array in strips:
+				_glow.draw_primitive(PackedVector2Array([Vector2.ZERO, Vector2.from_angle(angle + strip[0]) * reach,
+					Vector2.from_angle(angle + strip[1]) * reach]), PackedColorArray([color, color, color]),
+					PackedVector2Array())
+			outer = inner
 	_glow.draw_circle(Vector2.ZERO, 10.0 + 18.0 * strength, Color(PALE, 0.4 * strength))
