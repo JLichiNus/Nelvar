@@ -19,6 +19,8 @@ extends Node
 ##   draw     the renderer, then the wait for the screen (VSync) or a busy GPU
 ##   out      outside of all this: input, area signals of the physics, the frame cap
 ##   physics  every _physics_process(); engine: the physics server and what was deferred
+## The log must not drop frames itself: a frame is added to its second as it ends, and what is
+## written then is done in small steps, one a frame (_jobs).
 ## `work` is the frame without its waits: what a slower machine would take longer over.
 ## Within process and physics the time is split between the map's nodes and the kinds of
 ## enemies by probes: a node standing last among another's children (an internal one, which
@@ -102,6 +104,54 @@ class Frame:
 		return maxf(wall / 1000.0 - waiting(), 0.0)
 
 
+## The frames of a second so far, summed up.
+class Second:
+	var newest: Frame
+	var walls := PackedFloat32Array()
+	var works := PackedFloat32Array()
+	var gpus := PackedFloat32Array()
+	var totals := Frame.new()
+	## The long ones.
+	var slow: Array[Frame] = []
+
+	func add(frame: Frame, budget: float) -> void:
+		newest = frame
+		var wall := frame.wall / 1000.0
+		var work := frame.work()
+		walls.append(wall)
+		works.append(work)
+		gpus.append(frame.gpu)
+		if wall > maxf(budget * HITCH_BUDGETS, HITCH_WALL) or work > HITCH_WORK:
+			slow.append(frame)
+		totals.wake += frame.wake
+		totals.process += frame.process
+		totals.late += frame.late
+		totals.draw += frame.draw
+		totals.out += frame.out
+		totals.physics += frame.physics
+		totals.engine += frame.engine
+		totals.steps += frame.steps
+		totals.log_time += frame.log_time
+		totals.render += frame.render
+		totals.added_count += frame.added_count
+		totals.removed_count += frame.removed_count
+		_sum(totals.process_by, frame.process_by)
+		_sum(totals.physics_by, frame.physics_by)
+		_sum(totals.spans, frame.spans)
+
+	## The frames the screen showed longer than it should: over HITCH_BUDGETS refreshes.
+	func dropped(budget: float) -> int:
+		var count := 0
+		for wall in walls:
+			if wall > budget * HITCH_BUDGETS:
+				count += 1
+		return count
+
+	static func _sum(to: Dictionary, from: Dictionary) -> void:
+		for key: Variant in from:
+			to[key] = int(to.get(key, 0)) + int(from[key])
+
+
 var _file: FileAccess
 var _began := 0
 var _viewport: RID
@@ -115,9 +165,12 @@ var _by := {}
 var _step_end := 0
 var _drawn := false
 var _over: Array[Frame] = []
-## This second's.
-var _second: Array[Frame] = []
+var _second := Second.new()
 var _second_start := 0
+## What is left to write, a step a frame.
+var _jobs: Array[Callable] = []
+## The screen's refresh rate, asked once a second: asking the system takes time.
+var _rate := 0.0
 var _since_flush := 0
 var _seen := {}
 ## Enemies to be given their probe.
@@ -145,6 +198,8 @@ func begin(path: String) -> void:
 		return
 	_began = Time.get_ticks_usec()
 	_second_start = _began
+	_second = Second.new()
+	_rate = DisplayServer.screen_get_refresh_rate()
 	_viewport = get_tree().root.get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(_viewport, true)
 	NelvarFrameSpans.on = true
@@ -180,9 +235,12 @@ func end() -> void:
 	GameFlow.location_activated.disconnect(_on_location_activated)
 	NelvarFrameSpans.on = false
 	NelvarFrameSpans.take()
-	_second.append_array(_over)
+	for frame in _over:
+		_second.add(frame, _budget())
 	_over.clear()
 	_write_second()
+	while not _jobs.is_empty():
+		_jobs.pop_front().call()
 	_file.close()
 	_file = null
 	_frame = null
@@ -196,6 +254,7 @@ func _on_process_frame() -> void:
 	var now := Time.get_ticks_usec()
 	if _frame != null:
 		_close(now)
+		_work_off()
 	_frame = Frame.new()
 	_drawn = false
 	_step_end = 0
@@ -224,10 +283,11 @@ func _close(now: int) -> void:
 		ready.render = RenderingServer.viewport_get_measured_render_time_cpu(_viewport)
 		ready.gpu = RenderingServer.viewport_get_measured_render_time_gpu(_viewport)
 		# A line is of one map and one state: the curtain's frames are not the game's.
-		if not _second.is_empty() and (_second[-1].state != ready.state or _second[-1].map != ready.map):
+		var newest := _second.newest
+		if newest != null and (newest.state != ready.state or newest.map != ready.map):
 			_write_second()
 			_second_start = now
-		_second.append(ready)
+		_second.add(ready, _budget())
 	if now - _second_start >= 1000000:
 		_write_second()
 		_second_start = now
@@ -413,47 +473,51 @@ func _write(line: Dictionary) -> void:
 	_file.store_line(JSON.stringify(line, "", false))
 
 
+## The steps of the writing: one a frame, more only when frames are so few that they pile up.
+func _work_off() -> void:
+	for _i in mini(1 + _jobs.size() / 16, _jobs.size()):
+		_jobs.pop_front().call()
+
+
+## The second is over: a step for its line's numbers, one for what is on the map, one for
+## writing it, then one for each long frame.
 func _write_second() -> void:
-	if _second.is_empty():
+	var second := _second
+	if second.newest == null:
 		return
+	_second = Second.new()
 	var budget := _budget()
-	var walls := PackedFloat32Array()
-	var works := PackedFloat32Array()
-	var gpus := PackedFloat32Array()
-	var totals := Frame.new()
-	var slow: Array[Frame] = []
-	for frame in _second:
-		var wall := frame.wall / 1000.0
-		var work := frame.work()
-		walls.append(wall)
-		works.append(work)
-		gpus.append(frame.gpu)
-		if wall > maxf(budget * HITCH_BUDGETS, HITCH_WALL) or work > HITCH_WORK:
-			slow.append(frame)
-		for field: StringName in [&"wake", &"process", &"late", &"draw", &"out", &"physics",
-				&"engine", &"steps", &"log_time", &"render", &"added_count", &"removed_count"]:
-			totals.set(field, totals.get(field) + frame.get(field))
-		_add(totals.process_by, frame.process_by)
-		_add(totals.physics_by, frame.physics_by)
-		_add(totals.spans, frame.spans)
-	var count := _second.size()
-	var newest := _second[count - 1]
-	var line := {"k": "second", "t": snappedf(newest.time, 0.01), "map": newest.map,
-		"state": newest.state, "frames": count, "budget": snappedf(budget, 0.1),
-		"wall": _spread(walls), "work": _spread(works), "gpu": _spread(gpus),
-		"phases": _phases(totals, count), "by": _top_by(totals, count),
-		"spans": _top(totals.spans, count), "hitches": slow.size(),
-		"added": totals.added_count, "removed": totals.removed_count}
-	line.merge(_census(newest))
-	_write(line)
-	slow.sort_custom(func(a: Frame, b: Frame) -> bool: return a.wall > b.wall)
-	for frame: Frame in slow.slice(0, HITCHES_A_SECOND):
-		_write_hitch(frame, budget)
-	_second.clear()
+	var line := {}
+	_jobs.append(func() -> void: line.merge(_summary(second, budget)))
+	_jobs.append(func() -> void: line.merge(_census(second.newest)))
+	_jobs.append(_write.bind(line))
+	if not second.slow.is_empty():
+		_jobs.append(func() -> void:
+			second.slow.sort_custom(func(a: Frame, b: Frame) -> bool: return a.wall > b.wall))
+		for i in mini(second.slow.size(), HITCHES_A_SECOND):
+			_jobs.append(func() -> void: _write_hitch(second.slow[i], budget))
+	_jobs.append(func() -> void: _rate = DisplayServer.screen_get_refresh_rate())
 	_since_flush += 1
 	if _since_flush >= FLUSH_SECONDS:
 		_since_flush = 0
-		_file.flush()
+		_jobs.append(_flush)
+
+
+func _flush() -> void:
+	_file.flush()
+
+
+func _summary(second: Second, budget: float) -> Dictionary:
+	var count := second.walls.size()
+	var newest := second.newest
+	var totals := second.totals
+	return {"k": "second", "t": snappedf(newest.time, 0.01), "map": newest.map,
+		"state": newest.state, "frames": count, "budget": snappedf(budget, 0.1),
+		"drops": second.dropped(budget),
+		"wall": _spread(second.walls), "work": _spread(second.works), "gpu": _spread(second.gpus),
+		"phases": _phases(totals, count), "by": _top_by(totals, count),
+		"spans": _top(totals.spans, count), "hitches": second.slow.size(),
+		"added": totals.added_count, "removed": totals.removed_count}
 
 
 func _write_hitch(frame: Frame, budget: float) -> void:
@@ -488,11 +552,6 @@ func _census(frame: Frame) -> Dictionary:
 		census["zoom"] = snappedf(map.player.camera.zoom.x, 0.01)
 		census["painting"] = map.is_painting()
 	return census
-
-
-static func _add(to: Dictionary, from: Dictionary) -> void:
-	for key: Variant in from:
-		to[key] = int(to.get(key, 0)) + int(from[key])
 
 
 ## Milliseconds a frame, over `count` frames.
@@ -539,9 +598,8 @@ static func _spread(values: PackedFloat32Array) -> Dictionary:
 
 
 ## Milliseconds a frame may take: the screen's refresh, or the frame cap when that is longer.
-static func _budget() -> float:
-	var rate := DisplayServer.screen_get_refresh_rate()
-	var budget := 1000.0 / rate if rate > 0.0 else 1000.0 / 60.0
+func _budget() -> float:
+	var budget := 1000.0 / _rate if _rate > 0.0 else 1000.0 / 60.0
 	return maxf(budget, 1000.0 / Engine.max_fps) if Engine.max_fps > 0 else budget
 
 

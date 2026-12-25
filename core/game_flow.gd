@@ -77,7 +77,8 @@ var _foreseeing := false
 ## The map the preview was made from: asked again by it, nothing is done.
 var _preview_from: NelvarLocation
 var _preview_turn := 0
-## The backdrops' shaders compiled so far: held, or they would be let go and compiled again.
+## The shaders compiled so far (backdrops, the Wanderer's attacks): held, or they would be let
+## go and compiled again.
 var _warmed := {}
 var _tween: Tween
 ## Whether the game was paused before the curtain came down (a failed change goes back).
@@ -427,6 +428,8 @@ func _change_to_map(next_run: NelvarRunState, target: NelvarLocationDef, entry: 
 	else:
 		await _cover()
 		await _warm_backdrops()
+		for shader in NelvarWanderers.info(next_run.wanderer).shaders:
+			await _warm_shader(shader)
 	var loaded: Array = [null, null]
 	if ahead != null:
 		# Frame by frame, not blocked: a load on a thread may need the main thread's help.

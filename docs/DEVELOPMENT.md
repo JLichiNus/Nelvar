@@ -351,7 +351,10 @@ in the thicket.
 them (`faults()`, oldest first, at most `fault_limit`; `lay_fault()` cuts a path where a wall hides
 it from the blow). A crack is `NelvarFault` (`attacks/sculptor/fault/fault.gd`): points no farther
 than `STEP` apart, wandering sideways, drawn in `_draw()` on the texel grid — a glowing core, a
-dark rim and twigs — redrawn only while it opens and when it bursts. Every ability first calls
+dark rim and twigs — cell by cell while it opens and when it bursts, as one picture while it lies.
+Working out its cells is the dear part: the Palisade's ring is made ahead (`prepare()`, then
+`work()` for `RING_WORK` µs a physics frame of the stance) and only laid (`place()`) by the blow;
+a wall that changed meanwhile has it made anew. Every ability first calls
 `detonate(touch, kind)`: the cracks its shape touches (`touched_at()`) and, breadth first, every
 crack crossing them (`meets()`) burst; from where each was touched the blast runs both ways
 (`runs_from()`, round both halves of a ring), each step of the network `fault_step_delay` later,
@@ -416,8 +419,8 @@ all of it in the ice cave.
 Only One through its hurtbox; never a bubble), made by `NelvarChill.of()`. It keeps the cold
 (0..1), lets it wear off after `DECAY_DELAY`, sets the host's `cold_scale` (each enemy multiplies
 its own walk, dash or jump by it; the Only One its walk) and tints the host's `modulate`; full
-cold freezes — `apply_hold()` for the freeze and an ice block drawn on the texel grid — and a
-thaw guards it from cold for `GUARD`. The Only One is never frozen: a freeze keeps it at full
+cold freezes — `apply_hold()` for the freeze and an ice block on the texel grid, one
+picture painted per size of enemy — and a thaw guards it from cold for `GUARD`. The Only One is never frozen: a freeze keeps it at full
 cold. Every blow of the Frostbound goes through `NelvarFrostboundHits.strike()`: a frozen target
 takes `shatter_multiplier()` and thaws (`NelvarChill.shatter()`, `NelvarEnemy.release_hold()`),
 one killed frozen bursts into a `NelvarShatter` (a ground ellipse hit after `DELAY`, which can
@@ -437,11 +440,15 @@ per angle and swing, like the Devourer's swipe, or `blade_spin_sheet.png` — sc
 reach), `NelvarSlideCrystals`
 (a strip along the slide's segment, its depth counted double like every mark on the ground —
 `in_strip()`; after `DELAY` it hurts and freezes everyone in it with `force`, pops bubbles; the
-crystals are drawn on the texel grid, grow out of the ground, stand and sink back, blocking
-nothing) and `NelvarIceTomb` (`targets()` — who is in the ground cone toward the cursor, seen from
+crystals are `LOOKS` pictures painted once a game, `paint_looks()`, as the Frostbound first
+appears; they grow out of the ground, stand and sink back, blocking nothing; the frost under them
+is `slide_frost.gdshader`) and `NelvarIceTomb` (`targets()` — who is in the ground cone toward the cursor, seen from
 the Frostbound; with no enemy among them the ability does nothing; `cast()` hurts and freezes
-them with `force`; the frost on the ground is one sprite whose texture holds each texel's
-distance in its alpha, and a small shader opens it from the Frostbound outward, then fades it).
+them with `force`; the frost on the ground is one rectangle whose shader, `ice_tomb.gdshader`,
+works out each texel, opens the cone from the Frostbound outward, then fades it). Nothing is
+painted in GDScript at the moment of a cast, which dropped a frame on a weak PC; the shaders are
+listed in `NelvarWandererInfo.shaders`, and `GameFlow` has them compiled under the run's first
+curtain.
 The player's `sure_footed` (set in its scene) makes slippery ground keep its
 grip; on ice it is `ICE_SPEED` faster.
 
@@ -2221,7 +2228,8 @@ Every session played from a debug build (F5, F6 or `godot --path .`) leaves a lo
 times, `user://perf/frames_<date>.jsonl` (the ten newest are kept): the autoload `FrameLog`
 (`core/frame_log.gd`, whose header explains the lines and the phases of a frame). Exported
 releases, `--headless` runs, tests and benchmarks (`GameSettings.persist` off) keep none. It costs
-about 0.1 ms a frame. Read it with
+about 0.1 ms a frame: a second is summed up as its frames end and written in small steps, one a
+frame, so that the log drops no frames itself. Read it with
 
 ```sh
 python3 tools/frame_report.py                      # the last session: maps, heavy seconds, long frames
@@ -2232,6 +2240,11 @@ python3 tools/frame_report.py --from=60 --to=90    # these seconds one by one
 Played with F5 the editor's debugger is attached, and scripts, above all threads beside the
 game (the next map being made), run several times slower: the report says so. To judge the
 real speed play with `godot --path .`.
+
+How smooth it looked is the line `smoothness` of each map: the share of seconds with a dropped
+frame (over 1.5 screen refreshes) and how many were dropped a second. FPS hides them: a second
+with one frame shown twice as long still counts 59. Seconds faster than the screen (VSync off)
+are left out of it.
 
 A long frame (over 20 ms and 1.5 screen refreshes, or over 10 ms of work) is kept in detail: its
 phases, the map's nodes and kinds of enemies that took the time, the nodes that came and went.

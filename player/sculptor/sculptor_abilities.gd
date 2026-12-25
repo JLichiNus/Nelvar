@@ -67,6 +67,8 @@ const GameSettingsScript := preload("res://core/game_settings.gd")
 @export var fault_arc_angle := 50.0
 ## Кольцо Частокола: столько точек.
 const RING_POINTS := 48
+## Столько микросекунд за кадр физики уходит на кольцо Частокола, пока он в стойке.
+const RING_WORK := 400
 
 var _cooldowns := {&"hammer": 0.0, &"spikes": 0.0, &"roots": 0.0, &"palisade": 0.0}
 var _hammer_left := 0.0
@@ -75,6 +77,8 @@ var _spikes_aim := Vector2.RIGHT
 var _palisade: NelvarPalisade
 var _roots: NelvarRootRow
 var _faults: Array[NelvarFault] = []
+## Кольцо Частокола, которое готовится в стойке (целиком или куски, если его режут стены).
+var _ring_ahead: Array[NelvarFault] = []
 var _shake := 0.0
 var _shake_left := 0.0
 var _shake_time := 0.0
@@ -106,6 +110,10 @@ func _physics_process(delta: float) -> void:
 		_spikes_left -= delta * rate
 		if _spikes_left <= 0.0:
 			_raise_ridge()
+	# Кольцо раскладывается по чуть-чуть: всё разом в кадр удара — рывок.
+	for fault in _ring_ahead:
+		if not fault.work(RING_WORK):
+			break
 
 
 ## The hammer is a held attack with a rate, not a cooldown: like Air's shot it always reads
@@ -155,6 +163,7 @@ func cancel() -> void:
 	if is_standing():
 		_palisade.cancel()
 	_palisade = null
+	_forget_ring()
 
 
 # --- Молот -----------------------------------------------------------------------
@@ -274,6 +283,9 @@ func try_palisade() -> void:
 	_palisade.released.connect(_on_palisade_released)
 	_palisade.begin(_sculptor, world, _stat(&"palisade_radius"), palisade_stance,
 		_sculptor.attack_damage(palisade_damage_percent), _sculptor.attack_damage(palisade_boss_damage_percent))
+	_forget_ring()
+	for run in _seen_runs(_palisade_ring(), _palisade.global_position):
+		_ring_ahead.append(NelvarFault.prepare(run, run.size() == RING_POINTS))
 	_cooldowns[&"palisade"] = _stat(&"palisade_cooldown")
 	_sculptor.on_attack(&"palisade")
 	_sculptor.voice.palisade_stance.play()
@@ -287,10 +299,32 @@ func _on_palisade_released(_spikes: int) -> void:
 	var center := _palisade.global_position
 	var radii := palisade_radii()
 	detonate(func(point: Vector2) -> bool: return ((point - center) / radii).length_squared() <= 1.0, &"spikes")
+	lay_fault(_palisade_ring(), true, center, &"palisade")
+	_forget_ring()
+
+
+func _palisade_ring() -> PackedVector2Array:
+	var radii := palisade_radii()
 	var ring := PackedVector2Array()
 	for k in RING_POINTS:
-		ring.append(center + Vector2.from_angle(TAU * k / RING_POINTS) * radii)
-	lay_fault(ring, true, center, &"palisade")
+		ring.append(_palisade.global_position + Vector2.from_angle(TAU * k / RING_POINTS) * radii)
+	return ring
+
+
+# Что из заготовленного не легло на землю, не нужно.
+func _forget_ring() -> void:
+	for fault in _ring_ahead:
+		fault.free()
+	_ring_ahead.clear()
+
+
+# Заготовленная трещина точно по `run`; иначе (стена открылась, кольцо стало больше) — новая.
+func _made_fault(run: PackedVector2Array, closed: bool) -> NelvarFault:
+	for fault in _ring_ahead:
+		if fault.closed == closed and fault.path == run:
+			_ring_ahead.erase(fault)
+			return fault
+	return NelvarFault.prepare(run, closed)
 
 
 # --- Разлом -------------------------------------------------------------------------
@@ -312,6 +346,22 @@ func lay_fault(path: PackedVector2Array, closed: bool, origin: Vector2, source :
 	var world := _sculptor.world_node()
 	if world == null or path.size() < 2:
 		return
+	var runs := _seen_runs(path, origin)
+	var whole := runs.size() == 1 and runs[0].size() == path.size()
+	for run in runs:
+		var fault := _made_fault(run, closed and whole)
+		fault.place(world)
+		fault.source = source
+		_faults.append(fault)
+	var live := faults()
+	while live.size() > fault_limit:
+		var oldest: NelvarFault = live.pop_front()
+		oldest.vanish()
+		_faults.erase(oldest)
+
+
+# Куски `path`, которые видно из `origin`: стена режет его.
+func _seen_runs(path: PackedVector2Array, origin: Vector2) -> Array[PackedVector2Array]:
 	var mask := _sculptor.sight_mask
 	var space := _sculptor.get_world_2d()
 	var runs: Array[PackedVector2Array] = []
@@ -325,16 +375,7 @@ func lay_fault(path: PackedVector2Array, closed: bool, origin: Vector2, source :
 		current = PackedVector2Array()
 	if current.size() >= 2:
 		runs.append(current)
-	var whole := runs.size() == 1 and runs[0].size() == path.size()
-	for run in runs:
-		var fault := NelvarFault.lay(world, run, closed and whole)
-		fault.source = source
-		_faults.append(fault)
-	var live := faults()
-	while live.size() > fault_limit:
-		var oldest: NelvarFault = live.pop_front()
-		oldest.vanish()
-		_faults.erase(oldest)
+	return runs
 
 
 ## Blows up every crack `touch` (Callable(Vector2) -> bool) holds for at one of its points,

@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="NelvarWandererInfo" load_steps=14 format=3]
+[gd_resource type="Resource" script_class="NelvarWandererInfo" load_steps=16 format=3]
 
 [ext_resource type="Script" path="res://core/wanderer_info.gd" id="1"]
 [ext_resource type="Script" path="res://core/ability_info.gd" id="2"]
@@ -8,6 +8,8 @@
 [ext_resource type="Texture2D" path="res://assets/textures/ui/ability_slide.png" id="6"]
 [ext_resource type="Texture2D" path="res://assets/textures/ui/ability_tomb.png" id="7"]
 [ext_resource type="Texture2D" path="res://assets/textures/ui/ability_chill.png" id="8"]
+[ext_resource type="Shader" path="res://attacks/frostbound/ice_tomb.gdshader" id="9"]
+[ext_resource type="Shader" path="res://attacks/frostbound/slide_frost.gdshader" id="10"]
 
 [sub_resource type="Resource" id="Passive_chill"]
 script = ExtResource("2")
@@ -62,3 +64,4 @@ scene = "res://player/frostbound/frostbound.tscn"
 passive = SubResource("Passive_chill")
 style = "Элементаль из парящих кристаллов с клинками вместо рук. Рубит вблизи, замораживает толпу и раскалывает замёрзших."
 abilities = Array[ExtResource("2")]([SubResource("Ability_slash"), SubResource("Ability_spin"), SubResource("Ability_slide"), SubResource("Ability_tomb")])
+shaders = Array[Shader]([ExtResource("9"), ExtResource("10")])

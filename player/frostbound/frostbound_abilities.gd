@@ -73,6 +73,11 @@ var _shake_time := 0.0
 @onready var _frostbound := get_parent() as NelvarFrostbound
 
 
+func _ready() -> void:
+	# Under the curtain, not at the end of the first slide.
+	NelvarSlideCrystals.paint_looks()
+
+
 ## Every frame: cooldowns run at the attack rate, the camera settles.
 func update(delta: float) -> void:
 	var rate := _frostbound.attack_rate

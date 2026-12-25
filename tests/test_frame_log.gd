@@ -45,13 +45,16 @@ func _run() -> void:
 
 	var kinds := {}
 	var frozen: Dictionary = {}
+	var drops := 0
 	for text in FileAccess.get_file_as_string(path).split("\n", false):
 		var line: Dictionary = JSON.parse_string(text)
 		kinds[line["k"]] = int(kinds.get(line["k"], 0)) + 1
+		drops += int(line.get("drops", 0))
 		if line["k"] == "hitch" and line["notes"].has("frozen"):
 			frozen = line
 	DirAccess.remove_absolute(path)
 	_check(kinds.get("start") == 1 and kinds.get("second", 0) >= 2, "Lines missing: %s" % kinds)
+	_check(drops >= 1, "The frozen frame is not counted as dropped")
 	_check(not frozen.is_empty(), "The frozen frame is no hitch: %s" % kinds)
 	if not frozen.is_empty():
 		_check(frozen["wall"] >= FREEZE_MS and frozen["work"] >= FREEZE_MS and frozen["phases"]["process"] >= FREEZE_MS,

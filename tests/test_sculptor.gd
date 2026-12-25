@@ -266,6 +266,8 @@ func _check_palisade() -> void:
 	_check(sculptor.is_ability_active(&"palisade") and is_equal_approx(sculptor.ability_speed_scale, 0.0),
 		"The Sculptor is not rooted in the stance")
 	_check(not _dead(inside), "The Palisade killed before the stance ended")
+	var ahead := sculptor.kit._ring_ahead.duplicate()
+	_check(ahead.size() == 1, "The Palisade's ring is not made ahead in the stance")
 	var health := sculptor.health
 	sculptor.take_damage(10.0)
 	_check(sculptor.health < health, "The Sculptor is not vulnerable in the stance")
@@ -277,6 +279,7 @@ func _check_palisade() -> void:
 	_check(sculptor.ability_cooldown_left(&"palisade") > 12.0, "The Palisade has no cooldown")
 	var ring := sculptor.kit.faults()
 	_check(ring.size() == 1 and ring[0].closed, "The Palisade did not lay its ring of crack")
+	_check(ring == ahead and sculptor.kit._ring_ahead.is_empty(), "The ring laid is not the one made ahead")
 	var body := sculptor.body_visual as NelvarSculptorBody
 	_check(body.attack == &"palisade_release", "The body does not slam the hammer down (%s)" % body.attack)
 	await _wait(1.2)

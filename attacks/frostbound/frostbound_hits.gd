@@ -51,18 +51,41 @@ static func strike(frostbound: NelvarFrostbound, target: Node, damage: float, ch
 ## Ice chips thrown from `at`: they fly and fall back.
 static func chips(world: Node, at: Vector2, count: int, speed: Vector2, direction := Vector2.UP,
 		spread := PI) -> void:
-	var cloud := NelvarCinders.spawn(world, ICE, 15)
-	cloud.gravity = Vector2(0.0, 460.0)
-	cloud.drag = 1.4
-	cloud.burst(at, count, speed, Vector2(0.25, 0.5), direction, spread, 0.3)
+	var cloud := chips_cloud(world)
+	add_chips(cloud, at, count, speed, direction, spread)
 	cloud.release()
 
 
 ## Cold mist from `at`: it drifts on and melts.
 static func mist(world: Node, at: Vector2, count: int, speed: Vector2, direction := Vector2.ZERO,
 		spread := PI) -> void:
+	var cloud := mist_cloud(world)
+	add_mist(cloud, at, count, speed, direction, spread)
+	cloud.release()
+
+
+## A cloud for chips from many places at once (add_chips()), one node for them all; release()
+## it after the last.
+static func chips_cloud(world: Node) -> NelvarCinders:
+	var cloud := NelvarCinders.spawn(world, ICE, 15)
+	cloud.gravity = Vector2(0.0, 460.0)
+	cloud.drag = 1.4
+	return cloud
+
+
+static func add_chips(cloud: NelvarCinders, at: Vector2, count: int, speed: Vector2, direction := Vector2.UP,
+		spread := PI) -> void:
+	cloud.burst(at, count, speed, Vector2(0.25, 0.5), direction, spread, 0.3)
+
+
+## The same for mist (add_mist()).
+static func mist_cloud(world: Node) -> NelvarCinders:
 	var cloud := NelvarCinders.spawn(world, MIST, 15)
 	cloud.gravity = Vector2(0.0, -20.0)
 	cloud.drag = 2.4
+	return cloud
+
+
+static func add_mist(cloud: NelvarCinders, at: Vector2, count: int, speed: Vector2, direction := Vector2.ZERO,
+		spread := PI) -> void:
 	cloud.burst(at, count, speed, Vector2(0.35, 0.8), direction, spread, 0.35)
-	cloud.release()

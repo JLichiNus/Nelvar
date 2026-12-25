@@ -8,7 +8,8 @@
     python3 tools/frame_report.py --all         the frames under the curtain and in menus too
     python3 tools/frame_report.py --from=60 --to=90   only these seconds, one line each
 
-Times are milliseconds. "work" is a frame without its waits for the screen; what the phases
+Judge smoothness by "smoothness", not by FPS: a second with one frame held twice as long still
+counts 59 FPS, and is seen as a jerk. Times are milliseconds. "work" is a frame without its waits for the screen; what the phases
 mean is in core/frame_log.gd. Needs only Python's standard library.
 """
 import argparse
@@ -87,6 +88,29 @@ def show_start(start: dict) -> None:
     print()
 
 
+# A frame this many times longer than the screen (or the cap) asks was dropped: the screen
+# showed the one before it again (HITCH_BUDGETS in core/frame_log.gd).
+DROP = 1.5
+
+
+def smoothness(rows: list) -> str:
+    """How many seconds had a dropped frame, and how many were dropped a second. Seconds faster
+    than the screen (VSync switched off) are left out: a drop says nothing there."""
+    whole = [row for row in rows if row["frames"] * row["wall"]["avg"] >= 500.0]
+    synced = [row for row in whole if row["wall"]["avg"] > row["budget"] * 0.9]
+    if not synced:
+        return "no seconds in step with the screen"
+    jerky = sum(row["wall"]["max"] > row["budget"] * DROP for row in synced)
+    text = f"dropped frames in {100.0 * jerky / len(synced):.0f}% of seconds"
+    # Logs before 2026-12-25 do not count them.
+    if all("drops" in row for row in synced):
+        length = sum(row["frames"] * row["wall"]["avg"] for row in synced) / 1000.0
+        text += f", {sum(row['drops'] for row in synced) / length:.1f} a second"
+    if len(whole) > len(synced):
+        text += f" (without {len(whole) - len(synced)} s faster than the screen: VSync off?)"
+    return text
+
+
 def show_maps(seconds: list) -> None:
     """Each map: how it ran, and what an average frame went on."""
     maps = defaultdict(list)
@@ -108,6 +132,7 @@ def show_maps(seconds: list) -> None:
         length = sum(row["frames"] * row["wall"]["avg"] for row in rows) / 1000.0
         print(f"== {name}: {length:.0f} s, {1000.0 / mean(lambda r: r['wall']['avg']):.0f} FPS, "
               f"{sum(row['hitches'] for row in rows)} long frames")
+        print(f"   smoothness: {smoothness(rows)}")
         print(f"   frame avg {mean(lambda r: r['wall']['avg']):.2f}, worst {max(r['wall']['max'] for r in rows):.1f}"
               f" | work avg {mean(lambda r: r['work']['avg']):.2f}, p95 {mean(lambda r: r['work']['p95']):.2f},"
               f" worst {max(r['work']['max'] for r in rows):.1f}"
