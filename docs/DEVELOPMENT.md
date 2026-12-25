@@ -81,7 +81,7 @@ a scene change began).
 - `/god [on|off]`, `/zoom [on|off]` (wheel zoom with no limits), `/cooldowns reset|off|on`, `/level set|add <n>`;
 - `/spawn <enemy> [count] [tempered]` (at the cursor, on the map's ground; `tempered` — with
   the tempered move, for a kind that has one), `/kill [enemy|boss]` (without an argument every
-  enemy but the bosses: the One and a mini-boss), `/spawner on|off`, `/threat [1–4]` (the
+  enemy but the bosses: the One and a mini-boss; past any guard, `NelvarEnemy.slay()`), `/spawner on|off`, `/threat [1–4]` (the
   map's threat step: shown, or set for the enemies that come from now on and as the map's
   number for every living enemy but a mini-boss — from 3 the late moves; `/spawn` puts
   enemies with it).

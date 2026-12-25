@@ -595,7 +595,11 @@ func _kill_enemies(a: Dictionary) -> void:
 			spared += 1
 			continue
 		if which.is_empty() or _kind_of(node) == which:
-			node.call("take_damage", KILL_DAMAGE)
+			# Not a hit: a guard (the Sky Jelly up on its gas) would take it all.
+			if node is NelvarEnemy:
+				(node as NelvarEnemy).slay()
+			else:
+				node.call("take_damage", KILL_DAMAGE)
 			count += 1
 	var note := " Мини-босса убивает /miniboss kill." if spared > 0 else ""
 	if count == 0 and spared == 0:
@@ -658,7 +662,7 @@ func _kill_mini_boss(_a: Dictionary) -> void:
 	if not boss.is_inside_tree():
 		_tree.error("Мини-босс ещё не выпущен на карту.")
 		return
-	boss.take_damage(KILL_DAMAGE)
+	boss.slay()
 	_tree.good("Мини-босс убит: %s." % boss.display_name)
 
 

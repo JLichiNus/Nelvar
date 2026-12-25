@@ -234,6 +234,18 @@ func take_shot(amount: float, from: Vector2, _direction: Vector2) -> void:
 	take_damage(amount, from)
 
 
+## Killed at once, past every guard (_absorb: the Sky Jelly up on its gas, a Cloud Ray under
+## the clouds), as by a hit: the reward and all. For the console.
+func slay() -> void:
+	if _dead:
+		return
+	health = 0.0
+	_flash()
+	_on_hurt()
+	_play_hurt_sound()
+	_die()
+
+
 ## Into a drop the map has found under it.
 func fall() -> void:
 	take_damage(LETHAL_DAMAGE)

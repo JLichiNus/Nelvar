@@ -258,6 +258,13 @@ func _check_enemies(_player: NelvarPlayer) -> void:
 		"/spawn rhino then /kill: %d mini-bosses, not in its fight or dead" % bosses.size())
 	_run_ok("miniboss kill")
 	_check(bosses.size() == 1 and bosses[0].is_dead(), "/miniboss kill did not kill it")
+	# Up on its gas the jelly takes no hit: the console kills it all the same.
+	_run_ok("spawn jelly")
+	await process_frame
+	var jellies := get_nodes_in_group(&"enemies").filter(func(e: Node) -> bool: return e is NelvarMiniBoss)
+	_check(jellies.size() == 1 and not jellies[0].is_dead(), "/spawn jelly: %d mini-bosses" % jellies.size())
+	_run_ok("kill jelly")
+	_check(jellies.size() == 1 and jellies[0].is_dead(), "/kill jelly did not kill it up on its gas")
 
 
 func _run_ok(line: String) -> void:
