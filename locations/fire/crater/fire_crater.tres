@@ -1,7 +1,11 @@
-[gd_resource type="Resource" script_class="NelvarLocationDef" load_steps=3 format=3]
+[gd_resource type="Resource" script_class="NelvarLocationDef" load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://core/location_def.gd" id="1"]
 [ext_resource type="Resource" path="res://core/realities/fire.tres" id="2"]
+[ext_resource type="Shader" path="res://locations/fire/crater/crater_below.gdshader" id="3"]
+[ext_resource type="Shader" path="res://locations/fire/crater/crater_ground.gdshader" id="4"]
+[ext_resource type="Shader" path="res://locations/fire/crater/cloud_shadows.gdshader" id="5"]
+[ext_resource type="Shader" path="res://locations/fire/common/fire_glow.gdshader" id="6"]
 
 [resource]
 script = ExtResource("1")
@@ -10,3 +14,4 @@ reality = ExtResource("2")
 title = "ОГОНЬ · ВУЛКАН"
 scene = "res://locations/fire/crater/crater.tscn"
 random_start = true
+backdrops = Array[Shader]([ExtResource("3"), ExtResource("4"), ExtResource("5"), ExtResource("6")])

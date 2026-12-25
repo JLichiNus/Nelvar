@@ -227,6 +227,10 @@ const _CREVASSE_REACH := 180.0
 const _FAR := -1000.0
 ## Cell -> crevasse segments [crevasse index, segment index].
 var _crevasse_grid := {}
+const _NO_ENTRIES := []
+## Each lake's reach (NelvarRadial.reach()), known from finish() on: the lakes do not change
+## after. Empty while the map is being laid out.
+var _lake_reaches := PackedFloat64Array()
 
 
 func count(kind: Kind) -> int:
@@ -251,8 +255,14 @@ func lake_depth(point: Vector2) -> float:
 
 ## Index of the lake whose ice the point is on, -1 on snow.
 func lake_at(point: Vector2) -> int:
+	var known := _lake_reaches.size() == lakes.size()
 	for i in lakes.size():
-		if lakes[i].shape.signed_distance(point) > 0.0:
+		var shape := lakes[i].shape
+		if known:
+			var far := _lake_reaches[i] + 1.0
+			if point.distance_squared_to(shape.center) > far * far:
+				continue
+		if shape.signed_distance(point) > 0.0:
 			return i
 	return -1
 
@@ -294,11 +304,14 @@ static func grip_of(surface: int) -> float:
 ## crack, negative on the snow (how far to the crack within a couple of hundred units,
 ## -1000 further away). A bridge is snow in y only.
 func crevasse_sample(point: Vector2) -> Vector2:
+	var entries: Array = _crevasse_grid.get(_cell(point), _NO_ENTRIES)
+	if entries.is_empty():
+		return Vector2(_FAR, _FAR)
 	var raw := _FAR
 	var bridged := _FAR
 	# Each crevasse by its nearest segment: its bridges cut it along its length.
 	var nearest := {}
-	for entry: Vector2i in _crevasse_grid.get(_cell(point), []):
+	for entry: Vector2i in entries:
 		var crevasse := crevasses[entry.x]
 		var a := crevasse.points[entry.y]
 		var b := crevasse.points[entry.y + 1]
@@ -438,6 +451,9 @@ static func crevasse_edges(crevasse: Crevasse) -> Array[PackedVector2Array]:
 
 ## Called once the things are final: numbers them and indexes the solid ones.
 func finish() -> void:
+	_lake_reaches.clear()
+	for lake in lakes:
+		_lake_reaches.append(lake.shape.reach())
 	index_crevasses()
 	for i in frozen.size():
 		frozen[i].id = i

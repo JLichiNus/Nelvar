@@ -478,9 +478,19 @@ func can_swim_at(point: Vector2, radius: float) -> bool:
 func fall_at(point: Vector2) -> int:
 	if rim_depth(point) < -DROP_MARGIN:
 		return Fall.EDGE
-	if lava_depth_at(point, now) > DROP_MARGIN:
-		return Fall.LAVA
-	return Fall.NONE
+	return Fall.LAVA if _over_lava(point) else Fall.NONE
+
+
+## lava_depth_at(point, now) > DROP_MARGIN, the cheap answers first (the enemies ask this
+## many times a physics step): the capes only add ground, so off the lake's own outline they
+## need not be measured, nor under a floe.
+func _over_lava(point: Vector2) -> bool:
+	if lake.signed_distance(point) <= DROP_MARGIN:
+		return false
+	for floe: Isle in _floes_near(point):
+		if -floe.depth_at(point, now) <= DROP_MARGIN:
+			return false
+	return lava_depth(point) > DROP_MARGIN
 
 
 ## The nearest point of the lava (as it is now, round the floes) within `reach` of the point,

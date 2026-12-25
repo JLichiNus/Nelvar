@@ -77,6 +77,8 @@ var _foreseeing := false
 ## The map the preview was made from: asked again by it, nothing is done.
 var _preview_from: NelvarLocation
 var _preview_turn := 0
+## The backdrops' shaders compiled so far: held, or they would be let go and compiled again.
+var _warmed := {}
 var _tween: Tween
 ## Whether the game was paused before the curtain came down (a failed change goes back).
 var _paused_before := false
@@ -187,6 +189,7 @@ func foresee(map: NelvarLocation) -> void:
 	# Making its scene took a part of this frame. Then its backdrops' shaders, compiled when
 	# first drawn: ahead of the map, one a frame, not all of them as it comes into the tree.
 	await get_tree().process_frame
+	# In a run they are compiled already (_warm_backdrops()): this is for a map opened alone.
 	for sea: NelvarCloudSea in preview.find_children("*", "NelvarCloudSea", true, false):
 		if turn != _preview_turn:
 			break
@@ -209,8 +212,20 @@ func foresee(map: NelvarLocation) -> void:
 	_tear.show_preview(_preview_view)
 
 
+## The backdrops of every map (NelvarLocationDef.backdrops) compiled under the curtain, while
+## the run's first map loads on its thread: each takes tens to hundreds of milliseconds on a
+## weak PC, which would stop the game when the next map is made ahead.
+func _warm_backdrops() -> void:
+	for definition in NelvarLocations.catalog().locations:
+		for shader in definition.backdrops:
+			await _warm_shader(shader)
+
+
 ## `shader` drawn once where nobody sees it, a few texels of it: it is compiled from then on.
 func _warm_shader(shader: Shader) -> void:
+	if shader == null or _warmed.has(shader):
+		return
+	_warmed[shader] = true
 	var view := SubViewport.new()
 	view.disable_3d = true
 	view.size = Vector2i(2, 2)
@@ -411,6 +426,7 @@ func _change_to_map(next_run: NelvarRunState, target: NelvarLocationDef, entry: 
 			ahead.start(_load_ahead.bind(target.scene, visit.seed))
 	else:
 		await _cover()
+		await _warm_backdrops()
 	var loaded: Array = [null, null]
 	if ahead != null:
 		# Frame by frame, not blocked: a load on a thread may need the main thread's help.

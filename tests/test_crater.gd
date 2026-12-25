@@ -43,6 +43,7 @@ func _run() -> void:
 		if index == 0:
 			_check_field(data)
 			_check_art(data)
+			_check_lava_falls(data)
 			_check_swimming(data)
 	print("Volcano: %d seeds in %.2f s · %.1f floes each" % [count,
 		float(Time.get_ticks_msec() - started) / 1000.0, float(floes) / count])
@@ -51,6 +52,25 @@ func _run() -> void:
 
 
 # --- Layout --------------------------------------------------------------------
+
+## fall_at() takes a short way to the lava: it says what lava_depth_at() does.
+func _check_lava_falls(data: NelvarCraterData) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var differ := 0
+	var falls := 0
+	for i in 1500:
+		data.now = i * 0.05
+		var point := data.lake.center + Vector2.from_angle(rng.randf() * TAU) * rng.randf() * data.lake.reach() * 1.2
+		if data.rim_depth(point) < -NelvarGround.DROP_MARGIN:
+			continue
+		var fall := data.fall_at(point) == NelvarCraterData.Fall.LAVA
+		falls += int(fall)
+		differ += int(fall != (data.lava_depth_at(point, data.now) > NelvarGround.DROP_MARGIN))
+	data.now = 0.0
+	_check(differ == 0 and falls > 0, "Seed %d: fall_at() differs from the lava's depth at %d points (%d falls)" % [
+		data.world_seed, differ, falls])
+
 
 ## The lake has lava a Fire Shark can come up in (not by the vent), and the spawner puts
 ## a kind that swims in it.

@@ -388,7 +388,6 @@ const _LINE_REACH := 200.0
 var _hall_grid := {}
 ## Cell -> [passage index, segment index] near it.
 var _passage_grid := {}
-const _NO_ENTRIES := []
 ## Cell of LINE_CELL -> Vector2i(chasm index, segment index) near it.
 var chasm_grid := {}
 ## The spawner's path grid, made on the first path_distance().
@@ -728,11 +727,13 @@ func geyser_at(point: Vector2, margin: float = 0.0) -> Geyser:
 ## Depth into open water (inside the melting rim): positive in it, -1000 far away.
 func water_depth(point: Vector2) -> float:
 	var best := -1000.0
+	var known := _lake_reaches.size() == lakes.size()
 	for i in lakes.size():
 		if pools[i] != Pool.OPEN:
 			continue
 		var shape := lakes[i].shape
-		if point.distance_squared_to(shape.center) > pow(shape.reach() + 300.0, 2.0):
+		var far := (_lake_reaches[i] if known else shape.reach()) + 300.0
+		if point.distance_squared_to(shape.center) > far * far:
 			continue
 		best = maxf(best, shape.signed_distance(point) - rims[i])
 	return best
@@ -754,9 +755,12 @@ func melt_depth(point: Vector2) -> float:
 ## Depth into a chasm without the arches (x) and with them (y): positive in it, negative
 ## on the floor and on an arch (how far, within a couple of hundred units; -1000 further).
 func chasm_sample(point: Vector2) -> Vector2:
+	var entries: Array = chasm_grid.get(_line_cell(point), _NO_ENTRIES)
+	if entries.is_empty():
+		return Vector2(-1000.0, -1000.0)
 	var raw := -1000.0
 	var nearest := {}
-	for entry: Vector2i in chasm_grid.get(_line_cell(point), []):
+	for entry: Vector2i in entries:
 		var chasm := chasms[entry.x]
 		var a := chasm.points[entry.y]
 		var b := chasm.points[entry.y + 1]
@@ -814,9 +818,11 @@ func ice_at(point: Vector2) -> int:
 	return Surface.STONE
 
 
-## How well the ground holds: 1 on stone and snow, ICE_GRIP on any ice.
+## How well the ground holds: 1 on stone and snow, ICE_GRIP on any ice: grip_of(ice_at()),
+## without telling snow from stone, which is most of ice_at()'s cost and holds the same
+## (every enemy on foot asks this several times a physics step).
 func grip_at(point: Vector2) -> float:
-	return grip_of(ice_at(point))
+	return ICE_GRIP if lake_at(point) >= 0 or icy_at(point) else 1.0
 
 
 ## What a step onto the point leads into: a crevasse, a chasm, the water (an open hole or

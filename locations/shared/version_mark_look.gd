@@ -88,7 +88,9 @@ func _process(delta: float) -> void:
 	if _spent:
 		return
 	_time += delta
-	queue_redraw()
+	# Texel by texel, dear to draw: only where it may be seen.
+	if NelvarViewRect.sees(get_viewport(), global_position, (HEIGHT + 8) * STEP):
+		queue_redraw()
 
 
 func _draw() -> void:

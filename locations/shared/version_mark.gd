@@ -276,7 +276,9 @@ func _director(player: NelvarPlayer) -> NelvarMutationDirector:
 
 
 func _process(_delta: float) -> void:
-	if not spent and not _dim:
+	# Texel by texel, dear to draw: only where it may be seen (the trial's zone too).
+	if not spent and not _dim \
+			and NelvarViewRect.sees(get_viewport(), global_position, maxf(radius, zone if active else 0.0)):
 		queue_redraw()
 
 

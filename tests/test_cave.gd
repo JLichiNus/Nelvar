@@ -48,6 +48,7 @@ func _run() -> void:
 			_check_faces(data)
 			_check_ceiling(data)
 		if index == 0:
+			_check_grip(data)
 			_check_walls(data)
 			_check_field(data)
 			_check_art(data)
@@ -320,6 +321,22 @@ func _check_faces(data: NelvarCaveData) -> void:
 				thin += 1
 				break
 	_check(faces > 20 and thin == 0, "Seed %d: %d of %d south faces under too thin a wall" % [data.world_seed, thin, faces])
+
+
+## grip_at() takes a short way: it holds as the surface does.
+func _check_grip(data: NelvarCaveData) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var differ := 0
+	var icy := 0
+	for i in 3000:
+		var hall := data.halls[i % data.halls.size()].shape
+		var point := hall.center + Vector2.from_angle(rng.randf() * TAU) * rng.randf() * hall.reach() * 1.3
+		var grip := data.grip_at(point)
+		icy += int(grip < 1.0)
+		if grip != NelvarIceData.grip_of(data.ice_at(point)):
+			differ += 1
+	_check(differ == 0 and icy > 0, "The grip differs from the surface's at %d points (%d of 3000 icy)" % [differ, icy])
 
 
 ## The collision, the queries and the shader's field see one boundary.

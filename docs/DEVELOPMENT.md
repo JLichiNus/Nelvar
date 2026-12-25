@@ -541,8 +541,12 @@ the player first: the map's `_process` tells the queue where they are (`lay_in(f
 tree, has its art painted on a thread meanwhile (`NelvarMiniBoss.warm_art()`), and the
 scenes its Version Marks may want load with the map's (`NelvarGuestKinds.load_scenes()`).
 Its view has no audio listener and draws only while the tear shows it (every third frame).
-Before it comes into the tree its backdrops' shaders are compiled one a frame
-(`GameFlow._warm_shader()`). The location cursor and the occlusion outlines ignore a scene
+The shaders of every map's backdrops (its `NelvarCloudSea` layers, listed in
+`NelvarLocationDef.backdrops`; `tests/test_locations.gd` checks the list) are compiled one by
+one under the run's first curtain, while its map loads (`GameFlow._warm_backdrops()`), and
+held from then on: compiled during play they stopped the game for up to a third of a second
+on a weak PC. A map opened alone (F6) has them compiled before the next one comes into the
+tree. The location cursor and the occlusion outlines ignore a scene
 drawn off screen.
 
 Then `GameFlow.reject(map)` carries the run on to `NelvarRunState.next_location()`: a map
@@ -1209,6 +1213,8 @@ painted on the spot. So a painter (`paint*`) reads only the enemy's exports, nev
 What an enemy draws every frame is not drawn texel by texel in `_draw()`: that is a call a
 texel, hundreds a frame. Paint it once into `NelvarEnemyArt.texture()` (the gust, the ice
 shards) or let a shader work it out (the Pterodactyl's shadow).
+What does draw itself anew every frame asks `NelvarViewRect.sees()` first and rests off
+screen, as the Version Marks do.
 
 `NelvarEnemy.is_hidden()` (false by default) marks an enemy out of reach for now (a Fire
 Shark under the lava); the enemy itself keeps off the Enemies layer meanwhile, so shots
