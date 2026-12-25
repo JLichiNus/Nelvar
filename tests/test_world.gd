@@ -228,6 +228,12 @@ func _check_gameplay() -> void:
 	# and back by the same one from the other side; steered out of the longest over the sky,
 	# they fall.
 	_check(game.currents.size() == data.links.size(), "Not one current a link")
+	# Godot counts a notifier's own origin as part of its rect: outside it, the current would be
+	# drawn far from where it is (headless has no culling to see that by).
+	for one: NelvarWindCurrent in game.currents:
+		var seen: VisibleOnScreenNotifier2D = one.get("_notifier")
+		_check(seen.rect.has_point(Vector2.ZERO) and (seen.transform * seen.rect).is_equal_approx(one.get("_bounds")),
+			"%s is not watched for where it is" % one.name)
 	var link := data.links[0]
 	var current: NelvarWindCurrent = game.currents[0]
 	for way in 2:

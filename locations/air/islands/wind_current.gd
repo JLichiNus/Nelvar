@@ -85,6 +85,8 @@ var _blow := 0.0
 var _ridden := 0.0
 var _run := 0.0
 var _calm := 0.0
+## Its wind has run on since it was last drawn.
+var _moved := false
 ## Each streak: [phase, side (-1..1), art px long, speed share]; each leaf: [phase, side, wobble
 ## phase, colour].
 var _streaks: Array[PackedFloat32Array] = []
@@ -142,8 +144,11 @@ static func _bounds_of(flow_points: PackedVector2Array) -> Rect2:
 
 
 func _ready() -> void:
+	# In the middle of what it watches: Godot counts a notifier's own origin as part of its
+	# rect, so left at (0, 0) every current would be on screen by the middle of the map.
 	_notifier = VisibleOnScreenNotifier2D.new()
-	_notifier.rect = _bounds
+	_notifier.position = _bounds.get_center()
+	_notifier.rect = Rect2(-_bounds.size * 0.5, _bounds.size)
 	add_child(_notifier)
 	var loop := SOUND.duplicate() as AudioStreamWAV
 	loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
@@ -264,7 +269,14 @@ func _physics_process(delta: float) -> void:
 	_blow = move_toward(_blow, 1.0 if _ridden > 0.0 else 0.0, (PICK_UP if _ridden > 0.0 else DIE_DOWN) * delta)
 	_run += SPEED * delta
 	_calm += SPEED * CALM * delta
-	if _notifier != null and _notifier.is_on_screen():
+	_moved = true
+
+
+## Redrawn here and not in the physics step: a slow frame takes several steps, and each would
+## draw it anew.
+func _process(_delta: float) -> void:
+	if _moved and _notifier != null and _notifier.is_on_screen():
+		_moved = false
 		queue_redraw()
 
 

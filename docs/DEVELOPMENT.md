@@ -1580,7 +1580,9 @@ carrying the Wanderer and its way (`riding`, `riding_sense`): while it holds the
 counts them as off the ground for the fall check; at its end it sets them down (`carried`,
 `flight_land`); out of it over the sky the usual coyote time and fall follow. Not in their own
 flight, a throw, claws, a tongue, carried by Тайник's plate or up on the upper island. It is drawn
-only while on screen: a band baked once (`_bake_band()`: a sparse blue dither, dashed edges,
+only while on screen, once a frame (asked in `_process()`: a slow frame takes several physics
+steps; its `VisibleOnScreenNotifier2D` stands in the middle of its bounds, as Godot counts a
+notifier's own origin as part of its rect): a band baked once (`_bake_band()`: a sparse blue dither, dashed edges,
 fading out at both ends), a swirl of dashes at each mouth, the Wanderer's shadow (`rider`),
 and its wind (`_draw_wind()`): streaks with a bright head, chevrons down its middle, a few
 tumbling leaves. Calm, they run out from both ends at `CALM` of the speed and die down before
