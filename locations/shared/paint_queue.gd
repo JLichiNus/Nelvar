@@ -238,6 +238,7 @@ func _lay_in(share: bool) -> void:
 		_lay.call(entry[0], entry[1], not entry[2])
 		if share and Time.get_ticks_usec() >= until:
 			break
+	NelvarFrameSpans.spent(&"art laid in", until - SHARE_USEC)
 	_laying_urgent = false
 	_advance()
 

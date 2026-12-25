@@ -102,6 +102,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_rest_preview()
 	if _busy or run == null or not is_instance_valid(location) or get_tree().paused:
 		return
 	if location.visit == null or location.visit.run != run:
@@ -172,7 +173,9 @@ func foresee(map: NelvarLocation) -> void:
 	var loaded: Array = ahead.wait_to_finish()
 	if turn != _preview_turn:
 		return
+	var since := Time.get_ticks_usec()
 	var made := (loaded[0] as PackedScene).instantiate() if loaded[0] != null else null
+	NelvarFrameSpans.spent(&"next map: its scene made", since)
 	var preview := made as NelvarLocation
 	if preview == null:
 		if made != null:
@@ -194,7 +197,9 @@ func foresee(map: NelvarLocation) -> void:
 	_preview_view = _make_preview_view()
 	add_child(_preview_view)
 	_preview_coming = preview
+	since = Time.get_ticks_usec()
 	_preview_view.add_child(preview)
+	NelvarFrameSpans.spent(&"next map: into the tree", since)
 	if not preview.built:
 		await preview.build_finished
 	# Dropped meanwhile, the map is freed and nothing goes on from here.
@@ -224,6 +229,24 @@ func _warm_shader(shader: Shader) -> void:
 ## The next map made ahead is there to be seen.
 func has_preview() -> bool:
 	return is_instance_valid(_preview)
+
+
+## The next map is being made ahead right now.
+func is_foreseeing() -> bool:
+	return _foreseeing
+
+
+## The next map is whole and all painted, and nobody sees it yet: it stands still till the
+## Rejection (a whole map running unseen cost the one being played over a millisecond a frame).
+func _rest_preview() -> void:
+	if not _busy and is_instance_valid(_preview) and _preview.process_mode != PROCESS_MODE_DISABLED \
+			and not _preview.is_painting():
+		_preview.process_mode = PROCESS_MODE_DISABLED
+
+
+func _wake_preview() -> void:
+	if is_instance_valid(_preview):
+		_preview.process_mode = PROCESS_MODE_INHERIT
 
 
 ## The view a preview is drawn in: the screen's size and scale and the root's pixel rules,
@@ -281,6 +304,7 @@ func reject(map: NelvarLocation) -> bool:
 		return false
 	_busy = true
 	map.player.rejected = true
+	_wake_preview()
 	# Not made ahead (the console's /rejection): it is made now and shows when it can; the
 	# cracks are black till then.
 	foresee(map)

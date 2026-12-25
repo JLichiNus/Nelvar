@@ -99,9 +99,11 @@ var bursts := 0
 ## The chain's clouds (NelvarSporeClouds.Cloud) still alive.
 var _clouds: Array = []
 var _rng := RandomNumberGenerator.new()
+var _parent: Node
 
 
-## The old puffballs of `thicket`'s Тайник among the actors (`parent`), their clouds the map's.
+## The chain of `thicket`'s Тайник, to stand among the actors (`parent`, put()), its clouds the
+## map's.
 func setup(thicket: NelvarThicketData, the_player: NelvarPlayer, parent: Node, clouds: NelvarSporeClouds,
 		chain_reach: float) -> void:
 	data = thicket
@@ -110,45 +112,50 @@ func setup(thicket: NelvarThicketData, the_player: NelvarPlayer, parent: Node, c
 	spore_clouds = clouds
 	reach = chain_reach
 	_rng.seed = ("%d:old_spores" % thicket.world_seed).hash()
-	for i in cache.puffs.size():
-		var spec := cache.puffs[i]
-		var ball := Ball.new()
-		ball.name = "OldPuffball%d" % i
-		ball.index = i
-		ball.spec = spec
-		ball.balls = self
-		ball.whole = NelvarOldPuffballLook.paint(spec.start, spec.radius, spec.appearance_seed,
-			NelvarOldPuffballLook.State.LOOSE if spec.loose else NelvarOldPuffballLook.State.ROOTED)
-		ball.skin = NelvarOldPuffballLook.paint(spec.start, spec.radius, spec.appearance_seed, NelvarOldPuffballLook.State.BURST)
-		ball.whole.bake()
-		ball.skin.bake()
-		ball.collision_layer = NelvarEnemyHurtbox.LAYER
-		ball.collision_mask = 0
-		ball.monitoring = false
-		var foot := CollisionShape2D.new()
-		var circle := CircleShape2D.new()
-		circle.radius = spec.radius + 10.0
-		foot.shape = circle
-		ball.add_child(foot)
-		var rect := RectangleShape2D.new()
-		rect.size = Vector2(spec.radius * 2.0, spec.radius * 2.0)
-		var high := CollisionShape2D.new()
-		high.shape = rect
-		high.position = Vector2(0.0, -spec.radius)
-		ball.add_child(high)
-		if not spec.loose:
-			ball.body = StaticBody2D.new()
-			ball.body.collision_layer = NelvarObstacle.WORLD_LAYER
-			ball.body.collision_mask = 0
-			var shape := CollisionShape2D.new()
-			var solid := CircleShape2D.new()
-			solid.radius = spec.radius * 0.85
-			shape.shape = solid
-			ball.body.add_child(shape)
-			ball.add_child(ball.body)
-		ball.position = spec.start
-		parent.add_child(ball)
-		balls.append(ball)
+	_parent = parent
+
+
+## Puts puffball `index` of the chain among `parent`'s nodes (setup()), in turn: each is
+## painted here, a few milliseconds.
+func put(index: int) -> void:
+	var spec := cache.puffs[index]
+	var ball := Ball.new()
+	ball.name = "OldPuffball%d" % index
+	ball.index = index
+	ball.spec = spec
+	ball.balls = self
+	ball.whole = NelvarOldPuffballLook.paint(spec.start, spec.radius, spec.appearance_seed,
+		NelvarOldPuffballLook.State.LOOSE if spec.loose else NelvarOldPuffballLook.State.ROOTED)
+	ball.skin = NelvarOldPuffballLook.paint(spec.start, spec.radius, spec.appearance_seed, NelvarOldPuffballLook.State.BURST)
+	ball.whole.bake()
+	ball.skin.bake()
+	ball.collision_layer = NelvarEnemyHurtbox.LAYER
+	ball.collision_mask = 0
+	ball.monitoring = false
+	var foot := CollisionShape2D.new()
+	var circle := CircleShape2D.new()
+	circle.radius = spec.radius + 10.0
+	foot.shape = circle
+	ball.add_child(foot)
+	var rect := RectangleShape2D.new()
+	rect.size = Vector2(spec.radius * 2.0, spec.radius * 2.0)
+	var high := CollisionShape2D.new()
+	high.shape = rect
+	high.position = Vector2(0.0, -spec.radius)
+	ball.add_child(high)
+	if not spec.loose:
+		ball.body = StaticBody2D.new()
+		ball.body.collision_layer = NelvarObstacle.WORLD_LAYER
+		ball.body.collision_mask = 0
+		var shape := CollisionShape2D.new()
+		var solid := CircleShape2D.new()
+		solid.radius = spec.radius * 0.85
+		shape.shape = solid
+		ball.body.add_child(shape)
+		ball.add_child(ball.body)
+	ball.position = spec.start
+	_parent.add_child(ball)
+	balls.append(ball)
 
 
 func release() -> void:

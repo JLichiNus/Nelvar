@@ -529,7 +529,10 @@ usual way none of the three ever stops, and all of it is there after its `_ready
 new step of `_build()` longer than a couple of milliseconds needs one of them**, or it is
 a freeze in the middle of a fight. Until it is built (`built`, `build_finished`) the
 preview's processing is off and `GameFlow.has_preview()` is false; if the tear covers the
-screen first, the rest is built in one go (`hurry`). Its painters are fewer and of low
+screen first, the rest is built in one go (`hurry`). Whole and painted (`is_painting()`), it
+stands still, its processing off, until the Rejection begins (`GameFlow._rest_preview()`).
+Whatever runs in it before that must not look for "the player": the one in the tree is on
+another map. Its painters are fewer and of low
 priority and what they finish is laid in a little a frame (`NelvarPaintQueue.patient`);
 the art that is not urgent is painted while the game runs. On any map that late art is
 painted the same gentle way, by `threads / LATE_PAINTERS` painters of low priority (all of
@@ -2110,7 +2113,7 @@ Playing it (`NelvarCaveMain`; the falls, the thin ice and the holes are the ice 
   halls: `spawn_room` 110), bands of 4–6 Snowballs (weight 1.5, at most 12 heads), Skaters (weight 2, at most 4) and
   Iciclers (weight 2, at most 4) on the dark ceiling (`ceiling_at`: any hall or passage
   `CEILING_INSET` 28 off the walls, where `sun_at` is under 0.05). The spawner only puts an enemy where the way on foot from the player is
-  short (`path_distance`: `NelvarCavePaths`, a grid of 32 searched again when the player moves on), not in
+  short (`path_distance`: `NelvarCavePaths`, a grid of 32 searched again as the player moves on, a little a physics step: `tend_paths()`), not in
   the next passage behind a wall; hoppers never jump into a drop or onto melting ice,
   and die when blown into one. A hopper landing on thin ice leaves a crack that holds
   (a slow step of the player on it breaks it), on such a crack it breaks through; the wind wave and the compression stop at the walls
@@ -2195,6 +2198,30 @@ the one played (`GameFlow.finish_run(true)`: the run's summary, won).
   Only One's form shader: `drain` bleeds the colours out, `void_amount` fills it with the
   Void), and `NelvarWandererEcho` draws its sprites' outlines lagging behind it.
 
+## Frame log
+
+Every session played from a debug build (F5, F6 or `godot --path .`) leaves a log of its frame
+times, `user://perf/frames_<date>.jsonl` (the ten newest are kept): the autoload `FrameLog`
+(`core/frame_log.gd`, whose header explains the lines and the phases of a frame). Exported
+releases, `--headless` runs, tests and benchmarks (`GameSettings.persist` off) keep none. It costs
+about 0.1 ms a frame. Read it with
+
+```sh
+python3 tools/frame_report.py                      # the last session: maps, heavy seconds, long frames
+python3 tools/frame_report.py --list               # the sessions kept; --session=2 takes the one before the last
+python3 tools/frame_report.py --from=60 --to=90    # these seconds one by one
+```
+
+Played with F5 the editor's debugger is attached, and scripts, above all threads beside the
+game (the next map being made), run several times slower: the report says so. To judge the
+real speed play with `godot --path .`.
+
+A long frame (over 20 ms and 1.5 screen refreshes, or over 10 ms of work) is kept in detail: its
+phases, the map's nodes and kinds of enemies that took the time, the nodes that came and went.
+The game adds what only it knows through `NelvarFrameSpans` (`core/frame_spans.gd`): `spent()` for
+the time of a known heavy piece of work (a spawn, art laid in, a step of the next map), `note()`
+for a line of text. A new piece of work that may stop a frame should call it.
+
 ## Tools
 
 `tools/` holds the Python generators of the procedural art and sounds (Godot skips the
@@ -2266,6 +2293,7 @@ godot --headless --path . --script tests/test_void.gd -- --seeds=50 --walks=6
 godot --headless --path . --script tests/test_crater.gd -- --seeds=30
 godot --headless --path . --script tests/test_cave.gd -- --seeds=6
 godot --headless --path . --script tests/test_thicket.gd -- --seeds=6
+godot --headless --path . --script tests/test_frame_log.gd
 godot --headless --path . --script tests/test_mutations.gd
 godot --headless --path . --script tests/test_locations.gd
 godot --headless --path . --script tests/test_console.gd

@@ -282,6 +282,13 @@ func breathe() -> void:
 
 
 func _next_frame() -> void:
+	NelvarFrameSpans.spent(&"next map: built", _breath)
+	if NelvarFrameSpans.on and Time.get_ticks_usec() - _breath >= BUILD_SHARE_USEC * 2:
+		# Which step of _build() took more than its share.
+		var from := get_stack().filter(func(call: Dictionary) -> bool:
+			return call["source"] != "res://core/location.gd")
+		if not from.is_empty():
+			NelvarFrameSpans.note("a long step of the next map ends at %s:%d" % [from[0]["source"], from[0]["line"]])
 	_forget_groups()
 	await get_tree().process_frame
 	_breath = Time.get_ticks_usec()
@@ -309,6 +316,11 @@ func aside(work: Callable) -> Variant:
 	var result: Variant = _aside.wait_to_finish()
 	_aside = null
 	return result
+
+
+## Some of the map's art is still being painted (the maps with painters say so).
+func is_painting() -> bool:
+	return false
 
 
 ## The map's queue of painters, a patient one in a preview.

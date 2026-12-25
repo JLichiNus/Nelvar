@@ -3,19 +3,38 @@ extends RefCounted
 ## The enemy spawner's way on foot through the cave (NelvarCaveData.path_distance): a
 ## grid of NelvarCaveData.PATH_CELL over the cave, its walkable cells (off the walls,
 ## out of the chasms and the open water, found once) and Dijkstra over them from the
-## player's cell, searched again when the player moves to another cell.
+## player's cell. As the player moves on it is searched again a little every physics step
+## (tend()), the last search's distances good meanwhile: all of it at once is a long frame.
 
 const CELL := NelvarCaveData.PATH_CELL
 ## How far the search goes (world units).
 const REACH := 2600.0
+## tend(): physics steps from one search's end to the next one's start, the cells a step
+## looks at, and how many cells the player may have left the last search's start behind
+## before distance() searches anew on the spot (a jump across the cave).
+const REST_STEPS := 15
+const STEP_CELLS := 350
+const STALE_CELLS := 12
+const NOWHERE := Vector2i(-1073741824, 0)
+const STEPS: Array[Vector3i] = [Vector3i(1, 0, 10), Vector3i(-1, 0, 10), Vector3i(0, 1, 10), Vector3i(0, -1, 10),
+	Vector3i(1, 1, 14), Vector3i(-1, 1, 14), Vector3i(1, -1, 14), Vector3i(-1, -1, 14)]
 
 ## The grid's corner (the cave's bounds); no reference to the cave itself, which keeps this.
 var _origin := Vector2.ZERO
 var _size := Vector2i.ZERO
 var _walkable := PackedByteArray()
 ## The cell the distances are from; none yet.
-var _from := Vector2i(-1073741824, 0)
+var _from := NOWHERE
 var _distances := PackedFloat32Array()
+## The search going on: the cell it is from (NOWHERE: none), its distances so far, the
+## buckets of cells by their cost, the bucket and the place in it that come next.
+var _next_from := NOWHERE
+var _next := PackedFloat32Array()
+var _costs := PackedInt32Array()
+var _buckets: Array = []
+var _bucket := 0
+var _place := 0
+var _rest := 0
 ## Walkable cells closed by the seals now (block()).
 var _blocked := PackedInt32Array()
 
@@ -29,7 +48,11 @@ func _init(data: NelvarCaveData) -> void:
 ## Length of the way on foot from `origin` to the point; INF where it cannot be walked to
 ## (or is further than about REACH).
 func distance(origin: Vector2, point: Vector2) -> float:
-	_search_from(_cell_of(origin))
+	var start := _cell_of(origin)
+	if _apart(start, _from) > STALE_CELLS:
+		if _next_from == NOWHERE or _apart(start, _next_from) > STALE_CELLS:
+			_begin(start)
+		_search(1 << 30)
 	var cell := _cell_of(point)
 	var best := INF
 	for dy in range(-1, 2):
@@ -42,6 +65,19 @@ func distance(origin: Vector2, point: Vector2) -> float:
 				var center := _origin + (Vector2(c) + Vector2(0.5, 0.5)) * CELL
 				best = minf(best, value + center.distance_to(point))
 	return best
+
+
+## Every physics step, the player at `origin`: the next search goes on a little, or starts.
+func tend(origin: Vector2) -> void:
+	if _next_from != NOWHERE:
+		_search(STEP_CELLS)
+		return
+	_rest += 1
+	if _rest < REST_STEPS or _from == NOWHERE:
+		return
+	var start := _cell_of(origin)
+	if start != _from:
+		_begin(start)
 
 
 ## Closes the cells along `seals` (segments `thick` wide, NelvarCaveData.set_seals()) and
@@ -64,7 +100,8 @@ func block(seals: Array[PackedVector2Array], thick: float) -> void:
 				if center.distance_to(Geometry2D.get_closest_point_to_segment(center, seal[0], seal[1])) <= reach:
 					_walkable[index] = 0
 					_blocked.append(index)
-	_from = Vector2i(-1073741824, 0)
+	_from = NOWHERE
+	_next_from = NOWHERE
 
 
 func _cell_of(point: Vector2) -> Vector2i:
@@ -128,51 +165,68 @@ func _walkable_row(y: int, data: NelvarCaveData, waters: PackedVector3Array) -> 
 		walkable[y * width + x] = 1
 
 
-## Dijkstra over the grid from `start` (steps of 10 and 14 tenths of a cell in buckets),
-## as far as about REACH; nothing to do while the start stays the same.
-func _search_from(start: Vector2i) -> void:
-	if start == _from:
-		return
-	_from = start
-	_distances.resize(_size.x * _size.y)
-	_distances.fill(INF)
+static func _apart(a: Vector2i, b: Vector2i) -> int:
+	return maxi(absi(a.x - b.x), absi(a.y - b.y))
+
+
+## A new search from `start`: Dijkstra over the grid (steps of 10 and 14 tenths of a cell in
+## buckets), as far as about REACH; _search() does it.
+func _begin(start: Vector2i) -> void:
+	_next_from = start
+	_rest = 0
+	_next = PackedFloat32Array()
+	_next.resize(_size.x * _size.y)
+	_next.fill(INF)
+	_costs.resize(_size.x * _size.y)
+	_costs.fill(1 << 30)
+	_buckets.resize(int(REACH / CELL * 10.0) + 15)
+	for i in _buckets.size():
+		_buckets[i] = PackedInt32Array()
+	_bucket = 0
+	_place = 0
 	if start.x < 0 or start.y < 0 or start.x >= _size.x or start.y >= _size.y:
 		return
-	var limit := int(REACH / CELL * 10.0)
-	var buckets: Array = []
-	buckets.resize(limit + 15)
-	for i in buckets.size():
-		buckets[i] = []
-	var costs := PackedInt32Array()
-	costs.resize(_size.x * _size.y)
-	costs.fill(1 << 30)
 	var first := start.y * _size.x + start.x
-	costs[first] = 0
-	buckets[0].append(first)
-	var steps: Array[Vector3i] = [Vector3i(1, 0, 10), Vector3i(-1, 0, 10), Vector3i(0, 1, 10), Vector3i(0, -1, 10),
-		Vector3i(1, 1, 14), Vector3i(-1, 1, 14), Vector3i(1, -1, 14), Vector3i(-1, -1, 14)]
-	for cost in limit:
-		var bucket: Array = buckets[cost]
-		var k := 0
-		while k < bucket.size():
-			var index: int = bucket[k]
-			k += 1
-			if costs[index] != cost:
+	_costs[first] = 0
+	_buckets[0].append(first)
+
+
+## Goes on with the search over `cells` more cells; its distances take the old ones' place
+## once it is over.
+func _search(cells: int) -> void:
+	var limit := int(REACH / CELL * 10.0)
+	var width := _size.x
+	var height := _size.y
+	while _bucket < limit:
+		var bucket: PackedInt32Array = _buckets[_bucket]
+		if _place >= bucket.size():
+			_bucket += 1
+			_place = 0
+			continue
+		if cells <= 0:
+			return
+		var index := bucket[_place]
+		_place += 1
+		if _costs[index] != _bucket:
+			continue
+		cells -= 1
+		_next[index] = _bucket * CELL / 10.0
+		var x := index % width
+		var y := index / width
+		for step in STEPS:
+			var nx := x + step.x
+			var ny := y + step.y
+			if nx < 0 or ny < 0 or nx >= width or ny >= height:
 				continue
-			_distances[index] = cost * CELL / 10.0
-			var x := index % _size.x
-			var y := index / _size.x
-			for step in steps:
-				var nx := x + step.x
-				var ny := y + step.y
-				if nx < 0 or ny < 0 or nx >= _size.x or ny >= _size.y:
-					continue
-				var next := ny * _size.x + nx
-				if _walkable[next] == 0:
-					continue
-				if step.z == 14 and (_walkable[y * _size.x + nx] == 0 or _walkable[ny * _size.x + x] == 0):
-					continue
-				var value := cost + step.z
-				if value < costs[next] and value < limit:
-					costs[next] = value
-					buckets[value].append(next)
+			var next := ny * width + nx
+			if _walkable[next] == 0:
+				continue
+			if step.z == 14 and (_walkable[y * width + nx] == 0 or _walkable[ny * width + x] == 0):
+				continue
+			var value := _bucket + step.z
+			if value < _costs[next] and value < limit:
+				_costs[next] = value
+				_buckets[value].append(next)
+	_from = _next_from
+	_distances = _next
+	_next_from = NOWHERE

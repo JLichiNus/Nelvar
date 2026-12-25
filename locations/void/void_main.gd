@@ -173,6 +173,10 @@ func _paint_monolith() -> void:
 	_monolith_result = NelvarDebrisPainter.new().paint_images(data.monolith)
 
 
+func is_painting() -> bool:
+	return _queue != null and _queue.busy()
+
+
 func _process(_delta: float) -> void:
 	if _monolith_task >= 0 and WorkerThreadPool.is_task_completed(_monolith_task):
 		WorkerThreadPool.wait_for_task_completion(_monolith_task)

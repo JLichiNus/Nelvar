@@ -219,7 +219,7 @@ func _build() -> void:
 	await breathe()
 	await _marks()
 	await _nests()
-	_cache()
+	await _cache()
 	await breathe()
 	_watch_cap()
 	enemy_spawner.start(data)
@@ -363,6 +363,7 @@ func _cache() -> void:
 		actors.add_child(prism)
 		prism.global_position = spec.prisms[i].spot
 		cache_prisms.append(prism)
+		await breathe()
 	sun_beam = NelvarSunBeam.new()
 	sun_beam.name = "SunBeam"
 	sun_beam.held = visit.preview
@@ -386,6 +387,7 @@ func _cache() -> void:
 		add_child(made)
 		cache_sheds.append(made)
 		_cache_hidden.append_array([look, made])
+		await breathe()
 	var puddle := NelvarWarmPuddle.new()
 	puddle.name = "Puddle"
 	puddle.setup(spec.spring_radius, spec.appearance_seed)
@@ -1097,6 +1099,7 @@ func _physics_process(delta: float) -> void:
 	clock += delta
 	snow_clock += delta
 	data.path_origin = player.global_position
+	data.tend_paths()
 	hazards.measure_speed(delta)
 	hazards.update_holes(delta)
 	hazards.update_cracks(delta)

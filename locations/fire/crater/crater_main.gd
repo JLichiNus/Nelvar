@@ -177,7 +177,7 @@ func _build() -> void:
 	await breathe()
 	await _marks()
 	await _nests()
-	_cache()
+	await _cache()
 	await breathe()
 	_float_riders()
 	_watch_cap()
@@ -358,7 +358,7 @@ func _cache() -> void:
 	for bubble_spec in data.bubbles:
 		var bubble := NelvarLavaBubble.new()
 		bubble.name = "Bubble%d" % bubbles.size()
-		bubble.setup(bubble_spec, data)
+		await aside(bubble.setup.bind(bubble_spec, data))
 		bubble.splashes = splashes
 		bubble.embers = embers
 		bubble.smoke = smoke
@@ -367,6 +367,7 @@ func _cache() -> void:
 		world_layer.add_child(bubble)
 		bubbles.append(bubble)
 		_ride(bubble, bubble_spec.floe, bubble_spec.center)
+		await breathe()
 	var floe := spec.bubble.floe
 	var real := bubbles[0]
 	real.others.assign(bubbles.slice(1))
@@ -392,6 +393,7 @@ func _cache() -> void:
 		add_child(made)
 		cache_sheds.append(made)
 		_ride(made, floe, shed_spec.spot)
+		await breathe()
 	for node in thing_nodes:
 		if node.thing.kind == NelvarFireData.Kind.TREE and node.thing.position == spec.tree:
 			node.visible = false
@@ -702,7 +704,8 @@ func finish_painting() -> void:
 
 
 func is_painting() -> bool:
-	return _queue != null and _queue.busy()
+	return _queue != null and _queue.busy() \
+		or bubbles.any(func(bubble: NelvarLavaBubble) -> bool: return bubble.is_baking())
 
 
 func _setup_ground() -> void:

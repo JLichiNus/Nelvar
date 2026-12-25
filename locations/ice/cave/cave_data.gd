@@ -898,6 +898,13 @@ func path_distance(point: Vector2) -> float:
 	return _paths.distance(path_origin, point)
 
 
+## Every physics step of the map: the way on foot is found again as the player moves on, a
+## little a step.
+func tend_paths() -> void:
+	if _paths != null and path_origin.is_finite():
+		_paths.tend(path_origin)
+
+
 # --- Indexes ---------------------------------------------------------------------------
 
 func _hall_cell(point: Vector2) -> Vector2i:

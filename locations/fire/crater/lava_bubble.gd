@@ -59,6 +59,8 @@ const CRACK_TIME := 0.7
 const NEAR := 1100.0
 const BAKE_NEAR := 1500.0
 const BAKE_BUDGET := 3000
+## A preview's: beside the game being played, and there are several bubbles.
+const HELD_BUDGET := 1000
 ## A blow rings off it no more often than this.
 const CLANG_GAP := 0.15
 ## An empty one's fountain: blots of lava round it, their warning and blow.
@@ -239,6 +241,16 @@ class HitArea extends Area2D:
 ## The preview became the map played.
 func release() -> void:
 	held = false
+
+
+## A preview's, near enough to the start to be seen through the Rejection's cracks, its art
+## not all there yet (the map's is_painting()).
+func is_baking() -> bool:
+	return held and _baked < 0 and _start_distance() < BAKE_NEAR
+
+
+func _start_distance() -> float:
+	return crater.spawn_position.distance_to(spec.center)
 
 
 # --- Where it is -----------------------------------------------------------------------
@@ -458,6 +470,11 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if held:
+		# The player in the tree is on another map: only the start counts.
+		if is_baking():
+			_bake(HELD_BUDGET)
+		return
 	var player := get_tree().get_first_node_in_group(&"player") as Node2D
 	var distance := player.global_position.distance_to(global_position) if player != null else 0.0
 	if _baked < 0 and distance < BAKE_NEAR:

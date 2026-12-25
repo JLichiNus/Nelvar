@@ -205,7 +205,7 @@ func _build() -> void:
 	await breathe()
 	await _marks()
 	await _nests()
-	_cache()
+	await _cache()
 	await breathe()
 	_watch_cap()
 	enemy_spawner.start(footing)
@@ -409,6 +409,7 @@ func _cache() -> void:
 		stone.position = actors.to_local(spec.homes[i])
 		actors.add_child(stone)
 		plug_stones.append(stone)
+		await breathe()
 	pipe.stones = plug_stones
 	if spec.shadow.is_finite():
 		var shadow := NelvarSkyShadow.new()
@@ -417,6 +418,7 @@ func _cache() -> void:
 		shadow.position = spec.shadow
 		add_child(shadow)
 	_sky_level(spec.sky)
+	await breathe()
 	var bowl := NelvarSkyBowl.new()
 	bowl.name = "Bowl"
 	bowl.setup(spec.appearance_seed)
@@ -446,6 +448,7 @@ func _cache() -> void:
 		made.held = visit.preview
 		sky_stage.add_child(made)
 		cache_sheds.append(made)
+		await breathe()
 	cache = NelvarCache.new()
 	cache.name = "Cache"
 	cache.map = self
@@ -684,6 +687,10 @@ func _let_loose() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE and _held_jelly and is_instance_valid(jelly):
 		jelly.free()
+
+
+func is_painting() -> bool:
+	return _queue != null and _queue.busy()
 
 
 ## Dropped while its art is still painted (a preview): the painters drop what is left.

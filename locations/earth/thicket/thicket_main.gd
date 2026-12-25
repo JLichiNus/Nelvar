@@ -178,7 +178,7 @@ func _build() -> void:
 	await breathe()
 	await _marks()
 	await _nests()
-	_cache()
+	await _cache()
 	await breathe()
 	_watch_cap()
 	puffballs.burst.connect(_update_status.unbind(1))
@@ -394,6 +394,10 @@ func _cache() -> void:
 	add_child(old_puffballs)
 	old_puffballs.setup(data, player, actors, spore_clouds, config.chain_reach + 5.0)
 	old_puffballs.held = visit.preview
+	await breathe()
+	for i in spec.puffs.size():
+		old_puffballs.put(i)
+		await breathe()
 	puffballs.shaken.connect(old_puffballs.shake)
 	bud = NelvarSleepingBud.new()
 	bud.name = "Bud"
@@ -405,10 +409,12 @@ func _cache() -> void:
 	for node in trunk_nodes:
 		if node.giant.id == spec.giant:
 			node.cold = true
+	await breathe()
 	room = NelvarHollowRoom.new()
-	room.setup(spec)
+	room.setup(spec, await aside(NelvarHollowRoom.paint.bind(spec)))
 	room.visible = false
 	add_child(room)
+	await breathe()
 	var drop := NelvarDewDrop.new()
 	drop.name = "Drop"
 	drop.position = Vector2(0.0, 20.0)
@@ -437,6 +443,7 @@ func _cache() -> void:
 		made.held = visit.preview
 		add_child(made)
 		cache_sheds.append(made)
+		await breathe()
 	cache = NelvarCache.new()
 	cache.name = "Cache"
 	cache.map = self

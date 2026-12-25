@@ -75,6 +75,9 @@ func _check_circle() -> void:
 	var shed := _put_shed(player)
 	await _frames(HOLD_FRAMES)
 	_check(hud.shedding() and paused, "Standing in the circle did not open the paused choice")
+	var tile := hud.find_child("Change", true, false) as Label
+	_check(tile != null and tile.text == "II → I" and tile.get_theme_font("font").has_char("→".unicode_at(0)),
+		"The tile does not say II → I in the pixel font")
 	var health := player.health
 	_press_key(KEY_ESCAPE)
 	await process_frame

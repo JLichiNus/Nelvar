@@ -58,6 +58,7 @@ const TESTS := [
 	["spawner", [], 60],
 	["art_warmer", [], 60],
 	["paint_queue", [], 60],
+	["frame_log", [], 60],
 	["ants", [], 120],
 	["threat", [], 120],
 	["devourer", [], 120],

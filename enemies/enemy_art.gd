@@ -27,7 +27,10 @@ static func texture(key: String, painter: Callable) -> ImageTexture:
 	_ahead[key] = null
 	_mutex.unlock()
 	if image == null:
+		var since := Time.get_ticks_usec()
 		image = painter.call()
+		NelvarFrameSpans.spent(&"enemy look painted on the spot", since)
+		NelvarFrameSpans.note("painted on the spot: " + key.left(80))
 	_textures[key] = ImageTexture.create_from_image(image)
 	return _textures[key]
 

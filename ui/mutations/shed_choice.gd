@@ -1,14 +1,22 @@
 extends ColorRect
 ## Линька's choice (GDD §3.6), the game paused: a tile for each mutation the Wanderer has,
-## the pointed-at or focused one described under them with what will go — one stage, or the
-## whole mutation. A tile taken sheds it (NelvarShed.take()); Esc closes with nothing paid.
+## on it in large what the stage becomes («II → I», «I → ×»), the pointed-at or focused one
+## described under them with what will go — one stage, or the whole mutation. A tile taken
+## sheds it (NelvarShed.take()); Esc closes with nothing paid.
 ## Built in code by NelvarMutationHud, after its own choice, so this _input sees Escape
 ## before the pause menu (input dispatch traverses in reverse order).
 
 const MutationText := preload("res://ui/mutations/mutation_text.gd")
 const TILE_SIDE := 63.0
 const TILE_FONT_SIZE := 33
-const CARD_SIDE := 99.0
+## A tile's card: the icon and, under it, what the stage becomes (change()).
+const CARD_SIZE := Vector2(105.0, 135.0)
+const CARD_INSET := 18.0
+const CARD_GAP := 24
+## The tiles stand in two rows at most while they can (a third would not fit the screen):
+## more than twice ROW_CARDS widen the rows, up to MOST_ROW_CARDS.
+const ROW_CARDS := 6
+const MOST_ROW_CARDS := 10
 const SHORTCUTS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9]
 const KEYPAD_SHORTCUTS := [KEY_KP_1, KEY_KP_2, KEY_KP_3, KEY_KP_4, KEY_KP_5, KEY_KP_6,
 	KEY_KP_7, KEY_KP_8, KEY_KP_9]
@@ -24,6 +32,12 @@ var _descriptions: Array[Control] = []
 var _cards: HFlowContainer
 var _details: MarginContainer
 var _price: Label
+
+
+## What Линька makes of `stage`: «II → I», the last one «I → ×».
+static func change(stage: int) -> String:
+	return "%s → %s" % [NelvarMutation.stage_name(stage),
+		NelvarMutation.stage_name(stage - 1) if stage > 1 else "×"]
 
 
 func _init() -> void:
@@ -47,9 +61,8 @@ func _init() -> void:
 	rows.add_child(_price)
 	_cards = HFlowContainer.new()
 	_cards.alignment = FlowContainer.ALIGNMENT_CENTER
-	_cards.add_theme_constant_override("h_separation", 24)
+	_cards.add_theme_constant_override("h_separation", CARD_GAP)
 	_cards.add_theme_constant_override("v_separation", 12)
-	_cards.custom_minimum_size.x = MutationText.ABOUT_WIDTH + MutationText.NUMBERS_WIDTH + 30.0
 	rows.add_child(_cards)
 	_details = MarginContainer.new()
 	_details.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -78,6 +91,8 @@ func open(shed: NelvarShed, player: NelvarPlayer) -> bool:
 		_add_card(entry)
 	if _buttons.is_empty():
 		return false
+	var in_row := clampi(ceili(_buttons.size() / 2.0), ROW_CARDS, MOST_ROW_CARDS)
+	_cards.custom_minimum_size.x = in_row * (CARD_SIZE.x + CARD_GAP) - CARD_GAP
 	_price.text = "Сбрось одну стадию мутации. Цена — половина здоровья: %d" % roundi(NelvarShed.price(player))
 	get_tree().paused = true
 	show()
@@ -133,7 +148,7 @@ func _add_card(entry: Dictionary) -> void:
 	_cards.add_child(column)
 
 	var button := Button.new()
-	button.custom_minimum_size = Vector2.ONE * CARD_SIDE
+	button.custom_minimum_size = CARD_SIZE
 	button.disabled = not _director.can_shed(mutation.id)
 	button.pressed.connect(_choose.bind(index))
 	button.add_theme_stylebox_override("normal", _card_style(Color(0.075, 0.09, 0.12), Color(0.4, 0.44, 0.5)))
@@ -158,10 +173,21 @@ func _add_card(entry: Dictionary) -> void:
 	icon.side = TILE_SIDE
 	icon.font_size = TILE_FONT_SIZE
 	icon.setup(mutation, stage, entry["owners"])
-	icon.position = Vector2.ONE * (CARD_SIDE - TILE_SIDE) / 2.0
+	icon.position = Vector2((CARD_SIZE.x - TILE_SIDE) / 2.0, CARD_INSET)
 	if button.disabled:
 		icon.modulate = Color(1.0, 1.0, 1.0, 0.35)
 	button.add_child(icon)
+
+	if not button.disabled:
+		var becomes := MutationText.line(change(stage),
+			SHED_COLOR if stage > 1 else MutationText.COST_COLOR, NelvarUiStyle.BIG)
+		becomes.name = "Change"
+		becomes.autowrap_mode = TextServer.AUTOWRAP_OFF
+		becomes.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		becomes.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		becomes.position = Vector2(0.0, CARD_INSET + TILE_SIDE)
+		becomes.size = Vector2(CARD_SIZE.x, CARD_SIZE.y - becomes.position.y)
+		button.add_child(becomes)
 
 	var key := MutationText.line(str(index + 1) if index < SHORTCUTS.size() else "", MutationText.MUTED_COLOR)
 	key.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

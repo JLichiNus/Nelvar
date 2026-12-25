@@ -340,8 +340,10 @@ func _process(delta: float) -> void:
 	_recycle_left -= delta
 	if _recycle_left <= 0.0:
 		_recycle_left = RECYCLE_STEP
+		var since := Time.get_ticks_usec()
 		recycle(RECYCLE_STEP)
 		call_guards()
+		NelvarFrameSpans.spent(&"recycle and guards", since)
 	_spawn_time_left -= delta
 	if _spawn_time_left > 0.0:
 		return
@@ -459,6 +461,12 @@ func recycle(delta: float) -> void:
 
 
 func _try_spawn() -> void:
+	var since := Time.get_ticks_usec()
+	_spawn_next()
+	NelvarFrameSpans.spent(&"spawn", since)
+
+
+func _spawn_next() -> void:
 	var room := free_room()
 	if room <= 0:
 		return

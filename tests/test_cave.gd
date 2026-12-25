@@ -493,6 +493,7 @@ func _check_scene() -> void:
 	await _check_hoppers(game, data)
 	await _check_wave(game, data, player)
 	await _check_geyser(game, data, player)
+	_check_paths(data)
 	_check_spawner(game, data, player)
 	await _check_seals(game, data, player)
 	var key := InputEventKey.new()
@@ -1007,6 +1008,26 @@ func _check_seals(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> voi
 	_check(not lines.is_empty() and raised == lines.size() and solid == lines.size() and game.seals.is_empty()
 		and data.seals.is_empty(), "Seals: %d raised, %d solid of %d, %d left after the beast's death" % [
 		raised, solid, lines.size(), game.seals.size()])
+
+
+## The spawner's way on foot, found again a little a step as the player moves on (tend()): the
+## same distances as in one go, and the old ones good till then.
+func _check_paths(data: NelvarCaveData) -> void:
+	var sliced := NelvarCavePaths.new(data)
+	var whole := NelvarCavePaths.new(data)
+	var from := data.spawn_position
+	var to := from + Vector2(NelvarCavePaths.CELL * 3.0, 0.0)
+	var goal := data.halls[0].shape.center
+	var before := sliced.distance(from, goal)
+	var steps := 0
+	while sliced._from != sliced._cell_of(to) and steps < 200:
+		if sliced.distance(to, goal) != before:
+			break
+		sliced.tend(to)
+		steps += 1
+	whole.distance(to, goal)
+	_check(steps > NelvarCavePaths.REST_STEPS + 1 and steps < 200 and sliced._distances == whole._distances,
+		"The way on foot found in slices is not the one found in one go (%d steps)" % steps)
 
 
 func _check_spawner(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> void:
