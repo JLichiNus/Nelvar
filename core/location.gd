@@ -174,6 +174,9 @@ func _ready() -> void:
 		add_child(rejection)
 	ui.show_rejection(rejection, visit.run.rejection)
 	_breath = Time.get_ticks_usec()
+	# Coming into the tree is work enough for one frame.
+	if _unhurried():
+		await _next_frame()
 	await _build()
 	ui.show_objectives(self)
 	if visit.preview:
@@ -234,12 +237,13 @@ func controls_for(id: StringName) -> String:
 
 
 ## A preview (NelvarVisit.preview) only shows its world: the player stands still and
-## unseen at the entry (its camera frames the view), the interface is off and hidden —
+## unseen at the entry (its camera frames the view), the interface is stripped, off and hidden —
 ## the layers over the world (3 and up: the HUD, the boss bar) with it.
 func _quiet(own_player: NelvarPlayer) -> void:
 	own_player.process_mode = Node.PROCESS_MODE_DISABLED
 	own_player.visible = false
-	var interface := get_node(^"Interface")
+	var interface := get_node(^"Interface") as NelvarLocationUI
+	interface.strip()
 	interface.process_mode = Node.PROCESS_MODE_DISABLED
 	for layer: CanvasLayer in find_children("*", "CanvasLayer", true, false):
 		if layer.layer >= 3 and layer.visible:

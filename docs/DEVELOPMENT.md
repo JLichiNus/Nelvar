@@ -537,12 +537,14 @@ makes it in a `SubViewport` of its own (the screen's size and scale), as a previ
 `NelvarVisit.foresee()`: the same map, seed and number the run's next visit will have, on
 a copy of the run. A preview map (`NelvarLocation` with `visit.preview`) has no Rejection,
 its spawner is held (`NelvarEnemySpawner.held`: start() is kept for release()), its player
-is off and unseen (its camera frames the view), its interface and the layers over the
-world are off and hidden, and its nodes leave their groups, so nobody finds its player or
+is off and unseen (its camera frames the view), its interface is stripped to the texts the
+map writes (`NelvarLocationUI.strip()`; `awaken()` makes a whole one), it and the layers over
+the world are off and hidden, and its nodes leave their groups, so nobody finds its player or
 its enemies. It is built beside the fight going on, so never in one go: a map's `_build()`
 is a coroutine that calls `await breathe()` between its steps (a preview goes on in the
 next frame once it has used `BUILD_SHARE_USEC` of this one), `await painted(queue)` for
-its urgent art and `await aside(work)` for long sums (on a thread). In a map built the
+its urgent art and `await aside(work)` for long sums (on a thread). Coming into the tree is
+a frame of its own, `_build()` begins in the next. In a map built the
 usual way none of the three ever stops, and all of it is there after its `_ready()`. **A
 new step of `_build()` longer than a couple of milliseconds needs one of them**, or it is
 a freeze in the middle of a fight. Until it is built (`built`, `build_finished`) the
@@ -565,7 +567,9 @@ one under the run's first curtain, while its map loads (`GameFlow._warm_backdrop
 held from then on: compiled during play they stopped the game for up to a third of a second
 on a weak PC. A shader a map first needs in the middle of play is listed there too: the
 crater's `lava_splashes.gdshader` used to compile inside the physics step of the first splash
-(mostly the Fire Shark's first spit). A map opened alone (F6) has them compiled before the next one comes into the
+(mostly the Fire Shark's first spit). One that draws a mesh goes to `mesh_shaders` instead (the
+wind currents'): the engine compiles a shader for meshes apart, and one drawn on a rectangle
+still stopped the game at the first mesh. A map opened alone (F6) has them compiled before the next one comes into the
 tree. The location cursor and the occlusion outlines ignore a scene
 drawn off screen.
 
@@ -702,7 +706,7 @@ never reaches into another's kit: what two realities share goes to `shared/`. Ou
 the autoloads `GameFlow`, `GameSettings` (also F11 and F12), `GameMusic`; the realities
 in `core/realities/`; `NelvarViewRect`, the world on screen), `fx/` (the occlusion outline,
 wind streaks, the wind projectile's trail, `NelvarPixelBurst`), `ui/` (`settings/` is the
-settings panel and its widgets, shared by the main and pause menus; `location_ui/hud/`
+settings panel and its widgets, shared by the main and pause menus (the pause menu makes its own in the first pause: most of its cost, and every map brings a menu); `location_ui/hud/`
 the HUD widgets, with the look they share — `NelvarHudStyle` (`hud_style.gd`: square boxes
 with a dark edge and a white frame, text at 2x or 3x edged dark) and `NelvarHudGauge`
 (`hud_gauge.gd` and `hud_gauge.gdshader`: the living gauge of the HP bar and the adaptation
@@ -1164,7 +1168,9 @@ from the first map; with every kind held back nothing comes.
   (`CHASE`: `_steer` round walls and `fall_at` drops, `_hold_brink` stops its own glide short
   of a brink) and cuts a ring round them. The ring is a node of its own beside it,
   `NelvarSkaterRing` (top_level, z −1, group `skater_rings`): `CUT`, `CRACK`, `SPIKES` (the hit),
-  `FADE`; it holds its cutters, each cutting to the next one's start, so on a late map a
+  `FADE`. Its look is thousands of texels, so nothing of it is drawn anew each frame: the groove
+  lies in `Piece`s, only the last of which grows, the cracks are drawn again when a step more
+  shows, the spikes are pictures by height (`_blade`). It holds its cutters, each cutting to the next one's start, so on a late map a
   second Skater joins with `join()` (`JOIN`). A cutter gone or `break_up()` fades it with no
   spikes. `_find_center` looks for a middle `ring_radius` from the Skater, the player within
   `ring_offset` of it, with `_ring_room` (shape queries round the ring on World and Edges,
@@ -1611,12 +1617,16 @@ carrying the Wanderer and its way (`riding`, `riding_sense`): while it holds the
 counts them as off the ground for the fall check; at its end it sets them down (`carried`,
 `flight_land`); out of it over the sky the usual coyote time and fall follow. Not in their own
 flight, a throw, claws, a tongue, carried by Тайник's plate or up on the upper island. It is drawn
-only while on screen, once a frame (asked in `_process()`: a slow frame takes several physics
-steps; its `VisibleOnScreenNotifier2D` stands in the middle of its bounds, as Godot counts a
-notifier's own origin as part of its rect): a band baked once (`_bake_band()`: a sparse blue dither, dashed edges,
+only while on screen (its `VisibleOnScreenNotifier2D` stands in the middle of its bounds, as Godot counts a
+notifier's own origin as part of its rect): a band baked once (`paint_band()`: a sparse blue dither, dashed edges,
 fading out at both ends), a swirl of dashes at each mouth, the Wanderer's shadow (`rider`),
-and its wind (`_draw_wind()`): streaks with a bright head, chevrons down its middle, a few
-tumbling leaves. Calm, they run out from both ends at `CALM` of the speed and die down before
+and its wind: streaks with a bright head, chevrons down its middle, a few
+tumbling leaves. All but the band is one mesh, a quad an art pixel (`_wind_mesh()`, made with the band on the painters: `paint()`), and
+`wind_current.gdshader` puts each quad in its place in the vertex step, snapped to the art grid;
+`_show_wind()` only hands it the clocks, once a frame. (Drawn by GDScript as hundreds of
+rectangles a frame, four currents in view were over a third of the air's redrawing.) A new thing
+drawn on a current is a `Kind` in both files. The shader is among the map's `mesh_shaders`, so it is
+compiled ahead. Calm, they run out from both ends at `CALM` of the speed and die down before
 the middle; a rider asks `blow(sense)` every step and all of them run its whole length that way
 (eased by `PICK_UP`, `DIE_DOWN`). `wind.wav` loops quietly at each mouth. A preview's currents take nothing until `release()`.
 
@@ -2146,12 +2156,14 @@ Playing it (`NelvarCaveMain`; the falls, the thin ice and the holes are the ice 
   tunnel's bump stop at it) and a row of y-sorted ice pillars that push up out of the
   floor in 0.35–0.6 s. `set_seals()` closes the cells under them in `NelvarCavePaths`
   (`block()`), so the spawner puts nothing behind them and the beast's dig out of a dead end
-  stays in. The beast's death (`defeated`) shatters them.
+  stays in. The distances are found again a little a physics step from then (`tend()`), the old
+  ones good meanwhile (some 15 steps): all at once it was a long frame. Who must not go by the
+  old ones asks `path_distance(point, true)`, as the beast's dig does. The beast's death (`defeated`) shatters them.
 - **Enemies:** Ice Hoppers (weight 3), Shield Bearers (weight 1, at most 2, only in
   halls: `spawn_room` 110), bands of 4–6 Snowballs (weight 1.5, at most 12 heads), Skaters (weight 2, at most 4) and
   Iciclers (weight 2, at most 4) on the dark ceiling (`ceiling_at`: any hall or passage
   `CEILING_INSET` 28 off the walls, where `sun_at` is under 0.05). The spawner only puts an enemy where the way on foot from the player is
-  short (`path_distance`: `NelvarCavePaths`, a grid of 32 searched again as the player moves on, a little a physics step: `tend_paths()`), not in
+  short (`path_distance`: `NelvarCavePaths`, a grid of 32 searched again as the player moves on, `STEP_CELLS` a physics step, `HASTY_CELLS` once the walls changed: `tend_paths()`), not in
   the next passage behind a wall; hoppers never jump into a drop or onto melting ice,
   and die when blown into one. A hopper landing on thin ice leaves a crack that holds
   (a slow step of the player on it breaks it), on such a crack it breaks through; the wind wave and the compression stop at the walls

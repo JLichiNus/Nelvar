@@ -231,6 +231,10 @@ const _NO_ENTRIES := []
 ## Each lake's reach (NelvarRadial.reach()), known from finish() on: the lakes do not change
 ## after. Empty while the map is being laid out.
 var _lake_reaches := PackedFloat64Array()
+## Cell of LAKE_CELL -> the lakes that may lie in it, in order; known with _lake_reaches.
+var _lake_cells := {}
+const LAKE_CELL := 256.0
+const _NO_LAKES: PackedInt32Array = []
 
 
 func count(kind: Kind) -> int:
@@ -255,14 +259,17 @@ func lake_depth(point: Vector2) -> float:
 
 ## Index of the lake whose ice the point is on, -1 on snow.
 func lake_at(point: Vector2) -> int:
-	var known := _lake_reaches.size() == lakes.size()
-	for i in lakes.size():
+	if _lake_reaches.size() != lakes.size():
+		for i in lakes.size():
+			if lakes[i].shape.signed_distance(point) > 0.0:
+				return i
+		return -1
+	# Every enemy on foot asks this several times a physics step; most cells have no lake.
+	var near: PackedInt32Array = _lake_cells.get(Vector2i((point / LAKE_CELL).floor()), _NO_LAKES)
+	for i in near:
 		var shape := lakes[i].shape
-		if known:
-			var far := _lake_reaches[i] + 1.0
-			if point.distance_squared_to(shape.center) > far * far:
-				continue
-		if shape.signed_distance(point) > 0.0:
+		var far := _lake_reaches[i] + 1.0
+		if point.distance_squared_to(shape.center) <= far * far and shape.signed_distance(point) > 0.0:
 			return i
 	return -1
 
@@ -452,8 +459,18 @@ static func crevasse_edges(crevasse: Crevasse) -> Array[PackedVector2Array]:
 ## Called once the things are final: numbers them and indexes the solid ones.
 func finish() -> void:
 	_lake_reaches.clear()
-	for lake in lakes:
-		_lake_reaches.append(lake.shape.reach())
+	_lake_cells.clear()
+	for i in lakes.size():
+		var shape := lakes[i].shape
+		_lake_reaches.append(shape.reach())
+		# As far as lake_at() looks round it.
+		var far := Vector2.ONE * (_lake_reaches[i] + 1.0)
+		var from := Vector2i(((shape.center - far) / LAKE_CELL).floor())
+		var to := Vector2i(((shape.center + far) / LAKE_CELL).floor())
+		for y in range(from.y, to.y + 1):
+			for x in range(from.x, to.x + 1):
+				var near: PackedInt32Array = _lake_cells.get_or_add(Vector2i(x, y), PackedInt32Array())
+				near.append(i)
 	index_crevasses()
 	for i in frozen.size():
 		frozen[i].id = i

@@ -22,3 +22,6 @@ extends Resource
 ## under a run's first curtain, or each would stop the game when the map is made ahead. Any
 ## other shader first needed in the middle of play goes here too (the crater's splashes).
 @export var backdrops: Array[Shader] = []
+## The same for shaders of the map that draw a mesh (a wind current's): on a mesh the engine
+## compiles a shader apart, one drawn on a rectangle does not count.
+@export var mesh_shaders: Array[Shader] = []

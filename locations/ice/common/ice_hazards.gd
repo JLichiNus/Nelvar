@@ -112,8 +112,9 @@ func step(delta: float) -> void:
 		guard.update(delta, true, false)
 		_slow_time = 0.0
 		return
-	var surface := data.ice_at(point)
-	player.traction = NelvarIceData.grip_of(surface)
+	player.traction = data.grip_at(point)
+	# What is under the feet matters on ice alone: telling snow from stone is most of ice_at().
+	var surface := data.ice_at(point) if player.traction < 1.0 else NelvarIceData.Surface.STONE
 	var kind := data.fall_kind(point)
 	var ground := kind == Fall.NONE
 	if ground:

@@ -388,6 +388,8 @@ const _LINE_REACH := 200.0
 var _hall_grid := {}
 ## Cell -> [passage index, segment index] near it.
 var _passage_grid := {}
+## The cells of _passage_grid an icy passage lies in (finish()): most have none.
+var _icy_cells := {}
 ## Cell of LINE_CELL -> Vector2i(chasm index, segment index) near it.
 var chasm_grid := {}
 ## Cell of _drop_cells, world units: LINE_CELL divides by it, so each lies in one cell of the
@@ -544,10 +546,15 @@ func set_seals(list: Array[PackedVector2Array]) -> void:
 
 
 ## The walls are now `field` (a distance field on the same grid: Тайник's sealed or open
-## walls); the way on foot is found again on them.
-func set_walls(field: PackedFloat32Array) -> void:
+## walls); the way on foot is found again on them: a little a step where `walkable`, its cells
+## with these walls (NelvarCavePaths.walkable_cells()), was made ahead, else when next asked.
+func set_walls(field: PackedFloat32Array, walkable := PackedByteArray()) -> void:
 	sdf = field
-	_paths = null
+	if _paths == null or walkable.is_empty():
+		_paths = null
+		return
+	_paths.rewall(walkable)
+	_paths.block(seals, SEAL_THICK)
 
 
 ## Where the light goes with Тайник's prisms turned `turns`: from the first prism (in the
@@ -626,7 +633,10 @@ func _fewest_from(lit: PackedInt32Array, most: int) -> int:
 ## the halls.
 func icy_at(point: Vector2) -> bool:
 	# No containers: this runs several times a physics frame (the player, every hopper).
-	var entries: Array = _passage_grid.get(_line_cell(point), _NO_ENTRIES)
+	var cell := _line_cell(point)
+	if _drops_known and not _icy_cells.has(cell):
+		return false
+	var entries: Array = _passage_grid.get(cell, _NO_ENTRIES)
 	# Most points asked about are in a hall: that is far cheaper to tell than the passages.
 	if entries.is_empty() or hall_depth(point) >= -10.0:
 		return false
@@ -1010,14 +1020,15 @@ func depth_anchors() -> PackedVector2Array:
 # --- Paths for the spawner -------------------------------------------------------------
 
 ## Length of the way on foot from the player (path_origin) to the point (NelvarCavePaths);
-## INF where it cannot be walked to (or is further than about 2600).
-func path_distance(point: Vector2) -> float:
+## INF where it cannot be walked to (or is further than about 2600). For a moment after the
+## walls or the seals change it is still the old way, unless `exact`.
+func path_distance(point: Vector2, exact := false) -> float:
 	if not path_origin.is_finite():
 		return 0.0
 	if _paths == null:
 		_paths = NelvarCavePaths.new(self)
 		_paths.block(seals, SEAL_THICK)
-	return _paths.distance(path_origin, point)
+	return _paths.distance(path_origin, point, exact)
 
 
 ## Every physics step of the map: the way on foot is found again as the player moves on, a
@@ -1085,5 +1096,11 @@ func index_chasms() -> void:
 func finish() -> void:
 	index_chasms()
 	super()
+	_icy_cells.clear()
+	for cell: Vector2i in _passage_grid:
+		for entry: Vector2i in _passage_grid[cell]:
+			if passages[entry.x].icy:
+				_icy_cells[cell] = true
+				break
 	_drop_cells.clear()
 	_drops_known = true

@@ -220,10 +220,13 @@ func _warm_backdrops() -> void:
 	for definition in NelvarLocations.catalog().locations:
 		for shader in definition.backdrops:
 			await _warm_shader(shader)
+		for shader in definition.mesh_shaders:
+			await _warm_shader(shader, true)
 
 
-## `shader` drawn once where nobody sees it, a few texels of it: it is compiled from then on.
-func _warm_shader(shader: Shader) -> void:
+## `shader` drawn once where nobody sees it, a few texels of it (`on_mesh`: a mesh): it is
+## compiled from then on.
+func _warm_shader(shader: Shader, on_mesh := false) -> void:
 	if shader == null or _warmed.has(shader):
 		return
 	_warmed[shader] = true
@@ -231,11 +234,19 @@ func _warm_shader(shader: Shader) -> void:
 	view.disable_3d = true
 	view.size = Vector2i(2, 2)
 	view.render_target_update_mode = SubViewport.UPDATE_ONCE
-	var rect := ColorRect.new()
-	rect.size = Vector2(2.0, 2.0)
-	rect.material = ShaderMaterial.new()
-	(rect.material as ShaderMaterial).shader = shader
-	view.add_child(rect)
+	var drawn: CanvasItem
+	if on_mesh:
+		var quad := MeshInstance2D.new()
+		quad.mesh = QuadMesh.new()
+		(quad.mesh as QuadMesh).size = Vector2(4.0, 4.0)
+		drawn = quad
+	else:
+		var rect := ColorRect.new()
+		rect.size = Vector2(2.0, 2.0)
+		drawn = rect
+	drawn.material = ShaderMaterial.new()
+	(drawn.material as ShaderMaterial).shader = shader
+	view.add_child(drawn)
 	add_child(view)
 	await get_tree().process_frame
 	await get_tree().process_frame

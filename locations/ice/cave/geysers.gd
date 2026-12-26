@@ -18,7 +18,7 @@ var _bubbles := PackedVector3Array()
 func setup(cave: NelvarCaveData) -> void:
 	data = cave
 	_rng.seed = ("%d:cave:geysers" % cave.world_seed).hash()
-	_bake_puffs([STEAM], 11)
+	_set_puffs([STEAM], 11)
 
 
 ## Geyser `index` erupts: a column of water and steam, drops thrown up all round.

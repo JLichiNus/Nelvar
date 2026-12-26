@@ -37,7 +37,9 @@ var columns := 0
 
 var _puffs: Array[Puff] = []
 var _drops: Array[Drop] = []
-## Vector2i(palette, radius) -> the puff's texture.
+## The puffs' palettes (each dark to light), and Vector2i(palette, radius) -> the puff's
+## texture, baked when it is first drawn (all at once they would hold up the map's start).
+var _palettes: Array = []
 var _textures := {}
 var _max_radius := 2
 var _rng := RandomNumberGenerator.new()
@@ -63,12 +65,17 @@ func _draw_under() -> void:
 	pass
 
 
-## Bakes the puffs of every palette (each dark to light) up to `max_radius` art pixels.
-func _bake_puffs(palettes: Array, max_radius: int) -> void:
+## The puffs come in `palettes` and grow up to `max_radius` art pixels.
+func _set_puffs(palettes: Array, max_radius: int) -> void:
 	_max_radius = max_radius
-	for palette_index in palettes.size():
-		for r in range(2, max_radius + 1):
-			_textures[Vector2i(palette_index, r)] = NelvarSmoke.bake_puff(r, palettes[palette_index], 0.2)
+	_palettes = palettes
+
+
+func _puff_texture(palette: int, radius: int) -> ImageTexture:
+	var key := Vector2i(palette, radius)
+	if not _textures.has(key):
+		_textures[key] = NelvarSmoke.bake_puff(radius, _palettes[palette], 0.2)
+	return _textures[key]
 
 
 ## How many of something happen this frame at `rate` (fractions by chance).
@@ -119,7 +126,7 @@ func _draw() -> void:
 		var r := clampi(roundi(puff.radius), 2, _max_radius)
 		var at := (puff.position / STEP).floor() * STEP - Vector2.ONE * r * STEP
 		var alpha := _puff_alpha(puff, 1.0 - puff.age / puff.life)
-		draw_texture_rect(_textures[Vector2i(puff.palette, r)], Rect2(at, Vector2.ONE * (r * 2 + 1) * STEP),
+		draw_texture_rect(_puff_texture(puff.palette, r), Rect2(at, Vector2.ONE * (r * 2 + 1) * STEP),
 			false, Color(1, 1, 1, alpha))
 	for drop in _drops:
 		_draw_drop(drop, ((drop.position - Vector2(0.0, drop.height)) / STEP).floor() * STEP)

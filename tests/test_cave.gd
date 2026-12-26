@@ -185,7 +185,7 @@ func _check_lair(data: NelvarCaveData) -> void:
 	data.set_seals(seals)
 	var open_after := 0
 	for point in beyond:
-		open_after += int(data.path_distance(point) < INF)
+		open_after += int(data.path_distance(point, true) < INF)
 	data.set_seals([] as Array[PackedVector2Array])
 	data.path_origin = Vector2.INF
 	var on_lair := 0
@@ -324,7 +324,8 @@ func _check_faces(data: NelvarCaveData) -> void:
 	_check(faces > 20 and thin == 0, "Seed %d: %d of %d south faces under too thin a wall" % [data.world_seed, thin, faces])
 
 
-## grip_at() takes a short way: it holds as the surface does.
+## grip_at() takes a short way: it holds as the surface does. So do lake_at() and icy_at(),
+## by their cells: they say what a look through everything does.
 func _check_grip(data: NelvarCaveData) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
@@ -335,8 +336,12 @@ func _check_grip(data: NelvarCaveData) -> void:
 		var point := hall.center + Vector2.from_angle(rng.randf() * TAU) * rng.randf() * hall.reach() * 1.3
 		var grip := data.grip_at(point)
 		icy += int(grip < 1.0)
-		if grip != NelvarIceData.grip_of(data.ice_at(point)):
+		var on_lake := data.lakes.any(func(lake: NelvarIceData.Lake) -> bool: return lake.shape.signed_distance(point) > 0.0)
+		var in_icy := data.icy_at(point)
+		data._drops_known = false
+		if grip != NelvarIceData.grip_of(data.ice_at(point)) or in_icy != data.icy_at(point) or on_lake != (data.lake_at(point) >= 0):
 			differ += 1
+		data._drops_known = true
 	_check(differ == 0 and icy > 0, "The grip differs from the surface's at %d points (%d of 3000 icy)" % [differ, icy])
 
 
@@ -536,6 +541,11 @@ func _check_scene() -> void:
 	await _check_wave(game, data, player)
 	await _check_geyser(game, data, player)
 	_check_paths(data)
+	for i in game.ATTEND_FRAMES + 2:
+		await process_frame
+	var near := NelvarViewRect.of(root, 260.0)
+	var idle: int = game.thing_nodes.filter(func(node: NelvarIceThing) -> bool: return node.is_processing() and not near.has_point(node.position)).size()
+	_check(idle == 0, "%d things far off the screen are processed" % idle)
 	_check_spawner(game, data, player)
 	await _check_seals(game, data, player)
 	var key := InputEventKey.new()
@@ -1070,6 +1080,19 @@ func _check_paths(data: NelvarCaveData) -> void:
 	whole.distance(to, goal)
 	_check(steps > NelvarCavePaths.REST_STEPS + 1 and steps < 200 and sliced._distances == whole._distances,
 		"The way on foot found in slices is not the one found in one go (%d steps)" % steps)
+	# A seal across the way: the old distances till it is searched again, a little a step.
+	var seals: Array[PackedVector2Array] = [PackedVector2Array([to + Vector2(-60.0, 60.0), to + Vector2(60.0, 60.0)])]
+	before = sliced.distance(to, goal)
+	sliced.block(seals, NelvarCaveData.SEAL_THICK)
+	whole.block(seals, NelvarCaveData.SEAL_THICK)
+	var kept := sliced.distance(to, goal) == before
+	steps = 0
+	while sliced._stale and steps < 200:
+		sliced.tend(to)
+		steps += 1
+	whole.distance(to, goal, true)
+	_check(kept and steps > 1 and steps < 200 and not whole._stale and sliced._distances == whole._distances,
+		"After a seal the way on foot is not found again in slices (%d steps, the old one kept: %s)" % [steps, kept])
 
 
 func _check_spawner(game: Node, data: NelvarCaveData, player: NelvarPlayer) -> void:

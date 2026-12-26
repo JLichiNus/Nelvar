@@ -20,8 +20,27 @@ static func segments(cave: NelvarCaveData) -> Dictionary:
 	var w := cave.sdf_size.x
 	var origin := cave.sdf_origin
 	var group := WorkerThreadPool.add_group_task(func(y: int) -> void:
-		rows[y] = _row(sdf, w, origin, y), rows.size(), NelvarPaintQueue.threads, true, "Cave walls")
+		rows[y] = _row(sdf, w, origin, y, 0, w - 1), rows.size(), NelvarPaintQueue.threads, true, "Cave walls")
 	WorkerThreadPool.wait_for_group_task_completion(group)
+	return _joined(rows)
+
+
+## The same of the walls `sdf` (a distance field on the cave's grid), only the chunks that
+## touch `area` (world), one row after another: for a thread beside the game.
+static func segments_in(cave: NelvarCaveData, sdf: PackedFloat32Array, area: Rect2) -> Dictionary:
+	var from := (area.position / CHUNK).floor() * CHUNK
+	var to := ((area.end / CHUNK).floor() + Vector2.ONE) * CHUNK
+	# The cells whose corners lie in those chunks.
+	var low := Vector2i(((from - cave.sdf_origin) / CELL).ceil()).max(Vector2i.ZERO)
+	var high := Vector2i(((to - cave.sdf_origin) / CELL).ceil()).min(cave.sdf_size - Vector2i.ONE)
+	var rows: Array = []
+	for y in range(low.y, high.y):
+		rows.append(_row(sdf, cave.sdf_size.x, cave.sdf_origin, y, low.x, high.x))
+	return _joined(rows)
+
+
+## The rows' segments (_row()) by chunk.
+static func _joined(rows: Array) -> Dictionary:
 	# Per chunk, its pieces from the rows in order; a chunk comes in where it first shows.
 	var pieces := {}
 	for row: Array in rows:
@@ -42,16 +61,17 @@ static func segments(cave: NelvarCaveData) -> Dictionary:
 	return chunks
 
 
-## One row of cells of the marching squares: the segments' points in order, and its runs
+## One row of cells of the marching squares, from `from_x` up to `to_x`: the segments' points in order, and its runs
 ## of one chunk as (chunk x, chunk y, first point) triples.
-static func _row(sdf: PackedFloat32Array, w: int, origin: Vector2, y: int) -> Array:
+static func _row(sdf: PackedFloat32Array, w: int, origin: Vector2, y: int,
+		from_x: int, to_x: int) -> Array:
 	var runs := PackedInt32Array()
 	var points := PackedVector2Array()
 	var last := Vector2i(1 << 30, 1 << 30)
 	var i := y * w
-	var s10 := sdf[i]
-	var s11 := sdf[i + w]
-	for x in w - 1:
+	var s10 := sdf[i + from_x]
+	var s11 := sdf[i + from_x + w]
+	for x in range(from_x, to_x):
 		var s00 := s10
 		var s01 := s11
 		s10 = sdf[i + x + 1]

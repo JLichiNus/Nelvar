@@ -1825,7 +1825,7 @@ func _find_escape_goal() -> Vector2:
 			var at := player_at + Vector2.from_angle(TAU * i / 12.0) * reach
 			if not _firm(at) or not _fits_at(at):
 				continue
-			if ground != null and ground.path_distance(at) == INF:
+			if ground != null and ground.path_distance(at, true) == INF:
 				continue
 			return at
 	return global_position

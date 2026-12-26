@@ -340,6 +340,7 @@ func _check_rejection(game, run: NelvarRunState) -> void:
 		_check(get_nodes_in_group(&"player") == [game.player], "The map made ahead has a player others can find")
 		_check(not get_nodes_in_group(&"enemies").any(func(enemy: Node) -> bool: return preview.is_ancestor_of(enemy))
 			and preview.find_children("*", "NelvarEnemy", true, false).is_empty(), "The map made ahead has enemies")
+		_check(preview.ui.find_children("*", "CanvasLayer", true, false).size() == 1, "The map made ahead built a whole interface")
 		_check(preview.rejection == null and run.visits.size() == 2, "The map made ahead counts for the run")
 		_check(preview.player is NelvarSoulDevourer, "The map made ahead did not take the run's Wanderer")
 		while preview.is_painting() and Time.get_ticks_msec() - asked < 25000:

@@ -27,7 +27,7 @@ func setup(crater: NelvarCraterData, embers: NelvarEmbers) -> void:
 	data = crater
 	_embers = embers
 	_rng.seed = ("%d:geysers" % crater.world_seed).hash()
-	_bake_puffs([STEAM, FIRE], 12)
+	_set_puffs([STEAM, FIRE], 12)
 
 
 ## Geyser `index` erupts: a column of steam round a core of fire.

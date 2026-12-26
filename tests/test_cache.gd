@@ -327,6 +327,19 @@ func _check_scene() -> void:
 		if game._thaw < 0.0 and beam.opened:
 			break
 		await process_frame
+	# The walls' bodies made again near the ice only: the same as all of them made anew.
+	var lines := NelvarCaveWalls.segments(data)
+	var bodies := {}
+	for body: StaticBody2D in game.wall_bodies:
+		bodies[String(body.name)] = (body.get_child(0) as CollisionShape2D).shape.segments
+	var same := bodies.size() == lines.size()
+	for key: Vector2i in lines:
+		same = same and bodies.get("Walls_%d_%d" % [key.x, key.y]) == lines[key] and game._wall_lines[key] == lines[key]
+	_check(same, "Thawed, the walls' bodies are not those of the open walls")
+	for _i in 90:
+		await physics_frame
+	_check(data._paths == null or data._paths._walkable == NelvarCavePaths.new(data)._walkable and not data._paths._stale,
+		"Thawed, the way on foot is not the open walls'")
 	var player: NelvarPlayer = game.player
 	await _place(player, data.cache.spring)
 	_check(beam.opened and data.sdf == data.cache.open and game.spring.visible and not game.spring.held

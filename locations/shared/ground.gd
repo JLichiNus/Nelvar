@@ -105,8 +105,9 @@ func grip_at(_point: Vector2) -> float:
 
 ## How far an enemy at the point would walk to the player, or -1 where the map does
 ## not measure it (open ground: the straight line will do). A maze measures it, so the
-## spawner keeps enemies out of the passage behind a wall.
-func path_distance(_point: Vector2) -> float:
+## spawner keeps enemies out of the passage behind a wall. `_exact`: a wall that has just come
+## or gone counts already (dear: a search on the spot).
+func path_distance(_point: Vector2, _exact := false) -> float:
 	return -1.0
 
 

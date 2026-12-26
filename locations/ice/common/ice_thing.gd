@@ -2,6 +2,7 @@ class_name NelvarIceThing
 extends NelvarThing
 ## Anything standing on an ice map (NelvarThing): plants lean in the wind, ice glints now
 ## and then, a petrified creature opens its eye while the player is near and watches them.
+## The map keeps only those near the screen at it (attend()): there are hundreds.
 
 const Kind = NelvarIceData.Kind
 const EYE_COLORS := [Color8(58, 62, 70), Color8(214, 236, 244), Color8(22, 34, 58)]
@@ -10,6 +11,8 @@ const SPARKLE := Color(1.0, 1.0, 1.0, 0.95)
 ## The sparkle shown now (index into art.sparkles, -1 none) and when it changes.
 var _sparkle := -1
 var _sparkle_timer := 0.0
+## Its art has something to do each frame.
+var _lively := false
 
 
 func setup(spec, artwork: NelvarSpriteArt = null) -> void:
@@ -20,8 +23,14 @@ func setup(spec, artwork: NelvarSpriteArt = null) -> void:
 
 func set_art(artwork: NelvarSpriteArt) -> void:
 	var ice := artwork as NelvarIceArt
-	set_process(thing.kind == Kind.STATUE or ice.eye.is_finite() or not ice.sparkles.is_empty())
+	_lively = thing.kind == Kind.STATUE or ice.eye.is_finite() or not ice.sparkles.is_empty()
+	set_process(_lively)
 	super.set_art(artwork)
+
+
+## Glints and watches only within `view`.
+func attend(view: Rect2) -> void:
+	set_process(_lively and view.has_point(position))
 
 
 func _kind_names() -> Array:

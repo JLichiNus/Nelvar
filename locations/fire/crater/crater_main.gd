@@ -633,6 +633,7 @@ func _paint_world() -> void:
 	embers.flame_spots.append(Vector3(data.vent.x, data.vent.y, data.vent_radius + 30.0))
 	embers.flame_spots.append_array(data.boils)
 	smoke.setup(data, wisps, PackedVector2Array([data.vent]))
+	await breathe()
 	critters.setup(data, player, embers)
 	geysers.setup(data, embers)
 	# The ground map first, its rows on all the painters (none of the queue's run yet).

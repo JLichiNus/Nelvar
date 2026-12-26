@@ -122,7 +122,7 @@ var falls: int:
 var _island_arts: Array[NelvarIslandArt] = []
 var _tree_arts: Array[NelvarTreeArt] = []
 var _prop_arts: Array[NelvarPropArt] = []
-var _bands: Array[Image] = []
+var _bands: Array[Array] = []
 var _queue: NelvarPaintQueue
 var _terrain_painter := NelvarTerrainPainter.new()
 var _tree_painter := NelvarTreePainter.new()
@@ -228,6 +228,10 @@ func _build() -> void:
 		world_data.nests.size(), str(world_data.cache.vent.round()) if world_data.cache != null else "none"])
 
 
+func _current_seed(link: int) -> int:
+	return world_data.world_seed + 977 * link
+
+
 ## The wind currents of the links, under the actors (over the islands' ground).
 func _currents() -> void:
 	var layer := Node2D.new()
@@ -239,7 +243,7 @@ func _currents() -> void:
 		var link := world_data.links[i]
 		var current := NelvarWindCurrent.new()
 		current.name = "Current%d" % i
-		current.setup(link.flow, link.island_a, link.island_b, world_data, world_data.world_seed + 977 * i, _bands[i])
+		current.setup(link.flow, link.island_a, link.island_b, world_data, _current_seed(i), _bands[i])
 		current.held = visit.preview
 		layer.add_child(current)
 		currents.append(current)
@@ -734,7 +738,7 @@ func _paint_job(job: Array) -> Variant:
 		"tree":
 			return _tree_painter.paint(forest_data.trees[i], style)
 		"band":
-			return NelvarWindCurrent.paint_band(world_data.links[i].flow)
+			return NelvarWindCurrent.paint(world_data.links[i].flow, _current_seed(i))
 	return _prop_painter.paint(prop_data.props[i], style)
 
 

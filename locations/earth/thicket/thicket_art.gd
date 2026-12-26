@@ -113,6 +113,7 @@ func paint(map: NelvarLocation) -> NelvarThicketField:
 		await map.breathe()
 	_queue.start(READY_REACH, _data.spawn_position)
 	await map.painted(_queue)
+	await map.breathe()
 	_field.finish()
 	var field := _field
 	_field = null
