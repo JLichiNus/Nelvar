@@ -2174,8 +2174,17 @@ worker thread, so the Void loads quickly.
 Gaps are measured the way a player crosses them: straight from the middle of
 one piece towards the middle of the next, and lines a little to either side
 must stay within reach too (`NelvarVoidData.crossing_gap`, `slack_gap`). The
-coyote time off an edge is `NelvarVoidData.COYOTE_TIME`. The test plays whole
-Voids with the real player, from the spawn to the arena, without a single fall.
+coyote time off an edge is `NelvarVoidData.coyote_time()`: `COYOTE_TIME` at a walk of
+`WALK_SPEED`, longer for a slower Wanderer (their current `move_speed`, mutations
+included), so all of them reach equally far. The test plays whole Voids with the real
+player, each as the next Wanderer, from the spawn to the arena, without a single fall.
+
+The widest gaps (`Gap.FLIGHT`) have a stream each (`NelvarVoidStream`), for every Wanderer:
+stepping off the edge onto it, the player is carried to the other piece, either way, by
+`NelvarPlayer.ride()`, like on the islands' wind currents. `NelvarVoidMain._ride()` takes, holds
+and sets down; a flight, a dash or a throw goes first, and the stream takes the player when it
+ends over it. `NelvarVoidThreads` draws it: three rows of white dots, which run faster the
+rider's way while it carries.
 
 The layout comes from `NelvarVoidGenerator` (seeded like the air map), the art
 from `NelvarDebrisPainter`, the sky from `locations/void/void_sky.gdshader`.

@@ -4,10 +4,11 @@ extends NelvarLocation
 ## debris of the four realities and makes their way to the monolith.
 ##
 ## There are no walls here. Ground is wherever debris is (NelvarVoidData.support_at);
-## off the ground the player keeps going for a moment (NelvarVoidData.COYOTE_TIME),
+## off the ground the player keeps going for a moment (NelvarVoidData.coyote_time()),
 ## longer is a fall: they sink into the Void and come back where they last stood
-## firmly, a little worse for it. Flight carries them over anything. Threads of
-## light (NelvarVoidThreads) mark the route, and a fall at a crossing that needs
+## firmly, a little worse for it. Flight carries them over anything, a stream of white
+## light (NelvarVoidStream) over the gap it lies on. Threads of light (NelvarVoidThreads)
+## mark the route, and a fall at a crossing that needs
 ## more than a step says what it takes.
 
 const FALL_TIME := 0.75
@@ -25,12 +26,15 @@ const ARENA_LINES: Array[String] = [
 ## The words under the Only One's name when it forms (and when the Wanderer takes its place).
 const FORMED_SUBTITLE := "Пустота обрела форму"
 const DISTANT_DEBRIS := 46
+## A stream takes the player, and sets them down.
+const RIDE_TAKE := preload("res://assets/audio/sfx/flight_lift.tres")
+const RIDE_LAND := preload("res://assets/audio/sfx/flight_land.tres")
 ## The monolith must reach this far past the view to count as covering it: a shake moves the
 ## camera after the check.
 const COVER_MARGIN := 24.0
 ## Said after a fall at a crossing that needs more than a step.
 const HINT_LEAP := "Слишком далеко для шага. Разбегись: Ctrl на ходу."
-const HINT_FLIGHT := "Шагом здесь не пройти. Взлети: Shift."
+const HINT_FLIGHT := "Так далеко не прыгнуть. Шагни на белые точки: они понесут."
 const HINT_FERRY := "Обломок плывёт. Дождись, пока он подойдёт."
 const HINT_RIDE := "Дождись, пока обломок доплывёт до следующего."
 const HINT_FLICKER := "Осколок то есть, то нет. Ступай, пока он виден."
@@ -40,6 +44,9 @@ var data: NelvarVoidData
 var ending: NelvarVoidEnding
 var debris_nodes: Array[NelvarVoidDebris] = []
 var monolith_node: NelvarVoidDebris
+## The streams over the widest gaps; the one carrying the player now (null: none).
+var streams: Array[NelvarVoidStream] = []
+var riding: NelvarVoidStream
 
 ## Falls into the Void.
 var guard: NelvarFallGuard
@@ -98,7 +105,8 @@ func _build() -> void:
 	await _build_world()
 	var threads := NelvarVoidThreads.new()
 	threads.name = "Threads"
-	threads.setup(data)
+	streams = NelvarVoidStream.along_route(data)
+	threads.setup(data, streams)
 	world_layer.add_child(threads)
 	await breathe()
 	_build_distant()
@@ -271,12 +279,45 @@ func _physics_process(delta: float) -> void:
 	for node in debris_nodes:
 		node.sync(_time)
 	if guard.is_down():
+		_let_go()
 		return
-	if guard.update(delta, support != null or player.is_airborne(), _is_firm(support)):
+	_ride(support == null)
+	if guard.update(delta, support != null or player.is_airborne() or riding != null, _is_firm(support),
+			NelvarVoidData.coyote_time(player.stats.value(&"move_speed"))):
 		_fall()
 		return
 	if support != null and support.on_route:
 		_last_route_index = data.route.find(support.id)
+
+
+## The stream carrying the player: it holds them till they come to its end or steer out of its
+## width; otherwise one takes them once they are over the abyss (`over_abyss`) on it. Not in a
+## flight, a dash or a throw of their own: it takes them when that ends.
+func _ride(over_abyss: bool) -> void:
+	var feet := player.global_position
+	var free := not (player.held or player.is_ability_active(&"flight") \
+		or riding == null and player.is_airborne())
+	if riding != null:
+		var there := riding.ends(feet, riding.carrying)
+		if not free or there or not riding.holds(feet):
+			if there:
+				NelvarOneShotSound.play(self, RIDE_LAND, feet, -6.0, 1.0, 0.1)
+			_let_go()
+	elif free and over_abyss:
+		for stream in streams:
+			if stream.takes(feet):
+				riding = stream
+				riding.carrying = stream.sense_at(feet, player.velocity)
+				NelvarOneShotSound.play(self, RIDE_TAKE, feet, -4.0, 1.0, 0.1)
+				break
+	if riding != null:
+		player.ride(riding.flow(feet, riding.carrying))
+
+
+func _let_go() -> void:
+	if riding != null:
+		riding.carrying = 0.0
+		riding = null
 
 
 ## Firm footing: well inside a still piece.

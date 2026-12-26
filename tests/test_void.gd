@@ -56,7 +56,8 @@ func _run() -> void:
 	_finish(summary)
 
 
-## Walking must not clear a LEAP, running must; flight covers every FLIGHT gap.
+## Walking must not clear a LEAP, running must, whatever the Wanderer's speed; flight covers
+## every FLIGHT gap.
 func _check_reach_constants() -> void:
 	# A fall is noticed on the first physics step past the coyote time.
 	var tolerance := NelvarVoidData.EDGE_TOLERANCE * 2.0
@@ -67,6 +68,10 @@ func _check_reach_constants() -> void:
 	_check(NelvarVoidData.LEAP_GAP.x > walk + 5.0, "A leap can be walked over")
 	_check(NelvarVoidData.LEAP_GAP.y < run - 5.0, "A leap is out of running reach")
 	_check(NelvarVoidData.FLIGHT_GAP.x > run + 50.0, "A flight gap can be run over")
+	for slow: float in [270.0, 240.0, 150.0]:
+		var reach := slow * 1.5 * (NelvarVoidData.coyote_time(slow) + 1.0 / 60.0) + tolerance
+		_check(NelvarVoidData.LEAP_GAP.y < reach - 5.0, "A leap is out of reach running from a walk of %.0f" % slow)
+		_check(NelvarVoidData.LEAP_GAP.x > reach / 1.5 + 5.0, "A leap can be walked over at %.0f" % slow)
 	_check(NelvarVoidData.SLACK_LIMITS[NelvarVoidData.Gap.STEP] < walk - 15.0,
 		"A step taken off-centre is out of walking reach")
 	_check(NelvarVoidData.SLACK_LIMITS[NelvarVoidData.Gap.LEAP] < run - 5.0,
@@ -129,9 +134,9 @@ func _check_void(data: NelvarVoidData) -> void:
 
 ## Drives the real player through the Void scene. Walking straight over a leap is
 ## a fall that hurts and brings the player back; then a bot plays whole Voids from
-## the spawn to the arena the way a player would (see _walk_route), and the arena
-## seals the monolith. Walks `first_walk` .. `first_walk + walks - 1`; `fights`: also the
-## leap fall, the hazards and the boss.
+## the spawn to the arena the way a player would (see _walk_route), each time as the next
+## Wanderer, and the arena seals the monolith. Walks `first_walk` .. `first_walk + walks - 1`;
+## `fights`: also the leap fall, the hazards and the boss.
 func _check_gameplay(first_walk: int, walks: int, fights: bool) -> void:
 	var generator := NelvarVoidGenerator.new()
 	var leap_seed := -1
@@ -165,9 +170,11 @@ func _check_gameplay(first_walk: int, walks: int, fights: bool) -> void:
 		await process_frame
 	for i in range(first_walk, first_walk + walks):
 		var world_seed := 20261124 + i * 104729
-		var game = await _spawn(world_seed)
+		var wanderer := NelvarWanderers.ALL[i % NelvarWanderers.ALL.size()]
+		var game = await _spawn(world_seed, wanderer)
 		var failure: String = await _walk_route(game)
-		_check(failure.is_empty(), "Seed %d: the bot could not reach the arena: %s" % [world_seed, failure])
+		_check(failure.is_empty(), "Seed %d, %s: the bot could not reach the arena: %s" % [
+			world_seed, wanderer, failure])
 		if failure.is_empty():
 			await _check_seal(game)
 		game.queue_free()
@@ -497,7 +504,8 @@ func _spawn(world_seed: int, wanderer: StringName = &""):
 ## Plays the route like a player: walk to the middle of the piece, wait for the
 ## right moment (a drifting piece at the near or far end, a flickering one solid
 ## for a while, the flight recharged), then go straight for the middle of the next
-## piece — walking, with a run-up or flying, as the crossing needs. Returns "" when
+## piece — walking, with a run-up or flying, as the crossing needs. A Wanderer that cannot fly
+## walks onto the stream of a FLIGHT gap: there, back and there again. Returns "" when
 ## the arena fight starts, otherwise what went wrong.
 func _walk_route(game) -> String:
 	var data: NelvarVoidData = game.data
@@ -526,6 +534,11 @@ func _walk_route(game) -> String:
 				return "waited too long before " + what
 		if not await _cross(game, here, there, here.gap):
 			return ("fell on " if last_cross_fell else "never got a footing after ") + what
+		if here.gap == NelvarVoidData.Gap.FLIGHT and not _flies(player):
+			if not await _cross(game, there, here, here.gap):
+				return "did not come back on the stream over " + what
+			if not await _cross(game, here, there, here.gap):
+				return "did not cross the second time " + what
 	# Onto the monolith and into the arena.
 	_press(player.global_position.direction_to(data.arena_center))
 	for frame in 60 * 12:
@@ -569,7 +582,7 @@ func _good_moment(game, here: NelvarVoidData.Debris, there: NelvarVoidData.Debri
 		var solid_left := NelvarVoidData.FLICKER_SOLID_SHARE * there.period - there.cycle_at(time) * there.period
 		if not there.is_solid_at(time) or solid_left < 2.0:
 			return false
-	if here.gap == NelvarVoidData.Gap.FLIGHT:
+	if here.gap == NelvarVoidData.Gap.FLIGHT and _flies(game.player):
 		# Flight must be ready (NelvarPlayer.SpeedBoostState.READY).
 		return game.player.get("_speed_boost_state") == 0
 	return true
@@ -599,7 +612,7 @@ func _cross(game, _here: NelvarVoidData.Debris, there: NelvarVoidData.Debris,
 	if gap == NelvarVoidData.Gap.LEAP:
 		await physics_frame
 		await _tap("toggle_run")
-	elif gap == NelvarVoidData.Gap.FLIGHT:
+	elif gap == NelvarVoidData.Gap.FLIGHT and _flies(player):
 		await _tap("speed_boost")
 	var arrived := false
 	for frame in 60 * 5:
@@ -622,6 +635,10 @@ func _cross(game, _here: NelvarVoidData.Debris, there: NelvarVoidData.Debris,
 		await _wait_frames(90)
 		return false
 	return arrived
+
+
+func _flies(player: NelvarPlayer) -> bool:
+	return player.abilities().has(&"flight")
 
 
 ## Holds an action across a whole idle frame, so `is_action_just_pressed` sees it.

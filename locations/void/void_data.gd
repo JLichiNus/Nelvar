@@ -4,7 +4,7 @@ extends RefCounted
 ## route across them and the fixed monolith with the arena at its end.
 ##
 ## Nothing here has walls. Ground is wherever a piece of debris is; the player
-## crosses the gaps between pieces on momentum, by running or by flight
+## crosses the gaps between pieces on momentum, by running or on a stream of light
 ## (see NelvarVoidMain for the rules and the reach constants below).
 
 enum Kind { EARTH, ROCK, LOG, ICE, FIRE, AIR, RUIN, SHARD, MONOLITH }
@@ -15,14 +15,15 @@ enum Motion { STILL, FERRY, FLICKER }
 enum Gap { STEP, LEAP, FLIGHT }
 
 ## Off the ground the player still stands for this long (seconds), so walking
-## over a narrow gap is safe; longer is a fall.
+## over a narrow gap is safe; longer is a fall. For a player walking at WALK_SPEED: a slower
+## one has longer (coyote_time()).
 const COYOTE_TIME := 0.2
 ## Ground reaches this far past the drawn edge (the body overhangs a little).
 const EDGE_TOLERANCE := 6.0
 ## Gap widths, world units, measured the way a player crosses: straight from the
 ## middle of one piece towards the middle of the next (see crossing_gap). With the
-## player's speeds (300 walking, 450 running, flight for 2 s) a STEP is crossed
-## walking, a LEAP needs a run-up and a FLIGHT gap needs the flight. Tests keep
+## player's speeds (300 walking, 450 running) a STEP is crossed walking, a LEAP needs a
+## run-up and a FLIGHT gap is crossed on its stream (NelvarVoidStream) or in flight. Tests keep
 ## these consistent and walk the whole route with the real player.
 const STEP_GAP := Vector2(14.0, 36.0)
 const LEAP_GAP := Vector2(84.0, 94.0)
@@ -127,6 +128,12 @@ var route: Array[int] = []
 var monolith: Debris
 var spawn_position: Vector2
 var arena_center := MONOLITH_CENTER
+
+
+## How long a player walking at `walk_speed` stands off the ground: the slow ones have longer,
+## so that every Wanderer, whatever their mutations, reaches as far as WALK_SPEED does.
+static func coyote_time(walk_speed: float) -> float:
+	return COYOTE_TIME * maxf(WALK_SPEED / maxf(walk_speed, 1.0), 1.0)
 
 
 ## The piece under `point` at `time`; the monolith counts as one. Null over the abyss.
