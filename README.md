@@ -81,6 +81,7 @@ game runs from source.
 | Mouse wheel | Zoom |
 | Esc | Pause and mutation inventory |
 | F12 | Info panel: the run's seed and the keys of your Wanderer |
+| Alt+F12 | Developer mode: every console command and the «Разработчик» settings; the run does not count |
 
 | Wanderer | LMB | RMB | Shift | R |
 |---|---|---|---|---|

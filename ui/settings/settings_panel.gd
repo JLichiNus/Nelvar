@@ -13,6 +13,9 @@ extends NelvarMorphPanel
 ## For now the category is hidden (SHOW_ADVANCED): its rows are not built (nothing would
 ## show them), the grey rows still follow exact values left in settings.cfg.
 ##
+## «Разработчик», the very last, is listed only while the run is modified (GameMode);
+## Alt+F12 makes it so and, with the panel open, goes to the category.
+##
 ## The same panel serves the main menu and the pause menu. Both grow it out
 ## of their «Настройки» button with NelvarPanelMorph, which shows the content
 ## through `set_reveal`.
@@ -75,6 +78,9 @@ const PREVIOUS_KEY := KEY_Q
 @onready var info_panel_check: CheckButton = %InfoPanel
 @onready var vignette_level: NelvarSlider = %VignetteLevel
 @onready var vignette_direction_check: CheckButton = %VignetteDirection
+@onready var always_developer_check: CheckButton = %AlwaysDeveloper
+@onready var developer_tab: Button = %DeveloperTab
+@onready var developer_page: VBoxContainer = %DeveloperPage
 @onready var advanced_tab: Button = %AdvancedTab
 @onready var advanced_page: VBoxContainer = %AdvancedPage
 @onready var categories: VBoxContainer = %Categories
@@ -154,6 +160,7 @@ func _ready() -> void:
 	run_mode.index_changed.connect(_on_run_mode_changed)
 	confirm_run_exit_check.toggled.connect(GameSettings.set_confirm_run_exit)
 	console_without_modified_check.toggled.connect(GameSettings.set_console_without_modified)
+	always_developer_check.toggled.connect(GameSettings.set_always_developer)
 	GameSettings.game_changed.connect(_show_game_settings)
 	_show_game_settings()
 	vsync_check.toggled.connect(GameSettings.set_vsync)
@@ -172,6 +179,9 @@ func _ready() -> void:
 	GameSettings.damage_vignette_changed.connect(_show_vignette_settings)
 	_show_vignette_settings()
 	_setup_locks()
+	GameMode.modified_changed.connect(_list_developer)
+	_list_developer(GameMode.modified)
+	DevConsole.developer_requested.connect(_open_developer)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -196,6 +206,31 @@ func _unhandled_input(event: InputEvent) -> void:
 	var next := posmod(_current + step, _tabs.size())
 	show_tab(next)
 	_tabs[next].grab_focus()
+
+
+## Lists «Разработчик» or takes it off the list. It is the last category, so the others keep
+## their places in `_tabs`.
+func _list_developer(listed: bool) -> void:
+	var index := _tabs.find(developer_tab)
+	if listed == (index >= 0):
+		return
+	if listed:
+		_tabs.append(developer_tab)
+		_pages.append(developer_page)
+	else:
+		if _current == index:
+			show_tab(0)
+		_tabs.remove_at(index)
+		_pages.remove_at(index)
+	developer_tab.visible = listed
+
+
+## Alt+F12 with the panel open: straight to «Разработчик». The console's answer would lie
+## over it, and the category says enough.
+func _open_developer() -> void:
+	if is_visible_in_tree() and _interactive:
+		developer_tab.grab_focus()
+		DevConsole.hide_answers()
 
 
 func first_focus() -> Control:
@@ -276,6 +311,7 @@ func _show_game_settings() -> void:
 	run_mode.index = GameSettings.run_mode
 	confirm_run_exit_check.set_pressed_no_signal(GameSettings.confirm_run_exit)
 	console_without_modified_check.set_pressed_no_signal(GameSettings.console_without_modified)
+	always_developer_check.set_pressed_no_signal(GameSettings.always_developer)
 
 
 func _show_display_settings() -> void:

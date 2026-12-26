@@ -36,7 +36,7 @@ const SAVED: Array[String] = [
 	"volumes", "mute_music_in_background", "pause_on_focus_loss", "max_fps", "vsync",
 	"window_mode", "background_fps", "brightness", "show_fps", "show_coords", "camera_shake",
 	"reduce_flashes", "mute_in_background", "run_mode", "confirm_run_exit",
-	"console_without_modified",
+	"console_without_modified", "always_developer",
 ]
 ## The settings without a file (window_mode 1: BORDERLESS).
 const DEFAULTS := {
@@ -47,7 +47,7 @@ const DEFAULTS := {
 	"vsync": true, "window_mode": 1, "background_fps": 30, "brightness": 1.0,
 	"show_fps": false, "show_coords": false, "camera_shake": 1.0, "reduce_flashes": false,
 	"mute_in_background": false, "run_mode": 0, "confirm_run_exit": true,
-	"console_without_modified": false,
+	"console_without_modified": false, "always_developer": false,
 }
 
 var _script: GDScript
@@ -170,6 +170,7 @@ func _check_round_trip() -> void:
 	settings.set_run_mode(_script.RunMode.HOLD)
 	settings.set_confirm_run_exit(false)
 	settings.set_console_without_modified(true)
+	settings.set_always_developer(true)
 	settings.set_show_info_panel(true)
 	settings.set_damage_vignette(0.3)
 	settings.set_damage_vignette_directional(true)
@@ -631,6 +632,7 @@ func _check_menu() -> void:
 	await _check_slider_glides(panel.brightness)
 	await _check_wheel(panel)
 	_check_advanced_page(panel)
+	_check_developer(panel)
 
 	_settings.set_vsync(true)
 	_settings.set_brightness(1.0)
@@ -639,6 +641,33 @@ func _check_menu() -> void:
 	menu.queue_free()
 	current_scene = null
 	await process_frame
+
+
+## Alt+F12: the run is modified, «Разработчик» is listed and opened, F12's panel stays as it
+## was. The main menu takes both back, unless the player is always a developer.
+func _check_developer(panel: Node) -> void:
+	var mode: Node = root.get_node("GameMode")
+	var tabs: int = panel._tabs.size()
+	var info: bool = _settings.show_info_panel
+	_check(not mode.modified and not panel.developer_tab.visible,
+		"«Разработчик» is listed in a standard run")
+	var event := InputEventKey.new()
+	event.keycode = KEY_F12
+	event.physical_keycode = KEY_F12
+	event.alt_pressed = true
+	event.pressed = true
+	root.push_input(event)
+	_check(mode.modified, "Alt+F12 did not make the run modified")
+	_check(_settings.show_info_panel == info, "Alt+F12 switched the info panel too")
+	_check(panel._tabs.size() == tabs + 1 and panel.developer_page.visible
+		and panel.developer_tab.has_focus(), "Alt+F12 did not open «Разработчик»")
+	panel.always_developer_check.button_pressed = true
+	mode.reset()
+	_check(mode.modified, "«Всегда разработчик» did not keep the mode in the main menu")
+	panel.always_developer_check.button_pressed = false
+	mode.reset()
+	_check(not mode.modified and panel._tabs.size() == tabs and panel._current == 0
+		and not panel.developer_page.visible, "A standard run kept «Разработчик» open")
 
 
 ## A turn of the mouse wheel at `local` in `row`, pressed then released.
@@ -659,12 +688,16 @@ func _wheel(row: Control, local: Vector2, up: bool) -> void:
 ## The wheel over a row's right part changes it (a switch: up on, down off), over its name
 ## it scrolls the page; the scroll bar's thumb dragged to the bottom shows the page's end.
 func _check_wheel(panel: Node) -> void:
-	# A headless window is 64 px: at the game's size the «Экран» page is taller than the view.
+	# A headless window is 64 px: the game's size instead, and a filler that makes the «Экран»
+	# page taller than the view.
 	var window_size := root.size
 	root.size = root.content_scale_size
 	panel.show_tab(0)
 	var scroll: ScrollContainer = panel.scroll
 	var bar: NelvarScrollBar = panel.get_node("%ScrollBar")
+	var filler := Control.new()
+	filler.custom_minimum_size.y = 400.0
+	panel._pages[0].add_child(filler)
 	_settings.set_brightness(1.0)
 	await process_frame
 	_check(bar.is_needed(), "The «Экран» page fits: the wheel and the scroll bar cannot be checked")
@@ -678,20 +711,20 @@ func _check_wheel(panel: Node) -> void:
 	_check(_same(_settings.brightness, 1.05),
 		"The wheel over the slider's bar gave %s, not 1.05" % _settings.brightness)
 
-	var check: NelvarToggle = panel.show_fps_check
-	_settings.set_show_fps(false)
+	var check: NelvarToggle = panel.reduce_flashes_check
+	_settings.set_reduce_flashes(false)
 	scroll.ensure_control_visible(check)
 	var right := Vector2(check.size.x - 20.0, check.size.y / 2.0)
 	var top := scroll.scroll_vertical
 	await _wheel(check, right, true)
-	_check(_settings.show_fps and scroll.scroll_vertical == top,
+	_check(_settings.reduce_flashes and scroll.scroll_vertical == top,
 		"The wheel up over a switch's right half did not turn it on")
 	await _wheel(check, right, true)
-	_check(_settings.show_fps, "A second turn up turned the switch off")
+	_check(_settings.reduce_flashes, "A second turn up turned the switch off")
 	await _wheel(check, right, false)
-	_check(not _settings.show_fps, "The wheel down over the switch did not turn it off")
+	_check(not _settings.reduce_flashes, "The wheel down over the switch did not turn it off")
 	await _wheel(check, Vector2(10.0, check.size.y / 2.0), true)
-	_check(not _settings.show_fps, "The wheel over a switch's name changed it")
+	_check(not _settings.reduce_flashes, "The wheel over a switch's name changed it")
 
 	var option: NelvarOptionRow = panel.window_mode
 	scroll.ensure_control_visible(option)
@@ -713,8 +746,9 @@ func _check_wheel(panel: Node) -> void:
 		"A click at the bottom of the scroll bar did not show the page's end: %d of %s"
 		% [scroll.scroll_vertical, end.max_value - end.page])
 	_settings.set_brightness(1.0)
-	_settings.set_show_fps(false)
+	_settings.set_reduce_flashes(false)
 	scroll.scroll_vertical = 0
+	filler.free()
 	root.size = window_size
 
 

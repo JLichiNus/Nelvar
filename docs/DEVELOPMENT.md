@@ -64,6 +64,15 @@ parses emits the tree's `unlocking` before it runs; `NelvarConsoleCommands._unlo
 makes the run modified then and warns in the log, so the mode, the red dot and
 `counts()` work as after `/modified`.
 
+**Alt+F12** (input action `developer_mode`, taken by `DevConsole`) runs `/modified` from
+anywhere: a run, the pause, the main menu (the next run is then modified, unless the
+Wanderer choice is closed first). While the run is modified the settings list one more
+category, «Разработчик»; with the settings open the key goes straight to it. It holds
+«Всегда разработчик» (`GameSettings.always_developer`, off by default: `GameMode` is
+modified from the launch on and `reset()` leaves it so), «Показывать FPS», «Показывать
+координаты», «Команды консоли без /modified» and a reminder of the debug keys. Its
+settings are saved and go on working while the category is not listed.
+
 **Before a run.** On the Wanderer choice the console has the start's commands, not
 the run's: `/start <map>|random` and `/seed <n>|random` (`GameFlow.chosen_start` and
 `GameFlow.chosen_seed`: the next run that starts takes them, once; closing the
@@ -1288,7 +1297,8 @@ Three audio buses (`default_bus_layout.tres`): **Master**, **Music** and
 **SFX**. Every music player sends to Music and every sound to SFX; their
 volumes are set in Settings → «Аудио» (main menu and pause menu alike) and
 saved in `user://settings.cfg` (`GameSettings`). The settings panel is split
-into tabs: «Экран», «Интерфейс», «Аудио», «Игра».
+into tabs: «Экран», «Интерфейс», «Аудио», «Игра» and, in a modified run, «Разработчик»
+(see «Console»).
 
 Besides the window, frame rate and brightness, «Экран» has «Тряска камеры» (0–100% in
 steps of 10%, `[display] camera_shake`) and «Приглушать вспышки» (`reduce_flashes`): the
@@ -1299,8 +1309,7 @@ strength. «Аудио» fades the music out in the background («Выключа
 or all the sound, the Master bus («Выключать все звуки в фоне», `mute_in_background`),
 each through its own gain over the bus volume. «Игра» has the pause on focus loss,
 «Бег» (see Player) and «Спрашивать перед выходом из забега» (`confirm_run_exit`): off,
-the pause menu's «В главное меню» and «Выйти из игры» go at the first press; and
-«Команды консоли без /modified» (`console_without_modified`, see «Console»).
+the pause menu's «В главное меню» and «Выйти из игры» go at the first press.
 
 Its on/off switches are `NelvarToggle` (`ui/settings/toggle.gd`, a `CheckButton`):
 the switch is drawn in code in whole art pixels — a symmetric rounded track and a round knob —

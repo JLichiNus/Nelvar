@@ -95,6 +95,15 @@ button_group = SubResource("ButtonGroup_tabs")
 text = "Расширенные"
 alignment = 0
 
+[node name="DeveloperTab" type="Button" parent="Rows/Body/Categories"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+toggle_mode = true
+button_group = SubResource("ButtonGroup_tabs")
+text = "Разработчик"
+alignment = 0
+
 [node name="Divider" type="ColorRect" parent="Rows/Body"]
 custom_minimum_size = Vector2(3, 0)
 layout_mode = 2
@@ -186,21 +195,6 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 22
 text = "Приглушать вспышки"
 metadata/hint = "Яркие вспышки на весь экран, мерцание и рябь картинки становятся заметно слабее"
-
-[node name="ShowFps" type="CheckButton" parent="Rows/Body/PageColumn/Scroll/Pages/ScreenPage"]
-unique_name_in_owner = true
-script = ExtResource("6")
-layout_mode = 2
-theme_override_font_sizes/font_size = 22
-text = "Показывать FPS"
-metadata/hint = "Счётчик кадров в секунду в правом верхнем углу"
-
-[node name="ShowCoords" type="CheckButton" parent="Rows/Body/PageColumn/Scroll/Pages/ScreenPage"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 22
-text = "Показывать координаты"
-metadata/hint = "Где стоит игрок, под счётчиком FPS: эти числа принимает /tp"
 
 [node name="InterfacePage" type="VBoxContainer" parent="Rows/Body/PageColumn/Scroll/Pages"]
 visible = false
@@ -305,14 +299,6 @@ theme_override_font_sizes/font_size = 22
 text = "Спрашивать перед выходом из забега"
 metadata/hint = "«В главное меню» и «Выйти из игры» в паузе переспрашивают, ведь забег пропадёт"
 
-[node name="ConsoleWithoutModified" type="CheckButton" parent="Rows/Body/PageColumn/Scroll/Pages/GamePage"]
-unique_name_in_owner = true
-script = ExtResource("6")
-layout_mode = 2
-theme_override_font_sizes/font_size = 22
-text = "Команды консоли без /modified"
-metadata/hint = "Консоль сразу подсказывает все команды. Первая же из них включает модифицированный режим: забег не засчитывается"
-
 [node name="AdvancedPage" type="VBoxContainer" parent="Rows/Body/PageColumn/Scroll/Pages"]
 unique_name_in_owner = true
 visible = false
@@ -325,6 +311,52 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.62, 0.58, 0.54, 1)
 theme_override_font_sizes/font_size = 22
 text = "Точные значения, без шага. Включённая здесь настройка в других разделах становится серой. Enter на полосе — ввести число."
+autowrap_mode = 3
+
+[node name="DeveloperPage" type="VBoxContainer" parent="Rows/Body/PageColumn/Scroll/Pages"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 9
+
+[node name="AlwaysDeveloper" type="CheckButton" parent="Rows/Body/PageColumn/Scroll/Pages/DeveloperPage"]
+unique_name_in_owner = true
+script = ExtResource("6")
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Всегда разработчик"
+metadata/hint = "Каждый забег сразу модифицированный и не засчитывается, Alt+F12 не нужен. Выключишь — обычный режим вернётся после выхода в главное меню"
+
+[node name="ShowFps" type="CheckButton" parent="Rows/Body/PageColumn/Scroll/Pages/DeveloperPage"]
+unique_name_in_owner = true
+script = ExtResource("6")
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Показывать FPS"
+metadata/hint = "Счётчик кадров в секунду в правом верхнем углу"
+
+[node name="ShowCoords" type="CheckButton" parent="Rows/Body/PageColumn/Scroll/Pages/DeveloperPage"]
+unique_name_in_owner = true
+script = ExtResource("6")
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Показывать координаты"
+metadata/hint = "Где стоит игрок, под счётчиком FPS: эти числа принимает /tp"
+
+[node name="ConsoleWithoutModified" type="CheckButton" parent="Rows/Body/PageColumn/Scroll/Pages/DeveloperPage"]
+unique_name_in_owner = true
+script = ExtResource("6")
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Команды консоли без /modified"
+metadata/hint = "Консоль сразу подсказывает все команды. Первая же из них включает модифицированный режим: забег не засчитывается"
+
+[node name="DeveloperNote" type="Label" parent="Rows/Body/PageColumn/Scroll/Pages/DeveloperPage"]
+custom_minimum_size = Vector2(1, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.62, 0.58, 0.54, 1)
+theme_override_font_sizes/font_size = 22
+text = "В забеге: / — консоль, F3 — границы и коллизии карты, F4 — заполнить шкалу адаптации, Alt+ЛКМ — телепорт под курсор."
 autowrap_mode = 3
 
 [node name="ScrollBar" type="Control" parent="Rows/Body/PageColumn" node_paths=PackedStringArray("scroll")]
