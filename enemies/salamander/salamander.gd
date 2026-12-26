@@ -52,9 +52,11 @@ const SPOT_DIRECTIONS := 16
 const PROBE := 8.0
 ## Its own physics layer (Enemies): off while it is under the lava.
 const LAYER_ENEMIES := 8
-## A search (_update_search) takes at most this long a physics frame (microseconds): the
-## rest waits for the next frame.
-const SEARCH_BUDGET_USEC := 1500
+## All the salamanders together look for places (_update_search, _look_for_bask) at most this
+## long a physics step (microseconds): the rest waits for the next step.
+const LOOK_BUDGET_USEC := 750
+## So many spots are tried for one to bask on.
+const BASK_TRIES := 14
 ## The grid it finds its way on (_flood_some), world units, and the ways from a cell.
 const NAV_CELL := 24.0
 const NAV_STEPS: Array[Vector2i] = [
@@ -233,13 +235,22 @@ var _nav_from := {}
 var _nav_origin := Vector2.ZERO
 var _path := PackedVector2Array()
 ## The search going on over several frames: the player's point it is for (Vector2.INF:
-## none going on), the flood's queue, its head and the cells known free, then the spots
-## still to try, nearest first.
+## none going on), the flood's queue, its head and the cells known free, the spots still to
+## try, nearest first, whether they are the bare ones, and the one that fits if the flood
+## gets to it (Vector2.INF: none yet).
 var _search_at := Vector2.INF
 var _flood_queue: Array[Vector2i] = []
 var _flood_head := 0
 var _flood_free := {}
 var _spots_left: Array[Vector2] = []
+var _spots_bare := false
+var _spot_fit := Vector2.INF
+## Looking for a spot to bask on: tries left (0: not looking) and a free one not by the lava.
+var _bask_tries := 0
+var _bask_fallback := Vector2.INF
+## The physics step the salamanders last looked in and how long they did (_look_budget).
+static var _look_step := -1
+static var _look_spent := 0
 ## Running in dashes: what is left of this dash and of this pause.
 var _run_left := 0.0
 var _pause_left := 0.0
@@ -548,6 +559,7 @@ func _hunt() -> void:
 	_bare = false
 	_search_left = 0.0
 	_search_at = Vector2.INF
+	_bask_tries = 0
 	_path.clear()
 	_stalked = 0.0
 	_locked = false
@@ -566,9 +578,8 @@ func _update_idle(delta: float) -> void:
 		return
 	_brake(delta)
 	_idle_left -= delta
-	if _idle_left <= 0.0:
+	if _idle_left <= 0.0 and _look_for_bask():
 		_idle_left = randf_range(idle_gap.x, idle_gap.y)
-		_spot = _bask_spot()
 
 
 func _update_stalk(delta: float) -> void:
@@ -603,10 +614,10 @@ func _update_stalk(delta: float) -> void:
 # --- the place to shoot from ------------------------------------------------------------
 
 ## The search for a spot to shoot the player from, and the way there, a little every
-## frame (SEARCH_BUDGET_USEC) while it runs on to the last spot: the flood of where it can
-## get to, then the spots round the player (at `at` as it began) nearest first — the first
-## over lava wins; with none, after stalk_give_up, any bare one. Too far from the player
-## to have one, it has none (it closes in first).
+## step (LOOK_BUDGET_USEC) while it runs on to the last spot: the spots round the player (at
+## `at` as it began) nearest first — the first over lava it can get to wins; with none,
+## after stalk_give_up, any bare one. Too far from the player to have one, it has none (it
+## closes in first).
 func _update_search(at: Vector2) -> void:
 	if _search_at == Vector2.INF:
 		if global_position.distance_to(at) > nav_radius + spot_distances[spot_distances.size() - 1]:
@@ -617,28 +628,54 @@ func _update_search(at: Vector2) -> void:
 		_nav_origin = global_position
 		_nav_from[Vector2i.ZERO] = Vector2i.ZERO
 		_flood_queue.clear()
-		if ground != null:
-			_flood_queue.append(Vector2i.ZERO)
 		_flood_head = 0
 		_flood_free.clear()
 		_spots_left.clear()
-	var until := Time.get_ticks_usec() + SEARCH_BUDGET_USEC
-	if _flood_head < _flood_queue.size():
-		_flood_some(until)
-		if _flood_head < _flood_queue.size():
+		_spots_bare = false
+		_spot_fit = Vector2.INF
+		if ground != null:
+			_flood_queue.append(Vector2i.ZERO)
+			_spots_left = _spots_round(at)
+	var began := Time.get_ticks_usec()
+	var budget := _look_budget()
+	if budget > 0:
+		_search_some(began + budget)
+		_look_spent += Time.get_ticks_usec() - began
+
+
+## Goes on with the search till `until` (microseconds) or its end. A spot is measured first,
+## and only for one that fits the flood goes on, no further than to it.
+func _search_some(until: int) -> void:
+	while true:
+		if _spot_fit != Vector2.INF:
+			_flood_some(until, _nav_cell(_spot_fit))
+			if _nav_reaches(_spot_fit):
+				_end_search(_spot_fit, _spots_bare)
+				return
+			if _flood_head < _flood_queue.size():
+				return
+			_spot_fit = Vector2.INF
+		if _spots_left.is_empty():
+			if _spots_bare or _stalked < stalk_give_up:
+				_end_search(Vector2.INF, false)
+				return
+			_spots_bare = true
+			_spots_left = _bare_spots(_search_at)
+		if Time.get_ticks_usec() > until:
 			return
-		_spots_left = _spots_round(_search_at)
-	if ground != null:
-		while not _spots_left.is_empty():
-			if Time.get_ticks_usec() > until:
-				return
-			var spot_now: Vector2 = _spots_left.pop_front()
-			if _nav_reaches(spot_now) and ground.can_spawn_at(spot_now, 12.0) \
-					and _over_lava(_search_at, spot_now) and _line_clear(_search_at, spot_now):
-				_end_search(spot_now, false)
-				return
-	var bare := _bare_spot(_search_at) if _stalked >= stalk_give_up else Vector2.INF
-	_end_search(bare, bare != Vector2.INF)
+		var spot_now: Vector2 = _spots_left.pop_front()
+		if _nav_may_reach(spot_now) and (ground == null or ground.can_spawn_at(spot_now, 12.0)) \
+				and (_spots_bare or _over_lava(_search_at, spot_now)) and _line_clear(_search_at, spot_now):
+			_spot_fit = spot_now
+
+
+## What is left of this physics step's LOOK_BUDGET_USEC (microseconds).
+static func _look_budget() -> int:
+	var step := Engine.get_physics_frames()
+	if step != _look_step:
+		_look_step = step
+		_look_spent = 0
+	return LOOK_BUDGET_USEC - _look_spent
 
 
 func _end_search(spot_now: Vector2, bare: bool) -> void:
@@ -666,28 +703,26 @@ func _spots_round(at: Vector2) -> Array[Vector2]:
 		return a.distance_squared_to(here) < b.distance_squared_to(here))
 	return spots
 
+
 ## Between the player at `at` and the spot lies lava wide enough not to be crossed before it
 ## burns, starting near the player.
 func _over_lava(at: Vector2, spot_now: Vector2) -> bool:
 	if ground == null:
 		return false
-	var span := ground.drop_span(at, spot_now)
+	var span := ground.drop_span(at, spot_now, lava_reach, min_lava_width)
 	return span.x >= 0.0 and span.y - span.x >= min_lava_width and span.x <= lava_reach
 
 
-## Any spot bare_range from the player with the line clear: the nearest way round from
-## where it is. Vector2.INF: none.
-func _bare_spot(at: Vector2) -> Vector2:
+## The spots bare_range from the player at `at`, the nearest way round from where it is first.
+func _bare_spots(at: Vector2) -> Array[Vector2]:
 	var away := global_position - at
 	var distance := away.length()
 	var dir := away / distance if distance > 1.0 else Vector2.RIGHT
 	var radius := clampf(distance, bare_range.x + 10.0, bare_range.y - 10.0)
+	var spots: Array[Vector2] = []
 	for turn: float in [0.0, 0.4, -0.4, 0.8, -0.8, 1.4, -1.4, PI]:
-		var spot_now := at + dir.rotated(turn * _side) * radius
-		if (ground == null or ground.can_spawn_at(spot_now, 12.0)) and _nav_reaches(spot_now) \
-				and _line_clear(at, spot_now):
-			return spot_now
-	return Vector2.INF
+		spots.append(at + dir.rotated(turn * _side) * radius)
+	return spots
 
 
 ## From where it stands now: the player in reach, the line clear, and lava on it (or, with
@@ -717,11 +752,11 @@ func _line_clear(from: Vector2, to: Vector2) -> bool:
 
 ## Where it can run and leap to from where it stood as the search began: a flood over a
 ## grid of NAV_CELL round it (nav_radius) through free ground, leaping over drops no wider
-## than leap_gap; every cell reached keeps the cell it was reached from. Goes on till
-## `until` (microseconds) or the end.
-func _flood_some(until: int) -> void:
+## than leap_gap; every cell reached keeps the cell it was reached from. Goes on till it
+## reaches `goal`, till `until` (microseconds) or the end.
+func _flood_some(until: int, goal: Vector2i) -> void:
 	var reach := ceili(nav_radius / NAV_CELL)
-	while _flood_head < _flood_queue.size():
+	while _flood_head < _flood_queue.size() and not _nav_from.has(goal):
 		if Time.get_ticks_usec() > until:
 			return
 		var cell := _flood_queue[_flood_head]
@@ -782,7 +817,17 @@ func _leap_clear(from: Vector2, to: Vector2) -> bool:
 	return widest > 0.0
 
 
-## The last flood reached the spot (anywhere, with no map).
+## The flood reached the spot, or may yet: it is on the grid, on free ground.
+func _nav_may_reach(point: Vector2) -> bool:
+	if _nav_reaches(point):
+		return true
+	var cell := _nav_cell(point)
+	var reach := ceili(nav_radius / NAV_CELL)
+	return _flood_head < _flood_queue.size() and absi(cell.x) <= reach and absi(cell.y) <= reach \
+		and _nav_free(cell)
+
+
+## The flood reached the spot (anywhere, with no map).
 func _nav_reaches(point: Vector2) -> bool:
 	return ground == null or _nav_from.has(_nav_cell(point))
 
@@ -823,22 +868,36 @@ func _reachable(from: Vector2, to: Vector2) -> bool:
 	return true
 
 
-## A spot to bask on: by the lava (bask_range from it), near home. Any free one if none is
-## by the lava; Vector2.INF if none at all.
-func _bask_spot() -> Vector2:
+## Looks for a spot to bask on, a little every step (LOOK_BUDGET_USEC): by the lava
+## (bask_range from it), near home. Any free one if none is by the lava; Vector2.INF if none
+## at all. True once _spot is it.
+func _look_for_bask() -> bool:
 	if ground == null:
-		return _home + Vector2.from_angle(randf() * TAU) * randf_range(20.0, idle_radius)
-	var fallback := Vector2.INF
-	for i in 14:
+		_spot = _home + Vector2.from_angle(randf() * TAU) * randf_range(20.0, idle_radius)
+		return true
+	var began := Time.get_ticks_usec()
+	var budget := _look_budget()
+	if budget <= 0:
+		return false
+	if _bask_tries <= 0:
+		_bask_tries = BASK_TRIES
+		_bask_fallback = Vector2.INF
+	while _bask_tries > 0 and Time.get_ticks_usec() - began <= budget:
+		_bask_tries -= 1
 		var spot_now := _home + Vector2.from_angle(randf() * TAU) * randf_range(20.0, idle_radius)
 		if not ground.can_spawn_at(spot_now, 12.0) or not _reachable(global_position, spot_now):
 			continue
-		if ground.nearest_drop(spot_now, bask_range.y) != Vector2.INF \
-				and ground.nearest_drop(spot_now, bask_range.x) == Vector2.INF:
-			return spot_now
-		if fallback == Vector2.INF:
-			fallback = spot_now
-	return fallback
+		if ground.nearest_drop(spot_now, bask_range.x) == Vector2.INF \
+				and ground.nearest_drop(spot_now, bask_range.y) != Vector2.INF:
+			_bask_tries = 0
+			_bask_fallback = spot_now
+		elif _bask_fallback == Vector2.INF:
+			_bask_fallback = spot_now
+	_look_spent += Time.get_ticks_usec() - began
+	if _bask_tries > 0:
+		return false
+	_spot = _bask_fallback
+	return true
 
 
 ## The nearest free ground within shore_reach (it crawls out there), or Vector2.INF.

@@ -19,5 +19,6 @@ extends Resource
 ## GDD §1.2). Off on the Void, where the run ends.
 @export var rejection := true
 ## The shaders of the map's backdrops (its NelvarCloudSea layers): GameFlow has them compiled
-## under a run's first curtain, or each would stop the game when the map is made ahead.
+## under a run's first curtain, or each would stop the game when the map is made ahead. Any
+## other shader first needed in the middle of play goes here too (the crater's splashes).
 @export var backdrops: Array[Shader] = []

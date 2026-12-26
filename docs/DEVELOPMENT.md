@@ -553,7 +553,9 @@ The shaders of every map's backdrops (its `NelvarCloudSea` layers, listed in
 `NelvarLocationDef.backdrops`; `tests/test_locations.gd` checks the list) are compiled one by
 one under the run's first curtain, while its map loads (`GameFlow._warm_backdrops()`), and
 held from then on: compiled during play they stopped the game for up to a third of a second
-on a weak PC. A map opened alone (F6) has them compiled before the next one comes into the
+on a weak PC. A shader a map first needs in the middle of play is listed there too: the
+crater's `lava_splashes.gdshader` used to compile inside the physics step of the first splash
+(mostly the Fire Shark's first spit). A map opened alone (F6) has them compiled before the next one comes into the
 tree. The location cursor and the occlusion outlines ignore a scene
 drawn off screen.
 
@@ -758,7 +760,8 @@ from the first map; with every kind held back nothing comes.
   off. On a late map a natural landing is followed, at `double_jump_chance` (0.4), by a
   second jump `double_jump_reach` (half) as long after a `double_jump_pause` (0.25 s) sit,
   with a dim mark down from the first landing (the element's own if the first was a landing
-  jump); a push in the jump or the sit, compression and roots call it off.
+  jump); a push in the jump or the sit, compression and roots call it off;
+  dead or freed in its air it takes the mark along (`_abandon_second`).
   The red `hopper.tscn` without a landing is left to the console and the tests;
   the test arena brings the four elemental ones. Slows go through
   `NelvarPlayer.slow_down()`: the strongest of a frame wins.
@@ -864,12 +867,13 @@ from the first map; with every kind held back nothing comes.
   player along the ground (`NelvarPlayer.tether`). It runs in dashes on free ground
   (`NelvarGround.can_spawn_at` 24 ahead; `_keep_off_drops` stops its own running short of a
   brink, a push still takes it over) and leaps channels no wider than `leap_gap` (`LEAP`,
-  `is_airborne()` after the crouch). Hunting (`STALK`) it searches a little every frame
-  (`SEARCH_BUDGET_USEC`): a flood over a grid of `NAV_CELL` round itself (`_flood_some`,
-  leaps included) says where it can get to, then the spots round the player are tried
-  nearest first — firm, reached, the line to the player crossing lava by
-  `NelvarGround.drop_span` (at least `min_lava_width`, starting within `lava_reach`) and
-  clear of stones; after `stalk_give_up` with none, any bare spot. It follows the flood's
+  `is_airborne()` after the crouch). Hunting (`STALK`) it searches a little every
+  physics step (`LOOK_BUDGET_USEC`, one for all the Salamanders together, their looking for
+  a place to bask too): the spots round the player are tried nearest first — firm, the line
+  to the player crossing lava by `NelvarGround.drop_span` (at least `min_lava_width`,
+  starting within `lava_reach`) and clear of stones — and for one that fits a flood over a
+  grid of `NAV_CELL` round itself (`_flood_some`, leaps included) goes on till it gets
+  there, or shows it cannot; after `stalk_give_up` with none, any bare spot. It follows the flood's
   way (`_path`: its corners and leaps). There it aims (`AIM`: the lane `NelvarGroundLane`
   with the chevrons back, turning and locking), shoots (`SHOOT`: the tongue
   `NelvarSalamanderTongue`, top_level, z −1), and holds (`LATCH`) and pulls (`PULL`) a
@@ -1242,7 +1246,8 @@ maze), `nearest_drop` (a brink a push can send the player over: none on open gro
 `resting_spots` (bushes for a butterfly: none), `is_firm_drop` (where the Pterodactyl may
 drop the player: off every drop by the body's radius and clear of solid things; the crater
 answers `is_safe_landing` and clear of solid things), `is_lava_at` (yes or no, far cheaper on
-a floe than the depth: the Shark's search for a leap), `swim_depth` and `can_swim_at` (lava a
+a floe than the depth), `lava_edge` (how far off the lava begins on a ray: the Shark's search
+for a leap; the crater skips the ground it knows to be dry), `swim_depth` and `can_swim_at` (lava a
 Fire Shark swims and comes up in: none; the crater answers from `lava_depth_at` at its
 clock, away from the vent), `sky_gap` (how far out in the open sky past an edge a point
 is: -1, no such sky; the islands answer it) have answers for open ground; `drop_span(from,

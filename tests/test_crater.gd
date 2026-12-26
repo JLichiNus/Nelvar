@@ -44,6 +44,7 @@ func _run() -> void:
 			_check_field(data)
 			_check_art(data)
 			_check_lava_falls(data)
+			_check_lava_edge(data)
 			_check_swimming(data)
 	print("Volcano: %d seeds in %.2f s · %.1f floes each" % [count,
 		float(Time.get_ticks_msec() - started) / 1000.0, float(floes) / count])
@@ -70,6 +71,28 @@ func _check_lava_falls(data: NelvarCraterData) -> void:
 	data.now = 0.0
 	_check(differ == 0 and falls > 0, "Seed %d: fall_at() differs from the lava's depth at %d points (%d falls)" % [
 		data.world_seed, differ, falls])
+
+
+## lava_edge() finds the lava on a ray just where asking is_lava_at() step by step does.
+func _check_lava_edge(data: NelvarCraterData) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = data.world_seed
+	var differ := 0
+	var met := 0
+	for i in 400:
+		data.now = i * 1.7
+		var from := data.lake.center + Vector2.from_angle(rng.randf() * TAU) * rng.randf() * data.lake.reach() * 1.2
+		var way := Vector2.from_angle(rng.randf() * TAU)
+		var plain := INF
+		for k in range(1, 31):
+			if data.is_lava_at(from + way * k * 4.0):
+				plain = k * 4.0
+				break
+		met += int(plain < INF)
+		differ += int(data.lava_edge(from, way, 120.0, 4.0) != plain)
+	data.now = 0.0
+	_check(differ == 0 and met > 0, "Seed %d: lava_edge() differs from is_lava_at() on %d rays (%d met lava)" % [
+		data.world_seed, differ, met])
 
 
 ## The lake has lava a Fire Shark can come up in (not by the vent), and the spawner puts

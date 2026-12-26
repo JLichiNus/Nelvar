@@ -37,6 +37,8 @@ const ISLE_SAMPLES := 128
 const STONE_SAMPLES := 64
 const FLOE_CELL := 256.0
 const FLOE_QUERY_MARGIN := 80.0
+## Directions the lake's outline is measured in (index_floes).
+const LAKE_SAMPLES := 256
 ## Sinking: the floe comes up red-hot (RISE), cools (COOL); warns (WARN) and goes down
 ## (DESCENT) before its time under.
 const RISE := 1.2
@@ -56,6 +58,14 @@ enum Fall { NONE, EDGE, LAVA }
 class Profile extends NelvarRadial:
 	## Radii at TAU * i / size directions; linear in between.
 	var radii := PackedFloat32Array()
+	## No radius is smaller (measure(); 0: not measured).
+	var inner := 0.0
+
+	## Once the radii are final.
+	func measure() -> void:
+		inner = INF
+		for radius in radii:
+			inner = minf(inner, radius)
 
 	func radius_at(angle: float) -> float:
 		var count := radii.size()
@@ -82,6 +92,15 @@ class Cape:
 	var tip_width := 52.0
 	var wobble := 0.06
 	var wobble_phase := 0.0
+	## A circle round all of it (measure(); INF: not measured): signed_distance() is never
+	## more than the depth in this circle.
+	var middle := Vector2.ZERO
+	var span := INF
+
+	## Once its shape is final.
+	func measure() -> void:
+		middle = (base + tip) * 0.5
+		span = base.distance_to(tip) * 0.5 + maxf(half_width, tip_width) * (1.0 + absf(wobble)) + 1.0
 
 	## Positive on the cape, world units (close to exact near its outline).
 	func signed_distance(point: Vector2) -> float:
@@ -414,6 +433,9 @@ var nests: Array[Nest] = []
 var floes: Array[Isle] = []
 ## Floes by cell (index_floes).
 var _floe_cells := {}
+## The lake's signed_distance() changes by no more than this a world unit off the lake
+## (index_floes, for lava_edge; INF: not measured).
+var _lake_slope := INF
 ## Broad places of the rim: direction and angular half-width.
 var terraces: Array[Vector2] = []
 ## Fresh lava on the rim (NelvarCraterMain keeps it current): centre and radius (z).
@@ -440,6 +462,9 @@ func lava_depth(point: Vector2) -> float:
 	if ground > 600.0:
 		return -ground
 	for cape in capes:
+		# Too far off to change anything: smooth_max() blends over CAPE_BLEND.
+		if cape.span - point.distance_to(cape.middle) <= ground - CAPE_BLEND:
+			continue
 		ground = smooth_max(ground, cape.signed_distance(point), CAPE_BLEND)
 	return -ground
 
@@ -467,6 +492,48 @@ func is_lava_at(point: Vector2) -> bool:
 	return lava_depth(point) > 0.0
 
 
+## The same answer as step by step (NelvarGround), cheaper: on the rim there is no lava till
+## the lake's outline (the capes only add rock), on a floe none inside its smallest radius,
+## and the floes the way may cross are looked up once.
+func lava_edge(from: Vector2, way: Vector2, reach: float, step: float) -> float:
+	var free := -lake.signed_distance(from) / _lake_slope - 0.1
+	if free > reach:
+		return INF
+	var isles: Array[Isle] = []
+	var places := PackedVector2Array()
+	var eaten := PackedFloat32Array()
+	var to := from + way * reach
+	var lo := (from.min(to) / FLOE_CELL).floor()
+	var hi := (from.max(to) / FLOE_CELL).floor()
+	for y in range(int(lo.y), int(hi.y) + 1):
+		for x in range(int(lo.x), int(hi.x) + 1):
+			for floe: Isle in _floe_cells.get(Vector2i(x, y), []):
+				var local := from - floe.position_at(now)
+				var near := floe.outer + reach + 1.0
+				if local.length_squared() > near * near or isles.has(floe):
+					continue
+				var sunk := floe.sink_at(now) * floe.sink_depth()
+				isles.append(floe)
+				places.append(floe.position_at(now))
+				eaten.append(sunk)
+				var room := floe.inner * floe.inner - local.length_squared()
+				if sunk <= 0.0 and room > 0.0:
+					var along := local.dot(way)
+					free = maxf(free, sqrt(along * along + room) - along - 0.1)
+	var d := maxf(step, ceilf(free / step) * step)
+	while d <= reach:
+		var point := from + way * d
+		var on_floe := false
+		for i in isles.size():
+			if isles[i].signed_distance(point - places[i]) - eaten[i] >= 0.0:
+				on_floe = true
+				break
+		if not on_floe and lava_depth(point) > 0.0:
+			return d
+		d += step
+	return INF
+
+
 ## A Fire Shark may come up here: deep enough, and not by the vent (its fountains and
 ## haze would hide the fin).
 func can_swim_at(point: Vector2, radius: float) -> bool:
@@ -476,7 +543,8 @@ func can_swim_at(point: Vector2, radius: float) -> bool:
 ## The drop under an enemy (NelvarGround): past the summit's edge, then the lava between
 ## the floes as they are now, DROP_MARGIN in.
 func fall_at(point: Vector2) -> int:
-	if rim_depth(point) < -DROP_MARGIN:
+	if point.distance_squared_to(summit.center) > summit.inner * summit.inner \
+			and rim_depth(point) < -DROP_MARGIN:
 		return Fall.EDGE
 	return Fall.LAVA if _over_lava(point) else Fall.NONE
 
@@ -524,8 +592,18 @@ func carrier_at(point: Vector2, time: float, margin: float = EDGE_TOLERANCE) -> 
 
 
 ## Files the floes by the cells their sway can reach, with room for the margins asked of
-## carrier_at and lava_depth_at.
+## carrier_at and lava_depth_at; measures the lake's outline for lava_edge.
 func index_floes() -> void:
+	var smallest := INF
+	var steepest := 0.0
+	var before := lake.radius_at(0.0)
+	for i in range(1, LAKE_SAMPLES + 1):
+		var radius := lake.radius_at(TAU * i / LAKE_SAMPLES)
+		smallest = minf(smallest, radius)
+		steepest = maxf(steepest, absf(radius - before) * LAKE_SAMPLES / TAU)
+		before = radius
+	# A tenth to spare for what lies between the samples.
+	_lake_slope = Vector2(1.0, steepest / smallest).length() * 1.1
 	_floe_cells.clear()
 	for floe in floes:
 		var reach := floe.outer + floe.drift_reach() + FLOE_QUERY_MARGIN

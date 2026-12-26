@@ -1014,12 +1014,8 @@ func _plan_leap(at: Vector2) -> bool:
 
 ## The lava's edge from `at` along `way`, no further than `reach` (Vector2.INF: none).
 func _edge_along(at: Vector2, way: Vector2, reach: float) -> Vector2:
-	var d := 4.0
-	while d <= reach:
-		if ground == null or ground.is_lava_at(at + way * d):
-			return at + way * d
-		d += 4.0
-	return Vector2.INF
+	var d := ground.lava_edge(at, way, reach, 4.0) if ground != null else (4.0 if reach >= 4.0 else INF)
+	return at + way * d if d < INF else Vector2.INF
 
 
 func _leap() -> void:

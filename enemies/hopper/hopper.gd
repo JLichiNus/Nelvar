@@ -369,11 +369,11 @@ func _on_root() -> void:
 func _exit_tree() -> void:
 	# Freed without dying (the map or the test world goes): the mark goes too.
 	_cancel_landing()
-	_cancel_second()
+	_abandon_second()
 
 
 func _on_death() -> void:
-	_cancel_second()
+	_abandon_second()
 	_jump_velocity = Vector2.ZERO
 	contact_damage = 0.0
 	var tween := _restart_visual_tween().set_parallel(true)
@@ -492,6 +492,18 @@ func _cancel_second() -> void:
 	# Sits on for a whole idle, not straight into a jump of its own.
 	if _state == State.IDLE:
 		_enter_idle()
+
+
+## Dead or freed: the second jump is off even in the air, as it will not land to take its
+## mark away (left behind, the mark would redraw itself till the end of the map). A trace's
+## mark goes with _cancel_landing().
+func _abandon_second() -> void:
+	if _second_jump and _state == State.JUMPING and not _landing_jump:
+		_second_jump = false
+		if is_instance_valid(_mark):
+			(_mark as NelvarHopperMark).fade_out()
+		_mark = null
+	_cancel_second()
 
 
 ## The landing jump broke off: the mark fades, nothing comes, the cooldown starts over.
