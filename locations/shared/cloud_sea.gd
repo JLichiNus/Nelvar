@@ -48,7 +48,11 @@ var covered := false:
 		covered = value
 		visible = not value
 		_viewport.render_target_update_mode = \
-			SubViewport.UPDATE_DISABLED if value else SubViewport.UPDATE_ALWAYS
+			SubViewport.UPDATE_DISABLED if value else SubViewport.UPDATE_WHEN_PARENT_VISIBLE
+
+## In a map made ahead (NelvarLocation): _ready() leaves the layer empty and the map calls
+## open(), one layer a frame (a viewport takes about a millisecond to make).
+var waits := false
 
 var _viewport: SubViewport
 var _sea: ColorRect
@@ -65,11 +69,19 @@ func _ready() -> void:
 	# only after it has moved this frame, so the sea never lags behind it.
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	process_priority = 100
+	if not waits:
+		open()
+
+
+## Makes the layer's viewport and picture; until then it has no backdrop_material().
+func open() -> void:
+	waits = false
 	_viewport = SubViewport.new()
 	_viewport.name = "SeaPixels"
 	_viewport.disable_3d = true
 	_viewport.transparent_bg = transparent
-	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	# Not in a map made ahead and seen by nobody: its own view is not drawn then.
+	_viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_PARENT_VISIBLE
 	_viewport.size = Vector2i(2, 2)
 	add_child(_viewport)
 	_material = ShaderMaterial.new()
@@ -107,6 +119,8 @@ func use_as_overlay(on_layer: int, blend: Material) -> void:
 
 
 func _process(delta: float) -> void:
+	if waits:
+		return
 	_drift += wind * delta
 	_time += delta
 	_update_view()

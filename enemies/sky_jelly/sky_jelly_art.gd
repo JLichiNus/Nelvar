@@ -82,6 +82,10 @@ static func warm(look: Look) -> void:
 	_warm_task = WorkerThreadPool.add_task(_warm_all.bind(look), false, "Sky jelly art")
 
 
+static func is_warming() -> bool:
+	return _warm_task >= 0 and not WorkerThreadPool.is_task_completed(_warm_task)
+
+
 static func stop_warming() -> void:
 	if _warm_task < 0:
 		return

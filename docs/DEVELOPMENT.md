@@ -549,27 +549,42 @@ usual way none of the three ever stops, and all of it is there after its `_ready
 new step of `_build()` longer than a couple of milliseconds needs one of them**, or it is
 a freeze in the middle of a fight. Until it is built (`built`, `build_finished`) the
 preview's processing is off and `GameFlow.has_preview()` is false; if the tear covers the
-screen first, the rest is built in one go (`hurry`). Whole and painted (`is_painting()`), it
-stands still, its processing off, until the Rejection begins (`GameFlow._rest_preview()`).
+screen first, the rest is built in one go (`hurry`). From its first frame until the Rejection
+begins it stands still, its processing off (`NelvarLocation.stand_still()`), and
+`GameFlow._tend_preview()` lays in what its painters finish (`paint_on()`, a map's own: it lays
+in its queue without its `_process`). Its seas come into the tree with their views shut and
+open one a frame (`NelvarCloudSea.waits`, `open()`): a view is dear to make.
 Whatever runs in it before that must not look for "the player": the one in the tree is on
 another map. Its painters are fewer and of low
-priority and what they finish is laid in a little a frame (`NelvarPaintQueue.patient`);
+priority and what they finish is laid in a little a frame (`NelvarPaintQueue.patient`). Its
+sums go the same way: **a sum shared among cores goes through `NelvarPaintQueue.split()`, never
+`WorkerThreadPool.add_group_task()` with all the painters** — while the next map is made beside
+the game (`beside_game`) it takes only the few painters' share, else it took every core of a
+weak PC and the game dropped frames. If the tear covers the screen first, the rest gets them all;
 the art that is not urgent is painted while the game runs. On any map that late art is
 painted the same gentle way, by `threads / LATE_PAINTERS` painters of low priority (all of
 them would take the cores from the game: freezes on a weak or busy PC), what is nearest to
 the player first: the map's `_process` tells the queue where they are (`lay_in(from)`). Its mini-boss, held out of the
-tree, has its art painted on a thread meanwhile (`NelvarMiniBoss.warm_art()`), and the
+tree, has its art painted on a thread meanwhile (`NelvarMiniBoss.warm_art()`), after the map's
+own art and before the enemies' (`NelvarLocation._may_warm_enemies()`), one at a time; and the
 scenes its Version Marks may want load with the map's (`NelvarGuestKinds.load_scenes()`).
 Its view has no audio listener and draws only while the tear shows it (every third frame).
 The shaders of every map's backdrops (its `NelvarCloudSea` layers, listed in
 `NelvarLocationDef.backdrops`; `tests/test_locations.gd` checks the list) are compiled one by
-one under the run's first curtain, while its map loads (`GameFlow._warm_backdrops()`), and
+one under the run's first curtain, while its map loads (`GameFlow._warm_shaders()`), and
 held from then on: compiled during play they stopped the game for up to a third of a second
 on a weak PC. A shader a map first needs in the middle of play is listed there too: the
 crater's `lava_splashes.gdshader` used to compile inside the physics step of the first splash
 (mostly the Fire Shark's first spit). One that draws a mesh goes to `mesh_shaders` instead (the
 wind currents'): the engine compiles a shader for meshes apart, and one drawn on a rectangle
-still stopped the game at the first mesh. A map opened alone (F6) has them compiled before the next one comes into the
+still stopped the game at the first mesh. What may come on any map (the hurt vignette, the
+outline, the Rejection, the theme's frame) is in `GameFlow` (`PLAY_SHADERS`). A thing in a
+light (Light2D, only in the Void) is drawn by yet another variant: a map with lights lists its
+shaders a light may fall on in `lit_shaders`, and has the engine's plain and additive ones, the
+canvas group's and the Wanderers' compiled lit too (`_warm_plain()`). The engine drops a
+`CanvasItemMaterial`'s shader with the last material of its kind, so those are kept. **A new
+shader needed in the middle of play goes to one of these lists.** To see such a stall, start
+with a cold driver cache (`__GL_SHADER_DISK_CACHE=0` on NVIDIA). A map opened alone (F6) has them compiled before the next one comes into the
 tree. The location cursor and the occlusion outlines ignore a scene
 drawn off screen.
 
@@ -1237,8 +1252,8 @@ butterfly's in `NelvarButterflyArt`, the mosquito's in `NelvarMosquitoArt`, the 
 their scenes' exports. Looks that take a millisecond or more each are painted ahead: the
 kind lists them in `ask_looks()` (a hopper asks its `landing`), and once a map is built
 `NelvarArtWarmer` (`NelvarLocation._warm_enemies()`, a child of the map) paints those of its
-spawner's kinds and of its marks' guests on one low-priority thread; what is not ready is
-painted on the spot. So a painter (`paint*`) reads only the enemy's exports, never the tree.
+spawner's kinds and of its marks' guests on one low-priority thread (in a map made ahead, once
+the map's own art and its mini-boss's are done); what is not ready is painted on the spot. So a painter (`paint*`) reads only the enemy's exports, never the tree.
 
 What an enemy draws every frame is not drawn texel by texel in `_draw()`: that is a call a
 texel, hundreds a frame. Paint it once into `NelvarEnemyArt.texture()` (the gust, the ice

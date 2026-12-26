@@ -130,10 +130,11 @@ func busy() -> bool:
 	return _queue != null and _queue.busy()
 
 
-## Every frame: lays in what the painters have done; the player is at `from`.
-func lay_in(from: Vector2) -> void:
+## Every frame: lays in what the painters have done; the player is at `from`. `seen`: the
+## map is on screen (NelvarPaintQueue.lay_in()).
+func lay_in(from: Vector2, seen := true) -> void:
 	if _queue.busy():
-		_queue.lay_in(from)
+		_queue.lay_in(from, seen)
 
 
 ## Leaving while still painting: the painters drop what is left.

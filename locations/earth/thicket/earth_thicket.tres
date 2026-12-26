@@ -1,10 +1,11 @@
-[gd_resource type="Resource" script_class="NelvarLocationDef" load_steps=6 format=3]
+[gd_resource type="Resource" script_class="NelvarLocationDef" load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://core/location_def.gd" id="1"]
 [ext_resource type="Resource" path="res://core/realities/earth.tres" id="2"]
 [ext_resource type="Shader" path="res://locations/earth/thicket/thicket_ground.gdshader" id="3"]
 [ext_resource type="Shader" path="res://locations/earth/thicket/canopy_shade.gdshader" id="4"]
 [ext_resource type="Shader" path="res://locations/earth/thicket/canopy_shine.gdshader" id="5"]
+[ext_resource type="Shader" path="res://locations/earth/thicket/giant_trunk.gdshader" id="w1"]
 
 [resource]
 script = ExtResource("1")
@@ -13,4 +14,4 @@ reality = ExtResource("2")
 title = "ЗЕМЛЯ · ИСПОЛИНСКИЙ ЛЕС"
 scene = "res://locations/earth/thicket/thicket.tscn"
 random_start = true
-backdrops = Array[Shader]([ExtResource("3"), ExtResource("4"), ExtResource("5")])
+backdrops = Array[Shader]([ExtResource("3"), ExtResource("4"), ExtResource("5"), ExtResource("w1")])

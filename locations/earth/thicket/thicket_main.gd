@@ -160,7 +160,7 @@ func _build() -> void:
 	sway = NelvarSway.new(Vector4(0.65, 0.0045, 0.0012, 1.5), Vector4(0.35, 0.011, -0.006, 2.4))
 	var field: NelvarThicketField = await _paint_world()
 	light = NelvarThicketLight.new(data, ground, shade, shine, pollen_layer)
-	light.setup(field, art.glows)
+	await light.setup(self, field, art.glows)
 	await breathe()
 	guard = NelvarFallGuard.new(self, player, WATER_TIME, FALL_TIME)
 	guard.safe_position = enter_player()
@@ -221,6 +221,7 @@ func _spiders() -> void:
 			web_nodes.append(node)
 			spider.webs.append(node)
 			facing += Vector2.from_angle(web.angle)
+			await breathe()
 		spider.perch = giant.center + facing.normalized() * (giant.radius + PERCH_OUT)
 		spider.crown_cover = data
 		spider.ground = data
@@ -750,6 +751,11 @@ func finish_painting() -> void:
 
 func is_painting() -> bool:
 	return art != null and art.busy()
+
+
+func paint_on() -> void:
+	if art != null:
+		art.lay_in(player.global_position, false)
 
 
 ## Leaving while still painting: the painters drop what is left, then the scene can go.

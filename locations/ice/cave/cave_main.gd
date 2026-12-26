@@ -929,14 +929,20 @@ func is_painting() -> bool:
 	return _queue != null and _queue.busy()
 
 
+func paint_on() -> void:
+	if _queue != null:
+		_queue.lay_in(player.global_position, false)
+
+
 func _setup_ground() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = ("%d:cave:floor" % data.world_seed).hash()
 	var noise_offset := Vector2(rng.randi_range(-4096, 4096), rng.randi_range(-4096, 4096))
 	snow_marks.setup(data, _field.origin, _field.size)
 	# Kept: Тайник's thaw writes the walls into it as they change.
-	_sdf_image = Image.create_from_data(data.sdf_size.x, data.sdf_size.y, false, Image.FORMAT_RF,
-		data.sdf.to_byte_array())
+	_sdf_image = await aside(func() -> Image:
+		return Image.create_from_data(data.sdf_size.x, data.sdf_size.y, false, Image.FORMAT_RF,
+			data.sdf.to_byte_array()))
 	_sdf_texture = ImageTexture.create_from_image(_sdf_image)
 	await breathe()
 	var sdf := _sdf_texture

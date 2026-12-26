@@ -122,6 +122,8 @@ var has_mini_boss := false
 ## Its death was counted, or it went missing (the cap is lifted either way).
 var mini_boss_down := false
 var _mini_boss_name := ""
+## A preview's mini-boss has begun to paint its art (_may_warm_enemies()).
+var _boss_warmed := false
 ## Следы версий (GDD §3.7): their circles, each with its light among the actors (keep_mark()).
 var marks: Array[NelvarVersionMark] = []
 ## Гнёзда (GDD §3.8) among the actors, whole or broken (keep_nest()).
@@ -154,8 +156,9 @@ func _enter_tree() -> void:
 	var own_player := _cast_player(get_node(^"Actors/Player") as NelvarPlayer, spawner)
 	if visit.preview:
 		_quiet(own_player)
-		# Nothing in it moves until it is built.
-		process_mode = Node.PROCESS_MODE_DISABLED
+		stand_still(true)
+		for sea in _seas():
+			sea.waits = true
 		get_tree().node_added.connect(_on_node_added)
 	# Before the player is ready: its mutations and health come from the run.
 	own_player.attach(visit.run)
@@ -177,12 +180,15 @@ func _ready() -> void:
 	# Coming into the tree is work enough for one frame.
 	if _unhurried():
 		await _next_frame()
+	for sea in _seas():
+		if sea.waits:
+			sea.open()
+			await breathe()
 	await _build()
 	ui.show_objectives(self)
 	if visit.preview:
 		get_tree().node_added.disconnect(_on_node_added)
 		_forget_groups()
-		process_mode = Node.PROCESS_MODE_INHERIT
 	_warm_enemies()
 	built = true
 	build_finished.emit()
@@ -191,15 +197,45 @@ func _ready() -> void:
 		GameFlow.adopt(self)
 
 
+## A map made ahead stands still from the start till the Rejection (GameFlow): not a node of
+## it is processed, its backdrops neither; what is painted meanwhile comes in by paint_on().
+func stand_still(still: bool) -> void:
+	process_mode = Node.PROCESS_MODE_DISABLED if still else Node.PROCESS_MODE_INHERIT
+	for sea in _seas():
+		sea.process_mode = Node.PROCESS_MODE_INHERIT if still else Node.PROCESS_MODE_ALWAYS
+
+
+func _seas() -> Array[NelvarCloudSea]:
+	var seas: Array[NelvarCloudSea] = []
+	for sea: NelvarCloudSea in find_children("*", "NelvarCloudSea", true, false):
+		seas.append(sea)
+	return seas
+
+
 ## The enemies the map brings, its Version Marks' guests after them, get their looks painted
-## on a thread (NelvarArtWarmer).
+## on a thread (NelvarArtWarmer), in a map made ahead once _may_warm_enemies().
 func _warm_enemies() -> void:
 	if enemy_spawner == null:
 		return
 	var kinds := enemy_spawner.enemy_kinds.duplicate()
 	for mark in marks:
 		kinds.append_array(mark.guests)
-	NelvarArtWarmer.warm(self, kinds)
+	NelvarArtWarmer.warm(self, kinds, _may_warm_enemies)
+
+
+## Beside a game one thread at a time: a map made ahead paints its own art, then its
+## mini-boss's, then its enemies'. Once it is played nothing waits.
+func _may_warm_enemies() -> bool:
+	if not visit.preview:
+		return true
+	if is_painting():
+		return false
+	if not is_instance_valid(mini_boss):
+		return true
+	if not _boss_warmed:
+		_boss_warmed = true
+		mini_boss.warm_art()
+	return not mini_boss.is_warming()
 
 
 ## The run's Wanderer (NelvarRunState.wanderer) takes the place of the one the scene was
@@ -327,6 +363,12 @@ func is_painting() -> bool:
 	return false
 
 
+## A map made ahead and standing still (GameFlow calls it every frame till is_painting() is
+## over): lays in what its painters have done, as its _process would, but not to be seen.
+func paint_on() -> void:
+	pass
+
+
 ## The map's queue of painters, a patient one in a preview.
 func paint_queue(paint: Callable, lay: Callable, title: String) -> NelvarPaintQueue:
 	var queue := NelvarPaintQueue.new(paint, lay, title)
@@ -392,8 +434,6 @@ func set_mini_boss(boss: NelvarMiniBoss) -> void:
 	mini_boss_down = false
 	_mini_boss_name = ""
 	boss.location_number = visit.number + 1 if visit != null else 0
-	if visit != null and visit.preview:
-		boss.warm_art()
 	boss.fight_started.connect(func() -> void:
 		_mini_boss_name = boss.objective_name
 		objectives_changed.emit())

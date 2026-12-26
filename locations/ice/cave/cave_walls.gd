@@ -19,9 +19,8 @@ static func segments(cave: NelvarCaveData) -> Dictionary:
 	var sdf := cave.sdf
 	var w := cave.sdf_size.x
 	var origin := cave.sdf_origin
-	var group := WorkerThreadPool.add_group_task(func(y: int) -> void:
-		rows[y] = _row(sdf, w, origin, y, 0, w - 1), rows.size(), NelvarPaintQueue.threads, true, "Cave walls")
-	WorkerThreadPool.wait_for_group_task_completion(group)
+	NelvarPaintQueue.split(func(y: int) -> void:
+		rows[y] = _row(sdf, w, origin, y, 0, w - 1), rows.size(), "Cave walls")
 	return _joined(rows)
 
 

@@ -148,9 +148,7 @@ static func walkable_cells(data: NelvarCaveData, field: PackedFloat32Array, seve
 			var shape := data.lakes[i].shape
 			waters.append(Vector3(shape.center.x, shape.center.y, pow(shape.reach() + 300.0, 2.0)))
 	if several_cores:
-		var group := WorkerThreadPool.add_group_task(_walkable_row.bind(cells, size.x, data, field, waters), size.y,
-			NelvarPaintQueue.threads, true, "Cave paths")
-		WorkerThreadPool.wait_for_group_task_completion(group)
+		NelvarPaintQueue.split(_walkable_row.bind(cells, size.x, data, field, waters), size.y, "Cave paths")
 	else:
 		for y in size.y:
 			_walkable_row(y, cells, size.x, data, field, waters)

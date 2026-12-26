@@ -96,6 +96,11 @@ func warm_art() -> void:
 	pass
 
 
+## warm_art() is at work still.
+func is_warming() -> bool:
+	return false
+
+
 ## The painting stops (a mini-boss that leaves, or was never let out).
 func stop_warming() -> void:
 	pass

@@ -174,6 +174,10 @@ static func warm(look: Look) -> void:
 
 
 ## The warming stops after the image it paints (the beetle leaves; the game quits).
+static func is_warming() -> bool:
+	return _warm_task >= 0 and not WorkerThreadPool.is_task_completed(_warm_task)
+
+
 static func stop_warming() -> void:
 	if _warm_task < 0:
 		return

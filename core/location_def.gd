@@ -25,3 +25,7 @@ extends Resource
 ## The same for shaders of the map that draw a mesh (a wind current's): on a mesh the engine
 ## compiles a shader apart, one drawn on a rectangle does not count.
 @export var mesh_shaders: Array[Shader] = []
+## For a map with lights (Light2D), its shaders that a light may fall on: what is lit is drawn
+## by a variant of its shader compiled apart. Such a map also has the engine's plain shader and
+## the Wanderer's compiled lit.
+@export var lit_shaders: Array[Shader] = []

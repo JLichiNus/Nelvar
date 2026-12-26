@@ -155,9 +155,7 @@ func lay(data: NelvarCraterData, config: NelvarCraterConfig, rng: RandomNumberGe
 	_outlines.resize(chosen.size())
 	_outline_sites = chosen
 	_outline_reach = reach
-	var group := WorkerThreadPool.add_group_task(_outline_task, chosen.size(), NelvarPaintQueue.threads, true,
-		"Volcano floes")
-	WorkerThreadPool.wait_for_group_task_completion(group)
+	NelvarPaintQueue.split(_outline_task, chosen.size(), "Volcano floes")
 	var isles: Array[NelvarCraterData.Isle] = []
 	for n in chosen.size():
 		var i := chosen[n]

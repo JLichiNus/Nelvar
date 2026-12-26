@@ -27,10 +27,13 @@ var _lists: Array[Array] = []
 var _models: Array[NelvarEnemy] = []
 var _batch: Batch
 var _task := -1
+## Asked every frame till it says true: nothing is painted before.
+var _may_start := Callable()
 
 
-static func warm(map: Node, kinds: Array[NelvarEnemyKind]) -> void:
+static func warm(map: Node, kinds: Array[NelvarEnemyKind], may_start := Callable()) -> void:
 	var warmer := NelvarArtWarmer.new()
+	warmer._may_start = may_start
 	warmer.name = "ArtWarmer"
 	# A preview's map does not run yet, and a paused game may paint on.
 	warmer.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -41,6 +44,10 @@ static func warm(map: Node, kinds: Array[NelvarEnemyKind]) -> void:
 
 
 func _process(_delta: float) -> void:
+	if _may_start.is_valid():
+		if not _may_start.call():
+			return
+		_may_start = Callable()
 	if not _scenes.is_empty():
 		_ask(_scenes.pop_front())
 	elif _task < 0:

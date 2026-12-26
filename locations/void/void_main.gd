@@ -198,6 +198,11 @@ func is_painting() -> bool:
 	return _queue != null and _queue.busy()
 
 
+func paint_on() -> void:
+	if _queue != null:
+		_queue.lay_in(player.global_position, false)
+
+
 func _process(_delta: float) -> void:
 	if _monolith_task >= 0 and WorkerThreadPool.is_task_completed(_monolith_task):
 		WorkerThreadPool.wait_for_task_completion(_monolith_task)

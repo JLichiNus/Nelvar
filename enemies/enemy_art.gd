@@ -35,6 +35,11 @@ static func texture(key: String, painter: Callable) -> ImageTexture:
 	return _textures[key]
 
 
+## `colors` as a part of a look's key: exact, and many times quicker than printed as text.
+static func palette_key(colors: PackedColorArray) -> String:
+	return colors.to_byte_array().hex_encode()
+
+
 ## The looks `enemy` may take that are not painted yet, [key, painter] each
 ## (NelvarEnemy.ask_looks()). It need not be in the tree.
 static func looks_of(enemy: NelvarEnemy) -> Array:

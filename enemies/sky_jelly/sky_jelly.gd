@@ -410,6 +410,10 @@ func warm_art() -> void:
 	NelvarSkyJellyArt.warm(NelvarSkyJellyArt.look_of(self))
 
 
+func is_warming() -> bool:
+	return NelvarSkyJellyArt.is_warming()
+
+
 func stop_warming() -> void:
 	NelvarSkyJellyArt.stop_warming()
 

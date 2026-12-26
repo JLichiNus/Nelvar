@@ -95,8 +95,7 @@ func _crater_light(crater: NelvarCraterData) -> void:
 	_vent_radius = crater.vent_radius
 	_boils = PackedVector3Array(crater.boils)
 	_banks = PackedVector3Array(crater.smoke_banks)
-	var group := WorkerThreadPool.add_group_task(_light_row, glow_size.y, NelvarPaintQueue.threads, true, "Volcano light")
-	WorkerThreadPool.wait_for_group_task_completion(group)
+	NelvarPaintQueue.split(_light_row, glow_size.y, "Volcano light")
 
 
 ## One row of the light map: (lava light, magma light, haze) at each texel's centre. The

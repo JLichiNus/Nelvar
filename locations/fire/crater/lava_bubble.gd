@@ -249,6 +249,11 @@ func is_baking() -> bool:
 	return held and _baked < 0 and _start_distance() < BAKE_NEAR
 
 
+## A little more of it; the map, standing still, calls it every frame (paint_on()).
+func bake_on() -> void:
+	_bake(HELD_BUDGET)
+
+
 func _start_distance() -> float:
 	return crater.spawn_position.distance_to(spec.center)
 
@@ -473,7 +478,7 @@ func _process(delta: float) -> void:
 	if held:
 		# The player in the tree is on another map: only the start counts.
 		if is_baking():
-			_bake(HELD_BUDGET)
+			bake_on()
 		return
 	var player := get_tree().get_first_node_in_group(&"player") as Node2D
 	var distance := player.global_position.distance_to(global_position) if player != null else 0.0

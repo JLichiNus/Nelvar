@@ -697,6 +697,11 @@ func is_painting() -> bool:
 	return _queue != null and _queue.busy()
 
 
+func paint_on() -> void:
+	if _queue != null:
+		_queue.lay_in(player.global_position, false)
+
+
 ## Dropped while its art is still painted (a preview): the painters drop what is left.
 func _exit_tree() -> void:
 	if not relocating and _queue != null:

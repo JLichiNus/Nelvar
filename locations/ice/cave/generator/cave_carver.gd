@@ -114,8 +114,7 @@ func _carve() -> void:
 		for b in range(first, last + 1):
 			_buckets[b].append(index)
 	_radials = NelvarRadial.flatten(radials)
-	var group := WorkerThreadPool.add_group_task(_carve_row, _size.y, NelvarPaintQueue.threads, true, "Cave walls")
-	WorkerThreadPool.wait_for_group_task_completion(group)
+	NelvarPaintQueue.split(_carve_row, _size.y, "Cave walls")
 	# A sample of slack: the outline lies between the samples.
 	var least := (NelvarCaveData.FACE + NelvarCaveData.FACE_SPARE) * PIXEL + CELL * 1.5
 	for round_index in 2:
@@ -223,8 +222,7 @@ func _cut_thin(vertical: bool, least: float) -> void:
 	_thin_vertical = vertical
 	_thin_least = least
 	var lines := _size.x if vertical else _size.y
-	var group := WorkerThreadPool.add_group_task(_thin_line, lines, NelvarPaintQueue.threads, true, "Cave thin walls")
-	WorkerThreadPool.wait_for_group_task_completion(group)
+	NelvarPaintQueue.split(_thin_line, lines, "Cave thin walls")
 
 
 func _thin_line(line: int) -> void:
@@ -346,8 +344,7 @@ func _signed_distance() -> void:
 	_to_floor = _transform(1)
 	_sdf_out = PackedFloat32Array()
 	_sdf_out.resize(_mask.size())
-	var rows := WorkerThreadPool.add_group_task(_sdf_row, _size.y, NelvarPaintQueue.threads, true, "Cave distance")
-	WorkerThreadPool.wait_for_group_task_completion(rows)
+	NelvarPaintQueue.split(_sdf_row, _size.y, "Cave distance")
 	_data.sdf = _sdf_out
 	_sdf_out = PackedFloat32Array()
 	_to_wall = PackedFloat32Array()
@@ -395,10 +392,8 @@ func _transform(want: int) -> PackedFloat32Array:
 	_edt = PackedFloat32Array()
 	_edt.resize(_mask.size())
 	_edt_want = want
-	var rows := WorkerThreadPool.add_group_task(_transform_row, _size.y, NelvarPaintQueue.threads, true, "Cave distance rows")
-	WorkerThreadPool.wait_for_group_task_completion(rows)
-	var columns := WorkerThreadPool.add_group_task(_transform_column, _size.x, NelvarPaintQueue.threads, true, "Cave distance columns")
-	WorkerThreadPool.wait_for_group_task_completion(columns)
+	NelvarPaintQueue.split(_transform_row, _size.y, "Cave distance rows")
+	NelvarPaintQueue.split(_transform_column, _size.x, "Cave distance columns")
 	return _edt
 
 

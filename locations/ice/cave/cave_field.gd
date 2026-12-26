@@ -134,8 +134,7 @@ func _lakes() -> void:
 	_lake_patches.append(patches.size())
 	_lake_shapes = NelvarRadial.flatten(shapes)
 	_patch_shapes = NelvarRadial.flatten(patches)
-	var group := WorkerThreadPool.add_group_task(_lake_row, size.y, NelvarPaintQueue.threads, true, "Cave lakes")
-	WorkerThreadPool.wait_for_group_task_completion(group)
+	NelvarPaintQueue.split(_lake_row, size.y, "Cave lakes")
 
 
 ## One row of the lakes; NelvarRadial.signed_distance written out (the same to the bit).
@@ -304,8 +303,7 @@ func _lines(lines: Array, reach_out: float, mode: int) -> void:
 		return
 	_line_mode = mode
 	_line_y0 = y0
-	var group := WorkerThreadPool.add_group_task(_line_row, y1 - y0 + 1, NelvarPaintQueue.threads, true, "Cave lines")
-	WorkerThreadPool.wait_for_group_task_completion(group)
+	NelvarPaintQueue.split(_line_row, y1 - y0 + 1, "Cave lines")
 	_line_data.clear()
 
 
@@ -451,8 +449,7 @@ func _snow() -> void:
 		var from := _pixel(tongue.box.position - Vector2.ONE * 30.0).max(Vector2i.ZERO)
 		var to := _pixel(tongue.box.end + Vector2.ONE * 30.0).min(size - Vector2i.ONE)
 		_snow_boxes.append(Rect2i(from, to - from))
-	var group := WorkerThreadPool.add_group_task(_snow_row, size.y, NelvarPaintQueue.threads, true, "Cave snow")
-	WorkerThreadPool.wait_for_group_task_completion(group)
+	NelvarPaintQueue.split(_snow_row, size.y, "Cave snow")
 
 
 ## The boxes overlapping this row merged into spans, each pixel looked at once.
@@ -594,9 +591,7 @@ func _light() -> void:
 	var spot_far := PackedFloat64Array()
 	for skylight in _cave.skylights:
 		spot_far.append(skylight.spot.reach() + maxf(NelvarCaveData.SUN_EDGE, SUN_GLOW) + 1.0)
-	var group := WorkerThreadPool.add_group_task(_light_row.bind(spot_far), light_size.y, NelvarPaintQueue.threads,
-		true, "Cave light")
-	WorkerThreadPool.wait_for_group_task_completion(group)
+	NelvarPaintQueue.split(_light_row.bind(spot_far), light_size.y, "Cave light")
 	_glows = PackedFloat32Array()
 
 

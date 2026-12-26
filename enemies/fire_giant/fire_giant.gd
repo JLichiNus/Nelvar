@@ -429,6 +429,10 @@ func warm_art() -> void:
 	NelvarFireGiantArt.warm(NelvarFireGiantArt.look_of(self))
 
 
+func is_warming() -> bool:
+	return NelvarFireGiantArt.is_warming()
+
+
 func stop_warming() -> void:
 	NelvarFireGiantArt.stop_warming()
 

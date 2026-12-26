@@ -22,6 +22,9 @@ static var threads := clampi(OS.get_processor_count() >> 1, 2, 12)
 ## laid in SHARE_USEC a frame at most.
 const LATE_PAINTERS := 3
 const SHARE_USEC := 2000
+## A map is being made ahead beside the one played (GameFlow.foresee()): split() takes the
+## few painters too. Off as soon as nobody plays any more (the screen covered).
+static var beside_game := false
 ## The late jobs are put in order again once the player is this far from where they last were.
 const RESORT_DISTANCE := 150.0
 
@@ -125,6 +128,17 @@ static func _distance(area: Rect2, margin: float, point: Vector2) -> float:
 	return maxf(point.distance_to(point.clamp(area.position, area.end)) - margin, 0.0)
 
 
+## `work` (index) for every index below `count`, shared out among the painters; returns when
+## all is done. For the long sums of a map (its walls, its fields), on the main thread behind
+## the curtain or on a thread of their own: beside a game (beside_game) the few painters work,
+## or they would take the cores from it.
+static func split(work: Callable, count: int, title: String) -> void:
+	if count <= 0:
+		return
+	var group := WorkerThreadPool.add_group_task(work, count, _few_painters() if beside_game else threads, true, title)
+	WorkerThreadPool.wait_for_group_task_completion(group)
+
+
 static func _few_painters() -> int:
 	return maxi(threads / LATE_PAINTERS, 1)
 
@@ -206,15 +220,16 @@ func then(job: Variant) -> void:
 
 ## Lays in what the painters have finished since the last call (main thread), as much of it
 ## as fits in SHARE_USEC, the rest on the next call. `from`: where the player is now, what is
-## near them is painted next (not given: the order stays).
-func lay_in(from := Vector2.INF) -> void:
+## near them is painted next (not given: the order stays). `seen`: the map is on screen, so
+## what comes late may fade in; on a map made ahead it is simply there.
+func lay_in(from := Vector2.INF, seen := true) -> void:
 	if from.is_finite() and from.distance_squared_to(_from) > RESORT_DISTANCE * RESORT_DISTANCE:
 		_from = from
 		_sort_late()
-	_lay_in(true)
+	_lay_in(true, seen)
 
 
-func _lay_in(share: bool) -> void:
+func _lay_in(share: bool, seen := true) -> void:
 	var until := Time.get_ticks_usec() + SHARE_USEC
 	if _next >= _taken.size():
 		_lock.lock()
@@ -235,7 +250,7 @@ func _lay_in(share: bool) -> void:
 		elif entry[2]:
 			_group_left -= 1
 		_laying_urgent = entry[2]
-		_lay.call(entry[0], entry[1], not entry[2])
+		_lay.call(entry[0], entry[1], seen and not entry[2])
 		if share and Time.get_ticks_usec() >= until:
 			break
 	NelvarFrameSpans.spent(&"art laid in", until - SHARE_USEC)

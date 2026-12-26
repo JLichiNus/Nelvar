@@ -1,8 +1,13 @@
-[gd_resource type="Resource" script_class="NelvarLocationDef" load_steps=4 format=3]
+[gd_resource type="Resource" script_class="NelvarLocationDef" load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://core/location_def.gd" id="1"]
 [ext_resource type="Resource" path="res://core/realities/void.tres" id="2"]
 [ext_resource type="Shader" path="res://locations/void/void_sky.gdshader" id="3"]
+[ext_resource type="Shader" path="res://locations/void/void_screen.gdshader" id="w1"]
+[ext_resource type="Shader" path="res://locations/void/void_vignette.gdshader" id="w2"]
+[ext_resource type="Shader" path="res://locations/void/boss/the_one_form.gdshader" id="w3"]
+[ext_resource type="Shader" path="res://locations/void/boss/the_one_window.gdshader" id="w4"]
+[ext_resource type="Shader" path="res://locations/void/ending/wanderer_form.gdshader" id="w5"]
 
 [resource]
 script = ExtResource("1")
@@ -12,4 +17,6 @@ title = "ПУСТОТА"
 scene = "res://locations/void/void.tscn"
 random_start = false
 rejection = false
-backdrops = Array[Shader]([ExtResource("3")])
+backdrops = Array[Shader]([ExtResource("3"), ExtResource("w1"), ExtResource("w2"), ExtResource("w3"), ExtResource("w4"), ExtResource("w5")])
+mesh_shaders = Array[Shader]([ExtResource("w1")])
+lit_shaders = Array[Shader]([ExtResource("w3"), ExtResource("w4"), ExtResource("w5")])

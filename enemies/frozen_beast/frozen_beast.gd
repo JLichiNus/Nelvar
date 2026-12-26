@@ -565,6 +565,10 @@ func warm_art() -> void:
 	NelvarFrozenBeastArt.warm(NelvarFrozenBeastArt.look_of(self))
 
 
+func is_warming() -> bool:
+	return NelvarFrozenBeastArt.is_warming()
+
+
 func stop_warming() -> void:
 	NelvarFrozenBeastArt.stop_warming()
 

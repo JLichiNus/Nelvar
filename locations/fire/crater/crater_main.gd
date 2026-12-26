@@ -709,6 +709,15 @@ func is_painting() -> bool:
 		or bubbles.any(func(bubble: NelvarLavaBubble) -> bool: return bubble.is_baking())
 
 
+func paint_on() -> void:
+	if _queue != null:
+		_queue.lay_in(player.global_position, false)
+	for bubble in bubbles:
+		if bubble.is_baking():
+			bubble.bake_on()
+			break
+
+
 func _setup_ground() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = ("%d:crater:floor" % data.world_seed).hash()
