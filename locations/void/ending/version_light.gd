@@ -10,7 +10,7 @@ const GRID := 3.0
 const HALO := 4
 const HALO_SETTLED := 2
 ## The elements' colours here, by NelvarMutation.Version. Not the menu's accents
-## (NelvarMutation.version_color()): those are pale, ice is all but white, and as small
+## (NelvarMutation.version_color()): those are pale, air is all but white, and as small
 ## lights on the dark floor the four could not be told apart. Muted all the same: pure
 ## colours glare in the dark.
 const COLORS: Array[Color] = [

@@ -260,7 +260,8 @@ and order; the spawner's `player` follows). «Играть» opens the Wanderer 
 (`ui/main_menu/wanderer_panel.tscn`, grown out of the button by `NelvarPanelMorph` like the
 settings); the slot chosen and «Начать» save the choice (`GameSettings.wanderer`, `[game] wanderer`,
 written once the choice rests, as a slider's setting) and «Начать» starts
-the run as it. `/restart` keeps the run's. A map opened on its own (F6, a test) plays Air unless its visit says otherwise.
+the run as it. The slot under the cursor lights up like the chosen one but is not chosen until
+pressed (or focused with the keys); «Назад» and «Начать» are lit while in focus, which the mouse takes. `/restart` keeps the run's. A map opened on its own (F6, a test) plays Air unless its visit says otherwise.
 
 `NelvarPlayer` is both what every Wanderer shares and Air's own kit. Another Wanderer is a
 script extending it with a scene of its own, without Air's `Attacks`, `Sounds` and flight

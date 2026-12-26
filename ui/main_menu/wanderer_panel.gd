@@ -6,7 +6,8 @@ extends NelvarMorphPanel
 ## the wave).
 ##
 ## Left, one slot per reality in the menu's order — a reality with no Wanderer yet is an
-## empty dim frame. In the middle the chosen Wanderer itself, turning to the cursor. Right,
+## empty dim frame. The chosen slot is lit, and the one under the cursor too (pointing does
+## not choose: the way to «Начать» crosses other slots). In the middle the chosen Wanderer itself, turning to the cursor. Right,
 ## its card: the name in its own colour over the style of play in a line or two,
 ## health, armour and speed in numbers (read from the Wanderer's scene, never written
 ## twice), its passive (if it has one) set apart from its four abilities — pointed at or
@@ -56,6 +57,8 @@ var _slot_labels: Dictionary = {}
 ## Per reality: the slot's frame when chosen, as the menu's highlighted buttons.
 var _chosen_styles: Dictionary = {}
 var _idle_style: StyleBox
+## The slot under the cursor: lit like the chosen one.
+var _hovered_slot: Button
 ## Wanderer id -> its body standing on the stage (made the first time it is chosen).
 var _previews: Dictionary = {}
 ## Wanderer id -> Vector3(health, armour, speed) from its scene.
@@ -103,6 +106,10 @@ func _ready() -> void:
 		slot.focus_exited.connect(_set_focused_ability.bind(null))
 		abilities.add_child(slot)
 		_ability_slots.append(slot)
+	for button: Button in [back_button, start_button]:
+		button.mouse_entered.connect(button.grab_focus)
+		button.focus_entered.connect(_light_footer_button.bind(button, true))
+		button.focus_exited.connect(_light_footer_button.bind(button, false))
 	start_button.pressed.connect(func() -> void: start_requested.emit(chosen))
 	var font := style_label.get_theme_font("font")
 	var font_size := style_label.get_theme_font_size("font_size")
@@ -138,13 +145,15 @@ func choose(id: StringName) -> void:
 	var reality := info.reality
 	accent = reality.accent
 	for other: StringName in _slots:
-		_light_slot(_slots[other], other == id)
+		(_slots[other] as Button).set_pressed_no_signal(other == id)
+		_light_slot(_slots[other])
 	_show_card(info)
 	for preview: StringName in _previews:
 		(_previews[preview] as Node2D).visible = preview == id
 	_preview(id).visible = true
-	start_button.add_theme_stylebox_override("normal", _chosen_styles[reality])
-	start_button.add_theme_stylebox_override("hover", _chosen_styles[reality])
+	for button: Button in [back_button, start_button]:
+		NelvarUiStyle.prepare_button(button, NelvarUiStyle.pressed_plate(button, accent))
+		_light_footer_button(button, button.has_focus())
 	var slot: Button = _slots[id]
 	wanderer_shown.emit(id, reality, slot.get_global_rect().get_center())
 
@@ -152,6 +161,7 @@ func choose(id: StringName) -> void:
 func reset_view() -> void:
 	_hovered_ability = null
 	_focused_ability = null
+	_set_hovered_slot(null)
 	_refresh_hint()
 	set_reveal(0.0)
 
@@ -195,7 +205,9 @@ func _make_slot(reality: NelvarMenuElement, group: ButtonGroup) -> Button:
 	slot.focus_entered.connect(func() -> void:
 		if chosen != id:
 			choose(id))
-	_light_slot(slot, false)
+	slot.mouse_entered.connect(_set_hovered_slot.bind(slot))
+	slot.mouse_exited.connect(_set_hovered_slot.bind(null))
+	_light_slot(slot)
 	return slot
 
 
@@ -205,13 +217,30 @@ func _fit_slot(slot: Button) -> void:
 	NelvarUiStyle.fit_button_height(slot, SLOT_FONT_SIZE)
 
 
-func _light_slot(slot: Button, lit: bool) -> void:
+func _set_hovered_slot(slot: Button) -> void:
+	var before := _hovered_slot
+	_hovered_slot = slot
+	for changed: Button in [before, slot]:
+		if changed != null:
+			_light_slot(changed)
+
+
+## Lit while its Wanderer is the chosen one or the cursor is on it.
+func _light_slot(slot: Button) -> void:
+	var lit := slot.button_pressed or slot == _hovered_slot
 	var reality: NelvarMenuElement = slot.get_meta(&"reality")
 	var look: StyleBox = _chosen_styles[reality] if lit else _idle_style
 	for state in [&"normal", &"hover", &"pressed", &"hover_pressed"]:
 		slot.add_theme_stylebox_override(state, look)
-	slot.set_pressed_no_signal(lit)
 	NelvarUiStyle.light_label(_slot_labels[slot], lit)
+
+
+## «Назад» and «Начать» light up in the chosen Wanderer's accent while in focus (the mouse
+## takes focus), as the menu's buttons.
+func _light_footer_button(button: Button, lit: bool) -> void:
+	var info := NelvarWanderers.info(chosen)
+	if info != null:
+		NelvarUiStyle.light_button(button, lit, _idle_style, _chosen_styles[info.reality])
 
 
 # --- Card --------------------------------------------------------------------

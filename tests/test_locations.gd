@@ -184,6 +184,19 @@ func _check_wanderer_choice() -> void:
 		"The choice did not open on the Wanderer chosen last")
 	_check(get_root().gui_get_focus_owner() == panel.start_button, "«Начать» is not in focus")
 	_check(await _until(func() -> bool: return menu._shown.id == &"fire"), "The menu did not turn into fire for the Soul Devourer")
+	# Pointed at, the buttons light up as the menu's do; a slot is not chosen by it.
+	var pointed: Button = panel._slots[NelvarWanderers.AIR]
+	var dark := pointed.get_theme_stylebox("hover")
+	_point_at(pointed)
+	_check(pointed.get_theme_stylebox("hover") != dark and panel.chosen == NelvarWanderers.SOUL_DEVOURER,
+		"A slot under the cursor does not light up, or is chosen by it")
+	_point_at(panel.back_button)
+	_check(pointed.get_theme_stylebox("hover") == dark, "A slot stays lit after the cursor left it")
+	_check(panel.back_button.has_focus() and panel.start_button.get_theme_stylebox("normal") == dark,
+		"«Назад» under the cursor did not take the light from «Начать»")
+	_point_at(panel.start_button)
+	_check(panel.start_button.has_focus() and panel.start_button.get_theme_stylebox("normal") != dark,
+		"«Начать» does not light up under the cursor")
 	_check(panel.stats_of(NelvarWanderers.SOUL_DEVOURER) == Vector3(120.0, 10.0, 280.0)
 		and panel.stats_of(NelvarWanderers.AIR) == Vector3(100.0, 0.0, 300.0),
 		"The stats are not the Wanderers' scenes'")
@@ -363,6 +376,14 @@ func _extends(script: Script, path: String) -> bool:
 			return true
 		script = script.get_base_script()
 	return false
+
+
+## The mouse moves onto the middle of `control`.
+func _point_at(control: Control) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.position = control.get_global_rect().get_center()
+	motion.global_position = motion.position
+	root.push_input(motion, true)
 
 
 ## Every Wanderer's style of play fits the lines kept for it and is as tall: the card
