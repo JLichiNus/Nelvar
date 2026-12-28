@@ -1,5 +1,5 @@
 class_name NelvarRifts
-extends Node2D
+extends NelvarExpulsion
 ## A reality tearing before the Rejection (NelvarRejection, GDD §1.2): over its
 ## RUPTURE_TIME seconds rifts open one after another round the Wanderer, faster and wider
 ## towards the end, the Void showing through them (NelvarRift). The screen's edges darken
@@ -10,6 +10,9 @@ extends Node2D
 ##
 ## All the while a low hum swells, the camera trembles harder and kicks at every rift,
 ## violet streaks rise from the ground and sparks fly from the rifts (NelvarSparks).
+##
+## The expulsion of a map with none of its own, and of the last map before the Void: it
+## throws nobody out, the tear (NelvarRejectionTear) does it all.
 
 const VIGNETTE := preload("res://fx/rejection/rupture_vignette.gdshader")
 const HUM := preload("res://assets/audio/sfx/rejection_rupture_hum.wav")
@@ -38,7 +41,6 @@ const TRIES := 14
 ## Screen layer of the vignette: over the world, under the tear and the HUD.
 const VIGNETTE_LAYER := 2
 
-var rejection: NelvarRejection
 var rifts: Array[NelvarRift] = []
 
 var _rng: RandomNumberGenerator
@@ -51,8 +53,8 @@ var _shake_wait := 0.0
 var _time := 0.0
 
 
-func setup(on_map: NelvarRejection) -> void:
-	rejection = on_map
+func can_throw() -> bool:
+	return false
 
 
 func _ready() -> void:

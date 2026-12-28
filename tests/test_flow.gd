@@ -5,11 +5,43 @@ extends "res://tests/support/nelvar_test.gd"
 ## run's summary and from it a new run or the main menu, /restart a new run on the same map,
 ## a map that cannot be made refused.
 ## The Rejection: the realities' order from the run's seed, the meter's rules, the rupture
-## and the tear that carries the run on to a reality not yet seen.
+## and the tear that carries the run on to a reality not yet seen; a map's own expulsion and
+## landing round it.
 ## Run: godot --headless --path . --script tests/test_flow.gd
 
 const MAP := &"air_islands"
 const SEED := 20261129
+
+## What the stand-in expulsion and landing were asked for, in order.
+class Told:
+	static var lines: Array[String] = []
+
+
+## A map's own expulsion and landing (NelvarLocationDef), a moment long each.
+class Thrower extends NelvarExpulsion:
+	func throw_out() -> void:
+		var player := rejection.player
+		Told.lines.append("throw %s" % (player.held and player.rejected and can_process()))
+		var tween := real_tween(self)
+		tween.tween_interval(0.3)
+		await tween.finished
+		Told.lines.append("thrown")
+
+
+class Lander extends NelvarLanding:
+	func prepare() -> void:
+		Told.lines.append("prepare %s" % (player.held and is_inside_tree()))
+
+	func fall() -> void:
+		var tween := NelvarExpulsion.real_tween(self)
+		tween.tween_interval(0.3)
+		await tween.finished
+		Told.lines.append("fallen %s" % player.held)
+
+	func hit() -> void:
+		Told.lines.append("hit %s" % player.held)
+		super()
+
 
 ## Untyped: GameFlow is an autoload, which a test cannot name at compile time.
 var _flow
@@ -168,6 +200,7 @@ func _check_flow() -> void:
 	_check(not paused and Engine.time_scale == 1.0, "The pause or the slow motion outlived the map")
 
 	await _check_rejection(next, run)
+	await _check_own_passage(run)
 
 	# /restart: a new run on the same map.
 	var played: NelvarLocationDef = _flow.location.definition
@@ -348,14 +381,14 @@ func _check_rejection(game, run: NelvarRunState) -> void:
 		await process_frame
 		_check(not preview.can_process(), "The map made ahead runs on unseen, all painted")
 	_check(console.execute("/rejection 100").is_empty(), "/rejection 100 refused")
-	_check(rejection.phase == rejection.Phase.RUPTURE and is_instance_valid(rejection.rifts),
+	_check(rejection.phase == rejection.Phase.RUPTURE and rejection.expulsion is NelvarRifts,
 		"A full meter did not tear the reality")
 	rejection.add(5.0)
 	_check(run.rejection.level == rejection.FULL, "The meter went past full")
 	await create_timer(0.6).timeout
-	_check(not rejection.rifts.rifts.is_empty() and not _flow.busy, "No rift opened, or the Rejection came at once")
+	_check(not rejection.expulsion.rifts.is_empty() and not _flow.busy, "No rift opened, or the Rejection came at once")
 	_check(_flow.location == game, "The reality threw the Wanderer out before its rupture was over")
-	var rifts: Node = rejection.rifts
+	var rifts: Node = rejection.expulsion
 	_check(console.execute("/rejection 20").is_empty() and rejection.phase == rejection.Phase.GROWING
 		and is_equal_approx(run.rejection.level, 20.0), "/rejection 20 did not heal the torn reality")
 	await process_frame
@@ -403,6 +436,37 @@ func _check_rejection(game, run: NelvarRunState) -> void:
 		"The tear, the pause or the slow motion outlived the Rejection")
 	_check(not _flow.has_preview() and _flow.get_node_or_null("Preview") == null,
 		"The next map seen through the cracks outlived the Rejection")
+
+
+## A map with an expulsion of its own throws the Wanderer out before the cracks, one with a
+## landing takes them in after; on the way to the Void there is no expulsion but the rifts.
+func _check_own_passage(run: NelvarRunState) -> void:
+	var catalog := NelvarLocations.catalog()
+	var game = _flow.location
+	var from: NelvarLocationDef = game.definition
+	var to := run.next_location(catalog)
+	from.expulsion = Thrower
+	to.landing = Lander
+	var tear: CanvasLayer = _flow.get_node("Tear")
+	_check(game.rejection.reject_now() and game.rejection.expulsion is Thrower and not tear.visible,
+		"The map's own expulsion did not begin, or the cracks did not wait for it")
+	var after = await _settled()
+	_check(", ".join(Told.lines) == "throw true, thrown, prepare true, fallen true, hit false",
+		"The map's own expulsion and landing went wrong: %s" % [Told.lines])
+	_check(after != null and after.definition == to and not after.player.held and not after.player.rejected
+		and after.find_children("*", "NelvarLanding", true, false).is_empty()
+		and Engine.time_scale == 1.0 and not paused, "The landing left something behind")
+	from.expulsion = null
+	to.landing = null
+
+	var last := NelvarRunState.create(SEED)
+	var visit: NelvarVisit = null
+	for map in catalog.random_starts():
+		visit = NelvarVisit.next(last, map)
+		map.expulsion = Thrower
+		_check(NelvarRejection.expulsion_of(visit) == (null if last.next_location(catalog).id == &"void" else Thrower),
+			"The expulsion from map %d of the run is not its own, or the way to the Void has one" % last.visits.size())
+		map.expulsion = null
 
 
 ## The map GameFlow is changing to, once it is activated and the curtain is up; null if

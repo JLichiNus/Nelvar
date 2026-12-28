@@ -526,7 +526,8 @@ catalog entry has `rejection` on (off on the Void), holds the rules — so much 
 second, per kill (`NelvarPlayer.enemy_killed`), per mutation
 (`NelvarMutationDirector.mutation_applied`) — and the level lives in the run
 (`NelvarRejectionState`, `core/rejection_state.gd`, with the realities already left in
-`passed`). At 100% the reality tears: for `RUPTURE_TIME` (10 s) `NelvarRifts`
+`passed`). At 100% the reality tears: for `RUPTURE_TIME` (10 s) the map's expulsion is on it
+(`NelvarRejection.expulsion`, see «A map's own passage» below), by default `NelvarRifts`
 (`fx/rejection/rifts.gd`) opens rifts on screen round the Wanderer, faster and wider
 towards the end, each a `NelvarRift` (`rift.gd`, `rift.gdshader`: the Void behind it,
 deep, and from halfway on an eye watching the Wanderer), and the screen's edges beat
@@ -612,6 +613,33 @@ shockwave over the new map, a burst of sparks, time picking up from 30%. Sounds:
 the tear the player cannot be hurt (`NelvarPlayer.rejected`). The left reality's meter
 goes into the run's sum, the next map starts with full health; everything else of the run
 carries as with `enter()`.
+
+**A map's own passage.** The way from one map to the next is expulsion → the Void's cracks →
+landing, and each map may bring its own first and last part, two scripts in its
+`NelvarLocationDef`; an empty field is the look described above. The two know nothing of each
+other, so any map follows any other.
+
+- `expulsion`, a script extending `NelvarExpulsion` (`fx/rejection/expulsion.gd`): how the map
+  throws the Wanderer out. It is on the map from the start of the rupture, in place of the
+  rifts, and draws its signs in its own `_process` by `rejection.rupture_progress()`. Then
+  `GameFlow` slows the game to 10%, holds the Wanderer (`NelvarPlayer.held`) and waits for
+  `throw_out()`; the tear follows over what it left on the screen, its slowing down skipped
+  (2.65 s instead of 3.5). If `can_throw()` is false (by default: in the air, falling,
+  caught) the tear alone takes the Wanderer. It may be freed at any time and puts back what
+  it changed in its `_exit_tree()`. The last way, to the Void, never has one
+  (`NelvarRejection.expulsion_of()`).
+- `landing`, a script extending `NelvarLanding` (`fx/rejection/landing.gd`): how the Wanderer
+  comes down on the map. `GameFlow._land()` calls `prepare()` while the tear covers the
+  screen, `fall()` as the map shows in a flash (`NelvarRejectionTear.open_up()`), the
+  Wanderer held and the game slow, and `hit()` with the tear's shockwave. It frees itself.
+
+Both run in real time (`NelvarExpulsion.real_tween()`). To add one: the script in the map's
+folder (`locations/fire/crater/crater_expulsion.gd`), the field in the map's `.tres`, its
+shaders in `backdrops` / `mesh_shaders`. To see it: `/start` on the map, then `/rejection 100`
+(with the rupture) or `/rejection` (at once); the next map is picked by the run's seed. The
+next map is being made during the rupture, so an expulsion's art must be ready by then, not
+painted in it. What the two scripts `preload` comes with the catalog, which `GameFlow` holds
+from the run's first curtain on.
 
 A map's mini-boss holds the reality (GDD §1.2, §4.17): `NelvarRejection.set_level` keeps
 the level at `cap()` — the map's `rejection_cap()` (`NelvarLocation`: `BOSS_CAP` 90 while

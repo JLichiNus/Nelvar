@@ -18,6 +18,12 @@ extends Resource
 ## The map's reality grows intolerant of the Wanderer and throws them on (NelvarRejection,
 ## GDD §1.2). Off on the Void, where the run ends.
 @export var rejection := true
+## How the map throws the Wanderer out (a script extending NelvarExpulsion); none: rifts and
+## the tear, as from every map to the Void.
+@export var expulsion: GDScript
+## How the Wanderer comes down on the map after a Rejection (a script extending
+## NelvarLanding); none: the tear's shockwave alone.
+@export var landing: GDScript
 ## The shaders of the map's backdrops (its NelvarCloudSea layers): GameFlow has them compiled
 ## under a run's first curtain, or each would stop the game when the map is made ahead. Any
 ## other shader first needed in the middle of play goes here too (the crater's splashes).

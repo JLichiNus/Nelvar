@@ -19,6 +19,8 @@ extends Node
 ## (NelvarRejectionTear), and through them the next map shows — the real one, made ahead
 ## (foresee()) without enemies in a SubViewport of its own; the change is made while it
 ## covers the screen, and the map made then for the run is the same map, seen the same way.
+## A map may throw the Wanderer out in its own way before the cracks, and take them in in its
+## own way after (NelvarLocationDef.expulsion and landing): neither knows of the other.
 ##
 ## A map opened on its own (F6) adopts itself (adopt()): it gets its music and its death
 ## goes back to the menu, as in a run.
@@ -99,6 +101,9 @@ var _preview_turn := 0
 ## What was compiled so far, [shader, Draw]: the shaders held, or they would be let go and
 ## compiled again.
 var _warmed := {}
+## The catalog, held from the run's first curtain on: let go, it would be read again, with the
+## art of every map's expulsion and landing, whenever play asks for the next map.
+var _catalog: NelvarLocationCatalog
 ## The additive materials _warm_plain() drew with: the engine drops the shader of a
 ## CanvasItemMaterial with the last material of its kind, so these stay for good.
 var _warm_materials: Array[CanvasItemMaterial] = []
@@ -235,7 +240,7 @@ func foresee(map: NelvarLocation) -> void:
 	_foreseeing = false
 	NelvarPaintQueue.beside_game = false
 	_preview = preview
-	if _busy:
+	if _tear.phase == NelvarRejectionTear.Phase.COVER:
 		_wake_preview()
 	_tear.show_preview(_preview_view)
 
@@ -245,13 +250,14 @@ func foresee(map: NelvarLocation) -> void:
 ## run's first map loads on its thread: each takes tens to hundreds of milliseconds on a weak
 ## PC, which would stop the game when the next map is made ahead or the thing first appears.
 func _warm_shaders(wanderer: StringName) -> void:
+	_catalog = NelvarLocations.catalog()
 	var own := NelvarWanderers.info(wanderer).shaders
 	for shader in own + PLAY_SHADERS:
 		await _warm_shader(shader)
 	await _warm_frame()
 	for shader in PLAY_MESH_SHADERS:
 		await _warm_shader(shader, Draw.MESH)
-	for definition in NelvarLocations.catalog().locations:
+	for definition in _catalog.locations:
 		for shader in definition.backdrops:
 			await _warm_shader(shader)
 		for shader in definition.mesh_shaders:
@@ -370,11 +376,11 @@ func is_foreseeing() -> bool:
 	return _foreseeing
 
 
-## The next map is whole and nobody sees it yet: it stands still till the Rejection (a whole
+## The next map is whole and nobody sees it yet: it stands still till the tear (a whole
 ## map running unseen cost the one being played over a millisecond a frame), only the rest of
 ## its art comes in.
 func _tend_preview() -> void:
-	if not _busy and is_instance_valid(_preview) and _preview.is_painting():
+	if _tear.phase != NelvarRejectionTear.Phase.COVER and is_instance_valid(_preview) and _preview.is_painting():
 		_preview.paint_on()
 
 
@@ -440,7 +446,6 @@ func reject(map: NelvarLocation) -> bool:
 		return false
 	_busy = true
 	map.player.rejected = true
-	_wake_preview()
 	# Not made ahead (the console's /rejection): it is made now and shows when it can; the
 	# cracks are black till then.
 	foresee(map)
@@ -525,8 +530,9 @@ func _go_to(next_run: NelvarRunState, target: NelvarLocationDef, entry: StringNa
 ## (NelvarLocation.prepare_scene(): the visit, and so its seed, is known first); the map
 ## itself is made under the curtain. Neither stalls the screen before it is covered.
 ##
-## `rejected` (reject()): the tear covers the screen instead of the curtain and runs once
-## the old scene is gone, before the new one enters the tree.
+## `rejected` (reject()): the tear covers the screen instead of the curtain, after the old
+## map's own expulsion, and the new map's own landing ends it; it is called once the old scene
+## is gone, before the new one enters the tree.
 func _change_to_map(next_run: NelvarRunState, target: NelvarLocationDef, entry: StringName,
 		rejected := Callable()) -> void:
 	var visit := NelvarVisit.next(next_run, target, entry)
@@ -538,7 +544,9 @@ func _change_to_map(next_run: NelvarRunState, target: NelvarLocationDef, entry: 
 		ahead = Thread.new()
 		ahead.start(_load_ahead.bind(target.scene, visit.seed))
 	if tear:
-		await _tear.cover(location.player, target.reality)
+		var thrown := await _throw_out(location)
+		_wake_preview()
+		await _tear.cover(location.player, thrown)
 		_hold()
 		await _finish_preview()
 		if ahead == null and not _foreseen(visit):
@@ -592,11 +600,44 @@ func _change_to_map(next_run: NelvarRunState, target: NelvarLocationDef, entry: 
 		await map.ready
 	_activate(map)
 	if tear:
-		await _tear.reveal(map.player)
+		await _land(map)
 		_drop_preview()
 	else:
 		await _reveal()
 	_busy = false
+
+
+## `map`'s own expulsion throws the Wanderer out; false, nothing done, if it has none or they
+## cannot be thrown from where they are.
+func _throw_out(map: NelvarLocation) -> bool:
+	var expulsion := map.rejection.expulsion if map.rejection != null else null
+	if not is_instance_valid(expulsion) or not expulsion.can_throw():
+		return false
+	map.player.held = true
+	expulsion.process_mode = Node.PROCESS_MODE_ALWAYS
+	_tear.slow_down()
+	await expulsion.throw_out()
+	return true
+
+
+## The Wanderer comes out of the tear on `map`: down through its own landing, if it has one.
+func _land(map: NelvarLocation) -> void:
+	var player := map.player
+	var landing: NelvarLanding = null
+	if map.definition != null and map.definition.landing != null:
+		landing = map.definition.landing.new()
+		landing.setup(player)
+		landing.position = map.to_local(player.global_position)
+		player.held = true
+		map.add_child(landing)
+		landing.prepare()
+	await _tear.steady()
+	if landing != null:
+		_tear.open_up()
+		await landing.fall()
+		player.held = false
+		landing.hit()
+	await _tear.reveal(player)
 
 
 ## The next map made ahead is `visit`'s (and has its Линька and its Тайник, if
@@ -721,6 +762,11 @@ func _fail() -> void:
 		Engine.time_scale = 1.0
 		if is_instance_valid(location) and is_instance_valid(location.player):
 			location.player.rejected = false
+			# Thrown out already: the expulsion takes back what it did as it goes. Asked again,
+			# the tear alone takes them.
+			if location.player.held:
+				location.player.held = false
+				location.rejection.expulsion.queue_free()
 		await _tear.abort()
 	await _reveal()
 	get_tree().paused = _paused_before

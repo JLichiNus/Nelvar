@@ -10,6 +10,10 @@ extends CanvasLayer
 ## the maps under it — the map made for the run is the one seen — and reveal() lands the
 ## Wanderer: a flash, a shockwave over the new map, a burst of sparks, time picking up.
 ##
+## A map with an expulsion of its own (NelvarExpulsion) throws the Wanderer out first:
+## slow_down(), the expulsion, then a cover() that only cracks and parts. One with a landing
+## of its own (NelvarLanding) is shown before reveal(), by open_up(), for the fall.
+##
 ## The picture is rejection_tear.gdshader; this drives it. It runs in real time: neither
 ## the slow motion it causes nor the pause under it holds it back.
 
@@ -110,10 +114,19 @@ func show_preview(view: SubViewport) -> void:
 		_preview_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
-## The reality breaks round `player`; `next` is the reality to come (unused by the picture,
-## which shows the map itself). Returns when the next map fills the screen.
-func cover(player: NelvarPlayer, _next: NelvarMenuElement) -> void:
+## Time slows down as in cover(), before it: for the map's own expulsion.
+func slow_down() -> void:
+	_tween = NelvarExpulsion.real_tween(self)
+	_slow(_tween)
+
+
+## The reality breaks round `player`. Returns when the next map fills the screen. `thrown`:
+## after the map's own expulsion, time slow already, so the cracks come at once.
+func cover(player: NelvarPlayer, thrown := false) -> void:
+	if _tween != null:
+		_tween.kill()
 	phase = Phase.COVER
+	var skipped := CRACK_START if thrown else 0.0
 	_player = player
 	_camera = player.camera
 	var viewport := player.get_viewport()
@@ -135,34 +148,51 @@ func cover(player: NelvarPlayer, _next: NelvarMenuElement) -> void:
 	show_preview(_preview_view)
 	set_process(true)
 
-	_tween = _new_tween()
+	_tween = NelvarExpulsion.real_tween(self)
 	_tween.tween_method(_put.bind(&"omen"), 0.0, 1.0, OMEN_TIME).set_ease(Tween.EASE_OUT)
-	_tween.tween_property(Engine, "time_scale", SLOW, SLOW_TIME).set_trans(Tween.TRANS_QUAD) \
-		.set_ease(Tween.EASE_OUT)
-	_tween.tween_property(self, "_shake", 1.0, SLOW_TIME)
-	_tween.tween_callback(_crackle.play).set_delay(CRACK_START)
-	_tween.tween_property(_web, "reach", _web.longest * 1.02, CRACK_TIME).set_delay(CRACK_START) \
+	_slow(_tween)
+	if not thrown:
+		_tween.tween_property(self, "_shake", 1.0, SLOW_TIME)
+	_tween.tween_callback(_crackle.play).set_delay(CRACK_START - skipped)
+	_tween.tween_property(_web, "reach", _web.longest * 1.02, CRACK_TIME).set_delay(CRACK_START - skipped) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	_tween.tween_property(self, "_shake", 2.6, CRACK_TIME).set_delay(CRACK_START)
-	_tween.tween_method(_put.bind(&"glitch"), 0.0, 1.0, CRACK_TIME).set_delay(CRACK_START)
-	_tween.tween_callback(_open.play).set_delay(OPEN_START - 0.15)
-	_tween.tween_property(_web, "widen", 1.0, OPEN_TIME).set_delay(OPEN_START) \
+	_tween.tween_property(self, "_shake", 2.6, CRACK_TIME).set_delay(CRACK_START - skipped)
+	_tween.tween_method(_put.bind(&"glitch"), 0.0, 1.0, CRACK_TIME).set_delay(CRACK_START - skipped)
+	_tween.tween_callback(_open.play).set_delay(OPEN_START - 0.15 - skipped)
+	_tween.tween_property(_web, "widen", 1.0, OPEN_TIME).set_delay(OPEN_START - skipped) \
 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	_tween.tween_property(self, "_shake", 4.0, OPEN_TIME * 0.6).set_delay(OPEN_START)
-	_tween.tween_method(_put.bind(&"glitch"), 1.0, 0.2, OPEN_TIME).set_delay(OPEN_START)
+	_tween.tween_property(self, "_shake", 4.0, OPEN_TIME * 0.6).set_delay(OPEN_START - skipped)
+	_tween.tween_method(_put.bind(&"glitch"), 1.0, 0.2, OPEN_TIME).set_delay(OPEN_START - skipped)
 	await _tween.finished
 	_shake = 0.0
 	_still()
 
 
-## After the change: the Wanderer lands on the new map, `player`'s. Returns when it settles.
-func reveal(player: NelvarPlayer) -> void:
-	# The frames that built the map are long ones: the next map stays on screen through
-	# them, and the landing waits for the frames to run smooth again (a few at most).
+## The frames that built the map are long ones: the next map stays on screen through them, and
+## the landing waits for the frames to run smooth again (a few at most).
+func steady() -> void:
 	for i in STEADY_FRAMES:
 		await get_tree().process_frame
 		if i >= 1 and get_process_delta_time() / maxf(Engine.time_scale, 0.001) < STEADY_FRAME:
 			break
+
+
+## The new map itself on screen in a flash that fades, no shockwave yet, the game slow: the
+## Wanderer is still to fall on it (NelvarLanding), reveal() comes as they hit the ground.
+func open_up() -> void:
+	phase = Phase.ARRIVE
+	_mask_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	Engine.time_scale = ARRIVE_SLOW
+	# The shockwave as if run out already: the shader then shows the map as it is.
+	_put(1.0, &"arrive")
+	_tween = NelvarExpulsion.real_tween(self)
+	_tween.tween_method(_put.bind(&"flash"), 0.9 * GameSettings.flash_scale(), 0.0, FLASH_TIME).set_ease(Tween.EASE_OUT)
+
+
+## After the change: the Wanderer lands on the new map, `player`'s. Returns when it settles.
+func reveal(player: NelvarPlayer) -> void:
+	if _tween != null:
+		_tween.kill()
 	phase = Phase.ARRIVE
 	_player = player
 	_camera = player.camera
@@ -177,7 +207,7 @@ func reveal(player: NelvarPlayer) -> void:
 	_burst_arrival()
 	Engine.time_scale = ARRIVE_SLOW
 	_shake = 3.0
-	_tween = _new_tween()
+	_tween = NelvarExpulsion.real_tween(self)
 	_tween.tween_method(_put.bind(&"arrive"), 0.001, 1.0, ARRIVE_TIME).set_trans(Tween.TRANS_QUAD) \
 		.set_ease(Tween.EASE_OUT)
 	_tween.tween_method(_put.bind(&"flash"), 0.9 * GameSettings.flash_scale(), 0.0, FLASH_TIME).set_ease(Tween.EASE_OUT)
@@ -203,7 +233,7 @@ func _settle() -> void:
 func abort() -> void:
 	if _tween != null:
 		_tween.kill()
-	_tween = _new_tween()
+	_tween = NelvarExpulsion.real_tween(self)
 	_tween.tween_property(_web, "widen", 0.0, 0.4)
 	_tween.tween_property(_web, "reach", 0.0, 0.5)
 	_tween.tween_method(_put.bind(&"omen"), _param(&"omen"), 0.0, 0.5)
@@ -218,9 +248,10 @@ func _process(delta: float) -> void:
 	_shake_camera(real)
 	if phase == Phase.COVER:
 		# The next map is drawn every few frames only: time crawls, it hardly moves, and it
-		# is a whole second map to draw.
+		# is a whole second map to draw. Not once it fills the screen: it leaves its view then
+		# (GameFlow), and the last picture must stay, not an empty one.
 		_frame += 1
-		if _preview_view != null and _frame % PREVIEW_EVERY == 0:
+		if _preview_view != null and _web.widen < 1.0 and _frame % PREVIEW_EVERY == 0:
 			_preview_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 		_material.set_shader_parameter(&"widen", _web.widen)
 		_gather()
@@ -306,11 +337,9 @@ func _still() -> void:
 	_sparks.position = Vector2.ZERO
 
 
-func _new_tween() -> Tween:
-	var tween := create_tween().set_parallel()
-	tween.set_ignore_time_scale(true)
-	tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	return tween
+func _slow(tween: Tween) -> void:
+	tween.tween_property(Engine, "time_scale", SLOW, SLOW_TIME).set_trans(Tween.TRANS_QUAD) \
+		.set_ease(Tween.EASE_OUT)
 
 
 func _sound(stream: AudioStream, volume: float) -> AudioStreamPlayer:

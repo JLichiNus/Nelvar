@@ -2,8 +2,9 @@ class_name NelvarRejection
 extends Node
 ## The Rejection on one map (GDD §1.2): the reality grows intolerant of the Wanderer —
 ## with every second there, every kill, every mutation — and at FULL it tears. For
-## RUPTURE_TIME seconds rifts open around the Wanderer (NelvarRifts), the Void showing
-## through them; then the reality throws them out (GameFlow.reject()).
+## RUPTURE_TIME seconds the map's expulsion shows it (NelvarExpulsion: the map's own, or rifts
+## opening around the Wanderer, NelvarRifts); then the reality throws them out
+## (GameFlow.reject()).
 ##
 ## The level lives in the run (NelvarRejectionState): this node holds the rules. It stands
 ## still with the game (paused, the mutation choice) and stops when the player dies. The
@@ -19,7 +20,7 @@ extends Node
 ## a script compiled before the autoloads exist (a test) can then use this class.
 
 signal changed(level: float)
-## The reality tears: the rifts begin to open.
+## The reality tears: its expulsion is on the map.
 signal rupture_started
 ## The level reached the map's cap (a living mini-boss holds it): once a map.
 signal capped
@@ -51,8 +52,8 @@ var map: Node2D
 var phase := Phase.GROWING
 ## Seconds since the reality began to tear.
 var rupture_time := 0.0
-## The rifts on the map, from the rupture on.
-var rifts: NelvarRifts
+## What throws the Wanderer out, on the map from the rupture on.
+var expulsion: NelvarExpulsion
 
 var _retry := 0.0
 ## >= 0 while the rupture waits after the mini-boss's death (BOSS_RUPTURE_DELAY).
@@ -167,8 +168,8 @@ func is_full() -> bool:
 
 
 ## The console (/rejection <percent>): the level straight to `value` at any time before
-## the Rejection. FULL tears the reality (its rifts follow); less during the rupture heals
-## it, the rifts close. False once the Rejection has begun.
+## the Rejection. FULL tears the reality; less during the rupture heals it, its expulsion
+## gone. False once the Rejection has begun.
 func force_level(value: float) -> bool:
 	match phase:
 		Phase.REJECTED:
@@ -183,13 +184,16 @@ func force_level(value: float) -> bool:
 
 
 ## The console (/rejection): the reality throws the Wanderer out now, tear and all, with no
-## rifts first. False if the Rejection has begun already or GameFlow refused it (another
-## change going on: it is asked again, as after a rupture).
+## rupture first (the map's own expulsion still throws them). False if the Rejection has begun
+## already or GameFlow refused it (another change going on: it is asked again, as after a
+## rupture).
 func reject_now() -> bool:
 	if phase == Phase.REJECTED:
 		return false
-	if is_instance_valid(rifts):
+	if is_instance_valid(expulsion):
 		rupture_time = RUPTURE_TIME
+	elif _own_expulsion() != null:
+		_begin_expulsion()
 	_rupture_in = -1.0
 	state.level = FULL
 	changed.emit(state.level)
@@ -210,10 +214,30 @@ func _rupture() -> void:
 	_rupture_in = -1.0
 	phase = Phase.RUPTURE
 	rupture_time = 0.0
-	rifts = NelvarRifts.new()
-	rifts.setup(self)
-	map.add_child(rifts)
+	_begin_expulsion()
 	rupture_started.emit()
+
+
+## The map's own expulsion on the map, or the rifts.
+func _begin_expulsion() -> void:
+	var own := _own_expulsion()
+	expulsion = own.new() if own != null else NelvarRifts.new()
+	expulsion.setup(self)
+	map.add_child(expulsion)
+
+
+func _own_expulsion() -> GDScript:
+	var visit: NelvarVisit = map.get(&"visit") if map != null else null
+	return expulsion_of(visit) if visit != null else null
+
+
+## The expulsion `visit`'s map has of its own; null if none, and on the way to the Void: there
+## the reality always just tears, whichever it is.
+static func expulsion_of(visit: NelvarVisit) -> GDScript:
+	if visit.location == null or visit.location.expulsion == null:
+		return null
+	var next := visit.run.next_location(NelvarLocations.catalog())
+	return visit.location.expulsion if next != null and next.rejection else null
 
 
 func _reject() -> bool:
@@ -231,13 +255,13 @@ func _foresee() -> void:
 		flow.call(&"foresee", map)
 
 
-## The rupture undone (the console): the rifts close, the reality holds again.
+## The rupture undone (the console): the reality holds again.
 func _heal() -> void:
 	phase = Phase.GROWING
 	rupture_time = 0.0
-	if is_instance_valid(rifts):
-		rifts.queue_free()
-	rifts = null
+	if is_instance_valid(expulsion):
+		expulsion.queue_free()
+	expulsion = null
 
 
 func _flow() -> Node:
