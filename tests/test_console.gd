@@ -40,6 +40,7 @@ func _run() -> void:
 	if player != null:
 		_check_mutations(player)
 		_check_player(player)
+		await _check_alt_click(player)
 		await _check_enemies(player)
 	Engine.time_scale = 1.0
 	_tree.clear()
@@ -232,6 +233,35 @@ func _check_player(player: NelvarPlayer) -> void:
 	_run_ok("help mutation")
 
 
+## Alt+LMB puts the player where it is clicked, without an attack, in a modified run only.
+func _check_alt_click(player: NelvarPlayer) -> void:
+	var mode := root.get_node(^"GameMode")
+	var was_modified: bool = mode.modified
+	for modified: bool in [false, true]:
+		mode.modified = modified
+		var before := player.global_position
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.alt_pressed = true
+		click.pressed = true
+		click.position = root.get_final_transform() * (root.get_visible_rect().size * 0.25)
+		click.global_position = click.position
+		var target := player.get_canvas_transform().affine_inverse() * (root.get_visible_rect().size * 0.25)
+		Input.parse_input_event(click)
+		Input.flush_buffered_events()
+		_check(target.distance_to(before) > 10.0, "The click is on the player: it proves nothing")
+		_check(player.global_position.distance_to(target if modified else before) < 1.0,
+			"Alt+LMB, modified %s: the player is at %s" % [modified, player.global_position])
+		_check(Input.is_action_pressed(&"attack_primary") != modified,
+			"Alt+LMB, modified %s: the attack is wrong" % modified)
+		var let_go := click.duplicate() as InputEventMouseButton
+		let_go.pressed = false
+		Input.parse_input_event(let_go)
+		Input.flush_buffered_events()
+		await process_frame
+	mode.modified = was_modified
+
+
 func _check_enemies(_player: NelvarPlayer) -> void:
 	_run_ok("spawner off")
 	_run_ok("kill")
@@ -258,6 +288,13 @@ func _check_enemies(_player: NelvarPlayer) -> void:
 		"/spawn rhino then /kill: %d mini-bosses, not in its fight or dead" % bosses.size())
 	_run_ok("miniboss kill")
 	_check(bosses.size() == 1 and bosses[0].is_dead(), "/miniboss kill did not kill it")
+	# Up on its gas the jelly takes no hit: the console kills it all the same.
+	_run_ok("spawn jelly")
+	await process_frame
+	var jellies := get_nodes_in_group(&"enemies").filter(func(e: Node) -> bool: return e is NelvarMiniBoss)
+	_check(jellies.size() == 1 and not jellies[0].is_dead(), "/spawn jelly: %d mini-bosses" % jellies.size())
+	_run_ok("kill jelly")
+	_check(jellies.size() == 1 and jellies[0].is_dead(), "/kill jelly did not kill it up on its gas")
 
 
 func _run_ok(line: String) -> void:

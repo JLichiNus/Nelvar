@@ -7,6 +7,10 @@ extends RefCounted
 
 const PIXEL := 4
 const MARGIN := 3
+## Texels in a side of the squares the monolith's sparse layers are drawn by (Art.glow_tiles),
+## and of the chunks its layers are cut into (a whole number of tiles).
+const TILE := 4
+const CHUNK := 96
 ## How far the underside may reach below the lowest surface pixel, texels.
 const UNDERSIDE_ROOM := 40
 const MONOLITH_UNDERSIDE_ROOM := 90
@@ -77,6 +81,17 @@ class Art:
 	var surface_image: Image
 	var underside_image: Image
 	var glow_image: Image
+	## The monolith only: the squares of each layer that hold anything, in texels. It is as
+	## big as the arena, so drawn whole every layer is a full screen that each light of the
+	## fight is worked out for; its underside and glow are nearly empty besides.
+	var surface_tiles: Array[Rect2i] = []
+	var underside_tiles: Array[Rect2i] = []
+	var glow_tiles: Array[Rect2i] = []
+	## Those squares as meshes (texels), one per CHUNK of the monolith: a light costs
+	## something only on the chunks it reaches. Empty = draw the texture whole.
+	var surface_meshes: Array[ArrayMesh] = []
+	var underside_meshes: Array[ArrayMesh] = []
+	var glow_meshes: Array[ArrayMesh] = []
 
 	## Makes the textures (on the main thread: painting may run on a worker).
 	func bake() -> Art:
@@ -84,7 +99,44 @@ class Art:
 		underside = ImageTexture.create_from_image(underside_image)
 		if glow_image != null:
 			glow = ImageTexture.create_from_image(glow_image)
+		surface_meshes = _chunk_meshes(surface_tiles, surface_image.get_size())
+		underside_meshes = _chunk_meshes(underside_tiles, underside_image.get_size())
+		if glow_image != null:
+			glow_meshes = _chunk_meshes(glow_tiles, glow_image.get_size())
 		return self
+
+	static func _chunk_meshes(tiles: Array[Rect2i], size: Vector2i) -> Array[ArrayMesh]:
+		var chunks := {}
+		for tile in tiles:
+			var chunk := tile.position / CHUNK
+			if not chunks.has(chunk):
+				chunks[chunk] = [] as Array[Rect2i]
+			chunks[chunk].append(tile)
+		var meshes: Array[ArrayMesh] = []
+		for chunk: Vector2i in chunks:
+			meshes.append(_tile_mesh(chunks[chunk], size))
+		return meshes
+
+	## A quad per tile, showing its own part of a texture of `size`.
+	static func _tile_mesh(tiles: Array[Rect2i], size: Vector2i) -> ArrayMesh:
+		var points := PackedVector2Array()
+		var uvs := PackedVector2Array()
+		var indices := PackedInt32Array()
+		for tile in tiles:
+			var first := points.size()
+			for corner: Vector2i in [tile.position, Vector2i(tile.end.x, tile.position.y), tile.end,
+					Vector2i(tile.position.x, tile.end.y)]:
+				points.append(Vector2(corner))
+				uvs.append(Vector2(corner) / Vector2(size))
+			indices.append_array([first, first + 1, first + 2, first, first + 2, first + 3])
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = points
+		arrays[Mesh.ARRAY_TEX_UV] = uvs
+		arrays[Mesh.ARRAY_INDEX] = indices
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		return mesh
 
 
 class Raster:
@@ -144,7 +196,23 @@ func paint_images(piece: NelvarVoidData.Debris) -> Art:
 	art.underside_image = underside
 	if glowing:
 		art.glow_image = glow
+	if piece.kind == NelvarVoidData.Kind.MONOLITH:
+		art.surface_tiles = _filled_tiles(surface, CHUNK)
+		art.underside_tiles = _filled_tiles(underside, TILE)
+		art.glow_tiles = _filled_tiles(glow, TILE)
 	return art
+
+
+## The squares of `image`, `side` texels wide, that are not empty.
+func _filled_tiles(image: Image, side: int) -> Array[Rect2i]:
+	var tiles: Array[Rect2i] = []
+	var whole := Rect2i(Vector2i.ZERO, image.get_size())
+	for y in range(0, whole.size.y, side):
+		for x in range(0, whole.size.x, side):
+			var tile := Rect2i(x, y, side, side).intersection(whole)
+			if not image.get_region(tile).is_invisible():
+				tiles.append(tile)
+	return tiles
 
 
 ## Scanline fill of the outline plus a two-pass distance to its edge, in texels.

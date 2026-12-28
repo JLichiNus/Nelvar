@@ -21,6 +21,13 @@ const HIT_REACH := 16.0
 const FLIGHT_HEIGHT := 12.0
 ## Shard length in texels.
 const LENGTH := 7.0
+## A shard is painted once per way it flies and place on the texel it is at (shard_texture()),
+## and kept for every volley: this many ways round, and this many places along each side of
+## the texel.
+const SHARD_WAYS := 128
+const SHARD_PLACES := 4
+## Half the side of a shard's canvas, texels: its tail is in the middle texel.
+const SHARD_HALF := 10
 const BURST_TIME := 0.25
 const SHATTER_TIME := 0.22
 const OUTLINE := Color("0a2a44")
@@ -113,17 +120,19 @@ func _cell(x: float, y: float, tint: Color) -> void:
 
 func _draw() -> void:
 	_draw_burst()
-	var lift := FLIGHT_HEIGHT / TEXEL
+	var lift := Vector2(0.0, FLIGHT_HEIGHT / TEXEL)
+	# The shadows on the floor, then the shards over them.
 	for i in count:
-		var at := _positions[i] / TEXEL
 		if is_flying(i):
-			# Shadow on the floor, the shard over it.
 			for s in range(1, int(LENGTH) - 1):
-				var spot := at + direction(i) * s
+				var spot := _positions[i] / TEXEL + direction(i) * s
 				_cell(spot.x, spot.y, Color(0.0, 0.0, 0.0, 0.18))
-			_shard(at - Vector2(0.0, lift), direction(i))
+	for i in count:
+		var tail := _positions[i] / TEXEL - lift
+		if is_flying(i):
+			_draw_shard(tail, direction(i))
 		else:
-			_shatter(at - Vector2(0.0, lift), direction(i), (_age - _shattered_at[i]) / SHATTER_TIME)
+			_shatter(tail, direction(i), (_age - _shattered_at[i]) / SHATTER_TIME)
 
 
 # A puff of frost thrown out round the landing point as the shards burst out.
@@ -138,34 +147,44 @@ func _draw_burst() -> void:
 		_cell(at.x, at.y * 0.8, Color(FROST, FROST.a * (1.0 - t)))
 
 
+func _draw_shard(tail: Vector2, way: Vector2) -> void:
+	var texel := tail.floor()
+	var place := Vector2i(((tail - texel) * SHARD_PLACES).floor()).clampi(0, SHARD_PLACES - 1)
+	var texture := shard_texture(posmod(roundi(way.angle() / TAU * SHARD_WAYS), SHARD_WAYS), place)
+	draw_texture_rect(texture, Rect2((texel - Vector2.ONE * SHARD_HALF) * TEXEL, texture.get_size() * TEXEL), false)
+
+
+## A shard flying the way `way` (of SHARD_WAYS), its tail at `place` (of SHARD_PLACES each
+## way) on the canvas's middle texel.
+static func shard_texture(way: int, place: Vector2i) -> ImageTexture:
+	return NelvarEnemyArt.texture("ice_shard|%d|%d|%d" % [way, place.x, place.y], paint_shard.bind(way, place))
+
+
 # A sharp icicle pointing the way it flies: widest near its tail, tapering to a point,
 # outlined all round, lit on one side and a bright line down the middle.
-func _shard(tail: Vector2, way: Vector2) -> void:
+static func paint_shard(way_index: int, place: Vector2i) -> Image:
+	var size := SHARD_HALF * 2 + 1
+	var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var way := Vector2.from_angle(TAU * way_index / SHARD_WAYS)
 	var side := way.orthogonal()
-	var center := tail + way * LENGTH * 0.5
-	var span := ceili(LENGTH * 0.5) + 3
-	for outline in [true, false]:
-		for y in range(-span, span + 1):
-			for x in range(-span, span + 1):
-				var cell := Vector2(floorf(center.x) + x, floorf(center.y) + y)
-				var d := cell + Vector2(0.5, 0.5) - tail
-				var u := d.dot(way)
-				var v := d.dot(side)
-				var half := _shard_half_width(u)
-				if outline:
-					if u >= -1.0 and u <= LENGTH + 1.0 and absf(v) <= _shard_half_width(clampf(u, 0.0, LENGTH)) + 1.0:
-						_cell(cell.x, cell.y, OUTLINE)
-				elif u >= 0.0 and u <= LENGTH and absf(v) <= half:
-					var tint := BODY
-					if absf(v) < 0.5:
-						tint = SHINE
-					elif v > 0.0:
-						tint = SHADE
-					_cell(cell.x, cell.y, tint)
+	var tail := Vector2.ONE * SHARD_HALF + (Vector2(place) + Vector2(0.5, 0.5)) / SHARD_PLACES
+	for y in size:
+		for x in size:
+			var d := Vector2(x + 0.5, y + 0.5) - tail
+			var u := d.dot(way)
+			if u < -1.0 or u > LENGTH + 1.0:
+				continue
+			var v := d.dot(side)
+			var off := absf(v)
+			if u >= 0.0 and u <= LENGTH and off <= _shard_half_width(u):
+				image.set_pixel(x, y, SHINE if off < 0.5 else (SHADE if v > 0.0 else BODY))
+			elif off <= _shard_half_width(clampf(u, 0.0, LENGTH)) + 1.0:
+				image.set_pixel(x, y, OUTLINE)
+	return image
 
 
 ## Half width of a shard `u` texels from its tail.
-func _shard_half_width(u: float) -> float:
+static func _shard_half_width(u: float) -> float:
 	return 1.6 * minf(1.0, 0.6 + u / 4.0) * (1.0 - u / LENGTH) + 0.1
 
 

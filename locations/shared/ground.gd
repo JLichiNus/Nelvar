@@ -30,7 +30,8 @@ var spawn_position := Vector2.ZERO
 ## The map's own maker of hopper landings, or null: the crater's lava splashes
 ## (NelvarLavaSplashes: can_add_blot(), add_blot(), cancel_blot()) make a fire hopper's lava.
 var landing_host: Object
-## Cell -> the solid things whose footprint reaches into it (index_things).
+## Cell -> the solid things whose footprint reaches into it or a cell next to it
+## (index_things): hits_solid() asks the one cell its point is in.
 var _solid_grid := {}
 
 
@@ -58,7 +59,9 @@ func is_walkable(point: Vector2) -> bool:
 ## as distances from `from` (fall_at() every SPAN_STEP; one running on to `to` ends there).
 ## Vector2(-1, -1): the way crosses none. Moving ground is asked as it is now. A pusher
 ## that drags (the Salamander) reads from it how much lava lies between it and the player.
-func drop_span(from: Vector2, to: Vector2) -> Vector2:
+## A drop starting past `reach` is not looked for, and one already `enough` wide is not
+## measured further (its end is then where that was seen).
+func drop_span(from: Vector2, to: Vector2, reach: float = INF, enough: float = INF) -> Vector2:
 	var length := from.distance_to(to)
 	var steps := maxi(1, ceili(length / SPAN_STEP))
 	var start := -1.0
@@ -67,8 +70,10 @@ func drop_span(from: Vector2, to: Vector2) -> Vector2:
 		var dropping := fall_at(from.lerp(to, t)) != NO_DROP
 		if dropping and start < 0.0:
 			start = length * t
-		elif not dropping and start >= 0.0:
+		elif start >= 0.0 and (not dropping or length * t - start >= enough):
 			return Vector2(start, length * t)
+		if start < 0.0 and length * t > reach:
+			break
 	return Vector2(start, length) if start >= 0.0 else Vector2(-1.0, -1.0)
 
 
@@ -100,9 +105,17 @@ func grip_at(_point: Vector2) -> float:
 
 ## How far an enemy at the point would walk to the player, or -1 where the map does
 ## not measure it (open ground: the straight line will do). A maze measures it, so the
-## spawner keeps enemies out of the passage behind a wall.
-func path_distance(_point: Vector2) -> float:
+## spawner keeps enemies out of the passage behind a wall. `_exact`: a wall that has just come
+## or gone counts already (dear: a search on the spot).
+func path_distance(_point: Vector2, _exact := false) -> float:
 	return -1.0
+
+
+## Where an enemy that goes on foot heads from the point to get over to the player's part of
+## the map by a crossing (the islands' wind currents), or Vector2.INF: it is there already,
+## or there is no such crossing (most maps).
+func crossing(_point: Vector2) -> Vector2:
+	return Vector2.INF
 
 
 ## The nearest point of a brink the player can fall off (an island's shore) within `reach`
@@ -123,6 +136,23 @@ func resting_spots(_point: Vector2, _radius: float) -> PackedVector2Array:
 ## positive in it. -INF: no such lava here (most maps).
 func swim_depth(_point: Vector2) -> float:
 	return -INF
+
+
+## There is lava to swim in at the point: swim_depth() over 0, and cheaper where the map can
+## tell it without the depth.
+func is_lava_at(point: Vector2) -> bool:
+	return swim_depth(point) > 0.0
+
+
+## How far from the point along `way` (a unit vector) the lava begins: is_lava_at() every
+## `step`, no further than `reach` (INF: none by then). A map may know a shorter way to it.
+func lava_edge(from: Vector2, way: Vector2, reach: float, step: float) -> float:
+	var d := step
+	while d <= reach:
+		if is_lava_at(from + way * d):
+			return d
+		d += step
+	return INF
 
 
 ## Room for a new swimmer of `radius` (the spawner's question for NelvarEnemyKind.swims).
@@ -148,8 +178,8 @@ func index_things(things: Array) -> void:
 		if not thing.solid:
 			continue
 		var reach: float = thing.spread()
-		var from := Vector2i(((thing.position - Vector2.ONE * reach) / _SOLID_CELL).floor())
-		var to := Vector2i(((thing.position + Vector2.ONE * reach) / _SOLID_CELL).floor())
+		var from := Vector2i(((thing.position - Vector2.ONE * reach) / _SOLID_CELL).floor()) - Vector2i.ONE
+		var to := Vector2i(((thing.position + Vector2.ONE * reach) / _SOLID_CELL).floor()) + Vector2i.ONE
 		for y in range(from.y, to.y + 1):
 			for x in range(from.x, to.x + 1):
 				var key := Vector2i(x, y)
@@ -160,10 +190,7 @@ func index_things(things: Array) -> void:
 
 ## A body of `radius` at the point would overlap a solid thing's footprint.
 func hits_solid(point: Vector2, radius: float) -> bool:
-	var cell := Vector2i((point / _SOLID_CELL).floor())
-	for y in range(cell.y - 1, cell.y + 2):
-		for x in range(cell.x - 1, cell.x + 2):
-			for thing in _solid_grid.get(Vector2i(x, y), []):
-				if ((point - thing.position) / (thing.footprint() + Vector2.ONE * radius)).length_squared() < 1.0:
-					return true
+	for thing in _solid_grid.get(Vector2i((point / _SOLID_CELL).floor()), []):
+		if ((point - thing.position) / (thing.footprint() + Vector2.ONE * radius)).length_squared() < 1.0:
+			return true
 	return false

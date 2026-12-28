@@ -17,6 +17,8 @@ const FLICKER := 0.3
 ## [cell position, colour], in the order drawn; the seams' cells apart (they flicker).
 var _cells: Array[Array] = []
 var _seams := PackedVector2Array()
+## All of it, in its own coordinates: off the screen it does not flicker.
+var _bounds := Rect2()
 var _rng := RandomNumberGenerator.new()
 var _left := 0.0
 var _beat := 0
@@ -28,6 +30,7 @@ func setup(lair: NelvarCraterData.Lair) -> void:
 	_rng.seed = lair.appearance_seed
 	_cells.clear()
 	_seams.clear()
+	_bounds = Rect2()
 	var spots := lair.spots.duplicate()
 	# The biggest patch under the giant itself.
 	spots.push_front(Vector3(lair.rest.x, lair.rest.y + 10.0, 74.0))
@@ -36,6 +39,8 @@ func setup(lair: NelvarCraterData.Lair) -> void:
 		var axes := Vector2(spot.z, spot.z * 0.62)
 		_blob(center, axes + Vector2.ONE * STEP, RIM)
 		_blob(center, axes, CRUST)
+		var patch := Rect2(center, Vector2.ZERO).grow(spot.z + STEP * 8.0)
+		_bounds = _bounds.merge(patch) if _bounds.has_area() else patch
 		_blob(center - axes * Vector2(0.25, 0.35), axes * 0.4, CRUST_LIGHT)
 		# A seam or two still glowing across it.
 		for k in _rng.randi_range(1, 2):
@@ -54,7 +59,8 @@ func _process(delta: float) -> void:
 	if _left <= 0.0:
 		_left = FLICKER
 		_beat += 1
-		queue_redraw()
+		if NelvarViewRect.of(get_viewport(), NelvarViewRect.VIEW_SPARE).intersects(global_transform * _bounds):
+			queue_redraw()
 
 
 ## An ellipse of whole art pixels, its rim ragged.

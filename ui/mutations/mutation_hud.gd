@@ -63,7 +63,7 @@ func _ready() -> void:
 	_adaptation.bind(director)
 	_choice.bind(director)
 	_shed_choice.bind(director)
-	director.mutation_shed.connect(_show_shed)
+	director.mutation_shed.connect(_show_shed.bind(director))
 	director.turn_claimed.connect(_show_claim.bind(director))
 	_strip.bind(director)
 	director.mutation_applied.connect(_show_toast.bind(director))
@@ -104,12 +104,16 @@ func shedding() -> bool:
 	return _shed_choice != null and _shed_choice.visible
 
 
-# Линька took a stage: a pale flare and a line of what is left.
-func _show_shed(mutation: NelvarMutation, stage: int) -> void:
+# Линька took a stage: a pale flare, the tile as it is now and the same «II → I» as on the
+# choice's tile; one gone whole has no tile.
+func _show_shed(mutation: NelvarMutation, stage: int, director: NelvarMutationDirector) -> void:
 	_flash.play(ShedChoice.SHED_COLOR, 0.5)
-	var text := "Линька: %s — осталась стадия %s" % [mutation.title, NelvarMutation.stage_name(stage)] \
-		if stage > 0 else "Линька: %s сброшена" % mutation.title
-	_add_toast(null, 0, [], text, ShedChoice.SHED_COLOR, "")
+	var owners: Array[int] = []
+	if stage > 0:
+		owners.assign(director.state.owners[mutation.id])
+	_add_toast(mutation if stage > 0 else null, stage, owners,
+		"Линька: %s %s" % [mutation.title, ShedChoice.change(stage + 1)], ShedChoice.SHED_COLOR,
+		"мутация осталась" if stage > 0 else "исчезла целиком")
 
 
 # A Version Mark gave the next turn: a flare of its colour and a line of whose it is.
@@ -157,7 +161,7 @@ func _add_toast(mutation: NelvarMutation, stage: int, owners: Array[int], title:
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 15)
 	toast.add_child(row)
-	# No tile for a notice of no mutation taking hold (Линька, a Version Mark's turn).
+	# No tile for a notice of no mutation on the player (one shed whole, a Version Mark's turn).
 	if mutation != null:
 		var icon := NelvarMutationIcon.new()
 		icon.hint = false

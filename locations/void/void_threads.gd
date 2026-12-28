@@ -3,12 +3,22 @@ extends Node2D
 ## Faint threads of light across the gaps of the route, as if someone had walked
 ## here before: a trail of pixel motes from the edge of one piece to the next, with
 ## a pulse running along it towards the monolith. Their look tells what a crossing
-## takes: violet dots for a step, longer blue dashes for a run-up, sparse pale
-## motes for a flight. A drifting piece gets a thread at both ends of its way.
+## takes: violet dots for a step, longer blue dashes for a run-up. The widest gaps have a
+## stream instead (NelvarVoidStream): three rows of white dots running across, brighter and
+## faster while it carries the Wanderer. A drifting piece gets a thread at both ends of its way.
 
-const SPACING: Array[float] = [10.0, 14.0, 26.0]
-const DASH: Array[int] = [1, 2, 1]
-const COLORS: Array[Color] = [Color(0.8, 0.58, 1.0), Color(0.55, 0.8, 1.0), Color(1.0, 0.96, 1.0)]
+## Per NelvarVoidData.Gap: STEP, LEAP (a FLIGHT gap has a stream).
+const SPACING: Array[float] = [10.0, 14.0]
+const DASH: Array[int] = [1, 2]
+const COLORS: Array[Color] = [Color(0.8, 0.58, 1.0), Color(0.55, 0.8, 1.0)]
+## A stream's dots: how far apart, how far its outer rows are from the middle one and how
+## bright they are, how fast the dots run, calm and carrying, and how fast it wakes (a second).
+const STREAM_SPACING := 20.0
+const STREAM_ROW := 16.0
+const STREAM_SIDE := 0.5
+const STREAM_CALM := 36.0
+const STREAM_CARRYING := 260.0
+const STREAM_WAKE := 5.0
 ## The thread reaches this far onto each piece.
 const OVERLAP := 10.0
 
@@ -16,6 +26,11 @@ class Trail:
 	var from: Vector2
 	var to: Vector2
 	var gap: NelvarVoidData.Gap
+	## Over a FLIGHT gap: what it draws, how awake it is (0 calm, 1 carrying), how far its
+	## dots have run.
+	var stream: NelvarVoidStream
+	var awake := 0.0
+	var run := 0.0
 	## Around it with its halos (local).
 	var bounds: Rect2
 
@@ -26,11 +41,12 @@ var _view := Rect2()
 var _drawing := false
 
 
-func setup(data: NelvarVoidData) -> void:
+func setup(data: NelvarVoidData, streams: Array[NelvarVoidStream]) -> void:
 	z_index = 2
 	var glow := CanvasItemMaterial.new()
 	glow.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	material = glow
+	var next_stream := 0
 	for i in data.route.size():
 		var here := data.debris[data.route[i]]
 		var far := here.period * 0.5 if here.motion == NelvarVoidData.Motion.FERRY else 0.0
@@ -45,8 +61,11 @@ func setup(data: NelvarVoidData) -> void:
 		thread.from = points[0] - direction * OVERLAP
 		thread.to = points[1] + direction * OVERLAP
 		thread.gap = here.gap
+		if here.gap == NelvarVoidData.Gap.FLIGHT:
+			thread.stream = streams[next_stream]
+			next_stream += 1
 		_threads.append(thread)
-		thread.bounds = Rect2(thread.from, Vector2.ZERO).expand(thread.to).grow(12.0)
+		thread.bounds = Rect2(thread.from, Vector2.ZERO).expand(thread.to).grow(12.0 + STREAM_ROW)
 
 
 func _process(delta: float) -> void:
@@ -56,6 +75,10 @@ func _process(delta: float) -> void:
 	var busy := false
 	for thread in _threads:
 		busy = busy or _view.intersects(thread.bounds)
+		if thread.stream != null:
+			var carrying := thread.stream.carrying
+			thread.awake = move_toward(thread.awake, absf(carrying), STREAM_WAKE * delta)
+			thread.run += (STREAM_CARRYING * carrying if carrying != 0.0 else STREAM_CALM) * delta
 	if busy or _drawing:
 		_drawing = busy
 		queue_redraw()
@@ -64,6 +87,9 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	for thread in _threads:
 		if not _view.intersects(thread.bounds):
+			continue
+		if thread.stream != null:
+			_draw_stream(thread)
 			continue
 		var length := thread.from.distance_to(thread.to)
 		var direction := thread.from.direction_to(thread.to)
@@ -78,8 +104,30 @@ func _draw() -> void:
 			var point := (thread.from + direction * along).snapped(Vector2(4.0, 4.0))
 			for dash in DASH[thread.gap]:
 				var spot: Vector2 = (point + direction * 4.0 * dash).snapped(Vector2(4.0, 4.0))
-				# A soft square halo, then the bright mote itself.
-				color.a = core * 0.16
-				draw_rect(Rect2(spot - Vector2(6.0, 6.0), Vector2(12.0, 12.0)), color)
-				color.a = core
-				draw_rect(Rect2(spot - Vector2(2.0, 2.0), Vector2(4.0, 4.0)), color)
+				_draw_mote(spot, color, core)
+
+
+## Three rows of white dots, the outer ones between the middle one's, fading in at both ends.
+func _draw_stream(thread: Trail) -> void:
+	var length := thread.from.distance_to(thread.to)
+	var direction := thread.from.direction_to(thread.to)
+	var side := direction.orthogonal()
+	for row: float in [-1.0, 0.0, 1.0]:
+		var along := fposmod(thread.run + absf(row) * STREAM_SPACING * 0.5, STREAM_SPACING)
+		while along < length:
+			var pulse := pow(0.5 + 0.5 * sin(_time * 2.6 - along * 0.03), 4.0)
+			var core := lerpf(0.6 + 0.4 * pulse, 1.0, thread.awake)
+			if row != 0.0:
+				core *= lerpf(STREAM_SIDE, 1.0, thread.awake)
+			core *= clampf(minf(along, length - along) / STREAM_SPACING, 0.0, 1.0)
+			var spot := (thread.from + direction * along + side * row * STREAM_ROW).snapped(Vector2(4.0, 4.0))
+			_draw_mote(spot, Color.WHITE, core)
+			along += STREAM_SPACING
+
+
+## A soft square halo, then the bright mote itself.
+func _draw_mote(spot: Vector2, color: Color, strength: float) -> void:
+	color.a = strength * 0.16
+	draw_rect(Rect2(spot - Vector2(6.0, 6.0), Vector2(12.0, 12.0)), color)
+	color.a = strength
+	draw_rect(Rect2(spot - Vector2(2.0, 2.0), Vector2(4.0, 4.0)), color)

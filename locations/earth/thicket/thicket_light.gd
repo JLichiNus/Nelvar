@@ -33,11 +33,14 @@ func _init(data: NelvarThicketData, ground: NelvarCloudSea, shade: NelvarCloudSe
 	_pollen_layer = pollen_layer
 
 
-## Once the floor's maps are built: the floor, the shade and the shine, the pollen.
-func setup(field: NelvarThicketField, glows: Array[Vector2]) -> void:
+## Once the floor's maps are built: the floor, the shade and the shine, the pollen. `map`
+## paces it (NelvarLocation.breathe()).
+func setup(map: NelvarLocation, field: NelvarThicketField, glows: Array[Vector2]) -> void:
 	_glows = glows
 	_setup_ground(field)
+	await map.breathe()
 	_setup_light()
+	await map.breathe()
 	_setup_pollen()
 
 

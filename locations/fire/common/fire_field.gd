@@ -73,8 +73,7 @@ func _deposits(fire: NelvarFireData) -> void:
 ## Fills the roads and the sulfur on the painters, a row each; `data` must be its own buffer
 ## (no copy shared with an image), or the first writes race on the copy.
 func _fill_ground() -> void:
-	var group := WorkerThreadPool.add_group_task(_ground_row, size.y, NelvarPaintQueue.threads, true, "Fire ground")
-	WorkerThreadPool.wait_for_group_task_completion(group)
+	NelvarPaintQueue.split(_ground_row, size.y, "Fire ground")
 
 
 ## One row: G the distance to the nearest road (min), A the strongest sulfur (max); the

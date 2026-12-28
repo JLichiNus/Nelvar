@@ -99,11 +99,11 @@ func _move_head() -> void:
 	if front <= length:
 		_head.position = direction * front
 		_head_sparks.position = direction * front
-		_head.energy = 2.0
+		NelvarVoidFx.set_energy(_head, 2.0)
 		return
 	# The wave reached the end: its light dies away.
 	_head_sparks.emitting = false
-	_head.energy = maxf(0.0, _head.energy - get_physics_process_delta_time() * 4.0)
+	NelvarVoidFx.set_energy(_head, maxf(0.0, _head.energy - get_physics_process_delta_time() * 4.0))
 
 func _draw() -> void:
 	if age < telegraph:

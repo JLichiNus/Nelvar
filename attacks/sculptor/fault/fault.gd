@@ -11,8 +11,12 @@ extends Node2D
 ## щель тёмная; в глубоких (широких) местах в ней светится воля Ваятеля, кое-где ярко; нижний
 ## край щели подсвечен, как скол земли под светом сверху.
 ##
-## Рисуется в _draw() на сетке текселей, как весь пиксель-арт. Перерисовывается, только пока
-## раскрывается (от начала к концу) и при взрыве; угасание — modulate.
+## Рисуется в _draw() на сетке текселей, как весь пиксель-арт: по клеткам — пока раскрывается
+## (от начала к концу) и при взрыве, а раскрытая лежит одной картинкой (_picture): тысячи
+## прямоугольников в каждом кадре дороги. Угасание — modulate.
+##
+## Раскладка по клеткам — самое дорогое в трещине; большую (кольцо Частокола) делают заранее,
+## понемногу за кадр: prepare(), work() и, когда пора, place().
 ##
 ## points — изломы главной щели в мире, не дальше STEP_MAX друг от друга: по ним
 ## проверяется, задела ли её способность и пересекается ли она с другой трещиной.
@@ -47,8 +51,13 @@ const LIP := Color(1.0, 0.94, 0.78, 0.28)
 const BAND_ONE: Array[int] = [0]
 const BAND_TWO: Array[int] = [0, 1]
 const BAND_THREE: Array[int] = [-1, 0, 1]
+## Столько клеток раскладывается по видам за одну порцию работы.
+const SORT_CELLS := 64
 ## Виды клеток рисунка, по возрастанию: подсвеченный край, щель, отсвет, свет, яркий свет.
 enum Cell { LIP, DARK, DEEP, GLOW, CORE }
+## Их цвета, и они же во вспышке взрыва.
+const COLORS: Array[Color] = [LIP, DARK, DEEP, GLOW, CORE]
+const BURST_COLORS: Array[Color] = [LIP, GLOW, CORE, CORE, CORE]
 
 ## Точки трещины в мире.
 var points := PackedVector2Array()
@@ -62,21 +71,59 @@ var age := 0.0
 var _widths := PackedFloat32Array()
 ## Ответвления: [путь в мире, доля длины щели, где оно отходит].
 var _branches: Array = []
+## Путь, по которому она заказана (prepare()).
+var path := PackedVector2Array()
+## Точка сетки текселей в мире, где стоит узел.
+var _origin := Vector2.ZERO
+## Ещё не разложенная работа: отрезки щели и ответвлений (доводы _stroke() после клеток) и
+## сколько их пройдено; разложенные клетки: клетка → [доля, вид]; клетки по видам.
+var _strokes: Array = []
+var _stroked := 0
+var _grid := {}
+var _keys: Array = []
+var _sorted := 0
+var _kinds: Array[Array] = [[], [], [], [], []]
+var _ready_to_draw := false
+## Раскрытая трещина целиком и её левая верхняя клетка.
+var _picture: Image
+var _texture: ImageTexture
+var _corner := Vector2i.ZERO
 ## Клетки рисунка: [клетка, доля длины щели, когда она открывается, вид Cell].
 var _cells: Array = []
 var _burst := -1.0
 var _shown := -1.0
 
 
-## A new crack along `path` (world points), laid on the ground of `world`.
-static func lay(world: Node, path: PackedVector2Array, is_closed: bool) -> NelvarFault:
+## A new crack along `along` (world points), not in the world yet: place() it at once, or
+## work() on it frame by frame first; free() it if it never comes to that.
+static func prepare(along: PackedVector2Array, is_closed: bool) -> NelvarFault:
 	var fault := NelvarFault.new()
+	fault.path = along
 	fault.closed = is_closed
-	fault._build(path)
-	NelvarDevourerHits.lay_on_ground(world, fault)
-	fault.global_position = (path[0] / TEXEL).floor() * TEXEL
-	fault._raster()
+	fault._origin = (along[0] / TEXEL).floor() * TEXEL
+	fault._build(along)
+	fault._plan()
 	return fault
+
+
+## Works out the picture's cells for about `usec` microseconds; true once all is done.
+func work(usec: int) -> bool:
+	var until := Time.get_ticks_usec() + usec
+	while not _ready_to_draw:
+		_step()
+		if Time.get_ticks_usec() >= until:
+			break
+	return _ready_to_draw
+
+
+## Laid on the ground of `world`; what work() has not done yet is done now.
+func place(world: Node) -> void:
+	while not _ready_to_draw:
+		_step()
+	_texture = ImageTexture.create_from_image(_picture)
+	_picture = null
+	NelvarDevourerHits.lay_on_ground(world, self)
+	global_position = _origin
 
 
 ## Still on the ground and not blown up: it can be touched.
@@ -175,27 +222,19 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var size := Vector2.ONE * TEXEL
 	var shown := 1.0 if _burst >= 0.0 else maxf(_shown, 0.0)
+	if shown >= 1.0 and _burst < 0.0:
+		draw_texture_rect(_texture, Rect2(Vector2(_corner) * TEXEL, _texture.get_size() * TEXEL), false)
+		return
+	var colors := BURST_COLORS if _burst >= 0.0 else COLORS
 	for entry: Array in _cells:
-		if entry[1] > shown:
-			continue
-		var kind: int = entry[2]
-		var color := LIP
-		match kind:
-			Cell.DARK:
-				color = GLOW if _burst >= 0.0 else DARK
-			Cell.DEEP:
-				color = CORE if _burst >= 0.0 else DEEP
-			Cell.GLOW:
-				color = CORE if _burst >= 0.0 else GLOW
-			Cell.CORE:
-				color = CORE
-		draw_rect(Rect2(Vector2(entry[0]) * TEXEL, size), color)
+		if entry[1] <= shown:
+			draw_rect(Rect2(Vector2(entry[0]) * TEXEL, size), colors[entry[2]])
 
 
-# Изломы главной щели вдоль `path` и её ширина в каждом; ответвления. Концы открытой
+# Изломы главной щели вдоль `line` и её ширина в каждом; ответвления. Концы открытой
 # трещины стоят на месте и тоньше; кольцо ломается по кругу без шва.
-func _build(path: PackedVector2Array) -> void:
-	var base := _resample(path, closed)
+func _build(line: PackedVector2Array) -> void:
+	var base := _resample(line, closed)
 	var dists: PackedFloat32Array = base[1]
 	var along: PackedVector2Array = base[0]
 	var total := dists[dists.size() - 1]
@@ -216,7 +255,7 @@ func _build(path: PackedVector2Array) -> void:
 		_widths.append(lerpf(WIDTH_MIN, width, clampf(taper * 1.5, 0.0, 1.0)))
 		d += randf_range(STEP_MIN, STEP_MAX)
 	if not closed:
-		points.append(path[path.size() - 1])
+		points.append(line[line.size() - 1])
 		_widths.append(WIDTH_MIN)
 	# Ответвления: тонкие, ломаные, под углом к щели, иногда с веточкой.
 	var next := randf_range(BRANCH_GAP.x * 0.5, BRANCH_GAP.y)
@@ -249,21 +288,21 @@ static func _twig(from: Vector2, heading: Vector2, length: float) -> PackedVecto
 
 
 # Путь через каждые 2 единицы и пройденная длина до каждой точки.
-static func _resample(path: PackedVector2Array, is_closed: bool) -> Array:
+static func _resample(line: PackedVector2Array, is_closed: bool) -> Array:
 	var along := PackedVector2Array()
 	var dists := PackedFloat32Array()
-	var count := path.size()
+	var count := line.size()
 	var segments := count if is_closed else count - 1
 	var total := 0.0
 	for i in segments:
-		var a := path[i]
-		var b := path[(i + 1) % count]
+		var a := line[i]
+		var b := line[(i + 1) % count]
 		var steps := maxi(ceili(a.distance_to(b) / 2.0), 1)
 		for k in steps:
 			along.append(a.lerp(b, float(k) / steps))
 			dists.append(total + a.distance_to(b) * k / steps)
 		total += a.distance_to(b)
-	along.append(path[0] if is_closed else path[count - 1])
+	along.append(line[0] if is_closed else line[count - 1])
 	dists.append(total)
 	return [along, dists]
 
@@ -277,11 +316,9 @@ static func _sample(along: PackedVector2Array, dists: PackedFloat32Array, d: flo
 	return [point, normal]
 
 
-# Клетки рисунка: щель с её шириной и светом в глубине, подсвеченный нижний край,
-# ответвления. Клетка открывается, когда до неё дошло раскрытие (доля длины щели).
-func _raster() -> void:
-	var origin := global_position
-	var cells := {}
+# Отрезки рисунка: щель с её шириной и светом в глубине, ответвления. Клетка открывается,
+# когда до неё дошло раскрытие (доля длины щели).
+func _plan() -> void:
 	var count := points.size()
 	var segments := count if closed else count - 1
 	var total := 0.0
@@ -294,26 +331,61 @@ func _raster() -> void:
 		var w0 := _widths[i]
 		var w1 := _widths[(i + 1) % count] if closed or i + 1 < count else WIDTH_MIN
 		var length := a.distance_to(b)
-		_stroke(cells, (a - origin) / TEXEL, (b - origin) / TEXEL, w0, w1, walked / total,
-			(walked + length) / total, true)
+		_strokes.append([(a - _origin) / TEXEL, (b - _origin) / TEXEL, w0, w1, walked / total,
+			(walked + length) / total, true])
 		walked += length
 	for branch: Array in _branches:
 		var twig: PackedVector2Array = branch[0]
 		var start: float = branch[1]
 		for k in range(1, twig.size()):
 			var width := lerpf(1.6, 1.0, float(k) / (twig.size() - 1))
-			_stroke(cells, (twig[k - 1] - origin) / TEXEL, (twig[k] - origin) / TEXEL, width, width,
-				start + 0.02 * k, start + 0.02 * (k + 1), false)
-	# Подсвеченный край: под щелью, где земли не тронуло.
-	for cell: Vector2i in cells.keys():
-		var entry: Array = cells[cell]
+			_strokes.append([(twig[k - 1] - _origin) / TEXEL, (twig[k] - _origin) / TEXEL, width, width,
+				start + 0.02 * k, start + 0.02 * (k + 1), false])
+
+
+# Одна порция работы: отрезок, потом клетки по SORT_CELLS — каждая в свой вид, а под щелью,
+# где земли не тронуло, подсвеченный край.
+func _step() -> void:
+	if _stroked < _strokes.size():
+		var stroke: Array = _strokes[_stroked]
+		_stroked += 1
+		_stroke(_grid, stroke[0], stroke[1], stroke[2], stroke[3], stroke[4], stroke[5], stroke[6])
+		if _stroked == _strokes.size():
+			_keys = _grid.keys()
+			_start_picture()
+		return
+	var end := mini(_sorted + SORT_CELLS, _keys.size())
+	for i in range(_sorted, end):
+		var cell: Vector2i = _keys[i]
+		var entry: Array = _grid[cell]
+		_kinds[entry[1]].append([cell, entry[0], entry[1]])
+		_picture.set_pixelv(cell - _corner, COLORS[entry[1]])
 		var below := cell + Vector2i.DOWN
-		if entry[1] != Cell.LIP and not cells.has(below) and (below.x * 5 + below.y * 3) % 4 != 0:
-			cells[below] = [entry[0], Cell.LIP]
-	for cell: Vector2i in cells:
-		_cells.append([cell, cells[cell][0], cells[cell][1]])
+		if (below.x * 5 + below.y * 3) % 4 != 0 and not _grid.has(below):
+			_kinds[Cell.LIP].append([below, entry[0], Cell.LIP])
+			_picture.set_pixelv(below - _corner, LIP)
+	_sorted = end
+	if _sorted < _keys.size():
+		return
 	# Край — первым, свет — последним.
-	_cells.sort_custom(func(x: Array, y: Array) -> bool: return x[2] < y[2])
+	for kind in _kinds:
+		_cells.append_array(kind)
+	_ready_to_draw = true
+	_strokes.clear()
+	_grid.clear()
+	_keys.clear()
+	_kinds.clear()
+
+
+# Пустая картинка под все отрезки: щель не шире трёх клеток, под ней ещё край.
+func _start_picture() -> void:
+	var area := Rect2(_strokes[0][0], Vector2.ZERO)
+	for stroke: Array in _strokes:
+		area = area.expand(stroke[0]).expand(stroke[1])
+	area = area.grow(3.0)
+	_corner = Vector2i(area.position.floor())
+	var size := Vector2i(area.end.ceil()) - _corner
+	_picture = Image.create(size.x, size.y, false, Image.FORMAT_RGBA8)
 
 
 # Отрезок щели от `a` до `b` (тексели), шириной от `w0` до `w1`; `main` — главная щель:

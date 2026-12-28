@@ -41,6 +41,8 @@ var reality: NelvarMenuElement
 var wanderer: StringName
 ## The map's own notes on the info panel (NelvarLocation.controls_for()), under the keys.
 var controls := ""
+## Only its texts are there (strip()).
+var bare := false
 
 var _message_tween: Tween
 
@@ -53,7 +55,20 @@ var _message_tween: Tween
 @onready var boss_hud: NelvarBossHud = get_node_or_null(^"BossHud")
 
 
+## A preview's (NelvarLocation): nobody sees it and awaken() makes a new one, so only what the
+## map writes to while it is built stays — the info panel and the message line. Before the
+## widgets are in the tree.
+func strip() -> void:
+	bare = true
+	for path: NodePath in [^".", ^"HUD"]:
+		for child in get_node(path).get_children():
+			if child.name not in [&"HUD", &"Margin", &"Message"]:
+				child.free()
+
+
 func _enter_tree() -> void:
+	if bare:
+		return
 	for path: NodePath in [^"HUD/DamageVignette", ^"HUD/HealthBar", ^"HUD/AbilityBar", ^"HUD/SoulBar",
 			^"HUD/LevelLine", ^"MutationHud"]:
 		get_node(path).set(&"player", player)
@@ -63,6 +78,8 @@ func _enter_tree() -> void:
 
 
 func _ready() -> void:
+	if bare:
+		return
 	info_panel.visible = GameSettings.show_info_panel
 	GameSettings.info_panel_changed.connect(info_panel.set_visible)
 	# The mutations' tiles keep out from under the info panel.

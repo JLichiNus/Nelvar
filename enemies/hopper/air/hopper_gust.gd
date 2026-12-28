@@ -28,6 +28,16 @@ const FOOT := 2.5
 const TOP := 13.0
 ## The dust skirt round its foot, in texels.
 const SKIRT := 15.0
+## Its look depends on its age alone, so it is painted once a frame of its life
+## (frame_texture()) and kept for every gust: FRAMES a second, as many as the physics steps
+## its age grows by. LIVE_FRAMES are its usual `life` (one that lives longer goes round
+## again), the rest its fade right after it (one blown off sooner fades by the same frames).
+const FRAMES := 60.0
+const LIVE_FRAMES := 210
+const FRAME_COUNT := LIVE_FRAMES + 24
+## A frame's canvas in texels and the texel its origin (the foot) is at.
+const CANVAS := Vector2i(44, 40)
+const PIVOT := Vector2i(22, 35)
 
 @export var life: float = 3.5
 @export var speed: float = 40.0
@@ -133,74 +143,112 @@ func _process(_delta: float) -> void:
 	queue_redraw()
 
 
-func _cell(x: float, y: float, tint: Color) -> void:
-	draw_rect(Rect2(Vector2(floorf(x), floorf(y)) * TEXEL, Vector2.ONE * TEXEL), tint)
+func _draw() -> void:
+	var frame := roundi(_age * FRAMES)
+	if is_fading():
+		frame = FRAME_COUNT - roundi(_fade_left * FRAMES)
+	elif frame > LIVE_FRAMES:
+		var grown := ceili(APPEAR_TIME * FRAMES)
+		frame = grown + (frame - grown) % (LIVE_FRAMES - grown)
+	if frame <= 0 or frame >= FRAME_COUNT:
+		return
+	draw_texture_rect(frame_texture(frame), Rect2(-Vector2(PIVOT) * TEXEL, Vector2(CANVAS) * TEXEL), false)
+
+
+## Its look at `frame` (1 .. FRAME_COUNT - 1).
+static func frame_texture(frame: int) -> ImageTexture:
+	return NelvarEnemyArt.texture("hopper_gust|%d" % frame, paint.bind(frame))
+
+
+## The texels of one frame, each laid over what is there already.
+class Canvas:
+	var colors := PackedColorArray()
+
+	func _init() -> void:
+		colors.resize(CANVAS.x * CANVAS.y)
+		colors.fill(Color(0.0, 0.0, 0.0, 0.0))
+
+	func cell(x: float, y: float, tint: Color) -> void:
+		var column := floori(x) + PIVOT.x
+		var row := floori(y) + PIVOT.y
+		if column < 0 or row < 0 or column >= CANVAS.x or row >= CANVAS.y:
+			return
+		var index := row * CANVAS.x + column
+		colors[index] = colors[index].blend(tint)
+
+	func image() -> Image:
+		var out := Image.create(CANVAS.x, CANVAS.y, false, Image.FORMAT_RGBA8)
+		for y in CANVAS.y:
+			for x in CANVAS.x:
+				var color := colors[y * CANVAS.x + x]
+				if color.a > 0.0:
+					out.set_pixel(x, y, color)
+		return out
 
 
 ## Half width of the funnel `h` texels up (0..HEIGHT): narrow at the foot, flaring up top.
-func _funnel_radius(h: float) -> float:
+static func _funnel_radius(h: float) -> float:
 	return FOOT + pow(h / HEIGHT, 1.7) * (TOP - FOOT)
 
 
 ## How far the funnel leans aside `h` texels up: the top sways, the foot stays.
-func _sway(h: float) -> float:
+static func _sway(h: float, age: float) -> float:
 	var t := h / HEIGHT
-	return sin(_age * 1.9 + t * 2.4) * t * t * 3.5
+	return sin(age * 1.9 + t * 2.4) * t * t * 3.5
 
 
 # A twisting funnel: three bands of wind winding up it (the back half dim, drawn
 # first), a skirt of dust swirling round its foot, bits of debris spun up along it and
 # a few streaks of wind circling outside. It rises out of the ground as it appears and
 # thins out as it blows itself out.
-func _draw() -> void:
-	var alpha := clampf(_age / APPEAR_TIME, 0.0, 1.0)
-	var rise := alpha
-	if is_fading():
-		alpha *= _fade_left / FADE_TIME
-	if alpha <= 0.0:
-		return
-	var spin := _age * 8.0
+static func paint(frame: int) -> Image:
+	var canvas := Canvas.new()
+	var age := frame / FRAMES
+	var rise := clampf(age / APPEAR_TIME, 0.0, 1.0)
+	var alpha := rise * minf((FRAME_COUNT - frame) / (FADE_TIME * FRAMES), 1.0)
+	var spin := age * 8.0
 	var top := HEIGHT * (0.35 + 0.65 * rise)
 	# Shadow.
 	for y in range(-3, 4):
 		var half := ceili(SKIRT * 0.8 * sqrt(1.0 - (y / 3.5) * (y / 3.5)))
 		for x in range(-half, half + 1):
-			_cell(x, y, Color(0.0, 0.0, 0.0, 0.12 * alpha))
-	_draw_skirt(spin, alpha, false)
+			canvas.cell(x, y, Color(0.0, 0.0, 0.0, 0.12 * alpha))
+	_paint_skirt(canvas, spin, alpha, false)
 	var h := 0.0
 	while h <= top:
-		_draw_band_row(h, spin, alpha, false)
+		_paint_band_row(canvas, h, age, alpha, false)
 		h += 1.0
 	h = 0.0
 	while h <= top:
-		_draw_body_row(h, alpha)
+		_paint_body_row(canvas, h, age, alpha)
 		h += 1.0
 	h = 0.0
 	while h <= top:
-		_draw_band_row(h, spin, alpha, true)
+		_paint_band_row(canvas, h, age, alpha, true)
 		h += 1.0
-	_draw_skirt(spin, alpha, true)
-	_draw_debris(spin, alpha, top)
-	_draw_streaks(spin, alpha, top)
+	_paint_skirt(canvas, spin, alpha, true)
+	_paint_debris(canvas, age, alpha, top)
+	_paint_streaks(canvas, age, alpha, top)
+	return canvas.image()
 
 
 # The funnel's misty body: a pale haze across the row, so its outline reads.
-func _draw_body_row(h: float, alpha: float) -> void:
+static func _paint_body_row(canvas: Canvas, h: float, age: float, alpha: float) -> void:
 	var r := _funnel_radius(h)
-	var cx := _sway(h)
+	var cx := _sway(h, age)
 	var fade := clampf((HEIGHT - h) / 6.0, 0.35, 1.0)
 	var tint := Color(LIGHT, 0.3 * alpha * fade)
 	for x in range(floori(cx - r), ceili(cx + r)):
-		_cell(x, -h, tint)
+		canvas.cell(x, -h, tint)
 
 
 # One row of the funnel: cells round an ellipse, only those on the three bands that wind
 # up it, so the funnel looks twisted rather than ringed.
-func _draw_band_row(h: float, spin: float, alpha: float, front: bool) -> void:
+static func _paint_band_row(canvas: Canvas, h: float, age: float, alpha: float, front: bool) -> void:
 	var r := _funnel_radius(h)
-	var cx := _sway(h)
+	var cx := _sway(h, age)
 	var cells := ceili(r * 4.0) + 4
-	var turn := spin * (1.25 - 0.5 * h / HEIGHT)
+	var turn := age * 8.0 * (1.25 - 0.5 * h / HEIGHT)
 	for i in cells:
 		var a := TAU * i / cells + turn
 		if (sin(a) > 0.0) != front:
@@ -219,12 +267,12 @@ func _draw_band_row(h: float, spin: float, alpha: float, front: bool) -> void:
 			tint = BASE
 		# The top rows fade into the air.
 		var fade := clampf((HEIGHT - h) / 6.0, 0.35, 1.0)
-		_cell(cx + cos(a) * r, -h + sin(a) * r * 0.3, Color(tint, tint.a * alpha * fade))
+		canvas.cell(cx + cos(a) * r, -h + sin(a) * r * 0.3, Color(tint, tint.a * alpha * fade))
 
 
 # Dust whirled round the foot: broken arcs at a few distances, turning fast; the back
 # half under the funnel, the front half over it.
-func _draw_skirt(spin: float, alpha: float, front: bool) -> void:
+static func _paint_skirt(canvas: Canvas, spin: float, alpha: float, front: bool) -> void:
 	for ring in 4:
 		var r := lerpf(FOOT + 3.0, SKIRT, ring / 3.0)
 		var cells := ceili(r * 3.0)
@@ -237,31 +285,31 @@ func _draw_skirt(spin: float, alpha: float, front: bool) -> void:
 				continue
 			var tint := LIGHT if ring < 2 else BASE
 			var fade := (1.0 - ring * 0.2) * (0.55 if not front else 0.85)
-			_cell(cos(a) * r, sin(a) * r * 0.32 - 0.5, Color(tint, alpha * fade))
+			canvas.cell(cos(a) * r, sin(a) * r * 0.32 - 0.5, Color(tint, alpha * fade))
 
 
 # Bits of debris that spiral up the funnel, each with a fainter trail behind it.
-func _draw_debris(spin: float, alpha: float, top: float) -> void:
+static func _paint_debris(canvas: Canvas, age: float, alpha: float, top: float) -> void:
 	for m in 7:
-		var h := fposmod(_age * 11.0 + m * 4.3, top)
+		var h := fposmod(age * 11.0 + m * 4.3, top)
 		var r := _funnel_radius(h) + 1.5
-		var a := spin * 1.1 + m * 2.4 + h * 0.15
-		var at := Vector2(_sway(h) + cos(a) * r, -h + sin(a) * r * 0.3)
-		var back := Vector2(_sway(h) + cos(a - 0.35) * r, -h + 0.8 + sin(a - 0.35) * r * 0.3)
+		var a := age * 8.8 + m * 2.4 + h * 0.15
+		var at := Vector2(_sway(h, age) + cos(a) * r, -h + sin(a) * r * 0.3)
+		var back := Vector2(_sway(h, age) + cos(a - 0.35) * r, -h + 0.8 + sin(a - 0.35) * r * 0.3)
 		var fade := clampf((top - h) / 5.0, 0.0, 1.0) * alpha
-		_cell(back.x, back.y, Color(LIGHT, 0.5 * fade))
-		_cell(at.x, at.y, Color(WHITE if m % 2 == 0 else LIGHT, 0.95 * fade))
+		canvas.cell(back.x, back.y, Color(LIGHT, 0.5 * fade))
+		canvas.cell(at.x, at.y, Color(WHITE if m % 2 == 0 else LIGHT, 0.95 * fade))
 
 
 # Streaks of wind circling outside the funnel at a few heights.
-func _draw_streaks(spin: float, alpha: float, top: float) -> void:
+static func _paint_streaks(canvas: Canvas, age: float, alpha: float, top: float) -> void:
 	for k in 3:
 		var h := top * (0.3 + 0.25 * k)
 		var r := _funnel_radius(h) + 4.0
-		var head := spin * 0.9 + k * TAU / 3.0
+		var head := age * 7.2 + k * TAU / 3.0
 		for s in 6:
 			var a := head - s * 0.12
 			if sin(a) < -0.2:
 				continue
-			_cell(_sway(h) + cos(a) * r, -h + sin(a) * r * 0.3,
+			canvas.cell(_sway(h, age) + cos(a) * r, -h + sin(a) * r * 0.3,
 				Color(WHITE, alpha * 0.8 * (1.0 - s / 6.0)))

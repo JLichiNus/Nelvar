@@ -18,11 +18,14 @@ extends CanvasLayer
 ##
 ## The settings grow out of their button like in the main menu
 ## (NelvarPanelMorph): the dialog's other rows and its frame fade first.
+## The settings panel is the bulk of this menu and few open it, while every map brings a
+## menu of its own: it is made in the first pause, once the dialog is up (_make_settings()).
 ## The pause opens by itself when the window loses focus (a setting).
 ## Under the buttons, small and dim: where the run is and how long it has gone, the
 ## Wanderer, the level, the kills and the run's seed.
 
 const BACKDROP_SHADER := preload("res://ui/pause_menu/pause_backdrop.gdshader")
+const SETTINGS_PANEL := preload("res://ui/settings/settings_panel.tscn")
 const HOVER_SOUND := preload("res://assets/audio/sfx/ui_hover.wav")
 const CLICK_SOUND := preload("res://assets/audio/sfx/ui_click.wav")
 const OPEN_TIME := 0.18
@@ -50,6 +53,9 @@ const HINT_SHARE := 0.6
 ## The reality this scene belongs to (core/realities/).
 @export var reality: NelvarMenuElement
 
+var settings_panel: NelvarSettingsPanel
+
+## Null till the settings are made, as settings_panel.
 var _settings_morph: NelvarPanelMorph
 ## Open or opening (the menu may still be fading out while false).
 var _open := false
@@ -72,7 +78,6 @@ var _button_sounds: NelvarButtonSounds
 @onready var main_menu_button: Button = %MainMenu
 @onready var quit_button: Button = %Quit
 @onready var inventory_panel: NelvarMutationInventory = %InventoryPanel
-@onready var settings_panel: NelvarSettingsPanel = %SettingsPanel
 @onready var shade: ColorRect = $Shade
 @onready var center: CenterContainer = $Shade/Center
 @onready var dialog_rows: VBoxContainer = $Shade/Center/Dialog/Rows
@@ -113,17 +118,6 @@ func _ready() -> void:
 		button.focus_exited.connect(_on_button_focus_exited.bind(button))
 		_set_highlight(button, false)
 
-	settings_panel.back_button.pressed.connect(_close_settings)
-	# Drawn above the settings panel: added after it.
-	_settings_morph = NelvarPanelMorph.new()
-	shade.add_child(_settings_morph)
-	_settings_morph.setup(settings_panel, settings_button, _highlight_style)
-	_settings_morph.target_rect = _settings_rect
-	_settings_morph.hint_rect = _hint_rect
-	_settings_morph.progress_changed.connect(_fade_dialog)
-	_settings_morph.opened.connect(_on_settings_opened)
-	_settings_morph.closed.connect(_on_settings_closed)
-
 	GameSettings.window_focus_changed.connect(_on_window_focus_changed)
 	_set_progress(0.0)
 	hide()
@@ -137,7 +131,7 @@ func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 	if not _open:
 		open_pause()
-	elif _settings_morph.is_active():
+	elif _settings_morph != null and _settings_morph.is_active():
 		# Esc while the settings are already closing waits for them.
 		_close_settings()
 	elif inventory_panel.visible:
@@ -194,8 +188,7 @@ func _animate(full_time: float) -> void:
 	# Opened in the Void's slow motion or under /timescale, it still opens at its pace.
 	_tween = create_tween().set_ignore_time_scale(true)
 	_tween.tween_method(_set_progress, _progress, goal, full_time * absf(goal - _progress))
-	if not _open:
-		_tween.tween_callback(hide)
+	_tween.tween_callback(_make_settings if _open else hide)
 
 
 ## 0 = no menu, 1 = fully open.
@@ -228,7 +221,6 @@ func _on_window_focus_changed(focused: bool) -> void:
 ## The reality's accent on the dialog, as in the main menu.
 func _apply_reality() -> void:
 	var accent := reality.accent if reality != null else Color.WHITE
-	settings_panel.accent = accent
 	inventory_panel.accent = accent
 	rule.color = accent
 	_idle_style = resume_button.get_theme_stylebox("normal")
@@ -311,8 +303,27 @@ func _return_to_menu() -> void:
 
 # --- Settings ----------------------------------------------------------------
 
+func _make_settings() -> void:
+	if settings_panel != null:
+		return
+	settings_panel = SETTINGS_PANEL.instantiate() as NelvarSettingsPanel
+	settings_panel.accent = reality.accent if reality != null else Color.WHITE
+	shade.add_child(settings_panel)
+	settings_panel.back_button.pressed.connect(_close_settings)
+	# Drawn above the settings panel: added after it.
+	_settings_morph = NelvarPanelMorph.new()
+	shade.add_child(_settings_morph)
+	_settings_morph.setup(settings_panel, settings_button, _highlight_style)
+	_settings_morph.target_rect = _settings_rect
+	_settings_morph.hint_rect = _hint_rect
+	_settings_morph.progress_changed.connect(_fade_dialog)
+	_settings_morph.opened.connect(_on_settings_opened)
+	_settings_morph.closed.connect(_on_settings_closed)
+
+
 func _open_settings() -> void:
 	_take_back_question()
+	_make_settings()
 	for button in _dialog_buttons():
 		button.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		# The settings button keeps focus until it is hidden under its copy.

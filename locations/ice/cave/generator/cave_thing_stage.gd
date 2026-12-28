@@ -475,13 +475,13 @@ func _embedded(rng: RandomNumberGenerator) -> void:
 
 ## Points tried on each hall's north side.
 const SHED_TRIES := 16
-## The flow's half width on the face (NelvarFrozenHide.HALF_WIDTH), and how far it bulges
+## The block's half width on the face (NelvarIceCast.HALF), and how far it bulges
 ## onto the floor (its front, the look's origin).
 const SHED_HALF := 76.0
 const SHED_FRONT := 12.0
 
 
-## Линька (NelvarCaveData.Shed): a hide in an ice flow at the foot of a south face of a hall
+## Линька (NelvarCaveData.Shed): a block of ice at the foot of a south face of a hall
 ## (not the Frozen Beast's), the circle shed_out straight below the face (further, up to 80
 ## more, when the floor is too narrow there) on open floor reached on foot, off the drops,
 ## the lakes and the geysers' mouths, away from the start and from where the beast lands
@@ -819,9 +819,9 @@ func _clear_nests() -> void:
 
 # --- Тайник ------------------------------------------------------------------------------
 
-## Points along the north side of Тайник's grotto tried for the hides' faces.
+## Points along the north side of Тайник's grotto tried for the ice casts' faces.
 const CACHE_TRIES := 72
-## The two hides stand this far apart at least and at most (their flows run into one), at
+## The two casts stand this far apart at least and at most (their lower crystals may overlap), at
 ## most CACHE_LEVEL apart up or down.
 const CACHE_PAIR := Vector2(132.0, 220.0)
 const CACHE_LEVEL := 16.0

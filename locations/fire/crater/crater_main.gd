@@ -53,8 +53,6 @@ const BLOT_ENEMY_SHARE := 1.0 / 3.0
 const FRESH_DAMAGE := 4.0
 const FRESH_INTERVAL := 0.5
 const FRESH_SLOW := 0.6
-const HINT_SINK := "Эта плита уходит под лаву: когда её швы разгораются, сходи с неё"
-const HINT_FAR := "Лава не держит. Иди по плитам магмы, разбегись (Ctrl) или взлети (Shift)"
 const MAX_GEYSERS := 10
 const MAX_FLARES := 8
 const GIANT_SCENE := preload("res://enemies/fire_giant/fire_giant.tscn")
@@ -160,9 +158,10 @@ func _build() -> void:
 	data.landing_host = splashes
 	# Hot gusts over the top; plants lean with them.
 	sway = NelvarSway.new(Vector4(0.65, 0.004, 0.0015, 1.4), Vector4(0.35, 0.012, -0.005, 2.3))
-	_paint_world()
+	await _paint_world()
 	_setup_ground()
 	_setup_sky()
+	await breathe()
 	player.set_collision_mask_value(NelvarFireData.LAVA_LAYER_NUMBER, false)
 	guard = NelvarFallGuard.new(self, player, NelvarCraterData.COYOTE_TIME, SINK_TIME, 0.25)
 	guard.spot = _safe_spot
@@ -173,10 +172,13 @@ func _build() -> void:
 		_geyser_thrown.append({})
 	splashes.struck.connect(_on_splash)
 	_giant()
+	await breathe()
 	_shed()
-	_marks()
-	_nests()
-	_cache()
+	await breathe()
+	await _marks()
+	await _nests()
+	await _cache()
+	await breathe()
 	_float_riders()
 	_watch_cap()
 	enemy_spawner.start(data)
@@ -292,6 +294,7 @@ func _marks() -> void:
 		keep_mark(mark)
 		_ride(look, spec.floe, spec.spot)
 		_ride(mark, spec.floe, spec.spot)
+		await breathe()
 
 
 ## Гнёзда: each nest among the actors at its spot, its look the snag or the clutch, its kind the
@@ -302,6 +305,7 @@ func _nests() -> void:
 		var nest := put_nest(_spawner_kind(PTERO_SCENE if first else SHARK_SCENE), spec.spot, spec.appearance_seed)
 		if nest != null:
 			_ride(nest, spec.floe, spec.spot)
+		await breathe()
 
 
 ## A nest of `kind` (the Pterodactyls' or the Fire Sharks'; null for any other) at `at` among the actors, hit over
@@ -354,7 +358,7 @@ func _cache() -> void:
 	for bubble_spec in data.bubbles:
 		var bubble := NelvarLavaBubble.new()
 		bubble.name = "Bubble%d" % bubbles.size()
-		bubble.setup(bubble_spec, data)
+		await aside(bubble.setup.bind(bubble_spec, data))
 		bubble.splashes = splashes
 		bubble.embers = embers
 		bubble.smoke = smoke
@@ -363,6 +367,7 @@ func _cache() -> void:
 		world_layer.add_child(bubble)
 		bubbles.append(bubble)
 		_ride(bubble, bubble_spec.floe, bubble_spec.center)
+		await breathe()
 	var floe := spec.bubble.floe
 	var real := bubbles[0]
 	real.others.assign(bubbles.slice(1))
@@ -388,6 +393,7 @@ func _cache() -> void:
 		add_child(made)
 		cache_sheds.append(made)
 		_ride(made, floe, shed_spec.spot)
+		await breathe()
 	for node in thing_nodes:
 		if node.thing.kind == NelvarFireData.Kind.TREE and node.thing.position == spec.tree:
 			node.visible = false
@@ -627,13 +633,15 @@ func _paint_world() -> void:
 	embers.flame_spots.append(Vector3(data.vent.x, data.vent.y, data.vent_radius + 30.0))
 	embers.flame_spots.append_array(data.boils)
 	smoke.setup(data, wisps, PackedVector2Array([data.vent]))
+	await breathe()
 	critters.setup(data, player, embers)
 	geysers.setup(data, embers)
 	# The ground map first, its rows on all the painters (none of the queue's run yet).
-	_field = NelvarCraterField.build_crater(data)
-	_queue = NelvarPaintQueue.new(_paint_job, _lay, "Volcano art")
+	await breathe()
+	_field = await aside(NelvarCraterField.build_crater.bind(data))
+	_queue = paint_queue(_paint_job, _lay, "Volcano art")
 	for floe in data.floes:
-		_queue.add(["floe", floe], floe.center.distance_to(data.spawn_position) - floe.outer - floe.drift_reach())
+		_queue.add_at(["floe", floe], Rect2(floe.center, Vector2.ZERO), floe.outer + floe.drift_reach())
 	for thing in data.things:
 		var node := NelvarFireThing.new()
 		node.setup(thing)
@@ -642,9 +650,10 @@ func _paint_world() -> void:
 		# The living tree and the ember grass of a lava bubble at a floe's edge float with it.
 		_ride(node, data.floe_under(thing.position), node.global_position)
 		var size := maxf(thing.radius, maxf(thing.size.x, thing.size.y))
-		_queue.add(["thing", thing, node], thing.position.distance_to(data.spawn_position) - size)
-	_queue.start(READY_REACH)
-	_queue.wait()
+		_queue.add_at(["thing", thing, node], Rect2(thing.position, Vector2.ZERO), size)
+		await breathe()
+	_queue.start(READY_REACH, data.spawn_position)
+	await painted(_queue)
 
 
 ## Runs on the painters.
@@ -696,7 +705,17 @@ func finish_painting() -> void:
 
 
 func is_painting() -> bool:
-	return _queue != null and _queue.busy()
+	return _queue != null and _queue.busy() \
+		or bubbles.any(func(bubble: NelvarLavaBubble) -> bool: return bubble.is_baking())
+
+
+func paint_on() -> void:
+	if _queue != null:
+		_queue.lay_in(player.global_position, false)
+	for bubble in bubbles:
+		if bubble.is_baking():
+			bubble.bake_on()
+			break
 
 
 func _setup_ground() -> void:
@@ -788,7 +807,7 @@ func _process(delta: float) -> void:
 	if data == null:
 		return
 	if _queue.busy():
-		_queue.lay_in()
+		_queue.lay_in(player.global_position)
 	time += delta
 	# After the player's own move this frame: never drawn past the edge.
 	_hold_on_summit()
@@ -1096,13 +1115,11 @@ func _enemies(_delta: float) -> void:
 
 
 ## Into the lava: the player sinks in a flash of sparks and comes back on safe ground,
-## burnt. The first time it says what went wrong (a sinking floe, or a step too far).
+## burnt.
 func _burn() -> void:
-	var last := _riding if _riding != null else data.carrier_at(player.global_position, clock, 60.0)
-	var sank := last != null and last.sinks() and (last.sink_at(clock) > 0.0 or last.warn_at(clock) > 0.0)
 	embers.burst(player.global_position, 24, 1.2)
 	embers.flame(player.global_position, 6, 12.0)
-	guard.fall(LAVA_TINT, LAVA_DAMAGE, HINT_SINK if sank else HINT_FAR)
+	guard.fall(LAVA_TINT, LAVA_DAMAGE)
 	_update_status()
 
 

@@ -43,6 +43,25 @@ const TEAR_LAYER := 3
 ## A map's interface (the HUD, the mutations, the boss's bar) is on this layer and above:
 ## the last frame kept for the summary is taken without it.
 const INTERFACE_LAYER := 4
+## Shaders first needed in the middle of play on any map, compiled with the maps' own
+## (_warm_shaders()): the hurt vignette, the outline behind what hides a body, the Rejection.
+const PLAY_SHADERS: Array[Shader] = [
+	preload("res://ui/location_ui/hud/damage_vignette.gdshader"),
+	preload("res://fx/occlusion_outline.gdshader"),
+	preload("res://fx/rejection/rift.gdshader"),
+	preload("res://fx/rejection/rupture_vignette.gdshader"),
+	preload("res://fx/rejection/rejection_tear.gdshader"),
+]
+const PLAY_MESH_SHADERS: Array[Shader] = [preload("res://fx/rejection/crack_web.gdshader")]
+## The Wanderers' bodies and their outline: on a lit map (NelvarLocationDef.lit_shaders) they
+## stand in the light.
+const BODY_SHADERS: Array[Shader] = [
+	preload("res://player/sheet_flash.gdshader"),
+	preload("res://player/soul_devourer/devourer_flash.gdshader"),
+	preload("res://fx/occlusion_outline.gdshader"),
+]
+## How a shader is drawn: the engine compiles a variant of it for each.
+enum Draw { RECT, MESH, LIT }
 const COVER_TIME := 0.25
 const REVEAL_TIME := 0.35
 
@@ -70,9 +89,19 @@ var _tear: NelvarRejectionTear
 var _preview: NelvarLocation
 var _preview_view: SubViewport
 var _preview_key: Array = []
+## The next map still being built in its view (it is no _preview till it is whole), and
+## whether foresee() is still at work on it, from the loading on.
+var _preview_coming: NelvarLocation
+var _foreseeing := false
 ## The map the preview was made from: asked again by it, nothing is done.
 var _preview_from: NelvarLocation
 var _preview_turn := 0
+## What was compiled so far, [shader, Draw]: the shaders held, or they would be let go and
+## compiled again.
+var _warmed := {}
+## The additive materials _warm_plain() drew with: the engine drops the shader of a
+## CanvasItemMaterial with the last material of its kind, so these stay for good.
+var _warm_materials: Array[CanvasItemMaterial] = []
 var _tween: Tween
 ## Whether the game was paused before the curtain came down (a failed change goes back).
 var _paused_before := false
@@ -98,6 +127,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_tend_preview()
 	if _busy or run == null or not is_instance_valid(location) or get_tree().paused:
 		return
 	if location.visit == null or location.visit.run != run:
@@ -143,7 +173,9 @@ func enter(id: StringName, entry: StringName = NelvarVisit.START) -> bool:
 ## The run's next map, made ahead (NelvarRejection asks at 90%): a preview
 ## (NelvarVisit.foresee()) with no enemies, built in a SubViewport that draws only while
 ## the Rejection's cracks show it. Its scene and world load on a thread; the map itself is
-## made on the main thread when they are in. Nothing if it is made or being made already.
+## then built on the main thread a little a frame (NelvarLocation.breathe()), beside the map
+## being played, and is there to be seen once it is whole. Nothing if it is made or being
+## made already.
 func foresee(map: NelvarLocation) -> void:
 	if map == null or map != location or run == null or _preview_from == map:
 		return
@@ -157,32 +189,190 @@ func foresee(map: NelvarLocation) -> void:
 	_drop_preview()
 	_preview_key = key
 	_preview_from = map
+	_foreseeing = true
+	NelvarPaintQueue.beside_game = true
 	var turn := _preview_turn
 	var ahead := Thread.new()
-	ahead.start(_load_ahead.bind(target.scene, visit.seed))
+	ahead.start(_load_ahead.bind(target.scene, visit.seed, true))
 	while ahead.is_alive():
 		await get_tree().process_frame
 	var loaded: Array = ahead.wait_to_finish()
 	if turn != _preview_turn:
 		return
+	var since := Time.get_ticks_usec()
 	var made := (loaded[0] as PackedScene).instantiate() if loaded[0] != null else null
+	NelvarFrameSpans.spent(&"next map: its scene made", since)
 	var preview := made as NelvarLocation
 	if preview == null:
 		if made != null:
 			made.free()
+		_foreseeing = false
+		NelvarPaintQueue.beside_game = false
 		return
 	preview.visit = visit
 	preview.prepared = loaded[1]
+	# Making its scene took a part of this frame. Then its backdrops' shaders, compiled when
+	# first drawn: ahead of the map, one a frame, not all of them as it comes into the tree.
+	await get_tree().process_frame
+	# In a run they are compiled already (_warm_shaders()): this is for a map opened alone.
+	for sea: NelvarCloudSea in preview.find_children("*", "NelvarCloudSea", true, false):
+		if turn != _preview_turn:
+			break
+		await _warm_shader(sea.shader)
+	if turn != _preview_turn:
+		preview.free()
+		return
 	_preview_view = _make_preview_view()
 	add_child(_preview_view)
+	_preview_coming = preview
+	since = Time.get_ticks_usec()
 	_preview_view.add_child(preview)
+	NelvarFrameSpans.spent(&"next map: into the tree", since)
+	if not preview.built:
+		await preview.build_finished
+	# Dropped meanwhile, the map is freed and nothing goes on from here.
+	_preview_coming = null
+	_foreseeing = false
+	NelvarPaintQueue.beside_game = false
 	_preview = preview
+	if _busy:
+		_wake_preview()
 	_tear.show_preview(_preview_view)
+
+
+## The shaders of every map (NelvarLocationDef.backdrops and mesh_shaders) and of what may come
+## on any of them (PLAY_SHADERS, the Wanderer's own) compiled under the curtain, while the
+## run's first map loads on its thread: each takes tens to hundreds of milliseconds on a weak
+## PC, which would stop the game when the next map is made ahead or the thing first appears.
+func _warm_shaders(wanderer: StringName) -> void:
+	var own := NelvarWanderers.info(wanderer).shaders
+	for shader in own + PLAY_SHADERS:
+		await _warm_shader(shader)
+	await _warm_frame()
+	for shader in PLAY_MESH_SHADERS:
+		await _warm_shader(shader, Draw.MESH)
+	for definition in NelvarLocations.catalog().locations:
+		for shader in definition.backdrops:
+			await _warm_shader(shader)
+		for shader in definition.mesh_shaders:
+			await _warm_shader(shader, Draw.MESH)
+		if not definition.lit_shaders.is_empty():
+			for shader in own + BODY_SHADERS + definition.lit_shaders:
+				await _warm_shader(shader, Draw.LIT)
+			await _warm_plain()
+
+
+## `shader` drawn once where nobody sees it, a few texels of it, as `how` says: it is
+## compiled from then on. A frame each.
+func _warm_shader(shader: Shader, how := Draw.RECT) -> void:
+	var key := [shader, how]
+	if shader == null or _warmed.has(key):
+		return
+	_warmed[key] = true
+	var drawn: CanvasItem
+	if how == Draw.MESH:
+		var quad := MeshInstance2D.new()
+		quad.mesh = QuadMesh.new()
+		(quad.mesh as QuadMesh).size = Vector2(4.0, 4.0)
+		drawn = quad
+	else:
+		var rect := ColorRect.new()
+		rect.size = Vector2(2.0, 2.0)
+		drawn = rect
+	drawn.material = ShaderMaterial.new()
+	(drawn.material as ShaderMaterial).shader = shader
+	await _draw_unseen(drawn, how == Draw.LIT)
+
+
+## The engine's shader of a stretched frame (nine patches): every panel of the theme is one, and
+## the first in a run is a mutation's notice in the middle of play.
+func _warm_frame() -> void:
+	if _warmed.has(&"frame"):
+		return
+	_warmed[&"frame"] = true
+	var frame := NinePatchRect.new()
+	frame.texture = ImageTexture.create_from_image(Image.create_empty(3, 3, false, Image.FORMAT_RGBA8))
+	frame.patch_margin_left = 1
+	frame.patch_margin_top = 1
+	frame.size = Vector2(2.0, 2.0)
+	await _draw_unseen(frame, false)
+
+
+## The engine's own shader in and out of the light, for the lit maps: with no material and
+## with the additive ones of the Void's effects, and for each a rectangle, a line, a polygon,
+## a mesh and particles, every one a variant compiled apart; and a canvas group, which has a
+## shader of its own. Else the first light stops the game.
+func _warm_plain() -> void:
+	if _warmed.has(&"plain"):
+		return
+	_warmed[&"plain"] = true
+	var add := CanvasItemMaterial.new()
+	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	var glow := add.duplicate() as CanvasItemMaterial
+	glow.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	_warm_materials = [add, glow]
+	var specks := MultiMesh.new()
+	specks.mesh = QuadMesh.new()
+	specks.use_colors = true
+	specks.instance_count = 1
+	specks.set_instance_transform_2d(0, Transform2D.IDENTITY)
+	for material: Material in [null, add, glow]:
+		for lit: bool in [false, true]:
+			var drawn := Node2D.new()
+			drawn.material = material
+			drawn.draw.connect(func() -> void:
+				drawn.draw_rect(Rect2(0.0, 0.0, 2.0, 2.0), Color.WHITE)
+				drawn.draw_line(Vector2.ZERO, Vector2(2.0, 2.0), Color.WHITE)
+				drawn.draw_circle(Vector2.ONE, 1.0, Color.WHITE)
+				drawn.draw_mesh(specks.mesh, null)
+				drawn.draw_multimesh(specks, null))
+			await _draw_unseen(drawn, lit)
+	for lit: bool in [false, true]:
+		var group := CanvasGroup.new()
+		var part := ColorRect.new()
+		part.size = Vector2(2.0, 2.0)
+		group.add_child(part)
+		await _draw_unseen(group, lit)
+
+
+## `drawn` drawn for one frame in a view of its own, `lit` by a light, and freed.
+func _draw_unseen(drawn: CanvasItem, lit: bool) -> void:
+	var view := SubViewport.new()
+	view.disable_3d = true
+	view.size = Vector2i(2, 2)
+	view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	view.add_child(drawn)
+	if lit:
+		var light := PointLight2D.new()
+		light.texture = ImageTexture.create_from_image(Image.create_empty(8, 8, false, Image.FORMAT_RGBA8))
+		view.add_child(light)
+	add_child(view)
+	await get_tree().process_frame
+	# Drawn at the end of this frame: free it after the next.
+	get_tree().process_frame.connect(view.queue_free, CONNECT_ONE_SHOT)
 
 
 ## The next map made ahead is there to be seen.
 func has_preview() -> bool:
 	return is_instance_valid(_preview)
+
+
+## The next map is being made ahead right now.
+func is_foreseeing() -> bool:
+	return _foreseeing
+
+
+## The next map is whole and nobody sees it yet: it stands still till the Rejection (a whole
+## map running unseen cost the one being played over a millisecond a frame), only the rest of
+## its art comes in.
+func _tend_preview() -> void:
+	if not _busy and is_instance_valid(_preview) and _preview.is_painting():
+		_preview.paint_on()
+
+
+func _wake_preview() -> void:
+	if is_instance_valid(_preview):
+		_preview.stand_still(false)
 
 
 ## The view a preview is drawn in: the screen's size and scale and the root's pixel rules,
@@ -213,6 +403,19 @@ func _drop_preview() -> void:
 		_preview_view.queue_free()
 	_preview_view = null
 	_preview = null
+	_preview_coming = null
+	_foreseeing = false
+	NelvarPaintQueue.beside_game = false
+
+
+## The screen is covered and the next map is still being made: no game to spare any more,
+## so what is left of it is built in one go, and waited for.
+func _finish_preview() -> void:
+	NelvarPaintQueue.beside_game = false
+	while _foreseeing:
+		if is_instance_valid(_preview_coming):
+			_preview_coming.hurry = true
+		await get_tree().process_frame
 
 
 ## The Rejection (NelvarRejection): the reality of `map`, the map being played, throws the
@@ -229,6 +432,7 @@ func reject(map: NelvarLocation) -> bool:
 		return false
 	_busy = true
 	map.player.rejected = true
+	_wake_preview()
 	# Not made ahead (the console's /rejection): it is made now and shows when it can; the
 	# cracks are black till then.
 	foresee(map)
@@ -320,15 +524,22 @@ func _change_to_map(next_run: NelvarRunState, target: NelvarLocationDef, entry: 
 	var visit := NelvarVisit.next(next_run, target, entry)
 	var tear := rejected.is_valid()
 	# The Rejection with the next map made ahead already: it becomes the map, nothing loads.
+	# Being made still, it will be by the time the screen is covered.
 	var ahead: Thread = null
-	if not (tear and _foreseen(visit)):
+	if not (tear and (_foreseeing or _foreseen(visit))):
 		ahead = Thread.new()
 		ahead.start(_load_ahead.bind(target.scene, visit.seed))
 	if tear:
 		await _tear.cover(location.player, target.reality)
 		_hold()
+		await _finish_preview()
+		if ahead == null and not _foreseen(visit):
+			# It came to nothing after all.
+			ahead = Thread.new()
+			ahead.start(_load_ahead.bind(target.scene, visit.seed))
 	else:
 		await _cover()
+		await _warm_shaders(next_run.wanderer)
 	var loaded: Array = [null, null]
 	if ahead != null:
 		# Frame by frame, not blocked: a load on a thread may need the main thread's help.
@@ -368,7 +579,7 @@ func _change_to_map(next_run: NelvarRunState, target: NelvarLocationDef, entry: 
 			await map.tree_entered
 		await get_tree().process_frame
 		map.relocating = false
-		map.awaken(visit)
+		await map.awaken(visit)
 	elif not map.is_node_ready():
 		await map.ready
 	_activate(map)
@@ -380,11 +591,11 @@ func _change_to_map(next_run: NelvarRunState, target: NelvarLocationDef, entry: 
 	_busy = false
 
 
-## The next map made ahead is `visit`'s and built (and has its Линька and its Тайник, if
+## The next map made ahead is `visit`'s (and has its Линька and its Тайник, if
 ## the console forced them after it was made: NelvarShed.forced, NelvarCache.forced; a map
 ## that has no Тайник yet leaves it forced for the next).
 func _foreseen(visit: NelvarVisit) -> bool:
-	return is_instance_valid(_preview) and _preview.is_node_ready() \
+	return is_instance_valid(_preview) \
 		and _preview_key == [visit.location.id if visit.location != null else &"", visit.number] \
 		and (not NelvarShed.forced or _preview.get(&"shed") != null) \
 		and (not NelvarCache.forced or _preview.get(&"cache") != null or not ("cache" in _preview))
@@ -402,12 +613,14 @@ func _take_preview() -> NelvarLocation:
 
 
 ## On a thread: the map's scene and its world made ahead, [scene, prepared] (null where
-## there is none).
-static func _load_ahead(path: String, world_seed: int) -> Array:
+## there is none); with `guests`, the scenes its Version Marks may want too, kept loaded by
+## the third (a preview must not stop the game to load them).
+static func _load_ahead(path: String, world_seed: int, guests := false) -> Array:
 	var packed := load(path) as PackedScene
 	if packed == null:
 		return [null, null]
-	return [packed, NelvarLocation.prepare_scene(packed, world_seed)]
+	return [packed, NelvarLocation.prepare_scene(packed, world_seed),
+		NelvarGuestKinds.load_scenes() if guests else []]
 
 
 func _change_to_menu() -> void:

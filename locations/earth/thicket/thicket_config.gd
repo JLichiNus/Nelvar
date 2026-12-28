@@ -169,20 +169,20 @@ extends Resource
 @export var cache_mushroom_gap: float = 450.0
 
 @export_group("Things")
-@export var acorns: Vector2i = Vector2i(40, 70)
-@export var mushroom_groups: Vector2i = Vector2i(12, 24)
-@export var grass_clumps: Vector2i = Vector2i(120, 180)
-@export var clovers: Vector2i = Vector2i(30, 50)
-@export var flowers: Vector2i = Vector2i(12, 20)
-@export var leaves: Vector2i = Vector2i(80, 120)
+@export var acorns: Vector2i = Vector2i(28, 45)
+@export var mushroom_groups: Vector2i = Vector2i(9, 16)
+@export var grass_clumps: Vector2i = Vector2i(75, 110)
+@export var clovers: Vector2i = Vector2i(16, 26)
+@export var flowers: Vector2i = Vector2i(8, 14)
+@export var leaves: Vector2i = Vector2i(45, 70)
 @export var twigs: Vector2i = Vector2i(6, 12)
 @export var shells: Vector2i = Vector2i(4, 8)
-@export var feathers: Vector2i = Vector2i(2, 6)
-@export var dew_drops: Vector2i = Vector2i(60, 100)
+@export var feathers: Vector2i = Vector2i(1, 3)
+@export var dew_drops: Vector2i = Vector2i(25, 40)
 @export var statues: Vector2i = Vector2i(3, 5)
-@export var bones: Vector2i = Vector2i(12, 20)
+@export var bones: Vector2i = Vector2i(5, 9)
 @export var rocks: Vector2i = Vector2i(4, 10)
-@export var reeds_per_pond: Vector2i = Vector2i(5, 8)
+@export var reeds_per_pond: Vector2i = Vector2i(4, 6)
 
 
 func validation_error() -> String:

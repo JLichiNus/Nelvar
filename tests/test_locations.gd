@@ -45,6 +45,8 @@ func _check_location(location: NelvarLocationDef) -> void:
 	_check(_extends(game.get_script(), "res://core/location.gd"), "%s is not a NelvarLocation" % name)
 	_check(game.world_seed == SEED, "%s did not take the seed" % name)
 	_check(game.definition == location, "%s does not point back to its catalog entry" % name)
+	for sea: NelvarCloudSea in game.find_children("*", "NelvarCloudSea", true, false):
+		_check(location.backdrops.has(sea.shader), "%s: the shader of %s is not among the catalog entry's backdrops" % [name, sea.name])
 	if game.enemy_spawner != null:
 		_check(game.enemy_spawner.threat == 1, "%s: the first visit is threat step %d, not 1" % [name, game.enemy_spawner.threat])
 	var player: NelvarPlayer = game.player
@@ -100,6 +102,9 @@ func _check_location(location: NelvarLocationDef) -> void:
 		player.health_changed.emit(maximum * 0.2, maximum * 2.0)
 		await create_timer(NelvarHealthBar.CHIP_DELAY - 0.25 + NelvarHealthBar.CHIP_TIME + 0.15).timeout
 		_check(is_equal_approx(health._chip, 0.1), "%s: hits in a row held the HP bar's chip (%s)" % [name, health._chip])
+		# A maximum with a fraction (a mutation's percents): full health is not above it.
+		player.health_changed.emit(49.3, 49.3)
+		_check(health._label.text == "49 / 49", "%s: full health reads «%s»" % [name, health._label.text])
 		player.god_mode = false
 	game.say("проверка")
 	await process_frame
@@ -179,6 +184,19 @@ func _check_wanderer_choice() -> void:
 		"The choice did not open on the Wanderer chosen last")
 	_check(get_root().gui_get_focus_owner() == panel.start_button, "«Начать» is not in focus")
 	_check(await _until(func() -> bool: return menu._shown.id == &"fire"), "The menu did not turn into fire for the Soul Devourer")
+	# Pointed at, the buttons light up as the menu's do; a slot is not chosen by it.
+	var pointed: Button = panel._slots[NelvarWanderers.AIR]
+	var dark := pointed.get_theme_stylebox("hover")
+	_point_at(pointed)
+	_check(pointed.get_theme_stylebox("hover") != dark and panel.chosen == NelvarWanderers.SOUL_DEVOURER,
+		"A slot under the cursor does not light up, or is chosen by it")
+	_point_at(panel.back_button)
+	_check(pointed.get_theme_stylebox("hover") == dark, "A slot stays lit after the cursor left it")
+	_check(panel.back_button.has_focus() and panel.start_button.get_theme_stylebox("normal") == dark,
+		"«Назад» under the cursor did not take the light from «Начать»")
+	_point_at(panel.start_button)
+	_check(panel.start_button.has_focus() and panel.start_button.get_theme_stylebox("normal") != dark,
+		"«Начать» does not light up under the cursor")
 	_check(panel.stats_of(NelvarWanderers.SOUL_DEVOURER) == Vector3(120.0, 10.0, 280.0)
 		and panel.stats_of(NelvarWanderers.AIR) == Vector3(100.0, 0.0, 300.0),
 		"The stats are not the Wanderers' scenes'")
@@ -358,6 +376,14 @@ func _extends(script: Script, path: String) -> bool:
 			return true
 		script = script.get_base_script()
 	return false
+
+
+## The mouse moves onto the middle of `control`.
+func _point_at(control: Control) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.position = control.get_global_rect().get_center()
+	motion.global_position = motion.position
+	root.push_input(motion, true)
 
 
 ## Every Wanderer's style of play fits the lines kept for it and is as tall: the card

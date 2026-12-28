@@ -53,8 +53,8 @@ func _step(delta: float) -> void:
 	var r := radius_at(age)
 	var center := gap_at(age)
 	_gap_light.position = Vector2.from_angle(center) * (r + band * 0.5)
-	_gap_light.energy = (1.0 + 0.25 * sin(age * 8.0)) * clampf(age / warn, 0.0, 1.0)
-	_heart_light.energy = _heart_charge() * 1.6
+	NelvarVoidFx.set_energy(_gap_light, (1.0 + 0.25 * sin(age * 8.0)) * clampf(age / warn, 0.0, 1.0))
+	NelvarVoidFx.set_energy(_heart_light, _heart_charge() * 1.6)
 	# The way out calls from the gap, fading as the heart takes over.
 	if is_instance_valid(_beacon):
 		_beacon.position = _gap_light.position

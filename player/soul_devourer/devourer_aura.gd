@@ -33,6 +33,10 @@ const SOUL_LIGHT := Color(0.55, 0.07, 0.1)
 const WISP_TRAIL := 5
 const TRAIL_STEP := 0.14
 
+## How much of it burns, 1 to 0 (NelvarPlayer.set_aura()): the souls are gone by a half,
+## the light and the sparks at 0.
+var strength := 1.0
+
 var _devourer: NelvarSoulDevourer
 var _body: NelvarSoulDevourerBody
 var _ground: Node2D
@@ -134,6 +138,7 @@ func _process(delta: float) -> void:
 	var target_heat := clampf(_devourer.souls / NelvarSoulDevourer.MAX_SOULS, 0.0, 1.0)
 	if _dead:
 		target_heat = 0.0
+	target_heat *= strength
 	_heat = move_toward(_heat, maxf(target_heat, _pull), delta * 2.0)
 	_body.set_heat(_heat)
 	_watch_attack()
@@ -174,6 +179,7 @@ func _watch_attack() -> void:
 
 func _update_wisps(delta: float) -> void:
 	var want := 0 if _dead else mini(ceili(_devourer.souls / SOULS_PER_WISP), MAX_WISPS)
+	want = ceili(want * clampf(strength * 2.0 - 1.0, 0.0, 1.0))
 	while _wisps.size() < want:
 		var angle := randf() * TAU if _wisps.is_empty() else (_wisps.back()[0] as float) + TAU / maxf(want, 1.0)
 		_wisps.append([angle, randf() * TAU, 0.0, _devourer.get_aim_origin()])
@@ -239,7 +245,7 @@ func _emit(delta: float) -> void:
 	var moving := _devourer.velocity.length() > 40.0
 	var dashing := _devourer.kit.is_dashing()
 	# С плеч и гривы — всё время; на ходу и с душами — гуще.
-	_ember_carry += delta * (7.0 + 10.0 * _heat + (8.0 if moving else 0.0))
+	_ember_carry += delta * strength * (7.0 + 10.0 * _heat + (8.0 if moving else 0.0))
 	while _ember_carry >= 1.0:
 		_ember_carry -= 1.0
 		var from := at + Vector2(randf_range(-14.0, 14.0), randf_range(-74.0, -44.0))
@@ -255,7 +261,7 @@ func _emit(delta: float) -> void:
 			_smoke.emit(at + back * 16.0 + Vector2(randf_range(-4.0, 4.0), -8.0),
 				back * 15.0 + Vector2(0.0, -15.0), randf_range(0.5, 0.9), 2)
 	# Выгорание: из груди валит пепел.
-	if _devourer.is_burning_out():
+	if _devourer.is_burning_out() and strength >= 1.0:
 		_smoke_carry += delta * 10.0
 		while _smoke_carry >= 1.0:
 			_smoke_carry -= 1.0
@@ -287,9 +293,9 @@ func _make_light() -> ImageTexture:
 
 func _draw_light() -> void:
 	var flicker := 0.85 + 0.1 * sin(_time * 11.0) + 0.06 * sin(_time * 23.0 + 1.3)
-	var strength := (0.6 + 0.4 * _heat) * flicker + _flare * 0.6
+	var power := ((0.6 + 0.4 * _heat) * flicker + _flare * 0.6) * strength
 	if _dead:
-		strength *= 0.0
+		power = 0.0
 	var crimson := _pull
 	if _flare_color == SOUL_LIGHT:
 		crimson = maxf(crimson, clampf(_flare * 2.0, 0.0, 1.0))
@@ -298,7 +304,7 @@ func _draw_light() -> void:
 	var grow := 1.0 + 0.2 * _heat + 0.25 * _pull
 	size = (size * grow / TEXEL).floor() * TEXEL
 	# Added to the ground: the alpha stays whole, the colour carries the strength.
-	var light := Color(color.r * strength, color.g * strength, color.b * strength, 1.0)
+	var light := Color(color.r * power, color.g * power, color.b * power, 1.0)
 	_ground.draw_texture_rect(_light_texture, Rect2(-size * 0.5, size), false, light)
 	_draw_waves()
 

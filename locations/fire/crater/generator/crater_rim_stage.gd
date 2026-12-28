@@ -66,6 +66,7 @@ func _capes(rng: RandomNumberGenerator) -> void:
 		cape.base = _data.vent + direction * (_data.lake.radius_at(angle) + 50.0)
 		var length := rng.randf_range(_config.cape_length.x, _config.cape_length.y)
 		cape.tip = _data.vent + direction * (_data.lake.radius_at(angle) - length + cape.width_at(1.0))
+		cape.measure()
 		_data.capes.append(cape)
 
 
@@ -106,6 +107,7 @@ func _summit(rng: RandomNumberGenerator) -> void:
 		for place in places:
 			width += place.z * smoothstep(place.y, place.y * 0.3, absf(angle_difference(angle, place.x)))
 		profile.radii[i] = _data.lake.radius_at(angle) + width
+	profile.measure()
 	_data.summit = profile
 	_data.basin = profile
 	_data.boundary = profile.polygon(_config.shore_vertices)

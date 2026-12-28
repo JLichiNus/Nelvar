@@ -23,6 +23,7 @@ DisplayOverlay="*res://ui/display_overlay.gd"
 GameMusic="*res://core/game_music.gd"
 GameFlow="*res://core/game_flow.gd"
 DevConsole="*res://ui/console/dev_console.gd"
+FrameLog="*res://core/frame_log.gd"
 
 [debug]
 
@@ -353,6 +354,27 @@ toggle_info_panel={
 "device": -1,
 "window_id": 0,
 "alt_pressed": false,
+"shift_pressed": false,
+"ctrl_pressed": false,
+"meta_pressed": false,
+"pressed": false,
+"keycode": 0,
+"physical_keycode": 4194343,
+"key_label": 0,
+"unicode": 0,
+"location": 0,
+"echo": false,
+"script": null
+)]
+}
+developer_mode={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,
+"resource_local_to_scene": false,
+"resource_name": "",
+"device": -1,
+"window_id": 0,
+"alt_pressed": true,
 "shift_pressed": false,
 "ctrl_pressed": false,
 "meta_pressed": false,

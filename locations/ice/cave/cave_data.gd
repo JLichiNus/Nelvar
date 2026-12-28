@@ -235,11 +235,11 @@ class BeastLair:
 			or rel.length() < radius + 40.0
 
 
-## Линька (GDD §3.6): a hide frozen into an ice flow at the foot of a south face, and the
+## Линька (GDD §3.6): a block of ice with a hollow in it at the foot of a south face, and the
 ## circle on the floor before it where the Wanderer sheds.
 class Shed:
 	var hall := -1
-	## Where the face meets the floor (the flow bulges out of it, NelvarFrozenHide), and the
+	## Where the face meets the floor (the block grows out of it, NelvarIceCast), and the
 	## circle's middle straight below it.
 	var base := Vector2.ZERO
 	var spot := Vector2.ZERO
@@ -299,7 +299,7 @@ class Cache:
 	## The warm puddle: its middle and radius.
 	var spring := Vector2.ZERO
 	var spring_radius := 72.0
-	## The two Линьки: hides in one flow at the foot of the north face.
+	## The two Линьки: blocks of ice at the foot of the north face.
 	var sheds: Array[Shed] = []
 	var appearance_seed := 0
 
@@ -388,9 +388,18 @@ const _LINE_REACH := 200.0
 var _hall_grid := {}
 ## Cell -> [passage index, segment index] near it.
 var _passage_grid := {}
-const _NO_ENTRIES := []
+## The cells of _passage_grid an icy passage lies in (finish()): most have none.
+var _icy_cells := {}
 ## Cell of LINE_CELL -> Vector2i(chasm index, segment index) near it.
 var chasm_grid := {}
+## Cell of _drop_cells, world units: LINE_CELL divides by it, so each lies in one cell of the
+## lines' grids.
+const DROP_CELL := 32.0
+## Cell of DROP_CELL -> what a point of it can fall into (_drops_in()), listed when first
+## asked. Holes are not here: they come and go.
+var _drop_cells := {}
+## The drops are final (finish()): _drop_cells may be kept.
+var _drops_known := false
 ## The spawner's path grid, made on the first path_distance().
 var _paths: NelvarCavePaths
 
@@ -537,10 +546,15 @@ func set_seals(list: Array[PackedVector2Array]) -> void:
 
 
 ## The walls are now `field` (a distance field on the same grid: Тайник's sealed or open
-## walls); the way on foot is found again on them.
-func set_walls(field: PackedFloat32Array) -> void:
+## walls); the way on foot is found again on them: a little a step where `walkable`, its cells
+## with these walls (NelvarCavePaths.walkable_cells()), was made ahead, else when next asked.
+func set_walls(field: PackedFloat32Array, walkable := PackedByteArray()) -> void:
 	sdf = field
-	_paths = null
+	if _paths == null or walkable.is_empty():
+		_paths = null
+		return
+	_paths.rewall(walkable)
+	_paths.block(seals, SEAL_THICK)
 
 
 ## Where the light goes with Тайник's prisms turned `turns`: from the first prism (in the
@@ -619,31 +633,41 @@ func _fewest_from(lit: PackedInt32Array, most: int) -> int:
 ## the halls.
 func icy_at(point: Vector2) -> bool:
 	# No containers: this runs several times a physics frame (the player, every hopper).
-	var entries: Array = _passage_grid.get(_line_cell(point), _NO_ENTRIES)
-	var entry_count := entries.size()
-	for i in entry_count:
-		var entry: Vector2i = entries[i]
-		var passage := passages[entry.x]
+	var cell := _line_cell(point)
+	if _drops_known and not _icy_cells.has(cell):
+		return false
+	var entries: Array = _passage_grid.get(cell, _NO_ENTRIES)
+	# Most points asked about are in a hall: that is far cheaper to tell than the passages.
+	if entries.is_empty() or hall_depth(point) >= -10.0:
+		return false
+	# A passage's segments lie together in a cell, in order (_index_lines). Only its nearest
+	# one here counts (the first of equals).
+	var current := -1
+	var nearest := -1
+	var nearest_distance := INF
+	for entry: Vector2i in entries:
+		if entry.x != current:
+			if nearest >= 0 and _in_corridor(point, passages[current], nearest, nearest_distance):
+				return true
+			current = entry.x
+			nearest = -1
+			nearest_distance = INF
+		var passage := passages[current]
 		if not passage.icy:
 			continue
-		var a := passage.points[entry.y]
-		var closest := Geometry2D.get_closest_point_to_segment(point, a, passage.points[entry.y + 1])
-		var distance := point.distance_to(closest)
-		# Only the passage's nearest segment here counts (the first of equals).
-		var nearest := true
-		for j in entry_count:
-			var other: Vector2i = entries[j]
-			if j == i or other.x != entry.x:
-				continue
-			var d := point.distance_to(Geometry2D.get_closest_point_to_segment(point,
-				passage.points[other.y], passage.points[other.y + 1]))
-			if d < distance or (d == distance and j < i):
-				nearest = false
-				break
-		if nearest and distance < passage.half_width_at(passage.lengths[entry.y] + a.distance_to(closest)) + ICY_SPARE \
-				and hall_depth(point) < -10.0:
-			return true
-	return false
+		var distance := point.distance_to(Geometry2D.get_closest_point_to_segment(point,
+			passage.points[entry.y], passage.points[entry.y + 1]))
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest = entry.y
+	return nearest >= 0 and _in_corridor(point, passages[current], nearest, nearest_distance)
+
+
+## `distance` from segment `i` of the passage is within its icy corridor there.
+func _in_corridor(point: Vector2, passage: Passage, i: int, distance: float) -> bool:
+	var a := passage.points[i]
+	var closest := Geometry2D.get_closest_point_to_segment(point, a, passage.points[i + 1])
+	return distance < passage.half_width_at(passage.lengths[i] + a.distance_to(closest)) + ICY_SPARE
 
 
 # --- Light, snow, cold, warmth ----------------------------------------------------
@@ -721,11 +745,13 @@ func geyser_at(point: Vector2, margin: float = 0.0) -> Geyser:
 ## Depth into open water (inside the melting rim): positive in it, -1000 far away.
 func water_depth(point: Vector2) -> float:
 	var best := -1000.0
+	var known := _lake_reaches.size() == lakes.size()
 	for i in lakes.size():
 		if pools[i] != Pool.OPEN:
 			continue
 		var shape := lakes[i].shape
-		if point.distance_squared_to(shape.center) > pow(shape.reach() + 300.0, 2.0):
+		var far := (_lake_reaches[i] if known else shape.reach()) + 300.0
+		if point.distance_squared_to(shape.center) > far * far:
 			continue
 		best = maxf(best, shape.signed_distance(point) - rims[i])
 	return best
@@ -747,9 +773,12 @@ func melt_depth(point: Vector2) -> float:
 ## Depth into a chasm without the arches (x) and with them (y): positive in it, negative
 ## on the floor and on an arch (how far, within a couple of hundred units; -1000 further).
 func chasm_sample(point: Vector2) -> Vector2:
+	var entries: Array = chasm_grid.get(_line_cell(point), _NO_ENTRIES)
+	if entries.is_empty():
+		return Vector2(-1000.0, -1000.0)
 	var raw := -1000.0
 	var nearest := {}
-	for entry: Vector2i in chasm_grid.get(_line_cell(point), []):
+	for entry: Vector2i in entries:
 		var chasm := chasms[entry.x]
 		var a := chasm.points[entry.y]
 		var b := chasm.points[entry.y + 1]
@@ -807,14 +836,36 @@ func ice_at(point: Vector2) -> int:
 	return Surface.STONE
 
 
-## How well the ground holds: 1 on stone and snow, ICE_GRIP on any ice.
+## How well the ground holds: 1 on stone and snow, ICE_GRIP on any ice: grip_of(ice_at()),
+## without telling snow from stone, which is most of ice_at()'s cost and holds the same
+## (every enemy on foot asks this several times a physics step).
 func grip_at(point: Vector2) -> float:
-	return grip_of(ice_at(point))
+	return ICE_GRIP if lake_at(point) >= 0 or icy_at(point) else 1.0
 
 
 ## What a step onto the point leads into: a crevasse, a chasm, the water (an open hole or
-## open water), nothing.
+## open water), nothing. Enemies on foot ask it a hundred times a physics step (is_walkable()),
+## so it looks only at what lies in the point's cell: most have nothing. It says the same as
+## the depths (crevasse_depth(), chasm_depth(), water_depth()).
 func fall_kind(point: Vector2, margin: float = 0.0) -> int:
+	if margin < 0.0 or not _drops_known:
+		return _fall_by_depth(point, margin)
+	var cell := Vector2i((point / DROP_CELL).floor())
+	var known: Variant = _drop_cells.get(cell)
+	if known == null:
+		known = _drops_in(cell)
+		_drop_cells[cell] = known
+	var drops: PackedInt32Array = known
+	if not drops.is_empty():
+		var kind := _fall_among(drops, point, margin)
+		if kind != Fall.NONE:
+			return kind
+	if not holes.is_empty() and hole_depth(point) > margin:
+		return Fall.WATER
+	return Fall.NONE
+
+
+func _fall_by_depth(point: Vector2, margin: float) -> int:
 	if crevasse_depth(point) > margin:
 		return Fall.CREVASSE
 	if chasm_depth(point) > margin:
@@ -822,6 +873,94 @@ func fall_kind(point: Vector2, margin: float = 0.0) -> int:
 	if water_depth(point) > margin or hole_depth(point) > margin:
 		return Fall.WATER
 	return Fall.NONE
+
+
+## The drop of `drops` (_drops_in()) the point is over by more than `margin`.
+func _fall_among(drops: PackedInt32Array, point: Vector2, margin: float) -> int:
+	var i := 0
+	while i < drops.size():
+		var kind := drops[i]
+		var index := drops[i + 1]
+		var end := i + 3 + drops[i + 2]
+		if kind == Fall.WATER:
+			if lakes[index].shape.signed_distance(point) - rims[index] > margin:
+				return kind
+			i = end
+			continue
+		var line: Crevasse = crevasses[index] if kind == Fall.CREVASSE else chasms[index]
+		# By its nearest segment (the first of equals), as the samples do.
+		var nearest := INF
+		var along := 0.0
+		var half := 0.0
+		for k in range(i + 3, end):
+			var segment := drops[k]
+			var a := line.points[segment]
+			var closest := Geometry2D.get_closest_point_to_segment(point, a, line.points[segment + 1])
+			var distance := point.distance_to(closest)
+			if distance < nearest:
+				nearest = distance
+				along = line.lengths[segment] + a.distance_to(closest)
+				half = maxf(line.half_widths[segment], line.half_widths[segment + 1])
+		i = end
+		# Further from it than it is wide there (and a little for the rounding).
+		if nearest > half + 0.1:
+			continue
+		if kind == Fall.CREVASSE:
+			if line.depth_at(nearest, along) > margin:
+				return kind
+		elif line.raw_depth(nearest, along) > margin:
+			var on_arch := false
+			for arch in chasms[index].arches:
+				if arch.distance(point) - arch.half_width <= margin:
+					on_arch = true
+					break
+			if not on_arch:
+				return kind
+	return Fall.NONE
+
+
+## The drops some point of the cell may be over, in fall_kind()'s order, each as its Fall, its
+## index and how many segments follow: a crack's that can be the nearest to a point of the
+## cell (0 for a lake). Bridges and arches are left to _fall_among().
+func _drops_in(cell: Vector2i) -> PackedInt32Array:
+	var drops := PackedInt32Array()
+	var middle := (Vector2(cell) + Vector2(0.5, 0.5)) * DROP_CELL
+	# From the middle to a corner, and a little for the rounding.
+	var spare := DROP_CELL * 0.5 * sqrt(2.0) + 0.5
+	_cracks_in(drops, Fall.CREVASSE, crevasses, _crevasse_grid.get(_cell(middle), _NO_ENTRIES), middle, spare)
+	_cracks_in(drops, Fall.CHASM, chasms, chasm_grid.get(_line_cell(middle), _NO_ENTRIES), middle, spare)
+	for i in lakes.size():
+		if pools[i] == Pool.OPEN and middle.distance_to(lakes[i].shape.center) < _lake_reaches[i] + spare:
+			drops.append_array([Fall.WATER, i, 0])
+	return drops
+
+
+func _cracks_in(drops: PackedInt32Array, kind: int, lines: Array, entries: Array, middle: Vector2, spare: float) -> void:
+	# A line's segments lie together, in order (_index_lines()).
+	var from := 0
+	while from < entries.size():
+		var index: int = entries[from].x
+		var line: Crevasse = lines[index]
+		var distances := PackedFloat32Array()
+		var nearest := INF
+		var reached := false
+		var to := from
+		while to < entries.size() and entries[to].x == index:
+			var i: int = entries[to].y
+			var distance := middle.distance_to(Geometry2D.get_closest_point_to_segment(middle,
+				line.points[i], line.points[i + 1]))
+			distances.append(distance)
+			nearest = minf(nearest, distance)
+			reached = reached or distance - spare < maxf(line.half_widths[i], line.half_widths[i + 1])
+			to += 1
+		if reached:
+			var segments := PackedInt32Array()
+			for k in distances.size():
+				if distances[k] <= nearest + spare * 2.0:
+					segments.append(entries[from + k].y)
+			drops.append_array([kind, index, segments.size()])
+			drops.append_array(segments)
+		from = to
 
 
 ## Ground nobody can stand on: the ice of the walls, a crevasse, a chasm, the water
@@ -881,14 +1020,22 @@ func depth_anchors() -> PackedVector2Array:
 # --- Paths for the spawner -------------------------------------------------------------
 
 ## Length of the way on foot from the player (path_origin) to the point (NelvarCavePaths);
-## INF where it cannot be walked to (or is further than about 2600).
-func path_distance(point: Vector2) -> float:
+## INF where it cannot be walked to (or is further than about 2600). For a moment after the
+## walls or the seals change it is still the old way, unless `exact`.
+func path_distance(point: Vector2, exact := false) -> float:
 	if not path_origin.is_finite():
 		return 0.0
 	if _paths == null:
 		_paths = NelvarCavePaths.new(self)
 		_paths.block(seals, SEAL_THICK)
-	return _paths.distance(path_origin, point)
+	return _paths.distance(path_origin, point, exact)
+
+
+## Every physics step of the map: the way on foot is found again as the player moves on, a
+## little a step.
+func tend_paths() -> void:
+	if _paths != null and path_origin.is_finite():
+		_paths.tend(path_origin)
 
 
 # --- Indexes ---------------------------------------------------------------------------
@@ -949,3 +1096,11 @@ func index_chasms() -> void:
 func finish() -> void:
 	index_chasms()
 	super()
+	_icy_cells.clear()
+	for cell: Vector2i in _passage_grid:
+		for entry: Vector2i in _passage_grid[cell]:
+			if passages[entry.x].icy:
+				_icy_cells[cell] = true
+				break
+	_drop_cells.clear()
+	_drops_known = true

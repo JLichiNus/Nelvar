@@ -32,18 +32,27 @@ var _art_rect: Rect2
 var _beetles: Array[Vector3] = []
 
 
-func setup(spec: NelvarThicketData.Cache) -> void:
-	name = "HollowRoom"
-	position = spec.room
-	z_index = -9
+## The room's picture and its beetles, for setup(); on any thread (it takes a third of a second).
+static func paint(spec: NelvarThicketData.Cache) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = spec.appearance_seed + 11
 	var image := _paint(rng)
+	var beetles: Array[Vector3] = []
+	for i in 4:
+		beetles.append(Vector3(rng.randf_range(-0.8, 0.8) * AXES.x / STEP, rng.randf(), rng.randf_range(0.6, 1.4)))
+	return [image, beetles]
+
+
+## `painted`: what paint() gave.
+func setup(spec: NelvarThicketData.Cache, painted: Array) -> void:
+	name = "HollowRoom"
+	position = spec.room
+	z_index = -9
+	var image: Image = painted[0]
 	_art = ImageTexture.create_from_image(image)
 	_art_rect = Rect2(Vector2(-image.get_width() * 0.5, -AXES.y / STEP - WALL / STEP - 2.0) * STEP,
 		Vector2(image.get_size()) * STEP)
-	for i in 4:
-		_beetles.append(Vector3(rng.randf_range(-0.8, 0.8) * AXES.x / STEP, rng.randf(), rng.randf_range(0.6, 1.4)))
+	_beetles = painted[1]
 	_walls()
 
 
@@ -95,7 +104,7 @@ func _draw() -> void:
 
 
 ## The whole room in art pixels: the far wall over the floor's north edge, the floor.
-func _paint(rng: RandomNumberGenerator) -> Image:
+static func _paint(rng: RandomNumberGenerator) -> Image:
 	var a := AXES / STEP
 	var wall := WALL / STEP
 	var size := Vector2i(int(a.x * 2.0) + 8, int(a.y * 2.0 + wall) + 6)
@@ -128,7 +137,7 @@ func _paint(rng: RandomNumberGenerator) -> Image:
 	return image
 
 
-func _floor_at(p: Vector2, q: float, a: Vector2, rots: Array[Vector3], salt: int, cell: Vector2i) -> Color:
+static func _floor_at(p: Vector2, q: float, a: Vector2, rots: Array[Vector3], salt: int, cell: Vector2i) -> Color:
 	var noise := NelvarPixelArt.value_noise(cell.x * 0.35, cell.y * 0.35, salt)
 	# The year rings round the middle, wavy.
 	var ring := q * 15.0 + noise * 0.9
@@ -144,7 +153,7 @@ func _floor_at(p: Vector2, q: float, a: Vector2, rots: Array[Vector3], salt: int
 	return NelvarPixelArt.ramp(WOOD, level, cell)
 
 
-func _wall_at(p: Vector2, up: float, wall: float, a: Vector2, salt: int, cell: Vector2i) -> Color:
+static func _wall_at(p: Vector2, up: float, wall: float, a: Vector2, salt: int, cell: Vector2i) -> Color:
 	# Fibres running up, lit from the hole in the middle; darker high up and at the sides.
 	var fibre := NelvarPixelArt.value_noise(cell.x * 0.9, cell.y * 0.08, salt + 7)
 	var level := 0.7 - up / wall * 0.5 - absf(p.x) / a.x * 0.35 + (fibre - 0.5) * 0.5
@@ -157,7 +166,7 @@ func _wall_at(p: Vector2, up: float, wall: float, a: Vector2, salt: int, cell: V
 
 
 ## Streaks of resin down the far wall.
-func _resin(image: Image, rng: RandomNumberGenerator, middle: Vector2, a: Vector2, wall: float) -> void:
+static func _resin(image: Image, rng: RandomNumberGenerator, middle: Vector2, a: Vector2, wall: float) -> void:
 	for i in rng.randi_range(5, 8):
 		var x := rng.randf_range(-0.85, 0.85) * a.x
 		if absf(x) < HOLE.x / STEP + 3.0:
@@ -173,7 +182,7 @@ func _resin(image: Image, rng: RandomNumberGenerator, middle: Vector2, a: Vector
 
 
 ## Roots hanging from the top of the far wall.
-func _roots(image: Image, rng: RandomNumberGenerator, middle: Vector2, a: Vector2, wall: float) -> void:
+static func _roots(image: Image, rng: RandomNumberGenerator, middle: Vector2, a: Vector2, wall: float) -> void:
 	for i in rng.randi_range(6, 9):
 		var x := rng.randf_range(-0.9, 0.9) * a.x
 		var edge := -a.y * sqrt(maxf(0.0, 1.0 - pow(x / a.x, 2.0)))
@@ -187,7 +196,7 @@ func _roots(image: Image, rng: RandomNumberGenerator, middle: Vector2, a: Vector
 
 
 ## The hole in the far wall, low over the floor, bright with the day outside.
-func _hole(image: Image, middle: Vector2, a: Vector2) -> void:
+static func _hole(image: Image, middle: Vector2, a: Vector2) -> void:
 	var axes := HOLE / STEP
 	var center := middle + Vector2(0.0, -a.y - axes.y - 1.0)
 	for y in range(-int(axes.y) - 2, int(axes.y) + 3):

@@ -48,9 +48,6 @@ const MARK_LIFE := 90.0
 const STRAIN_TIME := 1.0
 const STAND_RATE := 2.5
 const STILL_SPEED := 60.0
-const HINT_MELT := "Подтаявший лёд: не стой и не замедляйся на нём"
-const HINT_CHASM := "Пропасть. Ищи ледяную арку, разбегись (Ctrl) или взлети (Shift)"
-const HINT_OPEN := "Открытая вода не держит. Обойди или перелети (Shift)"
 const BEAST_SCENE := preload("res://enemies/frozen_beast/frozen_beast.tscn")
 const SNOWBALL_SCENE := preload("res://enemies/snowball/snowball.tscn")
 const SNOWBALL_HURT := preload("res://assets/audio/sfx/snow_hurt.tres")
@@ -76,6 +73,8 @@ const BLAST_REACH := 110.0
 const BLAST_PUSH := 620.0
 const DARK := Vector3(0.46, 0.52, 0.66)
 const MAX_RIPPLES := 12
+## All the things are looked over in this many frames (_attend_things()).
+const ATTEND_FRAMES := 12
 const MAX_FLARES := 8
 const MAX_HEAT := 8
 const STEAM: Array[Color] = [Color8(150, 168, 184), Color8(186, 202, 214), Color8(216, 226, 234),
@@ -92,6 +91,10 @@ var data: NelvarCaveData
 var hazards: NelvarIceHazards
 var thing_nodes: Array[NelvarIceThing] = []
 var wall_bodies: Array[StaticBody2D] = []
+## A Линька's look still being painted (_ice_cast()), in no tree yet.
+var _coming_cast: NelvarIceCast
+## The last of thing_nodes looked at by _attend_things().
+var _attended := -1
 ## Falls (crevasses and chasms), plunges (water), cracks and holes so far (HUD and tests).
 var falls: int:
 	get:
@@ -128,9 +131,9 @@ var _wall_lines := {}
 var beast: NelvarFrozenBeast
 var lair_node: NelvarCaveLair
 var _held_beast := false
-## Линька (GDD §3.6): its circle and the hide in its ice flow; null where none fitted.
+## Линька (GDD §3.6): its circle and the ice cast; null where none fitted.
 var shed: NelvarShed
-var shed_look: NelvarFrozenHide
+var shed_look: NelvarIceCast
 ## Тайник (GDD §3.9): its hint, the prisms and their light (the light melts the way in),
 ## the warm puddle and the two Линьки with their hides; all null or empty where the map has
 ## none. While the way in is frozen shut the map plays on the sealed walls and what lies in
@@ -144,6 +147,9 @@ var _cache_hidden: Array[CanvasItem] = []
 var _thaw := -1.0
 var _thaw_field := PackedFloat32Array()
 var _thaw_grid := PackedFloat32Array()
+## Makes the open walls' collision lines and way on foot while the ice thaws (_open_walls()),
+## not in the frame it is over.
+var _thaw_ahead: Thread
 var _sdf_image: Image
 var _sdf_texture: ImageTexture
 ## The walls of ice across the ways out of its hall while it is fought (_watch_seals()), and
@@ -190,23 +196,29 @@ func _build() -> void:
 	# Тайник's way in frozen shut: everything plays on the sealed walls until they thaw.
 	if data.cache != null:
 		data.set_walls(data.cache.sealed)
-	_wall_lines = NelvarCaveWalls.segments(data)
-	wall_bodies = NelvarCaveWalls.build(_wall_lines, world_layer)
+	_wall_lines = await aside(NelvarCaveWalls.segments.bind(data))
+	wall_bodies.clear()
+	for chunk: Vector2i in _wall_lines:
+		wall_bodies.append_array(NelvarCaveWalls.build({chunk: _wall_lines[chunk]}, world_layer))
+		await breathe()
 	add_outlines(_draw_outlines)
 	# A faint draught along the passages; the plants under the sun lean with it.
 	sway = NelvarSway.new(Vector4(0.5, 0.004, 0.0015, 1.1), Vector4(0.3, 0.01, -0.005, 1.9))
-	_paint_world()
-	_setup_ground()
+	await _paint_world()
+	await breathe()
+	await _setup_ground()
+	await breathe()
 	_setup_light()
 	_setup_skylights()
+	await breathe()
 	_setup_steam()
+	await breathe()
 	var start := enter_player()
 	data.path_origin = start
 	# The spawner's path grid, built now rather than on the first spawn.
-	data.path_distance(start)
+	await aside(data.path_distance.bind(start))
 	player.sight_mask = NelvarCaveData.WALL_SIGHT_LAYER
 	hazards = NelvarIceHazards.new(data, player, self, snow_marks)
-	hazards.hints[Fall.CHASM] = HINT_CHASM
 	hazards.fell.connect(_update_status.unbind(1))
 	_geyser_stage.resize(data.geysers.size())
 	_blasted.clear()
@@ -214,10 +226,13 @@ func _build() -> void:
 		_blasted.append({})
 	geysers.setup(data)
 	_beast()
-	_shed()
-	_marks()
-	_nests()
-	_cache()
+	await breathe()
+	await _shed()
+	await breathe()
+	await _marks()
+	await _nests()
+	await _cache()
+	await breathe()
 	_watch_cap()
 	enemy_spawner.start(data)
 	show_seed()
@@ -242,6 +257,13 @@ func _exit_tree() -> void:
 		return
 	if _queue != null:
 		_queue.stop()
+	if _thaw_ahead != null:
+		_thaw_ahead.wait_to_finish()
+		_thaw_ahead = null
+	# Dropped while it was painted: freed after the thread is done (NelvarLocation._notification()).
+	if _coming_cast != null:
+		_coming_cast.queue_free()
+		_coming_cast = null
 
 
 ## The Frozen Beast asleep in the face of its hall, its heartbeat through the ice; the map's
@@ -281,15 +303,14 @@ func _beast() -> void:
 		actors.add_child(beast)
 
 
-## Линька: the hide in its ice flow at the foot of the face among the actors, the circle on
+## Линька: the ice cast at the foot of the face among the actors, the circle on
 ## the floor before it.
 func _shed() -> void:
 	var spec := data.shed
 	if spec == null:
 		return
-	shed_look = NelvarFrozenHide.new()
-	shed_look.name = "ShedHide"
-	shed_look.setup(spec.appearance_seed)
+	shed_look = await _ice_cast(spec.appearance_seed)
+	shed_look.name = "ShedCast"
 	shed_look.position = actors.to_local(spec.base + Vector2.DOWN * NelvarCaveGenerator.SHED_FRONT)
 	actors.add_child(shed_look)
 	shed = NelvarShed.new()
@@ -303,17 +324,26 @@ func _shed() -> void:
 	shed.taken()
 
 
-## A Линька from the console (/shed here): the hide in a flow at the foot of a south face
+## A Линька's look, painted aside: each is a long step.
+func _ice_cast(appearance_seed: int) -> NelvarIceCast:
+	_coming_cast = NelvarIceCast.new()
+	await aside(_coming_cast.setup.bind(appearance_seed))
+	var look := _coming_cast
+	_coming_cast = null
+	return look
+
+
+## A Линька from the console (/shed here): the ice cast at the foot of a south face
 ## above `near` (global; straight up first, then further to its sides), within SHED_REACH
-## each way, its circle below it; null when there is no such face (the flow needs one).
+## each way, its circle below it; null when there is no such face (the block needs one).
 func put_shed(near: Vector2) -> NelvarShed:
 	for k in 11:
 		var side := 48.0 * ceili(k / 2.0) * (1.0 if k % 2 == 0 else -1.0)
 		var base := NelvarCaveThingStage.face_along(data, near + Vector2(side, 0.0), Vector2.UP, SHED_REACH)
 		if not base.is_finite() or not NelvarCaveThingStage.shed_face(data, base):
 			continue
-		var look := NelvarFrozenHide.new()
-		look.name = "ConsoleShedHide"
+		var look := NelvarIceCast.new()
+		look.name = "ConsoleShedCast"
 		look.setup(randi())
 		actors.add_child(look)
 		look.global_position = base + Vector2.DOWN * NelvarCaveGenerator.SHED_FRONT
@@ -339,10 +369,11 @@ func _marks() -> void:
 		mark.held = visit.preview
 		add_child(mark)
 		keep_mark(mark)
+		await breathe()
 
 
 ## Тайник: the prisms among the actors and the light they pass on (NelvarSunBeam), the
-## hides of its two Линьки in one flow at the foot of the north face with their circles
+## ice casts of its two Линьки at the foot of the north face with their circles
 ## before them, the warm puddle, and the hint that the map has it. While the ice holds,
 ## everything in the grotto and every thing standing in the sealed ice is hidden, and the
 ## Линьки and the Источник are held (silent: their sounds would lead through the ice) until
@@ -359,6 +390,7 @@ func _cache() -> void:
 		actors.add_child(prism)
 		prism.global_position = spec.prisms[i].spot
 		cache_prisms.append(prism)
+		await breathe()
 	sun_beam = NelvarSunBeam.new()
 	sun_beam.name = "SunBeam"
 	sun_beam.held = visit.preview
@@ -367,9 +399,8 @@ func _cache() -> void:
 	add_child(sun_beam)
 	for i in spec.sheds.size():
 		var shed_spec := spec.sheds[i]
-		var look := NelvarFrozenHide.new()
-		look.name = "CacheHide%d" % i
-		look.setup(shed_spec.appearance_seed)
+		var look: NelvarIceCast = await _ice_cast(shed_spec.appearance_seed)
+		look.name = "CacheCast%d" % i
 		look.position = actors.to_local(shed_spec.base + Vector2.DOWN * NelvarCaveGenerator.SHED_FRONT)
 		actors.add_child(look)
 		var made := NelvarShed.new()
@@ -382,6 +413,7 @@ func _cache() -> void:
 		add_child(made)
 		cache_sheds.append(made)
 		_cache_hidden.append_array([look, made])
+		await breathe()
 	var puddle := NelvarWarmPuddle.new()
 	puddle.name = "Puddle"
 	puddle.setup(spec.spring_radius, spec.appearance_seed)
@@ -428,10 +460,23 @@ func _start_thaw() -> void:
 	_thaw_grid.fill(-1.0)
 	for k in spec.thaw_cells.size():
 		_thaw_grid[spec.thaw_cells[k]] = spec.thaw_reach[k]
+	_thaw_ahead = Thread.new()
+	_thaw_ahead.start(_open_walls.bind(data, _thaw_area()), Thread.PRIORITY_LOW)
 	NelvarOneShotSound.play(self, THAW_SOUND, spec.mouth, 0.0, 1.0, 0.0)
 	for i in 6:
 		var at := spec.mouth + spec.inward.orthogonal() * randf_range(-1.0, 1.0) * spec.mouth_reach + Vector2.UP * randf_range(8.0, 40.0)
 		NelvarPixelBurst.spawn(self, at, THAW_STEAM, 4, Vector2(30.0, 90.0), 1.0, 50.0, -40.0)
+
+
+## The walls near the ice that thaws (world): the collision is made again there.
+func _thaw_area() -> Rect2:
+	return data.cache.thaw_box.grow(NelvarCaveData.CELL * 2.0)
+
+
+## On a thread: [the lines of the open walls in `area` by chunk, the cells walkable with them].
+static func _open_walls(cave: NelvarCaveData, area: Rect2) -> Array:
+	return [NelvarCaveWalls.segments_in(cave, cave.cache.open, area),
+		NelvarCavePaths.walkable_cells(cave, cave.cache.open, false)]
 
 
 ## A frame of the thaw: the front runs THAW_TIME from the mouth to the far end of the
@@ -459,14 +504,17 @@ func _thaw_step(delta: float) -> void:
 		if reach[k] < front and reach[k] > front - THAW_BLEND and open[cells[k]] < 0.0:
 			var at := data.sdf_origin + Vector2(cells[k] % data.sdf_size.x, cells[k] / data.sdf_size.x) * NelvarCaveData.CELL
 			NelvarPixelBurst.spawn(self, at + Vector2.UP * 12.0, THAW_STEAM, 2, Vector2(20.0, 60.0), 0.9, 40.0, -40.0)
-	if _thaw < 1.0:
+	# All thawed; the thread is long done by now, but on a very busy PC.
+	if _thaw < 1.0 or _thaw_ahead.is_alive():
 		return
+	var ahead: Array = _thaw_ahead.wait_to_finish()
+	_thaw_ahead = null
 	_thaw = -1.0
 	_thaw_field = PackedFloat32Array()
 	_thaw_grid = PackedFloat32Array()
-	data.set_walls(spec.open)
+	data.set_walls(spec.open, ahead[1])
 	_set_sdf_texture(spec.open)
-	_rebuild_walls(spec.thaw_box)
+	_rebuild_walls(ahead[0], _thaw_area())
 	for item in _cache_hidden:
 		if is_instance_valid(item) and not item.visible:
 			_show_thawed(item)
@@ -501,19 +549,30 @@ func _set_sdf_texture(field: PackedFloat32Array) -> void:
 	_sdf_texture.update(_sdf_image)
 
 
-## The collision of the walls within `box` (world) made again from the walls as they are now.
-func _rebuild_walls(box: Rect2) -> void:
-	_wall_lines = NelvarCaveWalls.segments(data)
-	var area := box.grow(NelvarCaveData.CELL * 2.0)
+## The walls' lines in the chunks that touch `area` are now `lines` (NelvarCaveWalls.segments_in()):
+## the bodies whose lines have changed are made again.
+func _rebuild_walls(lines: Dictionary, area: Rect2) -> void:
 	var redo := {}
-	for key: Vector2i in _wall_lines:
-		if Rect2(Vector2(key) * NelvarCaveWalls.CHUNK, Vector2.ONE * NelvarCaveWalls.CHUNK).intersects(area):
-			redo[key] = _wall_lines[key]
+	var gone := {}
+	var from := Vector2i((area.position / NelvarCaveWalls.CHUNK).floor())
+	var to := Vector2i((area.end / NelvarCaveWalls.CHUNK).floor())
+	for y in range(from.y, to.y + 1):
+		for x in range(from.x, to.x + 1):
+			var key := Vector2i(x, y)
+			var now: PackedVector2Array = lines.get(key, PackedVector2Array())
+			if now == _wall_lines.get(key, PackedVector2Array()):
+				continue
+			gone["Walls_%d_%d" % [x, y]] = true
+			if now.is_empty():
+				_wall_lines.erase(key)
+			else:
+				_wall_lines[key] = now
+				redo[key] = now
 	var kept: Array[StaticBody2D] = []
 	for body in wall_bodies:
-		var parts := String(body.name).split("_")
-		var key := Vector2i(int(parts[1]), int(parts[2]))
-		if Rect2(Vector2(key) * NelvarCaveWalls.CHUNK, Vector2.ONE * NelvarCaveWalls.CHUNK).intersects(area):
+		if gone.has(String(body.name)):
+			# Out at once: the new body takes its name.
+			world_layer.remove_child(body)
 			body.queue_free()
 		else:
 			kept.append(body)
@@ -613,6 +672,7 @@ func _nests() -> void:
 	for spec in data.nests:
 		var scene := SNOWBALL_SCENE if spec.kind == NelvarCaveData.Nest.Kind.SNOWBALL else SKATER_SCENE
 		put_nest(_spawner_kind(scene), spec.spot, spec.appearance_seed)
+		await breathe()
 
 
 ## A nest of `kind` (the Snowballs' or the Skaters'; null for any other) at `at` among the
@@ -799,12 +859,12 @@ func _draw_outlines(on: NelvarDebugOutlines) -> void:
 ## frame (NelvarPaintQueue); the rest after. Each thing stands at once and gets its art when
 ## painted.
 func _paint_world() -> void:
-	_field = NelvarCaveField.build(data)
-	_queue = NelvarPaintQueue.new(_paint_job, _lay, "Cave art")
+	_field = await aside(NelvarCaveField.build.bind(data))
+	_queue = paint_queue(_paint_job, _lay, "Cave art")
 	for i in data.frozen.size():
-		_queue.add(["frozen", data.frozen[i], i], 0.0, true)
+		_queue.add(["frozen", data.frozen[i], i])
 	for i in data.floaters.size():
-		_queue.add(["floater", data.floaters[i], i], 0.0, true)
+		_queue.add(["floater", data.floaters[i], i])
 	_frozen_arts.resize(data.frozen.size())
 	_floater_arts.resize(data.floaters.size())
 	for thing in data.things:
@@ -815,10 +875,12 @@ func _paint_world() -> void:
 		actors.add_child(node)
 		thing_nodes.append(node)
 		var size := maxf(thing.radius, maxf(thing.size.x, thing.size.y))
-		_queue.add(["thing", thing, node], thing.position.distance_to(data.spawn_position) - size)
-	_queue.start(READY_REACH)
-	_queue.wait()
+		_queue.add_at(["thing", thing, node], Rect2(thing.position, Vector2.ZERO), size)
+		await breathe()
+	_queue.start(READY_REACH, data.spawn_position)
+	await painted(_queue)
 	depths.setup(data, _frozen_arts, player)
+	await breathe()
 	floaters.setup(data, _floater_arts)
 	_frozen_arts = []
 	_floater_arts = []
@@ -867,18 +929,26 @@ func is_painting() -> bool:
 	return _queue != null and _queue.busy()
 
 
+func paint_on() -> void:
+	if _queue != null:
+		_queue.lay_in(player.global_position, false)
+
+
 func _setup_ground() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = ("%d:cave:floor" % data.world_seed).hash()
 	var noise_offset := Vector2(rng.randi_range(-4096, 4096), rng.randi_range(-4096, 4096))
 	snow_marks.setup(data, _field.origin, _field.size)
 	# Kept: Тайник's thaw writes the walls into it as they change.
-	_sdf_image = Image.create_from_data(data.sdf_size.x, data.sdf_size.y, false, Image.FORMAT_RF,
-		data.sdf.to_byte_array())
+	_sdf_image = await aside(func() -> Image:
+		return Image.create_from_data(data.sdf_size.x, data.sdf_size.y, false, Image.FORMAT_RF,
+			data.sdf.to_byte_array()))
 	_sdf_texture = ImageTexture.create_from_image(_sdf_image)
+	await breathe()
 	var sdf := _sdf_texture
 	var zone := _field.zone_texture()
 	var light := _field.light_texture()
+	await breathe()
 	var mat := ground.backdrop_material()
 	mat.set_shader_parameter("texel_size", float(STEP))
 	mat.set_shader_parameter("noise_offset", noise_offset)
@@ -985,12 +1055,13 @@ func _process(delta: float) -> void:
 	if data == null:
 		return
 	if _queue.busy():
-		_queue.lay_in()
+		_queue.lay_in(player.global_position)
 	if _thaw >= 0.0:
 		_thaw_step(delta)
 	time += delta
 	var view := view_rect(200.0)
 	sway.update(time, view)
+	_attend_things(view)
 	for i in _snowfalls.size():
 		var spot := data.skylights[i].spot
 		_snowfalls[i].emitting = view.grow(spot.reach() + 200.0).has_point(spot.center)
@@ -1005,25 +1076,12 @@ func _process(delta: float) -> void:
 			else crack.age / NelvarIceHazards.CRACK_TIME
 		cracks.append(Vector4(crack.center.x / STEP, crack.center.y / STEP,
 			(NelvarIceHazards.CRACK_REACH + 6.0) / STEP, stage))
-	var crack_count := cracks.size()
-	while cracks.size() < MAX_CRACKS:
-		cracks.append(Vector4.ZERO)
-	mat.set_shader_parameter("cracks", cracks)
-	mat.set_shader_parameter("crack_count", crack_count)
+	_send_spots(mat, &"cracks", &"crack_count", cracks, MAX_CRACKS)
 	var holes: Array[Vector4] = []
 	for hole in data.holes:
 		holes.append(Vector4(hole.center.x / STEP, hole.center.y / STEP, hole.radius / STEP, hole.freeze))
-	var hole_count := holes.size()
-	while holes.size() < MAX_HOLES:
-		holes.append(Vector4.ZERO)
-	mat.set_shader_parameter("holes", holes)
-	mat.set_shader_parameter("hole_count", hole_count)
-	var ripples := floaters.ripples().slice(0, MAX_RIPPLES)
-	var ripple_count := ripples.size()
-	while ripples.size() < MAX_RIPPLES:
-		ripples.append(Vector4.ZERO)
-	mat.set_shader_parameter("ripples", ripples)
-	mat.set_shader_parameter("ripple_count", ripple_count)
+	_send_spots(mat, &"holes", &"hole_count", holes, MAX_HOLES)
+	_send_spots(mat, &"ripples", &"ripple_count", floaters.ripples().slice(0, MAX_RIPPLES), MAX_RIPPLES)
 	var at := player.global_position / STEP
 	mat.set_shader_parameter("strain", Vector3(at.x, at.y, strain))
 	# The light: Тайник's sunlight, the geysers' warmth, the eruptions' flashes.
@@ -1067,6 +1125,17 @@ func _process(delta: float) -> void:
 	glow.set_shader_parameter("heat_count", heat_count)
 
 
+## `spots` and their number to a shader's array of `size`. It reads none past the number: with
+## no spots, as mostly, only that is sent.
+func _send_spots(mat: ShaderMaterial, array: StringName, count: StringName, spots: Array[Vector4], size: int) -> void:
+	mat.set_shader_parameter(count, spots.size())
+	if spots.is_empty():
+		return
+	while spots.size() < size:
+		spots.append(Vector4.ZERO)
+	mat.set_shader_parameter(array, spots)
+
+
 ## The MAX_HEAT geysers nearest `center`, nearest first.
 func _nearest_geysers(center: Vector2) -> Array[NelvarCaveData.Geyser]:
 	var nearest: Array[NelvarCaveData.Geyser] = []
@@ -1084,12 +1153,20 @@ func _nearest_geysers(center: Vector2) -> Array[NelvarCaveData.Geyser]:
 	return nearest
 
 
+## Every thing is told a few times a second whether it is near the screen, some each frame.
+func _attend_things(view: Rect2) -> void:
+	for _i in ceili(thing_nodes.size() / float(ATTEND_FRAMES)):
+		_attended = (_attended + 1) % thing_nodes.size()
+		thing_nodes[_attended].attend(view)
+
+
 func _physics_process(delta: float) -> void:
 	if data == null:
 		return
 	clock += delta
 	snow_clock += delta
 	data.path_origin = player.global_position
+	data.tend_paths()
 	hazards.measure_speed(delta)
 	hazards.update_holes(delta)
 	hazards.update_cracks(delta)
@@ -1099,22 +1176,7 @@ func _physics_process(delta: float) -> void:
 	snow_marks.set_clock(snow_clock)
 	snow_marks.track_player(player.global_position, player.is_airborne() or player.is_falling() or hazards.falling)
 	_melting(delta)
-	_open_water_hint()
 	hazards.step(delta)
-
-
-## Stepping onto open water makes the next fall say why. Back on firm ground within the
-## coyote time, the hint is taken back: a later fall into a crevasse must not speak of water.
-func _open_water_hint() -> void:
-	if hazards.falling or player.is_airborne():
-		return
-	if data.water_depth(player.global_position) > 0.0:
-		if not _hinted.has(HINT_OPEN):
-			_hinted[HINT_OPEN] = true
-			hazards.next_hint = HINT_OPEN
-	elif hazards.next_hint == HINT_OPEN:
-		hazards.next_hint = ""
-		_hinted.erase(HINT_OPEN)
 
 
 ## Melting ice gives under a slow player: the strain grows while they creep on it (faster
@@ -1124,7 +1186,7 @@ func _melting(delta: float) -> void:
 		strain = 0.0
 		return
 	var point := player.global_position
-	if not hazards.is_slow() or data.ice_at(point) != Surface.MELT:
+	if not hazards.is_slow() or data.lake_at(point) < 0 or data.ice_at(point) != Surface.MELT:
 		strain = maxf(0.0, strain - delta / STRAIN_TIME * 2.0)
 		return
 	var still := hazards.speed < STILL_SPEED
@@ -1132,9 +1194,6 @@ func _melting(delta: float) -> void:
 	if strain >= 1.0:
 		strain = 0.0
 		breaks += 1
-		if not _hinted.has(HINT_MELT):
-			_hinted[HINT_MELT] = true
-			hazards.next_hint = HINT_MELT
 		hazards.break_at(point)
 
 

@@ -16,7 +16,13 @@ extends CanvasLayer
 ## scrolls them back while the console is open. A world point in an answer
 ## (NelvarCommandTree.point()) is a link while it is open: a click runs /tp there.
 ##
+## Alt+F12 (input action "developer_mode") runs `/modified` from anywhere, the menus and the
+## pause included, and opens the settings' «Разработчик» category if the settings are open.
+##
 ## The commands themselves are in NelvarConsoleCommands.
+
+## Alt+F12 was pressed; the run is modified by now.
+signal developer_requested
 
 const LAYER := 120
 const FONT_SIZE := NelvarUiStyle.SMALL
@@ -182,6 +188,10 @@ func close() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"developer_mode", false, true):
+		get_viewport().set_input_as_handled()
+		_enter_developer_mode()
+		return
 	if _open:
 		var button := event as InputEventMouseButton
 		if button != null and button.pressed:
@@ -203,6 +213,17 @@ func _input(event: InputEvent) -> void:
 		if can_open():
 			get_viewport().set_input_as_handled()
 			open()
+
+
+## As if `/modified` were typed, but where the console does not open too. Nothing to say if
+## the run is modified already.
+func _enter_developer_mode() -> void:
+	if not GameMode.modified:
+		_print("/modified", NelvarCommandTree.Output.ECHO)
+		commands.execute("/modified")
+		if _open:
+			_refresh()
+	developer_requested.emit()
 
 
 func _process(_delta: float) -> void:
@@ -435,6 +456,13 @@ func _set_log_clickable(clickable: bool) -> void:
 	for entry in _entries:
 		(entry["label"] as Control).mouse_filter = (Control.MOUSE_FILTER_STOP if clickable
 			else Control.MOUSE_FILTER_IGNORE)
+
+
+## The answers on screen go at once, as if their time were up; the open console still has them.
+func hide_answers() -> void:
+	for entry in _entries:
+		entry["time"] = Time.get_ticks_msec() - ceili(LOG_LIFETIME * 1000.0)
+	_log_dirty = true
 
 
 func _clear() -> void:

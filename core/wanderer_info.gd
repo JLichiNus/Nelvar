@@ -22,3 +22,6 @@ extends Resource
 @export var passive: NelvarAbilityInfo
 ## In the order of the ability bar (NelvarPlayer.abilities()).
 @export var abilities: Array[NelvarAbilityInfo] = []
+## The shaders of its attacks: GameFlow has them compiled before the run's first map, or the
+## first use of an ability would stop the game.
+@export var shaders: Array[Shader] = []

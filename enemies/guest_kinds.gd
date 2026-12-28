@@ -55,6 +55,16 @@ static func for_mark(version: int, home: int) -> Array[NelvarEnemyKind]:
 	return result
 
 
+## Every guest's scene loaded, for whoever holds the result: on a thread before a map with
+## marks is made, for_mark() then finds them loaded.
+static func load_scenes() -> Array[PackedScene]:
+	var scenes: Array[PackedScene] = []
+	for rows: Array in TABLE:
+		for row: Array in rows:
+			scenes.append(load(row[0]) as PackedScene)
+	return scenes
+
+
 ## The version whose reality `map` (a NelvarLocation) is; -1 when it is none of the four
 ## (the Void, a scene that is no map).
 static func home_of(map: Node) -> int:

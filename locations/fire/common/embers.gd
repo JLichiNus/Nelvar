@@ -50,6 +50,8 @@ var gusts: Array = []
 var flame_spots: Array[Vector3] = []
 
 var _motes: Array[Mote] = []
+## How many of them are ash.
+var _ash := 0
 var _rng := RandomNumberGenerator.new()
 var _spark_debt := 0.0
 var _flame_debt := 0.0
@@ -91,25 +93,13 @@ func _process(delta: float) -> void:
 		return
 	var view := NelvarViewRect.of(get_viewport())
 	_spawn(view, delta)
-	var keep: Array[Mote] = []
-	var area := view.grow(160.0)
-	for mote in _motes:
-		mote.age += delta
-		if mote.age >= mote.life or not area.has_point(mote.position):
-			continue
-		_move(mote, delta)
-		keep.append(mote)
-	_motes = keep
+	_move_all(view.grow(160.0), delta)
 	queue_redraw()
 
 
 func _spawn(view: Rect2, delta: float) -> void:
 	var ash_wanted := clampi(roundi(view.get_area() / 1.0e6 * ash_density), 10, 260)
-	var ash := 0
-	for mote in _motes:
-		if mote.kind == Kind.ASH:
-			ash += 1
-	for i in mini(ash_wanted - ash, 8):
+	for i in mini(ash_wanted - _ash, 8):
 		var mote := Mote.new()
 		mote.kind = Kind.ASH
 		mote.position = view.position + Vector2(_rng.randf() * view.size.x, _rng.randf() * view.size.y)
@@ -117,6 +107,7 @@ func _spawn(view: Rect2, delta: float) -> void:
 		mote.life = _rng.randf_range(5.0, 9.0)
 		mote.phase = _rng.randf() * TAU
 		_motes.append(mote)
+		_ash += 1
 	# Sparks from the lava's edge: random points of the view, kept where lava is near.
 	_spark_debt += spark_rate * delta * clampf(view.get_area() / 1.6e6, 0.4, 3.0)
 	var tries := 0
@@ -130,8 +121,9 @@ func _spawn(view: Rect2, delta: float) -> void:
 		_spark(point, 1.0)
 	_spark_debt = minf(_spark_debt, 4.0)
 	# Glowing cracks and craters in view throw a spark now and then.
+	var near := view.grow(40.0)
 	for point in sources:
-		if view.grow(40.0).has_point(point) and _rng.randf() < delta * 0.35:
+		if near.has_point(point) and _rng.randf() < delta * 0.35:
 			_spark(point, 0.7)
 	if flame_rate > 0.0:
 		_spawn_flames(view, delta)
@@ -166,12 +158,51 @@ func _spark(at: Vector2, power: float) -> void:
 	_motes.append(mote)
 
 
-func _move(mote: Mote, delta: float) -> void:
+## Ages and moves every mote; the old ones and those out of `area` are dropped. A couple of
+## hundred go through here every frame, so it is one loop with no calls of its own.
+func _move_all(area: Rect2, delta: float) -> void:
+	var keep: Array[Mote] = []
+	_ash = 0
+	var ash_pull := minf(1.0, delta * 0.8)
+	var flame_pull := minf(1.0, delta * 2.0)
+	var spark_pull := minf(1.0, delta * 1.3)
+	var flame_way := Vector2(WIND.x * 0.3, -12.0)
+	var windy := not gusts.is_empty()
+	for mote in _motes:
+		var age := mote.age + delta
+		var at := mote.position
+		if age >= mote.life or not area.has_point(at):
+			continue
+		mote.age = age
+		if windy:
+			_blow(mote, delta)
+		var kind := mote.kind
+		var velocity := mote.velocity
+		if kind == Kind.ASH:
+			_ash += 1
+			var phase := mote.phase + delta * 1.7
+			mote.phase = phase
+			velocity = velocity.lerp(WIND + Vector2(sin(phase) * 10.0, 10.0 + cos(phase * 0.7) * 4.0), ash_pull)
+		elif kind == Kind.FLAME:
+			mote.phase += delta * 14.0
+			velocity = velocity.lerp(flame_way, flame_pull)
+		else:
+			var phase := mote.phase + delta * 6.0
+			mote.phase = phase
+			velocity = velocity.lerp(Vector2(WIND.x * 0.6 + sin(phase) * 14.0, -46.0), spark_pull)
+			mote.fanned = maxf(0.0, mote.fanned - delta * 1.5)
+		mote.velocity = velocity
+		mote.position = at + velocity * delta
+		keep.append(mote)
+	_motes = keep
+
+
+## The wind attacks near the mote carry it along and a little outwards.
+func _blow(mote: Mote, delta: float) -> void:
 	for gust: Array in gusts:
 		var offset: Vector2 = mote.position - gust[0]
 		var reach: float = gust[2] + 26.0
 		if offset.length_squared() < reach * reach:
-			# The wind carries the mote along and a little outwards.
 			var push: Vector2 = gust[1] * 0.75 + offset.normalized() * 120.0
 			mote.velocity = mote.velocity.lerp(push, minf(1.0, delta * 9.0))
 			if mote.kind == Kind.SPARK:
@@ -179,25 +210,15 @@ func _move(mote: Mote, delta: float) -> void:
 				mote.life = maxf(mote.life, mote.age + 0.6)
 			else:
 				mote.life = maxf(mote.life, mote.age + 1.0)
-	match mote.kind:
-		Kind.ASH:
-			mote.phase += delta * 1.7
-			var target := WIND + Vector2(sin(mote.phase) * 10.0, 10.0 + cos(mote.phase * 0.7) * 4.0)
-			mote.velocity = mote.velocity.lerp(target, minf(1.0, delta * 0.8))
-		Kind.FLAME:
-			mote.phase += delta * 14.0
-			mote.velocity = mote.velocity.lerp(Vector2(WIND.x * 0.3, -12.0), minf(1.0, delta * 2.0))
-		Kind.SPARK:
-			mote.phase += delta * 6.0
-			var target := Vector2(WIND.x * 0.6 + sin(mote.phase) * 14.0, -46.0)
-			mote.velocity = mote.velocity.lerp(target, minf(1.0, delta * 1.3))
-			mote.fanned = maxf(0.0, mote.fanned - delta * 1.5)
-	mote.position += mote.velocity * delta
 
 
 func _draw() -> void:
 	var cell := Vector2.ONE * STEP
+	# Those a little out of the view live on but are not drawn.
+	var seen := NelvarViewRect.of(get_viewport(), NelvarViewRect.VIEW_SPARE)
 	for mote in _motes:
+		if not seen.has_point(mote.position):
+			continue
 		var at := (mote.position / STEP).floor() * STEP
 		var fade := 1.0 - mote.age / mote.life
 		if mote.kind == Kind.ASH:

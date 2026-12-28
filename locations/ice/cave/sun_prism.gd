@@ -159,7 +159,9 @@ func _process(delta: float) -> void:
 	_gap = maxf(_gap - delta, 0.0)
 	if lit:
 		_time += delta
-		queue_redraw()
+		# The light stays on for good: seen by nobody, it need not shimmer.
+		if NelvarViewRect.sees(get_viewport(), global_position, HIT_RECT.size.y):
+			queue_redraw()
 
 
 func _px(x: int, y: int, color: Color) -> void:

@@ -33,7 +33,8 @@ were removed; they are kept in git under the tag `alpha-maps` (commit `63583bc`)
 
 Debug keys: **F3** shows occupied chunks, collision boundaries, trunk circles,
 rock footprints and island IDs; **F4** (a modified run only) fills the
-adaptation meter at once.
+adaptation meter at once; **Alt+LMB** (a modified run only) puts the player where it is
+clicked, as `/tp` does, without an attack (`NelvarPlayer._unhandled_input()`, `teleport()`).
 
 ### Console
 
@@ -50,7 +51,7 @@ few seconds; the mouse wheel scrolls them back while the console is open.
 is standard or modified; nothing is saved. A standard run finds the console locked:
 only `/help`, `/modified` and `/clear` answer, any other command says it needs the
 modified mode. `/modified` (`GameMode.set_modified()`) opens every command, the
-start's own commands and **F4**, and the HUD shows a red dot in the lower left corner, under the health bar
+start's own commands, **F4** and **Alt+LMB**, and the HUD shows a red dot in the lower left corner, under the health bar
 (`ui/location_ui/hud/modified_mark.gd`). It stays modified until the main menu:
 closing the Wanderer choice (`main_menu.gd`) and every way back to the menu
 (`GameFlow`) call `GameMode.reset()`; «Ещё раз» and `/restart` keep it. Nothing that
@@ -62,6 +63,15 @@ a standard run is offered and may type every command, and the first closed one t
 parses emits the tree's `unlocking` before it runs; `NelvarConsoleCommands._unlock()`
 makes the run modified then and warns in the log, so the mode, the red dot and
 `counts()` work as after `/modified`.
+
+**Alt+F12** (input action `developer_mode`, taken by `DevConsole`) runs `/modified` from
+anywhere: a run, the pause, the main menu (the next run is then modified, unless the
+Wanderer choice is closed first). While the run is modified the settings list one more
+category, «Разработчик»; with the settings open the key goes straight to it. It holds
+«Всегда разработчик» (`GameSettings.always_developer`, off by default: `GameMode` is
+modified from the launch on and `reset()` leaves it so), «Показывать FPS», «Показывать
+координаты», «Команды консоли без /modified» and a reminder of the debug keys. Its
+settings are saved and go on working while the category is not listed.
 
 **Before a run.** On the Wanderer choice the console has the start's commands, not
 the run's: `/start <map>|random` and `/seed <n>|random` (`GameFlow.chosen_start` and
@@ -81,7 +91,7 @@ a scene change began).
 - `/god [on|off]`, `/zoom [on|off]` (wheel zoom with no limits), `/cooldowns reset|off|on`, `/level set|add <n>`;
 - `/spawn <enemy> [count] [tempered]` (at the cursor, on the map's ground; `tempered` — with
   the tempered move, for a kind that has one), `/kill [enemy|boss]` (without an argument every
-  enemy but the bosses: the One and a mini-boss), `/spawner on|off`, `/threat [1–4]` (the
+  enemy but the bosses: the One and a mini-boss; past any guard, `NelvarEnemy.slay()`), `/spawner on|off`, `/threat [1–4]` (the
   map's threat step: shown, or set for the enemies that come from now on and as the map's
   number for every living enemy but a mini-boss — from 3 the late moves; `/spawn` puts
   enemies with it).
@@ -94,7 +104,7 @@ a scene change began).
 - `/shed` — where the map's Линька is (GDD §3.6), how far, and whether it would open now;
   `/shed here` puts a new one by the player with the map's cast skin (`put_shed()` of the
   map: on the islands and the volcano always; in the forest on the bark of a giant within
-  400; in the cave in a flow on a south face within 240 above), else the circle alone just
+  400; in the cave a block of ice on a south face within 240 above), else the circle alone just
   below the player; `/shed next` (also on the Wanderer choice) makes the next map placing a
   Линька have one whatever the roll (`NelvarShed.forced`, skipped by the Void, dropped in
   the main menu), `/shed next off` takes it back;
@@ -259,7 +269,8 @@ and order; the spawner's `player` follows). «Играть» opens the Wanderer 
 (`ui/main_menu/wanderer_panel.tscn`, grown out of the button by `NelvarPanelMorph` like the
 settings); the slot chosen and «Начать» save the choice (`GameSettings.wanderer`, `[game] wanderer`,
 written once the choice rests, as a slider's setting) and «Начать» starts
-the run as it. `/restart` keeps the run's. A map opened on its own (F6, a test) plays Air unless its visit says otherwise.
+the run as it. The slot under the cursor lights up like the chosen one but is not chosen until
+pressed (or focused with the keys); «Назад» and «Начать» are lit while in focus, which the mouse takes. `/restart` keeps the run's. A map opened on its own (F6, a test) plays Air unless its visit says otherwise.
 
 `NelvarPlayer` is both what every Wanderer shares and Air's own kit. Another Wanderer is a
 script extending it with a scene of its own, without Air's `Attacks`, `Sounds` and flight
@@ -350,7 +361,10 @@ in the thicket.
 them (`faults()`, oldest first, at most `fault_limit`; `lay_fault()` cuts a path where a wall hides
 it from the blow). A crack is `NelvarFault` (`attacks/sculptor/fault/fault.gd`): points no farther
 than `STEP` apart, wandering sideways, drawn in `_draw()` on the texel grid — a glowing core, a
-dark rim and twigs — redrawn only while it opens and when it bursts. Every ability first calls
+dark rim and twigs — cell by cell while it opens and when it bursts, as one picture while it lies.
+Working out its cells is the dear part: the Palisade's ring is made ahead (`prepare()`, then
+`work()` for `RING_WORK` µs a physics frame of the stance) and only laid (`place()`) by the blow;
+a wall that changed meanwhile has it made anew. Every ability first calls
 `detonate(touch, kind)`: the cracks its shape touches (`touched_at()`) and, breadth first, every
 crack crossing them (`meets()`) burst; from where each was touched the blast runs both ways
 (`runs_from()`, round both halves of a ring), each step of the network `fault_step_delay` later,
@@ -415,8 +429,8 @@ all of it in the ice cave.
 Only One through its hurtbox; never a bubble), made by `NelvarChill.of()`. It keeps the cold
 (0..1), lets it wear off after `DECAY_DELAY`, sets the host's `cold_scale` (each enemy multiplies
 its own walk, dash or jump by it; the Only One its walk) and tints the host's `modulate`; full
-cold freezes — `apply_hold()` for the freeze and an ice block drawn on the texel grid — and a
-thaw guards it from cold for `GUARD`. The Only One is never frozen: a freeze keeps it at full
+cold freezes — `apply_hold()` for the freeze and an ice block on the texel grid, one
+picture painted per size of enemy — and a thaw guards it from cold for `GUARD`. The Only One is never frozen: a freeze keeps it at full
 cold. Every blow of the Frostbound goes through `NelvarFrostboundHits.strike()`: a frozen target
 takes `shatter_multiplier()` and thaws (`NelvarChill.shatter()`, `NelvarEnemy.release_hold()`),
 one killed frozen bursts into a `NelvarShatter` (a ground ellipse hit after `DELAY`, which can
@@ -436,11 +450,15 @@ per angle and swing, like the Devourer's swipe, or `blade_spin_sheet.png` — sc
 reach), `NelvarSlideCrystals`
 (a strip along the slide's segment, its depth counted double like every mark on the ground —
 `in_strip()`; after `DELAY` it hurts and freezes everyone in it with `force`, pops bubbles; the
-crystals are drawn on the texel grid, grow out of the ground, stand and sink back, blocking
-nothing) and `NelvarIceTomb` (`targets()` — who is in the ground cone toward the cursor, seen from
+crystals are `LOOKS` pictures painted once a game, `paint_looks()`, as the Frostbound first
+appears; they grow out of the ground, stand and sink back, blocking nothing; the frost under them
+is `slide_frost.gdshader`) and `NelvarIceTomb` (`targets()` — who is in the ground cone toward the cursor, seen from
 the Frostbound; with no enemy among them the ability does nothing; `cast()` hurts and freezes
-them with `force`; the frost on the ground is one sprite whose texture holds each texel's
-distance in its alpha, and a small shader opens it from the Frostbound outward, then fades it).
+them with `force`; the frost on the ground is one rectangle whose shader, `ice_tomb.gdshader`,
+works out each texel, opens the cone from the Frostbound outward, then fades it). Nothing is
+painted in GDScript at the moment of a cast, which dropped a frame on a weak PC; the shaders are
+listed in `NelvarWandererInfo.shaders`, and `GameFlow` has them compiled under the run's first
+curtain.
 The player's `sure_footed` (set in its scene) makes slippery ground keep its
 grip; on ice it is `ICE_SPEED` faster.
 
@@ -518,34 +536,79 @@ From 90% the next map is made ahead: `GameFlow.foresee(map)` loads it on a threa
 makes it in a `SubViewport` of its own (the screen's size and scale), as a preview —
 `NelvarVisit.foresee()`: the same map, seed and number the run's next visit will have, on
 a copy of the run. A preview map (`NelvarLocation` with `visit.preview`) has no Rejection,
-its spawner is held (`NelvarEnemySpawner.held`: start() is kept for release()), its
-player is off and unseen (its camera frames the view), its interface and the layers over
-the world are off and hidden, and its nodes leave their groups, so nobody finds its player
-or its enemies. It waits only for its urgent art (`NelvarPaintQueue.patient`); the rest is
-painted while the game runs. Its view has no audio listener and draws only while the tear
-shows it (every third frame). The location cursor and the occlusion outlines ignore a
-scene drawn off screen.
+its spawner is held (`NelvarEnemySpawner.held`: start() is kept for release()), its player
+is off and unseen (its camera frames the view), its interface is stripped to the texts the
+map writes (`NelvarLocationUI.strip()`; `awaken()` makes a whole one), it and the layers over
+the world are off and hidden, and its nodes leave their groups, so nobody finds its player or
+its enemies. It is built beside the fight going on, so never in one go: a map's `_build()`
+is a coroutine that calls `await breathe()` between its steps (a preview goes on in the
+next frame once it has used `BUILD_SHARE_USEC` of this one), `await painted(queue)` for
+its urgent art and `await aside(work)` for long sums (on a thread). Coming into the tree is
+a frame of its own, `_build()` begins in the next. In a map built the
+usual way none of the three ever stops, and all of it is there after its `_ready()`. **A
+new step of `_build()` longer than a couple of milliseconds needs one of them**, or it is
+a freeze in the middle of a fight. Until it is built (`built`, `build_finished`) the
+preview's processing is off and `GameFlow.has_preview()` is false; if the tear covers the
+screen first, the rest is built in one go (`hurry`). From its first frame until the Rejection
+begins it stands still, its processing off (`NelvarLocation.stand_still()`), and
+`GameFlow._tend_preview()` lays in what its painters finish (`paint_on()`, a map's own: it lays
+in its queue without its `_process`). Its seas come into the tree with their views shut and
+open one a frame (`NelvarCloudSea.waits`, `open()`): a view is dear to make.
+Whatever runs in it before that must not look for "the player": the one in the tree is on
+another map. Its painters are fewer and of low
+priority and what they finish is laid in a little a frame (`NelvarPaintQueue.patient`). Its
+sums go the same way: **a sum shared among cores goes through `NelvarPaintQueue.split()`, never
+`WorkerThreadPool.add_group_task()` with all the painters** — while the next map is made beside
+the game (`beside_game`) it takes only the few painters' share, else it took every core of a
+weak PC and the game dropped frames. If the tear covers the screen first, the rest gets them all;
+the art that is not urgent is painted while the game runs. On any map that late art is
+painted the same gentle way, by `threads / LATE_PAINTERS` painters of low priority (all of
+them would take the cores from the game: freezes on a weak or busy PC), what is nearest to
+the player first: the map's `_process` tells the queue where they are (`lay_in(from)`). Its mini-boss, held out of the
+tree, has its art painted on a thread meanwhile (`NelvarMiniBoss.warm_art()`), after the map's
+own art and before the enemies' (`NelvarLocation._may_warm_enemies()`), one at a time; and the
+scenes its Version Marks may want load with the map's (`NelvarGuestKinds.load_scenes()`).
+Its view has no audio listener and draws only while the tear shows it (every third frame).
+The shaders of every map's backdrops (its `NelvarCloudSea` layers, listed in
+`NelvarLocationDef.backdrops`; `tests/test_locations.gd` checks the list) are compiled one by
+one under the run's first curtain, while its map loads (`GameFlow._warm_shaders()`), and
+held from then on: compiled during play they stopped the game for up to a third of a second
+on a weak PC. A shader a map first needs in the middle of play is listed there too: the
+crater's `lava_splashes.gdshader` used to compile inside the physics step of the first splash
+(mostly the Fire Shark's first spit). One that draws a mesh goes to `mesh_shaders` instead (the
+wind currents'): the engine compiles a shader for meshes apart, and one drawn on a rectangle
+still stopped the game at the first mesh. What may come on any map (the hurt vignette, the
+outline, the Rejection, the theme's frame) is in `GameFlow` (`PLAY_SHADERS`). A thing in a
+light (Light2D, only in the Void) is drawn by yet another variant: a map with lights lists its
+shaders a light may fall on in `lit_shaders`, and has the engine's plain and additive ones, the
+canvas group's and the Wanderers' compiled lit too (`_warm_plain()`). The engine drops a
+`CanvasItemMaterial`'s shader with the last material of its kind, so those are kept. **A new
+shader needed in the middle of play goes to one of these lists.** To see such a stall, start
+with a cold driver cache (`__GL_SHADER_DISK_CACHE=0` on NVIDIA). A map opened alone (F6) has them compiled before the next one comes into the
+tree. The location cursor and the occlusion outlines ignore a scene
+drawn off screen.
 
-Then `GameFlow.reject(map)` carries the run on to `NelvarRunState.next_location()`: a
-map of a reality this run has not been in, picked by the run's seed and the visit's
-number; the Void once all four are done. No curtain: `NelvarRejectionTear`
+Then `GameFlow.reject(map)` carries the run on to `NelvarRunState.next_location()`: a map
+of a reality this run has not been in, picked by the run's seed and the visit's number;
+the Void once all four are done. No curtain: `NelvarRejectionTear`
 (`fx/rejection/rejection_tear.gd` on `GameFlow`'s layer 3, over the world's layers, under
 the HUD's 4) slows time to 10% (the Wanderer with it), then `NelvarCrackWeb`
 (`crack_web.gd`) crawls winding, branching cracks out from the Wanderer and parts them;
-they are drawn into a mask one texel per art pixel, and `rejection_tear.gdshader` shows
+they are drawn into a mask one texel per art pixel (thousands of segments, one mesh in one
+draw call: `crack_web.gdshader` places its vertices), and `rejection_tear.gdshader` shows
 the preview through them (black if it is not made yet: `/rejection` makes it then), the
 old world pushed away and greyed, sparks off the tips and chips off the edges, the screen
-shaking. Once it fills the screen the maps change and nothing is built: the preview
-itself leaves its view (`relocating`: its `_exit_tree` stops nothing) and becomes the
-scene, and `NelvarLocation.awaken()` wakes it — the run's visit, its groups back, its
-player on the run (`NelvarPlayer.take_run()`), a fresh interface, the Rejection, the
-enemies let loose (`NelvarEnemySpawner.release()`). Without a preview (not made in time)
-the map is built as by `enter()`. The landing: a flash, a shockwave over the new map, a burst of sparks, time
-picking up from 30%. Sounds: `assets/audio/sfx/rejection_*.wav`
-(`tools/gen_rejection_sounds.py`). From the start of the tear the player cannot be hurt
-(`NelvarPlayer.rejected`). The left reality's meter goes into the run's
-sum, the next map starts with full health; everything else of the run carries as with
-`enter()`.
+shaking. Once it fills the screen the maps change and nothing is built: the preview itself
+leaves its view (`relocating`: its `_exit_tree` stops nothing) and becomes the scene, and
+`NelvarLocation.awaken()` wakes it — the run's visit, its groups back, its player on the
+run (`NelvarPlayer.take_run()`), a fresh interface, the Rejection, the enemies let loose
+(`NelvarEnemySpawner.release()`), over a few frames, the first wave last. Without a
+preview (not made in time) the map is built as by `enter()`. The landing: a flash, a
+shockwave over the new map, a burst of sparks, time picking up from 30%. Sounds:
+`assets/audio/sfx/rejection_*.wav` (`tools/gen_rejection_sounds.py`). From the start of
+the tear the player cannot be hurt (`NelvarPlayer.rejected`). The left reality's meter
+goes into the run's sum, the next map starts with full health; everything else of the run
+carries as with `enter()`.
 
 A map's mini-boss holds the reality (GDD §1.2, §4.17): `NelvarRejection.set_level` keeps
 the level at `cap()` — the map's `rejection_cap()` (`NelvarLocation`: `BOSS_CAP` 90 while
@@ -658,7 +721,7 @@ never reaches into another's kit: what two realities share goes to `shared/`. Ou
 the autoloads `GameFlow`, `GameSettings` (also F11 and F12), `GameMusic`; the realities
 in `core/realities/`; `NelvarViewRect`, the world on screen), `fx/` (the occlusion outline,
 wind streaks, the wind projectile's trail, `NelvarPixelBurst`), `ui/` (`settings/` is the
-settings panel and its widgets, shared by the main and pause menus; `location_ui/hud/`
+settings panel and its widgets, shared by the main and pause menus (the pause menu makes its own in the first pause: most of its cost, and every map brings a menu); `location_ui/hud/`
 the HUD widgets, with the look they share — `NelvarHudStyle` (`hud_style.gd`: square boxes
 with a dark edge and a white frame, text at 2x or 3x edged dark) and `NelvarHudGauge`
 (`hud_gauge.gd` and `hud_gauge.gdshader`: the living gauge of the HP bar and the adaptation
@@ -713,7 +776,8 @@ from the first map; with every kind held back nothing comes.
   its own element's hopper, a scene inherited from `hopper.tscn` with its colours and
   a `landing` (`NelvarHopperLanding`): what it leaves where it lands, now and then —
   resin that slows (`earth/`, the thicket), a gust funnel (`air/`, the islands: it
-  hurts the player, bends LMB shots, the wave blows it onto enemies), a blot of lava
+  hurts the player, bends LMB shots, the wave blows it onto enemies; its look goes by its age
+  alone, painted once a frame of its life), a blot of lava
   (`fire/`, the crater: `NelvarLavaSplashes.add_blot` through
   `NelvarGround.landing_host`), a volley of 8 ice shards flying out along the
   frost mark's rays (`ice/`, the cave; a landing
@@ -725,7 +789,8 @@ from the first map; with every kind held back nothing comes.
   off. On a late map a natural landing is followed, at `double_jump_chance` (0.4), by a
   second jump `double_jump_reach` (half) as long after a `double_jump_pause` (0.25 s) sit,
   with a dim mark down from the first landing (the element's own if the first was a landing
-  jump); a push in the jump or the sit, compression and roots call it off.
+  jump); a push in the jump or the sit, compression and roots call it off;
+  dead or freed in its air it takes the mark along (`_abandon_second`).
   The red `hopper.tscn` without a landing is left to the console and the tests;
   the test arena brings the four elemental ones. Slows go through
   `NelvarPlayer.slow_down()`: the strongest of a frame wins.
@@ -807,7 +872,7 @@ from the first map; with every kind held back nothing comes.
   player (`NelvarPlayer.grab`). Its origin is its shadow on the ground, the body
   `_height` over it (80 hunting) and, in the stoop, off it by `_offset`; its collider is a
   circle on the body (shoot the bird, not the shadow), and in the air its mask is empty and
-  `is_airborne()` true. The shadow and the ring of the grab are `NelvarPterodactylShadow`
+  `is_airborne()` true. The shadow (a shader) and the ring of the grab are `NelvarPterodactylShadow`
   (its `$Shadow`, z −1), the pass's lane `NelvarGroundLane` (top_level, z −1). It
   circles (`CIRCLE`), stoops (`STOOP`: the shadow follows the player at `stoop_follow` and
   locks), dives (`SWOOP`) and carries (`CARRY`) only along a way it checked beforehand with
@@ -831,12 +896,13 @@ from the first map; with every kind held back nothing comes.
   player along the ground (`NelvarPlayer.tether`). It runs in dashes on free ground
   (`NelvarGround.can_spawn_at` 24 ahead; `_keep_off_drops` stops its own running short of a
   brink, a push still takes it over) and leaps channels no wider than `leap_gap` (`LEAP`,
-  `is_airborne()` after the crouch). Hunting (`STALK`) it searches a little every frame
-  (`SEARCH_BUDGET_USEC`): a flood over a grid of `NAV_CELL` round itself (`_flood_some`,
-  leaps included) says where it can get to, then the spots round the player are tried
-  nearest first — firm, reached, the line to the player crossing lava by
-  `NelvarGround.drop_span` (at least `min_lava_width`, starting within `lava_reach`) and
-  clear of stones; after `stalk_give_up` with none, any bare spot. It follows the flood's
+  `is_airborne()` after the crouch). Hunting (`STALK`) it searches a little every
+  physics step (`LOOK_BUDGET_USEC`, one for all the Salamanders together, their looking for
+  a place to bask too): the spots round the player are tried nearest first — firm, the line
+  to the player crossing lava by `NelvarGround.drop_span` (at least `min_lava_width`,
+  starting within `lava_reach`) and clear of stones — and for one that fits a flood over a
+  grid of `NAV_CELL` round itself (`_flood_some`, leaps included) goes on till it gets
+  there, or shows it cannot; after `stalk_give_up` with none, any bare spot. It follows the flood's
   way (`_path`: its corners and leaps). There it aims (`AIM`: the lane `NelvarGroundLane`
   with the chevrons back, turning and locking), shoots (`SHOOT`: the tongue
   `NelvarSalamanderTongue`, top_level, z −1), and holds (`LATCH`) and pulls (`PULL`) a
@@ -1085,7 +1151,9 @@ from the first map; with every kind held back nothing comes.
   for `break_guard` take neither hits nor pushes (the same wave would hit the new ones
   again). A charge into a World body breaks it too. Its own roll never takes it over a
   brink: the way and its sides are probed every few units (`_safe_way`), and a step that
-  still ended over a drop with no push is taken back (`_hold_brink`). The marks on the
+  still ended over a drop with no push is taken back (`_hold_brink`). A band asks
+  `is_walkable` a hundred times a physics step, so the cave answers it by cells
+  (`NelvarCaveData.fall_kind`, §The ice cave). The marks on the
   floor are `NelvarHuddleMark` and `NelvarChargeMark` (top_level, z −1), the art
   `NelvarSnowballArt` (front, side and back views). The console's `/spawn snowballs N`
   brings one band.
@@ -1115,7 +1183,9 @@ from the first map; with every kind held back nothing comes.
   (`CHASE`: `_steer` round walls and `fall_at` drops, `_hold_brink` stops its own glide short
   of a brink) and cuts a ring round them. The ring is a node of its own beside it,
   `NelvarSkaterRing` (top_level, z −1, group `skater_rings`): `CUT`, `CRACK`, `SPIKES` (the hit),
-  `FADE`; it holds its cutters, each cutting to the next one's start, so on a late map a
+  `FADE`. Its look is thousands of texels, so nothing of it is drawn anew each frame: the groove
+  lies in `Piece`s, only the last of which grows, the cracks are drawn again when a step more
+  shows, the spikes are pictures by height (`_blade`). It holds its cutters, each cutting to the next one's start, so on a late map a
   second Skater joins with `join()` (`JOIN`). A cutter gone or `break_up()` fades it with no
   spikes. `_find_center` looks for a middle `ring_radius` from the Skater, the player within
   `ring_offset` of it, with `_ring_room` (shape queries round the ring on World and Edges,
@@ -1171,14 +1241,25 @@ knockback) are set in its scene. `contact_damage` is what touching it does right
 is 0 unless it attacks with its body (a Hopper in a jump, a Runner dashing): bumping into
 an enemy is harmless (ENEMIES.md, rule 7). The player's `armor` stat (percent, capped at
 `MAX_ARMOR`) cuts every hit it takes. The base also has what the kinds share:
-the player (`_seek_player`, `_player_alive`), the springy squash (`_kick`, `_spring`),
+the player (`_seek_player`, `_player_alive`), the springy squash (`_kick`, `_spring`: a long frame
+is cut into steps of `SPRING_STEP`, or the spring blows up below ~10 FPS),
 blinking, a sound fading out and handing its dust or air to the parent on death
 (`_leave_behind`). The art is painted once per look and kept by `NelvarEnemyArt`
 (also the round shadow; the whistler's bubbles use it too); the runner's and the
 whistler's pixel painting is in `NelvarRunnerArt` and `NelvarWhistlerArt` (the
 butterfly's in `NelvarButterflyArt`, the mosquito's in `NelvarMosquitoArt`, the shark's in `NelvarSharkArt`, the pterodactyl's in
 `NelvarPterodactylArt`, the salamander's in `NelvarSalamanderArt`), in the colours of
-their scenes' exports.
+their scenes' exports. Looks that take a millisecond or more each are painted ahead: the
+kind lists them in `ask_looks()` (a hopper asks its `landing`), and once a map is built
+`NelvarArtWarmer` (`NelvarLocation._warm_enemies()`, a child of the map) paints those of its
+spawner's kinds and of its marks' guests on one low-priority thread (in a map made ahead, once
+the map's own art and its mini-boss's are done); what is not ready is painted on the spot. So a painter (`paint*`) reads only the enemy's exports, never the tree.
+
+What an enemy draws every frame is not drawn texel by texel in `_draw()`: that is a call a
+texel, hundreds a frame. Paint it once into `NelvarEnemyArt.texture()` (the gust, the ice
+shards) or let a shader work it out (the Pterodactyl's shadow).
+What does draw itself anew every frame asks `NelvarViewRect.sees()` first and rests off
+screen, as the Version Marks do.
 
 `NelvarEnemy.is_hidden()` (false by default) marks an enemy out of reach for now (a Fire
 Shark under the lava); the enemy itself keeps off the Enemies layer meanwhile, so shots
@@ -1192,9 +1273,12 @@ enemies and the spawner know of a map: `fall_at` (the map's own kind of drop),
 `is_safe_landing` and `can_spawn_at` are abstract, so a map's data that leaves one
 out does not load; `is_walkable`, `grip_at` (ice), `path_distance` (the cave's
 maze), `nearest_drop` (a brink a push can send the player over: none on open ground),
+`crossing` (where one on foot heads to reach the player's island: none but on the islands),
 `resting_spots` (bushes for a butterfly: none), `is_firm_drop` (where the Pterodactyl may
 drop the player: off every drop by the body's radius and clear of solid things; the crater
-answers `is_safe_landing` and clear of solid things), `swim_depth` and `can_swim_at` (lava a
+answers `is_safe_landing` and clear of solid things), `is_lava_at` (yes or no, far cheaper on
+a floe than the depth), `lava_edge` (how far off the lava begins on a ray: the Shark's search
+for a leap; the crater skips the ground it knows to be dry), `swim_depth` and `can_swim_at` (lava a
 Fire Shark swims and comes up in: none; the crater answers from `lava_depth_at` at its
 clock, away from the vent), `sky_gap` (how far out in the open sky past an edge a point
 is: -1, no such sky; the islands answer it) have answers for open ground; `drop_span(from,
@@ -1234,7 +1318,8 @@ Three audio buses (`default_bus_layout.tres`): **Master**, **Music** and
 **SFX**. Every music player sends to Music and every sound to SFX; their
 volumes are set in Settings → «Аудио» (main menu and pause menu alike) and
 saved in `user://settings.cfg` (`GameSettings`). The settings panel is split
-into tabs: «Экран», «Интерфейс», «Аудио», «Игра».
+into tabs: «Экран», «Интерфейс», «Аудио», «Игра» and, in a modified run, «Разработчик»
+(see «Console»).
 
 Besides the window, frame rate and brightness, «Экран» has «Тряска камеры» (0–100% in
 steps of 10%, `[display] camera_shake`) and «Приглушать вспышки» (`reduce_flashes`): the
@@ -1245,8 +1330,7 @@ strength. «Аудио» fades the music out in the background («Выключа
 or all the sound, the Master bus («Выключать все звуки в фоне», `mute_in_background`),
 each through its own gain over the bus volume. «Игра» has the pause on focus loss,
 «Бег» (see Player) and «Спрашивать перед выходом из забега» (`confirm_run_exit`): off,
-the pause menu's «В главное меню» and «Выйти из игры» go at the first press; and
-«Команды консоли без /modified» (`console_without_modified`, see «Console»).
+the pause menu's «В главное меню» and «Выйти из игры» go at the first press.
 
 Its on/off switches are `NelvarToggle` (`ui/settings/toggle.gd`, a `CheckButton`):
 the switch is drawn in code in whole art pixels — a symmetric rounded track and a round knob —
@@ -1511,8 +1595,9 @@ Off the ground the player keeps going for a moment (`COYOTE_TIME` in
 `locations/air/islands/islands_main.gd`), longer is a fall: they sink into the clouds,
 lose 10 HP and come back where they last stood firmly (`SAFE_CLEARANCE` from any edge).
 The flight (Shift) carries them over the sky, even from island to island, but landing in
-it is a fall too, unless on a current. Height differences are not implemented yet. Enemies
-keep to their islands (they do not use the currents) except the Cloud Ray, which lives past the edge in
+it is a fall too, unless on a current. Height differences are not implemented yet. The
+enemies that go on foot cross between the islands by the currents (see Wind currents); the
+Cloud Ray lives past the edge in
 the sky round them (`NelvarIslandsGround.sky_gap`; the spawner's `Resource_kind_cloud_ray`
 has `sky`).
 
@@ -1547,12 +1632,34 @@ carrying the Wanderer and its way (`riding`, `riding_sense`): while it holds the
 counts them as off the ground for the fall check; at its end it sets them down (`carried`,
 `flight_land`); out of it over the sky the usual coyote time and fall follow. Not in their own
 flight, a throw, claws, a tongue, carried by Тайник's plate or up on the upper island. It is drawn
-only while on screen: a band baked once (`_bake_band()`: a sparse blue dither, dashed edges,
+only while on screen (its `VisibleOnScreenNotifier2D` stands in the middle of its bounds, as Godot counts a
+notifier's own origin as part of its rect): a band baked once (`paint_band()`: a sparse blue dither, dashed edges,
 fading out at both ends), a swirl of dashes at each mouth, the Wanderer's shadow (`rider`),
-and its wind (`_draw_wind()`): streaks with a bright head, chevrons down its middle, a few
-tumbling leaves. Calm, they run out from both ends at `CALM` of the speed and die down before
+and its wind: streaks with a bright head, chevrons down its middle, a few
+tumbling leaves. All but the band is one mesh, a quad an art pixel (`_wind_mesh()`, made with the band on the painters: `paint()`), and
+`wind_current.gdshader` puts each quad in its place in the vertex step, snapped to the art grid;
+`_show_wind()` only hands it the clocks, once a frame. (Drawn by GDScript as hundreds of
+rectangles a frame, four currents in view were over a third of the air's redrawing.) A new thing
+drawn on a current is a `Kind` in both files. The shader is among the map's `mesh_shaders`, so it is
+compiled ahead. Calm, they run out from both ends at `CALM` of the speed and die down before
 the middle; a rider asks `blow(sense)` every step and all of them run its whole length that way
 (eased by `PICK_UP`, `DIE_DOWN`). `wind.wav` loops quietly at each mouth. A preview's currents take nothing until `release()`.
+
+Enemies on foot (`NelvarEnemy.can_ride()`: the Runner, the hoppers, the Snowballs that come
+as guests) cross by the currents after the Wanderer. The map tells its ground which island
+they are on or being carried to (`NelvarIslandsGround.follow()`: one search over the links,
+the fewest crossings, when it changes); `NelvarGround.crossing(point)` then gives an enemy on
+another island the mouth to make for (the island's middle first where a bay cuts the straight
+way; INF on the Wanderer's own island and on every other map). `NelvarEnemy._crossing()` asks
+it every `CROSSING_STEP`; a hopper asks as it plans a jump (`crossing_chance`,
+`crossing_spread`). The map's `_carry_enemies()` takes one that `wants_ride()` in the mouth of
+the link it needs (`way_from()`) and in no other, and over the sky any that can ride; the rest
+there `fall()`. It asks `NelvarEnemy.ride(flow)` every step while the current holds it: the
+enemy calls `_update_ride()` first in its physics step, is airborne, does nothing of its own
+and is not stopped by the brinks. Pushed out of the width over the sky, it falls; stopped on
+the far ground by something in the way, it is set down there. A new enemy on foot needs
+`can_ride()`, `_update_ride()`, `_on_ride()` (break off what it does) and `_crossing()` in its
+chase.
 
 A plug stone rolled into a mouth, or off a shore onto a current, rides it too
 (`NelvarPlugStone.ride()`, state `CARRIED`: along it at `SPEED` the way `sense_at()` says, drawn to its middle, hanging
@@ -1665,10 +1772,11 @@ links away, then farther; on it the clearing is a point on a 40 grid with no sho
 and at least 4 bushes stand in a ring of 260–420 round it (`_lair_bushes`). The map
 (`_jelly()` in `islands_main.gd`) puts the jelly over the clearing with the bushes near it
 and a `NelvarJellyLair` (`jelly_lair.gd`) for the furrows: 12–18 old ones at first, new
-ones traced by its tentacle tips, fading over 40 s, at most 60, drawn on a 4 grid. A preview
-holds the jelly out of the tree. `NelvarIslandsGround` answers `island_at`,
-`island_center` and `is_firm` for it. A bush rustles (`NelvarProp.rustle()`): it sways a
-pixel and drops two or three leaves.
+ones traced by its tentacle tips, fading over 40 s, at most 60, drawn on a 4 grid (each a node
+of its own, drawn again only when it grows, fading by its modulate; a still tip adds no
+more points past `STILL`). A preview holds the jelly out of the tree. `NelvarIslandsGround`
+answers `island_at`, `island_center` and `is_firm` for it. A bush rustles
+(`NelvarProp.rustle()`): it sways a pixel and drops two or three leaves.
 
 ## The giant forest (earth)
 
@@ -1773,8 +1881,7 @@ Playing it (`NelvarThicketMain`):
   whistlers' bubbles burst on trunks and float over low obstacles, the ants go round the
   trunks on their trail, and ants blown into the water drown like hoppers. The map itself
   puts the webs (`NelvarSpiderWeb`) and a spider (`NelvarSpider`) in the crown of each
-  giant that has them (`_spiders`, `spiders`, `web_nodes`); the first time the player is
-  stuck in a web it says how to tear it (`HINT_WEB`). It puts the Rhino Beetle at its lair
+  giant that has them (`_spiders`, `spiders`, `web_nodes`). It puts the Rhino Beetle at its lair
   (`_beetle`: `beetle`, with `falling`, `puffballs`, the data as its ground) and the lair's
   dug ground (`NelvarThicketLair`, `thicket_lair.gd`: pits by the bark and heaps of earth in
   the floor's art pixels), and makes it the map's mini-boss; a preview holds it out of the
@@ -1901,8 +2008,7 @@ comes back where they last stood safely: on the rim (clear of the lake, the edge
 geysers and any splash) or on a floe that never sinks, well in from its edge (then
 where that floe has drifted to). A floe carries whoever stands on it (hoppers too).
 Sinking eats a floe from the edge in, the same way on screen and for the logic; whoever
-is on it goes down with it. After the first fall the game says what to do («Эта плита
-уходит под лаву…», «Лава не держит…»). Every 7–12 s **lava splashes**
+is on it goes down with it. Every 7–12 s **lava splashes**
 over a shore or a broad floe's edge 250–800 from the player (`NelvarLavaSplashes`): it bulges
 and bubbles for 1.3 s, then a tongue of lava sloshes over (10 HP and a shove away from
 the lake); the fresh lava burns (4 HP every 0.5 s) and slows to 0.6 for 3 s, sets into a
@@ -1975,6 +2081,11 @@ grids over it line up — keep it so when changing the size):
   half width wanders between 50 and 95, now and then it narrows to a slit (36, a hopper
   gets through); niches and pockets beside it hold the things, the way stays free. 3–7
   passages are smooth slippery ice. The big halls get 2–6 ice pillars (cover).
+- **What a step falls into is told by cells.** Every enemy on foot asks `is_walkable` over
+  and over, so `NelvarCaveData.fall_kind` keeps, per cell of `DROP_CELL` (32 units), the
+  segments of cracks and the open lakes a point there can be over (`_drops_in`, listed when
+  first asked, after `finish()`): mostly none. It answers exactly as the depths do. The
+  drops do not change during play; the broken holes do, so they are asked on their own.
 - **The walls are one distance field** (`NelvarCaveData.sdf`, a sample every 8 units,
   exact near the outline, a distance transform further in). Walls thinner than a south
   face needs are cut into the floor first, crumbs of ice and cut-off pockets of floor go.
@@ -2060,12 +2171,14 @@ Playing it (`NelvarCaveMain`; the falls, the thin ice and the holes are the ice 
   tunnel's bump stop at it) and a row of y-sorted ice pillars that push up out of the
   floor in 0.35–0.6 s. `set_seals()` closes the cells under them in `NelvarCavePaths`
   (`block()`), so the spawner puts nothing behind them and the beast's dig out of a dead end
-  stays in. The beast's death (`defeated`) shatters them.
+  stays in. The distances are found again a little a physics step from then (`tend()`), the old
+  ones good meanwhile (some 15 steps): all at once it was a long frame. Who must not go by the
+  old ones asks `path_distance(point, true)`, as the beast's dig does. The beast's death (`defeated`) shatters them.
 - **Enemies:** Ice Hoppers (weight 3), Shield Bearers (weight 1, at most 2, only in
   halls: `spawn_room` 110), bands of 4–6 Snowballs (weight 1.5, at most 12 heads), Skaters (weight 2, at most 4) and
   Iciclers (weight 2, at most 4) on the dark ceiling (`ceiling_at`: any hall or passage
   `CEILING_INSET` 28 off the walls, where `sun_at` is under 0.05). The spawner only puts an enemy where the way on foot from the player is
-  short (`path_distance`: `NelvarCavePaths`, a grid of 32 searched again when the player moves on), not in
+  short (`path_distance`: `NelvarCavePaths`, a grid of 32 searched again as the player moves on, `STEP_CELLS` a physics step, `HASTY_CELLS` once the walls changed: `tend_paths()`), not in
   the next passage behind a wall; hoppers never jump into a drop or onto melting ice,
   and die when blown into one. A hopper landing on thin ice leaves a crack that holds
   (a slow step of the player on it breaks it), on such a crack it breaks through; the wind wave and the compression stop at the walls
@@ -2098,11 +2211,28 @@ worker thread, so the Void loads quickly.
 Gaps are measured the way a player crosses them: straight from the middle of
 one piece towards the middle of the next, and lines a little to either side
 must stay within reach too (`NelvarVoidData.crossing_gap`, `slack_gap`). The
-coyote time off an edge is `NelvarVoidData.COYOTE_TIME`. The test plays whole
-Voids with the real player, from the spawn to the arena, without a single fall.
+coyote time off an edge is `NelvarVoidData.coyote_time()`: `COYOTE_TIME` at a walk of
+`WALK_SPEED`, longer for a slower Wanderer (their current `move_speed`, mutations
+included), so all of them reach equally far. The test plays whole Voids with the real
+player, each as the next Wanderer, from the spawn to the arena, without a single fall.
+
+The widest gaps (`Gap.FLIGHT`) have a stream each (`NelvarVoidStream`), for every Wanderer:
+stepping off the edge onto it, the player is carried to the other piece, either way, by
+`NelvarPlayer.ride()`, like on the islands' wind currents. `NelvarVoidMain._ride()` takes, holds
+and sets down; a flight, a dash or a throw goes first, and the stream takes the player when it
+ends over it. `NelvarVoidThreads` draws it: three rows of white dots, which run faster the
+rider's way while it carries.
 
 The layout comes from `NelvarVoidGenerator` (seeded like the air map), the art
 from `NelvarDebrisPainter`, the sky from `locations/void/void_sky.gdshader`.
+
+A light costs the GPU something on every pixel of every item it touches, so the monolith (as
+big as the arena, lit by every attack) is not drawn as three whole sprites. The painter keeps
+the squares of each layer that hold anything (`Art.surface_tiles`, `underside_tiles`,
+`glow_tiles`) and bakes them into a mesh per `CHUNK` texels: a light is worked out only on
+the chunks it reaches, and the nearly empty underside and glow cost next to nothing. Where
+the monolith fills the whole view (`NelvarVoidDebris.covers()`), the sky
+(`NelvarCloudSea.covered`) and the far-off debris are not drawn.
 
 ### The Only One
 
@@ -2122,10 +2252,13 @@ the next attack and plays it through the boss's helpers (`wait`, `spawn`,
 The fight is lit by the boss and its attacks (violet 2D lights on the dark
 arena), throws pixel sparks, and shakes the picture itself (`NelvarVoidScreen`:
 shockwaves, tearing, colour fringes, slow motion at phase changes and at its
-death); a title card announces it and each phase. Its bar (health, a pale chip that
+death; a wave alone redraws only its ring, not the screen). Lights of the fight change their
+energy through `NelvarVoidFx.set_energy()`, which puts out one too weak to see: it would cost
+as much as a bright one. A title card announces the boss and each phase. Its bar (health, a pale chip that
 catches up, one diamond per phase, the phase's line) and the title cards are the shared
 `NelvarBossHud` (`ui/location_ui/boss_hud.tscn`): `track()` follows the boss's
 `health_changed` and `phase_changed`, the map names the phases and sets their colours.
+Each phase change also heals the player to full (`_on_boss_phase` in `void_main.gd`).
 
 ### The ending
 
@@ -2140,14 +2273,52 @@ the one played (`GameFlow.finish_run(true)`: the run's summary, won).
   ending moves it itself. `NelvarLocationUI.hide_hud()` fades everything but the message
   line and stops the mutations.
 - The arena: `wake_sigil()` lights the sigil and the runes again, `reseal()` the seal.
-- The four versions are `NelvarVersionLight`s (a pixel halo of the reality's colour, a
-  light, sparks and a thread to the chest that sags, goes taut and snaps). The one that
+- `NelvarPlayer.set_aura()` puts out what burns around the body: the Devourer's souls go
+  as the sigil calls, its light and sparks as the Void fills it; the others have nothing.
+- The four versions are `NelvarVersionLight`s (a pixel halo of the element's colour, a
+  light, sparks and a thread to the chest that sags, goes taut and snaps). Their colours
+  are `NelvarVersionLight.COLORS`, not the menu's pale accents, and their pixels are drawn
+  unshaded and not additive: otherwise all four burn out to white. They circle the chest
+  at the height this Wanderer aims from (`chest_offset()`). The one that
   stays is `own_version`, the Wanderer director's `player_version` read when the ending
   starts (Air without a director): it comes out first, at the top, the others after it in
   the enum's order (`version_order()`), and those three are torn away (`torn_versions()`).
+  It then sinks into the chest, a small ember (`settle()`) that goes out as the Void fills
+  the body: the new Only One shows none.
 - The body is moved into a `CanvasGroup` drawn with `wanderer_form.gdshader` (after the
-  Only One's form shader: `drain` bleeds the colours out, `void_amount` fills it with the
-  Void), and `NelvarWandererEcho` draws its sprites' outlines lagging behind it.
+  Only One's form shader: `drain` bleeds the colours out, `own_amount` tints it with its own
+  element, `void_amount` fills it with the Void), and `NelvarWandererEcho` draws its
+  sprites' outlines lagging behind it.
+
+## Frame log
+
+Every session played from a debug build (F5, F6 or `godot --path .`) leaves a log of its frame
+times, `user://perf/frames_<date>.jsonl` (the ten newest are kept): the autoload `FrameLog`
+(`core/frame_log.gd`, whose header explains the lines and the phases of a frame). Exported
+releases, `--headless` runs, tests and benchmarks (`GameSettings.persist` off) keep none. It costs
+about 0.1 ms a frame: a second is summed up as its frames end and written in small steps, one a
+frame, so that the log drops no frames itself. Read it with
+
+```sh
+python3 tools/frame_report.py                      # the last session: maps, heavy seconds, long frames
+python3 tools/frame_report.py --list               # the sessions kept; --session=2 takes the one before the last
+python3 tools/frame_report.py --from=60 --to=90    # these seconds one by one
+```
+
+Played with F5 the editor's debugger is attached, and scripts, above all threads beside the
+game (the next map being made), run several times slower: the report says so. To judge the
+real speed play with `godot --path .`.
+
+How smooth it looked is the line `smoothness` of each map: the share of seconds with a dropped
+frame (over 1.5 screen refreshes) and how many were dropped a second. FPS hides them: a second
+with one frame shown twice as long still counts 59. Seconds faster than the screen (VSync off)
+are left out of it.
+
+A long frame (over 20 ms and 1.5 screen refreshes, or over 10 ms of work) is kept in detail: its
+phases, the map's nodes and kinds of enemies that took the time, the nodes that came and went.
+The game adds what only it knows through `NelvarFrameSpans` (`core/frame_spans.gd`): `spent()` for
+the time of a known heavy piece of work (a spawn, art laid in, a step of the next map), `note()`
+for a line of text. A new piece of work that may stop a frame should call it.
 
 ## Tools
 
@@ -2203,6 +2374,9 @@ GitHub Actions runs the same (`.github/workflows/tests.yml`: Godot 4.8 for Linux
 `tests/readme_shots.gd` (not a test) saves the README's screenshots to `docs/images/`: the main
 menu and each elemental map with its own Wanderer (needs a display; see its header).
 `docs/images/` has a `.gdignore`, so Godot does not import them.
+`tests/bench.gd` (not a test either) measures the load, the frame at rest, with the full crowd
+of each map's own enemies (`--only=crowd`), far over the caps and in the last fight; compare
+before and after on a quiet machine, side by side, and see its header for the arguments.
 A test (`tests/support/nelvar_test.gd`) runs on the default settings and never reads or
 writes `user://settings.cfg` (`GameSettings.persist`); losing the window's focus neither
 pauses it nor caps its frame rate.
@@ -2217,6 +2391,7 @@ godot --headless --path . --script tests/test_void.gd -- --seeds=50 --walks=6
 godot --headless --path . --script tests/test_crater.gd -- --seeds=30
 godot --headless --path . --script tests/test_cave.gd -- --seeds=6
 godot --headless --path . --script tests/test_thicket.gd -- --seeds=6
+godot --headless --path . --script tests/test_frame_log.gd
 godot --headless --path . --script tests/test_mutations.gd
 godot --headless --path . --script tests/test_locations.gd
 godot --headless --path . --script tests/test_console.gd
@@ -2241,6 +2416,8 @@ godot --headless --path . --script tests/test_shield_bearer.gd
 godot --headless --path . --script tests/test_snowballs.gd
 godot --headless --path . --script tests/test_hopper.gd
 godot --headless --path . --script tests/test_spawner.gd
+godot --headless --path . --script tests/test_art_warmer.gd
+godot --headless --path . --script tests/test_paint_queue.gd
 godot --headless --path . --script tests/test_ants.gd
 godot --headless --path . --script tests/test_threat.gd
 godot --headless --path . --script tests/test_devourer.gd
@@ -2292,7 +2469,7 @@ the project has been imported again (`godot --headless --import --path .`, or op
   holds the player unharmed and carries them exactly as far as it drifts, a fall
   from it comes back onto it, a step into the lava and off the edge are falls
   that throw the player back hurt while a moment over the lava is not, a sinking
-  floe takes the player down and says why, a geyser hurts and throws (and a
+  floe takes the player down, a geyser hurts and throws (and a
   throw into the lava burns), a splash hurts and shoves, its fresh lava burns
   and slows and its crust does not, a hopper's blot hurts without a shove and
   spares its hopper, slows and keeps hoppers off till it sets, and hoppers die
@@ -2303,8 +2480,8 @@ the project has been imported again (`godot --headless --import --path .`, or op
   drifts on it, things clear of the ice and the drops, creatures where they can
   be seen, bodies on open water), that every hall can be walked to without
   melting ice or water and through ways wider than a hopper, the wall over every
-  south face, that the collision, the queries and the shader's field see one
-  boundary, the floor and light maps against the queries, repeatable art for
+  south face, that `grip_at` and `fall_kind` (short ways both) say what the full
+  queries do, that the collision, the queries and the shader's field see one boundary, the floor and light maps against the queries, repeatable art for
   every kind, creature and crystal, and in the real
   scene: the walls hold even in flight, melting ice gives under a creeper and not
   under a runner and at once under a stander, open water and a chasm drop the
@@ -2316,9 +2493,10 @@ the project has been imported again (`godot --headless --import --path .`, or op
 - **Void** — walking cannot clear a leap but running can, flight covers every
   flight gap; a bot plays whole Voids from the spawn to the arena with the real
   player; the arena seals; every boss hazard hurts a player inside it and spares
-  one outside; the Only One goes through its phases at their thresholds; its defeat
+  one outside; the monolith's tiles lose no pixel and it covers only what it fills; the Only One goes through its phases at their thresholds, each healing the player; its defeat
   keeps the seal and plays the whole ending (every stage in order, the Wanderer held
-  and unhurt on the sigil, four versions out and none left, the body filled, the seal lit
+  and unhurt on the sigil, four versions out of
+  different colours and none left, the body filled, the seal lit
   again); played as the Devourer, the Fire version stays and the other three are torn away. Known failure (since
   before 2026-11-29): with `--seeds=50 --walks=6` the bot falls once on seed 20365853.
 - **Mutations** — every mutation gains and costs at every stage; the meter
@@ -2328,8 +2506,8 @@ the project has been imported again (`godot --headless --import --path .`, or op
   health, level and mutations, a waiting choice included.
 - **Giant forest** — the layout, the floor, the art, the hazards and the real scene
   (see «The giant forest»).
-- **Console** — hints, errors and every command; a standard run's lock and
-  `/modified`, and the setting that lets every command in and turns the run modified at the
+- **Console** — hints, errors and every command; Alt+LMB teleports only in a modified run
+  and does not attack; a standard run's lock and `/modified`, and the setting that lets every command in and turns the run modified at the
   first closed one; the commands before a run (`/start`, `/seed`) and none of the run's
   there (see «Console»).
 - **Flow** — a run's seed reproduces its visits and its first map; `GameFlow` brings the

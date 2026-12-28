@@ -319,8 +319,15 @@ func _check_rejection(game, run: NelvarRunState) -> void:
 	# finds its player, the very map the Rejection will go to.
 	_check(console.execute("/rejection 91").is_empty(), "/rejection 91 refused")
 	var asked := Time.get_ticks_msec()
+	var building := 0
+	var seen := false
 	while not _flow.has_preview() and Time.get_ticks_msec() - asked < 15000:
 		await process_frame
+		if is_instance_valid(_flow._preview_coming):
+			building += 1
+			seen = seen or get_nodes_in_group(&"player") != [game.player]
+	_check(building >= 5 and not seen,
+		"The next map was not built a little a frame (%d frames), or its player was found meanwhile" % building)
 	var preview = _flow._preview
 	_check(preview != null and preview.visit.preview and not preview.player.visible, "No next map was made ahead at 90%")
 	var preview_seed := -1
@@ -333,8 +340,13 @@ func _check_rejection(game, run: NelvarRunState) -> void:
 		_check(get_nodes_in_group(&"player") == [game.player], "The map made ahead has a player others can find")
 		_check(not get_nodes_in_group(&"enemies").any(func(enemy: Node) -> bool: return preview.is_ancestor_of(enemy))
 			and preview.find_children("*", "NelvarEnemy", true, false).is_empty(), "The map made ahead has enemies")
+		_check(preview.ui.find_children("*", "CanvasLayer", true, false).size() == 1, "The map made ahead built a whole interface")
 		_check(preview.rejection == null and run.visits.size() == 2, "The map made ahead counts for the run")
 		_check(preview.player is NelvarSoulDevourer, "The map made ahead did not take the run's Wanderer")
+		while preview.is_painting() and Time.get_ticks_msec() - asked < 25000:
+			await process_frame
+		await process_frame
+		_check(not preview.can_process(), "The map made ahead runs on unseen, all painted")
 	_check(console.execute("/rejection 100").is_empty(), "/rejection 100 refused")
 	_check(rejection.phase == rejection.Phase.RUPTURE and is_instance_valid(rejection.rifts),
 		"A full meter did not tear the reality")
@@ -369,6 +381,7 @@ func _check_rejection(game, run: NelvarRunState) -> void:
 	_check(after.world_seed == preview_seed, "The map played is not the one seen through the cracks")
 	_check(after == preview, "The map seen through the cracks was made again instead of played")
 	_check(after.player is NelvarSoulDevourer, "The Rejection changed the run's Wanderer")
+	_check(after.can_process(), "The map made ahead stands still once it is played")
 	_check(get_nodes_in_group(&"player") == [after.player] and after.player.visible
 		and after.player.can_process(), "The map made ahead woke with no player to play")
 	_check(after.ui.get_node("HUD/HealthBar").get(&"player") == after.player and after.ui.process_mode != Node.PROCESS_MODE_DISABLED

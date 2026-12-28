@@ -223,7 +223,6 @@ func _process(delta: float) -> void:
 		if _preview_view != null and _frame % PREVIEW_EVERY == 0:
 			_preview_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 		_material.set_shader_parameter(&"widen", _web.widen)
-		_web.queue_redraw()
 		_gather()
 		_spark(real)
 
@@ -234,8 +233,7 @@ func _finish() -> void:
 	set_process(false)
 	_still()
 	_mask_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	_web.cracks.clear()
-	_web.queue_redraw()
+	_web.clear()
 	_sparks.clear()
 	_player = null
 	_camera = null

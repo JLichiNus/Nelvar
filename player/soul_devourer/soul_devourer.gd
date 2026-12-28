@@ -198,6 +198,10 @@ func absorb_soul(value: float, heal_amount := 0.0) -> void:
 	heal(heal_amount * stats.value(&"soul_heal"))
 
 
+func set_aura(strength: float) -> void:
+	aura.strength = strength
+
+
 func _physics_process(delta: float) -> void:
 	if is_dead() or is_falling() or held:
 		super(delta)

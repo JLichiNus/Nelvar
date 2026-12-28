@@ -5,11 +5,10 @@ extends RefCounted
 ## whether something holds the player here and whether the spot is safe to come back to
 ## (update()); a step over nothing holds for a moment (the coyote time: narrow gaps are
 ## crossed at a run), then the map calls fall(): the player goes down, comes back where
-## they last stood safely, hurt (unless their falls_hurt is off: Air's Невесомость), and the
-## first fall with a given hint says it.
+## they last stood safely, hurt (unless their falls_hurt is off: Air's Невесомость).
 
 var player: NelvarPlayer
-## Whose tree times the fall and whose say() shows the hints.
+## Whose tree times the fall.
 var host: NelvarLocation
 ## Seconds over nothing before the fall (update() may be given another).
 var coyote_time: float
@@ -26,7 +25,6 @@ var falling := false
 var falls := 0
 
 var _over_time := 0.0
-var _hinted := {}
 
 
 func _init(the_host: NelvarLocation, the_player: NelvarPlayer, coyote: float, fall_seconds: float,
@@ -60,9 +58,9 @@ func update(delta: float, supported: bool, firm: bool, coyote := -1.0) -> bool:
 
 
 ## The player goes down (body fading to `tint`) and comes back where they last stood
-## safely, `damage` worse for it; then `hint` is said, if it has not been yet. True once
-## they are back (false if the player was freed meanwhile).
-func fall(tint: Color, damage: float, hint := "") -> bool:
+## safely, `damage` worse for it. True once they are back (false if the player was freed
+## meanwhile).
+func fall(tint: Color, damage: float) -> bool:
 	falling = true
 	falls += 1
 	_over_time = 0.0
@@ -80,7 +78,4 @@ func fall(tint: Color, damage: float, hint := "") -> bool:
 		# Past the invulnerability of the hit that threw them off (a Butterfly's flap): it
 		# does not run down while they fall.
 		player.take_damage(damage, Vector2.INF, true)
-	if not hint.is_empty() and not _hinted.has(hint):
-		_hinted[hint] = true
-		host.say(hint)
 	return true

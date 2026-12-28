@@ -5,7 +5,9 @@ extends Node2D
 ## (half_width по земле от отрезка «откуда — куда») они ранят и сразу замораживают — даже
 ## только что оттаявших; Единственного и мини-боссов держат на полном холоде. Пузыри Свистуна лопаются.
 ##
-## Кристаллы только картинка: стоят STAND секунд, ничему не мешают, и осыпаются.
+## Кристаллы только картинка: стоят STAND секунд, ничему не мешают, и осыпаются. Их облики
+## (LOOKS) нарисованы один раз на всю игру (paint_looks(), при появлении Застывшего), иней
+## под ними считает шейдер (slide_frost.gdshader): конец Скольжения не должен стоить кадра.
 
 const TEXEL := NelvarPixelArt.FIGURE_TEXEL
 ## Через столько секунд после конца Скольжения кристаллы вырываются.
@@ -23,6 +25,13 @@ const DEEP := Color8(36, 66, 140)
 const EDGE := Color8(14, 22, 52)
 const GLINT := Color8(255, 255, 255)
 const FROST := Color(0.85, 0.93, 1.0, 0.32)
+const FROST_SHADER := preload("res://attacks/frostbound/slide_frost.gdshader")
+## Облики кристаллов в ряд; каждый — LOOK текселей, точка на земле — в ORIGIN.
+const LOOKS := 24
+const LOOK := Vector2i(16, 17)
+const ORIGIN := Vector2i(8, 16)
+
+static var _looks: ImageTexture
 
 var _frostbound: NelvarFrostbound
 var _from := Vector2.ZERO
@@ -32,9 +41,9 @@ var _damage := 0.0
 var _freeze := 2.0
 var _age := 0.0
 var _done := false
-## Кристаллы: точка на земле (от узла) и клетки силуэта (тексели от этой точки) с цветом.
+## Кристаллы: точка на земле (от узла), облик и задержка роста.
 var _crystals: Array[Dictionary] = []
-var _frost: Array[Vector2i] = []
+var _frost: ShaderMaterial
 
 
 ## Crystals along the slide from `from` to `to` (ground points) in `world`.
@@ -69,6 +78,8 @@ func _physics_process(delta: float) -> void:
 	if not _done and _age >= DELAY:
 		_done = true
 		_hit()
+	_frost.set_shader_parameter(&"fade", _fade())
+	(get_node(^"Frost") as Node2D).visible = _age >= DELAY
 	queue_redraw()
 	if _age >= DELAY + GROW + STAND + CRUMBLE:
 		queue_free()
@@ -78,9 +89,11 @@ func _hit() -> void:
 	var world := get_parent()
 	if world != null:
 		NelvarOneShotSound.play(world, SOUND, global_position, -4.0, randf_range(0.94, 1.06))
+		var chips := NelvarFrostboundHits.chips_cloud(world)
 		for crystal in _crystals:
 			var at: Vector2 = global_position + crystal.at
-			NelvarFrostboundHits.chips(world, at + Vector2(0.0, -10.0), 4, Vector2(60.0, 180.0))
+			NelvarFrostboundHits.add_chips(chips, at + Vector2(0.0, -10.0), 4, Vector2(60.0, 180.0))
+		chips.release()
 	if not is_instance_valid(_frostbound):
 		return
 	var space := get_world_2d()
@@ -106,9 +119,9 @@ func _hit() -> void:
 			cold.freeze(_freeze, true)
 
 
-# Кристаллы — по обе стороны пути через STEP и кольцом вокруг его конца; силуэт каждого —
-# клетки многоугольника: светлая грань слева от ребра, тёмная справа, кромка, блик.
+# Кристаллы — по обе стороны пути через STEP и кольцом вокруг его конца.
 func _place() -> void:
+	paint_looks()
 	var random := RandomNumberGenerator.new()
 	random.seed = hash(Vector2i(_to))
 	var path := _to - _from
@@ -127,23 +140,55 @@ func _place() -> void:
 		var offset := Vector2.from_angle(angle) * _half_width * random.randf_range(0.55, 0.8)
 		spots.append(_to + Vector2(offset.x, offset.y * 0.5))
 	for spot in spots:
-		var height := random.randf_range(26.0, 44.0)
-		var half := random.randf_range(6.0, 10.0)
-		var lean := random.randf_range(-8.0, 8.0)
-		_crystals.append({"at": spot - global_position, "cells": _crystal_cells(height, half, lean),
+		_crystals.append({"at": spot - global_position, "look": random.randi() % LOOKS,
 			"delay": random.randf_range(0.0, 0.05)})
-	# Иней на земле под полосой.
-	var squash := Vector2(1.0, 2.0)
-	var reach := ceili((length * 0.5 + _half_width) / TEXEL) + 1
-	var middle := (_from + _to) * 0.5 - global_position
-	for cy in range(-reach, reach + 1):
-		for cx in range(-reach, reach + 1):
-			var local := middle + (Vector2(cx, cy) + Vector2.ONE * 0.5) * TEXEL
-			if in_strip(global_position + local, _from, _to, _half_width * 0.9) and random.randf() < 0.55:
-				_frost.append(Vector2i((local / TEXEL).floor()))
+	_lay_frost(random.randi() & 0xFFFF)
 
 
-func _crystal_cells(height: float, half: float, lean: float) -> Dictionary:
+# Иней на земле под полосой: прямоугольник вокруг неё, тексели — в шейдере.
+func _lay_frost(pattern: int) -> void:
+	var from := _from - global_position
+	var to := _to - global_position
+	var width := _half_width * 0.9
+	_frost = ShaderMaterial.new()
+	_frost.shader = FROST_SHADER
+	_frost.set_shader_parameter(&"texel", TEXEL)
+	_frost.set_shader_parameter(&"from", from)
+	_frost.set_shader_parameter(&"to", to)
+	_frost.set_shader_parameter(&"half_width", width)
+	_frost.set_shader_parameter(&"pattern", pattern)
+	_frost.set_shader_parameter(&"frost", FROST)
+	var margin := Vector2(width, width * 0.5) + Vector2.ONE * TEXEL
+	var area := Rect2(from, Vector2.ZERO).expand(to).grow_individual(margin.x, margin.y, margin.x, margin.y)
+	var ground := Node2D.new()
+	ground.name = "Frost"
+	ground.show_behind_parent = true
+	ground.material = _frost
+	ground.draw.connect(func() -> void: ground.draw_rect(area, Color.WHITE))
+	ground.hide()
+	add_child(ground)
+
+
+## Paints the crystals' looks, once a game: called ahead, or the first slide would.
+static func paint_looks() -> void:
+	if _looks != null:
+		return
+	var random := RandomNumberGenerator.new()
+	random.seed = 20261225
+	var image := Image.create(LOOK.x * LOOKS, LOOK.y, false, Image.FORMAT_RGBA8)
+	for look in LOOKS:
+		var cells := _crystal_cells(random.randf_range(26.0, 44.0), random.randf_range(6.0, 10.0),
+			random.randf_range(-8.0, 8.0))
+		for cell: Vector2i in cells:
+			# Ряд под землёй нужен только кромке.
+			if cell.y <= 0:
+				image.set_pixelv(cell + ORIGIN + Vector2i(look * LOOK.x, 0), cells[cell])
+	_looks = ImageTexture.create_from_image(image)
+
+
+# Силуэт кристалла — клетки многоугольника (тексели от точки на земле) с цветом: светлая
+# грань слева от ребра, тёмная справа, кромка, блик.
+static func _crystal_cells(height: float, half: float, lean: float) -> Dictionary:
 	var outline := PackedVector2Array([
 		Vector2(-half, 2.0), Vector2(-half * 1.05, -height * 0.45), Vector2(lean, -height),
 		Vector2(half * 0.95, -height * 0.5), Vector2(half, 2.0)])
@@ -178,19 +223,21 @@ func _draw() -> void:
 	var t := _age - DELAY
 	if t < 0.0:
 		return
-	var fade := 1.0 - clampf((t - GROW - STAND) / CRUMBLE, 0.0, 1.0)
-	for cell in _frost:
-		draw_rect(Rect2(Vector2(cell) * TEXEL, Vector2.ONE * TEXEL), Color(FROST, FROST.a * fade))
+	var fade := _fade()
+	# Растёт из земли (вытягивается вверх), осыпаясь — оседает в неё.
+	var sink := roundi((1.0 - fade) * 5.0)
 	for crystal in _crystals:
 		var grow := clampf((t - float(crystal.delay)) / GROW, 0.0, 1.0)
 		if grow <= 0.0:
 			continue
 		var base: Vector2 = (crystal.at / TEXEL).floor() * TEXEL
-		# Растёт из земли (вытягивается вверх), осыпаясь — оседает в неё.
-		var sink := roundi((1.0 - fade) * 5.0)
-		for cell: Vector2i in crystal.cells:
-			var row := roundi(cell.y * grow) + sink
-			if row > 0:
-				continue
-			var color: Color = crystal.cells[cell]
-			draw_rect(Rect2(base + Vector2(cell.x, row) * TEXEL, Vector2.ONE * TEXEL), Color(color, color.a * fade))
+		var rows := LOOK.y - sink
+		var height := maxi(roundi(rows * grow), 1)
+		draw_texture_rect_region(_looks,
+			Rect2(base + Vector2(-ORIGIN.x, 1 - height) * TEXEL, Vector2(LOOK.x, height) * TEXEL),
+			Rect2(int(crystal.look) * LOOK.x, 0, LOOK.x, rows), Color(1.0, 1.0, 1.0, fade))
+
+
+## 1 while the crystals stand, down to 0 as they crumble.
+func _fade() -> float:
+	return 1.0 - clampf((_age - DELAY - GROW - STAND) / CRUMBLE, 0.0, 1.0)

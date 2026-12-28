@@ -85,11 +85,13 @@ func _muffled() -> bool:
 ## Esc opens the pause, then closes what is on top first: the settings, the inventory, an
 ## "are you sure?", and only then the pause itself.
 func _check_pause_menu(menu) -> void:
+	_check(menu.settings_panel == null, "A map brings the settings with it before any pause")
 	_key(KEY_ESCAPE)
 	_check(menu._open and menu.visible and paused, "Esc did not open the pause")
 	_check(not menu.inventory_button.visible, "The inventory is offered without a mutating player")
 	var muffled := func() -> bool: return _muffled() and is_equal_approx(_music._muffle.cutoff_hz, _music.MUFFLED_CUTOFF)
 	_check(await _until(muffled), "The pause did not muffle the music")
+	_check(await _until(func() -> bool: return menu.settings_panel != null), "The pause did not make the settings")
 
 	menu.settings_button.pressed.emit()
 	await _until(func() -> bool: return menu._settings_morph.progress == 1.0)

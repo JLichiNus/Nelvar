@@ -2,7 +2,8 @@ extends "res://tests/support/enemy_test.gd"
 ## The Whistler: it draws breath and blows a fan or a trill of bubbles at the
 ## player; a bubble hurts a walking player and not a flying one, the LMB shot
 ## bursts it, the RMB wave turns it back onto enemies, compression breaks off a
-## breath, and the spawner keeps each kind under its own cap.
+## breath, the squash settles at 7 frames a second too, and the spawner keeps each kind
+## under its own cap.
 ## Run: godot --headless --path . --script tests/test_whistler.gd
 
 const WHISTLER_SCENE := preload("res://enemies/whistler/whistler.tscn")
@@ -25,11 +26,12 @@ func _run() -> void:
 	await _check_shot_bursts_bubble()
 	await _check_wave_deflects()
 	await _check_hold_breaks_breath()
+	await _check_slow_frames()
 	await _check_death()
 	await _check_spawner_caps()
 	await _check_ring()
 	_world.free()
-	_finish("%d whistler checks; art, fan, trill, hits, flight, burst, deflect, hold, death, spawner, ring." % _checks)
+	_finish("%d whistler checks; art, fan, trill, hits, flight, burst, deflect, hold, slow frames, death, spawner, ring." % _checks)
 
 
 func _add_whistler(at: Vector2, trill_chance: float) -> NelvarWhistler:
@@ -165,6 +167,18 @@ func _check_hold_breaks_breath() -> void:
 	whistler.apply_hold(1.0)
 	await _wait_frames(int(whistler.inhale_duration * 60.0) + 6)
 	_check(_bubbles().is_empty(), "Compression did not break off the breath")
+
+
+## The springy squash (NelvarEnemy._spring) dies down when the frames are long: it once grew
+## without end, and the sprite with it, until a frame never finished.
+func _check_slow_frames() -> void:
+	_fresh_world()
+	var whistler := _add_whistler(Vector2.ZERO, 0.0)
+	await _wait_frames(2)
+	whistler._kick(Vector2(0.2, -0.2))
+	for i in 40:
+		whistler._process(0.14)
+	_check(whistler._pulse.length() < 0.01, "The squash did not settle in long frames: %s" % whistler._pulse)
 
 
 func _check_death() -> void:

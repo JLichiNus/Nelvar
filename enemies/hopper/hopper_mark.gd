@@ -58,7 +58,8 @@ func _process(delta: float) -> void:
 		if _fade <= 0.0:
 			queue_free()
 			return
-	queue_redraw()
+	if NelvarViewRect.sees(get_viewport(), global_position, radius + TEXEL):
+		queue_redraw()
 
 
 func _draw() -> void:

@@ -561,8 +561,20 @@ func _enter_tree() -> void:
 			heart_sound.play()
 
 
-func _exit_tree() -> void:
+func warm_art() -> void:
+	NelvarFrozenBeastArt.warm(NelvarFrozenBeastArt.look_of(self))
+
+
+func is_warming() -> bool:
+	return NelvarFrozenBeastArt.is_warming()
+
+
+func stop_warming() -> void:
 	NelvarFrozenBeastArt.stop_warming()
+
+
+func _exit_tree() -> void:
+	stop_warming()
 
 
 func _physics_process(real_delta: float) -> void:
@@ -1817,7 +1829,7 @@ func _find_escape_goal() -> Vector2:
 			var at := player_at + Vector2.from_angle(TAU * i / 12.0) * reach
 			if not _firm(at) or not _fits_at(at):
 				continue
-			if ground != null and ground.path_distance(at) == INF:
+			if ground != null and ground.path_distance(at, true) == INF:
 				continue
 			return at
 	return global_position

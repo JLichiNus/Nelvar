@@ -425,9 +425,21 @@ func _enter_tree() -> void:
 			rumble_sound.play()
 
 
+func warm_art() -> void:
+	NelvarFireGiantArt.warm(NelvarFireGiantArt.look_of(self))
+
+
+func is_warming() -> bool:
+	return NelvarFireGiantArt.is_warming()
+
+
+func stop_warming() -> void:
+	NelvarFireGiantArt.stop_warming()
+
+
 func _exit_tree() -> void:
 	_giants.erase(self)
-	NelvarFireGiantArt.stop_warming()
+	stop_warming()
 
 
 ## Light on the ground round the giants (NelvarCraterMain adds it to its glow and haze): the

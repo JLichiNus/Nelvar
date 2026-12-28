@@ -1,15 +1,16 @@
 extends "res://tests/support/nelvar_test.gd"
 ## Speed measurements (not a test, not in run_all): load time of every map, then the cost
-## of a frame — the map at rest, the air islands with many enemies, the fight with the
-## Only One phase by phase. For before/after comparisons of an optimization.
+## of a frame — the map at rest, the map with the full crowd of its own enemies, the air
+## islands with far more enemies than the game allows, the fight with the Only One phase by
+## phase. For before/after comparisons of an optimization.
 ##
 ## Run (fixed 60 physics steps a frame, nothing throttles the loop, so a frame's wall time
 ## is its whole CPU cost; headless has no GPU, its cost is not here):
 ##   godot --headless --path . --fixed-fps 60 --script tests/bench.gd -- --out=bench.json
-##   ... -- --only=load,idle,enemies,boss   parts to run (these four by default)
+##   ... -- --only=load,idle,crowd,enemies,boss   parts to run (these five by default)
 ##   godot --path . --script tests/bench.gd -- --only=gpu   (windowed: GPU time of each map)
 ##   ... -- --seeds=3                       seeds per map for the load
-##   ... -- --maps=crater,cave              maps for load and idle
+##   ... -- --maps=crater,cave              maps for load, idle and crowd
 ## Progress goes to stderr; the summary table to stdout, all numbers to --out (JSON).
 
 const MAPS := {
@@ -28,6 +29,11 @@ const FIRST_SEED := 20261130
 const SEED_STEP := 7919
 ## Frames measured for each frame case, after WARMUP frames.
 const FRAMES := 300
+## The crowd: the threat step it is measured at (the last, the most enemies), its frames
+## (the enemies' attacks come in turn) and the tries to fill it.
+const CROWD_THREAT := 4
+const CROWD_FRAMES := 900
+const CROWD_TRIES := 600
 const WARMUP := 60
 
 var _results := {}
@@ -40,7 +46,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	Engine.max_fps = 0
-	var only := _list_arg("only", ["load", "idle", "enemies", "boss"])
+	var only := _list_arg("only", ["load", "idle", "crowd", "enemies", "boss"])
 	var maps := _list_arg("maps", MAPS.keys())
 	var seeds := arg_int("seeds", 3)
 	_results["meta"] = {
@@ -55,6 +61,8 @@ func _run() -> void:
 		await _bench_load(maps, seeds)
 	if only.has("idle"):
 		await _bench_idle(maps)
+	if only.has("crowd"):
+		await _bench_crowd(maps)
 	if only.has("enemies"):
 		await _bench_enemies()
 	if only.has("boss"):
@@ -163,6 +171,35 @@ func _bench_idle(maps: Array) -> void:
 	_results["idle"] = all
 
 
+## Each map with as many of its own enemies as its spawner allows at CROWD_THREAT, under the
+## kinds' own caps, and it goes on bringing them: what a fight costs. The same enemies in the
+## same places every run (the spawner's rng is the seed's), but not the same moves.
+func _bench_crowd(maps: Array) -> void:
+	_lines.append("")
+	_lines.append("FRAME, full crowd (ms)      avg    p95    max  near")
+	var all := {}
+	for id: String in maps:
+		printerr("crowd %s" % id)
+		var game = await _open(id, FIRST_SEED)
+		var spawner = game.enemy_spawner
+		if spawner == null:
+			await _leave(game)
+			continue
+		spawner.threat = CROWD_THREAT
+		for _i in CROWD_TRIES:
+			if spawner.free_room() <= 0:
+				break
+			spawner.call("_try_spawn")
+		spawner.set_process(true)
+		var row := await _frames(CROWD_FRAMES)
+		row["near"] = spawner.near_count()
+		all[id] = row
+		_lines.append("  %-24s" % id + _frame_line(row) + "  %d" % row["near"])
+		_expect_enemies("crowd %s" % id, row["near"])
+		await _leave(game)
+	_results["crowd"] = all
+
+
 ## The air islands with N enemies round the player (a mix of the three kinds, then each
 ## kind alone), and the same 100 with the occlusion outlines switched off: their share.
 func _bench_enemies() -> void:
@@ -182,6 +219,7 @@ func _bench_enemies() -> void:
 		_spawn(game, kind, count)
 		var row := await _frames()
 		row["alive"] = get_node_count_in_group(&"enemies")
+		_expect_enemies(name, row["alive"])
 		all[name] = row
 		_lines.append("  %-28s" % name + _frame_line(row) + "  %d" % row["alive"])
 		if kind == "mixed" and count == 100:
@@ -293,15 +331,27 @@ func _open(id: String, world_seed: int):
 func _spawn(game, kind: String, count: int) -> void:
 	var spawner = game.enemy_spawner
 	var ground = spawner.get("_ground")
-	var kinds: Array = ENEMIES.keys() if kind == "mixed" else [kind]
+	var kinds: Array[NelvarEnemyKind] = []
+	for name: String in (ENEMIES.keys() if kind == "mixed" else [kind]):
+		var made := NelvarEnemyKind.new()
+		made.scene = load(ENEMIES[name])
+		kinds.append(made)
 	for i in count:
-		var point = spawner.call("_pick_world_spawn_point")
+		var one := kinds[i % kinds.size()]
+		var point = spawner.call("_pick_world_spawn_point", one)
 		if point == null:
 			continue
-		var enemy := (load(ENEMIES[kinds[i % kinds.size()]]) as PackedScene).instantiate() as NelvarEnemy
+		var enemy := one.scene.instantiate() as NelvarEnemy
 		enemy.position = spawner.to_local(point)
 		enemy.ground = ground
 		spawner.add_child(enemy)
+
+
+## A case that brought no enemies measured an empty map: said aloud, not left to pass for a
+## good number.
+func _expect_enemies(name: String, count: int) -> void:
+	if count == 0:
+		_lines.append("  !! %s: no enemies came, the row above is an empty map" % name)
 
 
 func _outlines() -> Array[Node]:

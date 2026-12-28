@@ -125,8 +125,8 @@ class Rig:
 
 
 static func body(p: NelvarPterodactyl, pose: NelvarPterodactyl.Pose, direction := FORWARD) -> ImageTexture:
-	var key := "ptero|%d|%d|%d|%s" % [pose, direction, p.pixel_size, [p.outline_color, p.bone_color,
-		p.bone_shade, p.bone_dark, p.eye_color, p.claw_color]]
+	var key := "ptero|%d|%d|%d|%s" % [pose, direction, p.pixel_size, NelvarEnemyArt.palette_key([p.outline_color, p.bone_color,
+		p.bone_shade, p.bone_dark, p.eye_color, p.claw_color])]
 	return NelvarEnemyArt.texture(key, paint.bind(p, pose, direction))
 
 

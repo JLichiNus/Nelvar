@@ -83,8 +83,8 @@ class Model:
 
 
 static func body(s: NelvarSalamander, pose: NelvarSalamander.Pose, direction: int) -> ImageTexture:
-	var key := "salamander|%d|%d|%s" % [pose, direction, [s.outline_color, s.body_color, s.body_light,
-		s.body_shade, s.belly_color, s.spot_color, s.collar_color, s.throat_color, s.eye_color]]
+	var key := "salamander|%d|%d|%s" % [pose, direction, NelvarEnemyArt.palette_key([s.outline_color, s.body_color, s.body_light,
+		s.body_shade, s.belly_color, s.spot_color, s.collar_color, s.throat_color, s.eye_color])]
 	return NelvarEnemyArt.texture(key, paint.bind(s, pose, direction))
 
 

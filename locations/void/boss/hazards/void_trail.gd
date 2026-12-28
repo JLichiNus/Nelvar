@@ -87,8 +87,8 @@ func _step(_delta: float) -> void:
 		return
 	var k := _charge_k()
 	for light in _lights:
-		light.energy = (0.25 + 0.9 * k * k) * _fade() if not _erupted \
-			else maxf(0.35, 2.2 - (age - charge) * 4.0) * _fade()
+		NelvarVoidFx.set_energy(light, (0.25 + 0.9 * k * k) * _fade() if not _erupted \
+			else maxf(0.35, 2.2 - (age - charge) * 4.0) * _fade())
 	if not _erupted and age >= charge:
 		_erupted = true
 		_erupt()

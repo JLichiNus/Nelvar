@@ -14,8 +14,9 @@ var details: Node2D
 var hidden_island := -1
 
 
-## `islands`: their art, baked (in the order of the data's islands).
-func build(data: NelvarWorldData, islands: Array[NelvarIslandArt]) -> void:
+## `islands`: their art, baked (in the order of the data's islands); `breathe`: awaited after
+## each chunk (NelvarLocation.breathe()).
+func build(data: NelvarWorldData, islands: Array[NelvarIslandArt], breathe := Callable()) -> void:
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
@@ -25,6 +26,8 @@ func build(data: NelvarWorldData, islands: Array[NelvarIslandArt]) -> void:
 		var chunk := NelvarWorldChunk.new()
 		chunk.setup(data, leaf, terrain_art)
 		add_child(chunk)
+		if breathe.is_valid():
+			await breathe.call()
 	details = WorldDetails.new()
 	details.world = data
 	add_child(details)

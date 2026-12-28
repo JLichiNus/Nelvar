@@ -16,8 +16,8 @@ extends NelvarLocation
 ## Loading paints everything on several cores (NelvarThicketArt); the floor, the crowns'
 ## shade and the light are drawn on the GPU (NelvarThicketLight). The game starts once the
 ## floor's maps, the puffballs' looks and the art near the start are painted; the trunks and the
-## things stand and collide from the start, the rest of the art comes in nearest first while
-## the game runs. The walls are NelvarThicketWalls.
+## things stand and collide from the start, the rest of the art comes in while the game
+## runs, what is nearest to the player first. The walls are NelvarThicketWalls.
 ##
 ## Now and then Тайник (GDD §3.9, «Цепочка дождевиков»): the chain of old puffballs before a
 ## giant (NelvarOldPuffballs), the sleeping bud at its foot (NelvarSleepingBud) that grows into
@@ -32,9 +32,6 @@ const WATER_TIME := NelvarThicketData.COYOTE_TIME
 const WATER_DAMAGE := 10.0
 const WATER_TINT := Color(0.12, 0.34, 0.24, 0.0)
 const FALL_TIME := 0.6
-const HINT_WATER := "Вода не держит. Иди по кувшинкам и листьям, разбегись (Ctrl) или взлети (Shift)"
-const HINT_SINK := "Маленький лист тонет под весом. Не стой на нём"
-const HINT_WEB := "Липкая сеть. Волна её рвёт"
 const SPIDER_SCENE := preload("res://enemies/spider/spider.tscn")
 const RHINO_SCENE := preload("res://enemies/rhino_beetle/rhino_beetle.tscn")
 const MUSHROOM_SCENE := preload("res://enemies/mushroom/mushroom.tscn")
@@ -157,25 +154,32 @@ func _build() -> void:
 		fail("Лес не сложился")
 		return
 	walls = NelvarThicketWalls.build(data, world_layer)
+	await breathe()
 	add_outlines(_draw_outlines)
 	# The wind high up in the crowns; the grass and the flecks of sun move with it.
 	sway = NelvarSway.new(Vector4(0.65, 0.0045, 0.0012, 1.5), Vector4(0.35, 0.011, -0.006, 2.4))
-	var field := _paint_world()
+	var field: NelvarThicketField = await _paint_world()
 	light = NelvarThicketLight.new(data, ground, shade, shine, pollen_layer)
-	light.setup(field, art.glows)
+	await light.setup(self, field, art.glows)
+	await breathe()
 	guard = NelvarFallGuard.new(self, player, WATER_TIME, FALL_TIME)
 	guard.safe_position = enter_player()
 	falling.setup(data, player, actors, puffballs)
+	await breathe()
 	leaves.setup(data.world_seed, player)
+	await breathe()
 	ants.setup(data, player)
 	ants.squashed.connect(_on_ant_squashed)
-	_spiders()
-	_mushrooms()
+	await _spiders()
+	await _mushrooms()
 	_beetle()
+	await breathe()
 	_shed()
-	_marks()
-	_nests()
-	_cache()
+	await breathe()
+	await _marks()
+	await _nests()
+	await _cache()
+	await breathe()
 	_watch_cap()
 	puffballs.burst.connect(_update_status.unbind(1))
 	enemy_spawner.start(data)
@@ -213,11 +217,11 @@ func _spiders() -> void:
 		for web: NelvarThicketData.Web in by_giant[id]:
 			var node := NelvarSpiderWeb.new()
 			node.setup(web.roots, web.appearance_seed)
-			node.stuck.connect(_on_web_stuck)
 			actors.add_child(node)
 			web_nodes.append(node)
 			spider.webs.append(node)
 			facing += Vector2.from_angle(web.angle)
+			await breathe()
 		spider.perch = giant.center + facing.normalized() * (giant.radius + PERCH_OUT)
 		spider.crown_cover = data
 		spider.ground = data
@@ -227,6 +231,7 @@ func _spiders() -> void:
 		else:
 			actors.add_child(spider)
 			spiders.append(spider)
+		await breathe()
 
 
 ## The Mushrooms asleep among the puffballs (NelvarMushroom), with the map's spore clouds.
@@ -243,6 +248,7 @@ func _mushrooms() -> void:
 		else:
 			actors.add_child(mushroom)
 			mushrooms.append(mushroom)
+		await breathe()
 
 
 ## The Rhino Beetle at its lair's first spot, digging; the map's mini-boss.
@@ -329,6 +335,7 @@ func _marks() -> void:
 		mark.held = visit.preview
 		add_child(mark)
 		keep_mark(mark)
+		await breathe()
 
 
 ## Гнёзда: each nest among the actors at its spot, its look the hill or the bubbles (drawn
@@ -338,6 +345,7 @@ func _nests() -> void:
 		var of_ants := spec.kind == NelvarThicketData.Nest.Kind.ANTS
 		var offset := spec.bark - spec.spot if spec.bark.is_finite() else Vector2.ZERO
 		put_nest(_spawner_kind(ANT_SCENE if of_ants else WHISTLER_SCENE), spec.spot, spec.appearance_seed, offset)
+		await breathe()
 
 
 ## A nest of `kind` (the ants' or the Whistlers'; null for any other) at `at` among the
@@ -387,6 +395,10 @@ func _cache() -> void:
 	add_child(old_puffballs)
 	old_puffballs.setup(data, player, actors, spore_clouds, config.chain_reach + 5.0)
 	old_puffballs.held = visit.preview
+	await breathe()
+	for i in spec.puffs.size():
+		old_puffballs.put(i)
+		await breathe()
 	puffballs.shaken.connect(old_puffballs.shake)
 	bud = NelvarSleepingBud.new()
 	bud.name = "Bud"
@@ -398,10 +410,12 @@ func _cache() -> void:
 	for node in trunk_nodes:
 		if node.giant.id == spec.giant:
 			node.cold = true
+	await breathe()
 	room = NelvarHollowRoom.new()
-	room.setup(spec)
+	room.setup(spec, await aside(NelvarHollowRoom.paint.bind(spec)))
 	room.visible = false
 	add_child(room)
+	await breathe()
 	var drop := NelvarDewDrop.new()
 	drop.name = "Drop"
 	drop.position = Vector2(0.0, 20.0)
@@ -430,6 +444,7 @@ func _cache() -> void:
 		made.held = visit.preview
 		add_child(made)
 		cache_sheds.append(made)
+		await breathe()
 	cache = NelvarCache.new()
 	cache.name = "Cache"
 	cache.map = self
@@ -637,12 +652,6 @@ func _notification(what: int) -> void:
 			beetle.free()
 
 
-func _on_web_stuck() -> void:
-	if not _hinted.has(HINT_WEB):
-		_hinted[HINT_WEB] = true
-		say(HINT_WEB)
-
-
 ## F3: the ring's edge and the trunks' circles, the clearings and the trails, the oaks'
 ## reach, the puffballs (their own), the spore clouds, the rafts now, the webs (their
 ## outline and the spider's alarm round it), the spiders' perches and leashes, the
@@ -718,7 +727,8 @@ func _draw_outlines(on: NelvarDebugOutlines) -> void:
 ## get their looks. Returns the floor's maps.
 func _paint_world() -> NelvarThicketField:
 	art = NelvarThicketArt.new(data, player, actors, sway)
-	var field := art.paint()
+	var field: NelvarThicketField = await art.paint(self)
+	await breathe()
 	spores.palette = NelvarSporeClouds.SPORES
 	spores.plume_palette = NelvarSporeClouds.JET
 	spores.setup(data, PackedVector2Array(), PackedVector2Array())
@@ -727,6 +737,7 @@ func _paint_world() -> NelvarThicketField:
 	spore_clouds.player = player
 	spore_clouds.setup(spores, data.world_seed)
 	add_child(spore_clouds)
+	await breathe()
 	puffballs.setup(data, art.puff_arts, player, actors, spore_clouds)
 	rafts.setup(data, art.raft_arts)
 	return field
@@ -742,6 +753,11 @@ func is_painting() -> bool:
 	return art != null and art.busy()
 
 
+func paint_on() -> void:
+	if art != null:
+		art.lay_in(player.global_position, false)
+
+
 ## Leaving while still painting: the painters drop what is left, then the scene can go.
 func _exit_tree() -> void:
 	if relocating:
@@ -755,7 +771,7 @@ func _exit_tree() -> void:
 func _process(delta: float) -> void:
 	if data == null:
 		return
-	art.lay_in()
+	art.lay_in(player.global_position)
 	time += delta
 	var view := view_rect(200.0)
 	sway.update(time, view)
@@ -801,22 +817,18 @@ func _carry(next: float) -> void:
 		_riding = data.carrier_at(player.global_position, clock)
 		if _riding != null:
 			player.global_position += _riding.position_at(next) - _riding.position_at(clock)
-			if _riding.small() and not _hinted.has(HINT_SINK) and _riding.sink > 0.2:
-				_hinted[HINT_SINK] = true
-				say(HINT_SINK)
 	for enemy in NelvarEnemy.on_ground(get_tree()):
 		var carrier := data.carrier_at(enemy.global_position, clock, 0.0)
 		if carrier != null:
 			enemy.global_position += carrier.position_at(next) - carrier.position_at(clock)
 
 
-## The player goes into the water and comes back where they last stood safely, hurt; the
-## first time says what to do.
+## The player goes into the water and comes back where they last stood safely, hurt.
 func _plunge() -> void:
 	plunges += 1
 	NelvarPixelBurst.spawn(self, player.global_position, Color(0.6, 0.8, 0.74), 16)
 	_update_status()
-	guard.fall(WATER_TINT, WATER_DAMAGE, HINT_WATER)
+	guard.fall(WATER_TINT, WATER_DAMAGE)
 
 
 ## Hoppers blown into the water die.

@@ -6,11 +6,17 @@ extends Node2D
 ## its rim (B) and its open core (R) — the shader shows the next map through the core, the
 ## rim burning, the halo glowing over the old world.
 ##
+## The web is thousands of segments, so it is one mesh in one draw call: its segments lie in
+## a texture and crack_web.gdshader places every vertex from them, `reach` and `widen`; a
+## frame of it costs only those two numbers.
+##
 ## Lengths and widths are in screen units (the canvas), the node scaled down to the mask.
 
-const HALO := Color(0.0, 1.0, 0.0)
-const RIM := Color(0.0, 1.0, 1.0)
-const CORE := Color(1.0, 1.0, 1.0)
+const SHADER := preload("res://fx/rejection/crack_web.gdshader")
+## Vertices a segment (the shader's CORNERS in each of the halo, the rim and the core).
+const SEGMENT_VERTICES := 12 * 3
+## Texels across the segments' texture, two a segment.
+const TEXELS := 512
 ## Main cracks round the Wanderer, and how deep they branch.
 const MAIN := 7
 const MAX_DEPTH := 3
@@ -25,9 +31,15 @@ const BRANCH_CHANCE := 0.15
 ## each segment (a share), its weight (thinner the deeper it branches).
 var cracks: Array[Dictionary] = []
 ## Screen units the cracks have crawled from the Wanderer.
-var reach := 0.0
+var reach := 0.0:
+	set(value):
+		reach = value
+		_material.set_shader_parameter(&"reach", value)
 ## 0..1: how far they have parted.
-var widen := 0.0
+var widen := 0.0:
+	set(value):
+		widen = value
+		_material.set_shader_parameter(&"widen", value)
 ## Screen units per art pixel.
 var art := 4.0
 ## Width (screen units) of a main crack fully parted, near the Wanderer.
@@ -37,6 +49,14 @@ var longest := 0.0
 
 var _origin := Vector2.ZERO
 var _rng := RandomNumberGenerator.new()
+var _material := ShaderMaterial.new()
+## Every crack's segments (_lay_out()); null: no web.
+var _mesh: ArrayMesh
+
+
+func _init() -> void:
+	_material.shader = SHADER
+	material = _material
 
 
 ## A new web from `origin` across `bounds` (the screen, in screen units).
@@ -53,6 +73,13 @@ func grow_from(origin: Vector2, bounds: Rect2, art_size: float, seed_value: int)
 	for i in MAIN:
 		var angle := start + TAU * i / MAIN + _rng.randf_range(-0.3, 0.3)
 		_crack(origin + Vector2.from_angle(angle) * art, angle, art, 1.0, 0, bounds.grow(art * 12.0))
+	_lay_out(bounds.grow(full_width))
+
+
+## No web any more.
+func clear() -> void:
+	cracks.clear()
+	_mesh = null
 	queue_redraw()
 
 
@@ -118,40 +145,43 @@ func _point_at(crack: Dictionary, at: float) -> Vector2:
 	return points[-1]
 
 
-func _draw() -> void:
-	for pass_color in [HALO, RIM, CORE]:
-		for crack in cracks:
-			_draw_crack(crack, pass_color)
-
-
-func _draw_crack(crack: Dictionary, color: Color) -> void:
-	var points: PackedVector2Array = crack.points
-	var dists: PackedFloat32Array = crack.dists
-	var widths: PackedFloat32Array = crack.widths
-	var weight: float = crack.weight
-	if reach <= dists[0]:
+## The cracks' segments into the shader's texture and a mesh with room for them all, seen
+## anywhere in `bounds` (the vertices themselves are placed by the shader).
+func _lay_out(bounds: Rect2) -> void:
+	var texels := PackedFloat32Array()
+	for crack in cracks:
+		var points: PackedVector2Array = crack.points
+		var dists: PackedFloat32Array = crack.dists
+		var widths: PackedFloat32Array = crack.widths
+		var weight: float = crack.weight
+		for i in range(1, points.size()):
+			var a := points[i - 1]
+			var b := points[i]
+			texels.append_array([a.x, a.y, b.x, b.y, dists[i - 1], dists[i], weight * widths[i - 1], 0.0])
+	_mesh = null
+	queue_redraw()
+	var count := texels.size() / 8
+	if count == 0:
 		return
-	var opened := widen * widen
-	for i in range(1, points.size()):
-		if dists[i - 1] >= reach:
-			break
-		var a := points[i - 1]
-		var b := points[i]
-		if dists[i] > reach:
-			b = a.lerp(b, (reach - dists[i - 1]) / maxf(dists[i] - dists[i - 1], 0.001))
-		# Crawling, a crack is a pixel wide, thinner at its tip; parting, wider the nearer
-		# the Wanderer and the heavier the crack.
-		var near := clampf(1.0 - dists[i] / maxf(longest, 1.0) * 0.55, 0.3, 1.0)
-		var width := art + opened * full_width * weight * near * widths[i - 1]
-		match color:
-			HALO:
-				width += art * 2.0
-			CORE:
-				width -= art * 2.0
-		if width <= 0.0:
-			continue
-		draw_line(a, b, color, width)
-		# The joints filled with a square: the mask is art pixels, a circle would look no
-		# rounder and costs many times the vertices.
-		if width > art * 1.5:
-			draw_rect(Rect2(b - Vector2.ONE * width * 0.5, Vector2.ONE * width), color)
+	var rows := ceili(count * 2.0 / TEXELS)
+	texels.resize(rows * TEXELS * 4)
+	var image := Image.create_from_data(TEXELS, rows, false, Image.FORMAT_RGBAF, texels.to_byte_array())
+	_material.set_shader_parameter(&"segments", ImageTexture.create_from_image(image))
+	_material.set_shader_parameter(&"count", count)
+	_material.set_shader_parameter(&"art", art)
+	_material.set_shader_parameter(&"full_width", full_width)
+	_material.set_shader_parameter(&"longest", longest)
+	var vertices := PackedVector2Array()
+	vertices.resize(count * SEGMENT_VERTICES)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	_mesh = ArrayMesh.new()
+	_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_mesh.custom_aabb = AABB(Vector3(bounds.position.x, bounds.position.y, 0.0),
+		Vector3(bounds.size.x, bounds.size.y, 0.0))
+
+
+func _draw() -> void:
+	if _mesh != null:
+		draw_mesh(_mesh, null)

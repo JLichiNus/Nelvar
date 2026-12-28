@@ -7,8 +7,10 @@ extends NelvarLocation
 ## Shores do not stop the player (NelvarWorldData.EDGE_LAYER): off the ground they keep
 ## going for a moment (COYOTE_TIME), longer is a fall through the clouds. They come back
 ## where they last stood firmly, a little worse for it. Flight carries them over the sky,
-## even from island to island; landing in it is a fall too, but on a current. The brinks stop enemies, but a Runner's dash carries it past them: an enemy
-## on the ground over the sky goes down (NelvarEnemy.fall()).
+## even from island to island; landing in it is a fall too, but on a current. The brinks stop
+## enemies, but a Runner's dash carries it past them: an enemy on the ground over the sky goes
+## down (NelvarEnemy.fall()), but on a current. The ones that go on foot (NelvarEnemy.can_ride())
+## cross by the currents after the Wanderer (_carry_enemies()); a push out of one is a fall.
 ##
 ## The Sky Jelly, the map's mini-boss, grazes over its clearing on the farthest large island
 ## (_jelly()): its furrows on the grass, its shadow and its hum lead the player to it.
@@ -53,6 +55,14 @@ const PLATE_SPEED := 1000.0
 const PLATE_TIME := Vector2(1.8, 3.4)
 const PLATE_SOUND := preload("res://assets/audio/sfx/boulder_roll.tres")
 
+
+## An enemy in a current and which way it carries it.
+class Rider:
+	var enemy: NelvarEnemy
+	var current: NelvarWindCurrent
+	var sense := 1.0
+
+
 @export var world_config: NelvarWorldConfig
 @export var forest_config: NelvarForestConfig = preload("res://locations/air/islands/forest_config.tres")
 @export var prop_config: NelvarPropConfig = preload("res://locations/air/islands/prop_config.tres")
@@ -77,6 +87,10 @@ var shed_look: NelvarRaySkin
 var currents: Array[NelvarWindCurrent] = []
 var riding: NelvarWindCurrent
 var riding_sense := 1.0
+## The enemies the currents carry now.
+var riders: Array[Rider] = []
+## What the enemies know of the map.
+var footing: NelvarIslandsGround
 ## Тайник (GDD §3.9): its hint, the hub (vent and earth spouts: the console's gate), the plug
 ## stones (carried over by the links' currents); on the upper island the Источник, the two Линьки.
 ## Null and empty on a map without one.
@@ -108,6 +122,8 @@ var falls: int:
 var _island_arts: Array[NelvarIslandArt] = []
 var _tree_arts: Array[NelvarTreeArt] = []
 var _prop_arts: Array[NelvarPropArt] = []
+var _bands: Array[Array] = []
+var _queue: NelvarPaintQueue
 var _terrain_painter := NelvarTerrainPainter.new()
 var _tree_painter := NelvarTreePainter.new()
 var _prop_painter := NelvarPropPainter.new()
@@ -157,9 +173,9 @@ func _build() -> void:
 	world_data = made[0]
 	forest_data = made[1]
 	prop_data = made[2]
-	_paint_world()
+	await _paint_world()
 	world_view.hidden_island = world_data.cache.sky if world_data.cache != null else -1
-	world_view.build(world_data, _island_arts)
+	await world_view.build(world_data, _island_arts, breathe)
 	cloud_sea.texel_size = world_view.terrain_style.pixel_size
 	cloud_sea.set_world_seed(world_data.world_seed)
 	wind.texel_size = world_view.terrain_style.pixel_size
@@ -168,25 +184,31 @@ func _build() -> void:
 		node.setup(forest_data.trees[i], _tree_arts[i])
 		actors.add_child(node)
 		tree_nodes.append(node)
+		await breathe()
 	for i in prop_data.props.size():
 		var node := NelvarProp.new()
 		node.setup(prop_data.props[i], _prop_arts[i])
 		actors.add_child(node)
 		prop_nodes.append(node)
+		await breathe()
 	_island_arts = []
 	_tree_arts = []
 	_prop_arts = []
 	guard = NelvarFallGuard.new(self, player, COYOTE_TIME, FALL_TIME, 0.35)
 	guard.safe_position = enter_player()
-	var ground := NelvarIslandsGround.new(world_data, forest_data, prop_data)
-	_currents()
-	_jelly(ground)
+	footing = NelvarIslandsGround.new(world_data, forest_data, prop_data)
+	await breathe()
+	await _currents()
+	_jelly()
+	await breathe()
 	_shed()
-	_marks()
-	_nests()
-	_cache()
+	await breathe()
+	await _marks()
+	await _nests()
+	await _cache()
+	await breathe()
 	_watch_cap()
-	enemy_spawner.start(ground)
+	enemy_spawner.start(footing)
 	show_seed()
 	var large := 0
 	for island in world_data.islands:
@@ -206,6 +228,10 @@ func _build() -> void:
 		world_data.nests.size(), str(world_data.cache.vent.round()) if world_data.cache != null else "none"])
 
 
+func _current_seed(link: int) -> int:
+	return world_data.world_seed + 977 * link
+
+
 ## The wind currents of the links, under the actors (over the islands' ground).
 func _currents() -> void:
 	var layer := Node2D.new()
@@ -217,15 +243,17 @@ func _currents() -> void:
 		var link := world_data.links[i]
 		var current := NelvarWindCurrent.new()
 		current.name = "Current%d" % i
-		current.setup(link.flow, link.island_a, link.island_b, world_data, world_data.world_seed + 977 * i)
+		current.setup(link.flow, link.island_a, link.island_b, world_data, _current_seed(i), _bands[i])
 		current.held = visit.preview
 		layer.add_child(current)
 		currents.append(current)
+		await breathe()
+	_bands = []
 
 
 ## The Sky Jelly grazing over its clearing, its furrows on the grass round it; the map's
 ## mini-boss.
-func _jelly(ground: NelvarIslandsGround) -> void:
+func _jelly() -> void:
 	var lair := world_data.jelly_lair
 	if lair == null:
 		return
@@ -240,7 +268,7 @@ func _jelly(ground: NelvarIslandsGround) -> void:
 	lair_node.setup(lair, spots)
 	world_view.add_child(lair_node)
 	jelly = JELLY_SCENE.instantiate() as NelvarSkyJelly
-	jelly.ground = ground
+	jelly.ground = footing
 	jelly.lair_clearing = lair.clearing
 	jelly.lair_radius = lair.radius
 	jelly.furrows = lair_node
@@ -307,6 +335,7 @@ func _marks() -> void:
 		mark.held = visit.preview
 		add_child(mark)
 		keep_mark(mark)
+		await breathe()
 
 
 ## Гнёзда: each nest among the actors at its spot, its look the rain basin or the tall grass, its
@@ -315,6 +344,7 @@ func _nests() -> void:
 	for spec in world_data.nests:
 		var of_mosquito := spec.kind == NelvarWorldData.Nest.Kind.MOSQUITO
 		put_nest(_spawner_kind(MOSQUITO_SCENE if of_mosquito else RUNNER_SCENE), spec.spot, spec.appearance_seed)
+		await breathe()
 
 
 ## A nest of `kind` (the Mosquitoes' or the Runners'; null for any other) at `at` among the
@@ -383,6 +413,7 @@ func _cache() -> void:
 		stone.position = actors.to_local(spec.homes[i])
 		actors.add_child(stone)
 		plug_stones.append(stone)
+		await breathe()
 	pipe.stones = plug_stones
 	if spec.shadow.is_finite():
 		var shadow := NelvarSkyShadow.new()
@@ -391,6 +422,7 @@ func _cache() -> void:
 		shadow.position = spec.shadow
 		add_child(shadow)
 	_sky_level(spec.sky)
+	await breathe()
 	var bowl := NelvarSkyBowl.new()
 	bowl.name = "Bowl"
 	bowl.setup(spec.appearance_seed)
@@ -420,6 +452,7 @@ func _cache() -> void:
 		made.held = visit.preview
 		sky_stage.add_child(made)
 		cache_sheds.append(made)
+		await breathe()
 	cache = NelvarCache.new()
 	cache.name = "Cache"
 	cache.map = self
@@ -660,22 +693,40 @@ func _notification(what: int) -> void:
 		jelly.free()
 
 
-## The islands, the trees, the rocks and the bushes, all painted on several
+func is_painting() -> bool:
+	return _queue != null and _queue.busy()
+
+
+func paint_on() -> void:
+	if _queue != null:
+		_queue.lay_in(player.global_position, false)
+
+
+## Dropped while its art is still painted (a preview): the painters drop what is left.
+func _exit_tree() -> void:
+	if not relocating and _queue != null:
+		_queue.stop()
+
+
+## The islands, the trees, the rocks, the bushes and the currents' bands, all painted on several
 ## cores before the first frame (NelvarPaintQueue: all of it is urgent, the map is small).
 func _paint_world() -> void:
 	_island_arts.resize(world_data.islands.size())
 	_tree_arts.resize(forest_data.trees.size())
 	_prop_arts.resize(prop_data.props.size())
+	_bands.resize(world_data.links.size())
 	_style = world_view.terrain_style
-	var queue := NelvarPaintQueue.new(_paint_job, _lay, "Air art")
+	_queue = paint_queue(_paint_job, _lay, "Air art")
 	for i in world_data.islands.size():
-		queue.add(["island", i], 0.0, true)
+		_queue.add(["island", i])
 	for i in forest_data.trees.size():
-		queue.add(["tree", i], 0.0, true)
+		_queue.add(["tree", i])
 	for i in prop_data.props.size():
-		queue.add(["prop", i], 0.0, true)
-	queue.start(0.0)
-	queue.wait()
+		_queue.add(["prop", i])
+	for i in world_data.links.size():
+		_queue.add(["band", i])
+	_queue.start()
+	await painted(_queue)
 
 
 ## Runs on the painters.
@@ -691,12 +742,17 @@ func _paint_job(job: Array) -> Variant:
 			return art
 		"tree":
 			return _tree_painter.paint(forest_data.trees[i], style)
+		"band":
+			return NelvarWindCurrent.paint(world_data.links[i].flow, _current_seed(i))
 	return _prop_painter.paint(prop_data.props[i], style)
 
 
 ## On the main thread: the textures made, the art kept in its place.
 func _lay(job: Array, result: Variant, _late: bool) -> void:
 	var i: int = job[1]
+	if job[0] == "band":
+		_bands[i] = result
+		return
 	result.bake()
 	match job[0]:
 		"island":
@@ -710,20 +766,23 @@ func _lay(job: Array, result: Variant, _late: bool) -> void:
 func _physics_process(delta: float) -> void:
 	if world_data == null:
 		return
-	for enemy in NelvarEnemy.on_ground(get_tree()):
-		if not world_data.is_walkable(enemy.global_position):
-			enemy.fall()
+	_carry_enemies()
 	if guard.is_down():
 		if riding != null:
 			riding.rider = Vector2.INF
 			riding = null
 		return
 	var feet := player.global_position
-	var walkable := world_data.is_walkable(feet)
+	var island := world_data.island_at(feet)
+	var walkable := island >= 0
 	if world_data.cache != null:
 		# The upper island holds only who is up there; up there, nothing else does.
-		walkable = walkable and (world_data.island_at(feet) == world_data.cache.sky) == up
+		walkable = walkable and (island == world_data.cache.sky) == up
 	_ride(feet, walkable)
+	if riding != null:
+		footing.follow(riding.island_b if riding_sense > 0.0 else riding.island_a)
+	elif walkable and not up:
+		footing.follow(island)
 	_watch_plate(feet, delta)
 	var flying := player.is_airborne() or riding != null
 	if guard.update(delta, flying or walkable,
@@ -758,6 +817,62 @@ func _ride(feet: Vector2, walkable: bool) -> void:
 		riding.rider = feet
 		riding.blow(riding_sense)
 		player.ride(riding.flow(feet, riding_sense))
+
+
+## The currents and the enemies: each rider is carried on, set down at the far end or let go
+## out of the width; then the ones on the ground: a mouth takes one that is crossing by it to
+## the Wanderer's island (no other: nobody is carried off in the middle of a fight), over the
+## sky a current takes any that can ride, the rest go down.
+func _carry_enemies() -> void:
+	for i in range(riders.size() - 1, -1, -1):
+		if not _carry_enemy(riders[i]):
+			riders.remove_at(i)
+	for enemy in NelvarEnemy.on_ground(get_tree()):
+		var at := enemy.global_position
+		var island := world_data.island_at(at)
+		if island < 0:
+			if not (enemy.can_ride() and _take_enemy(enemy, currents, true)):
+				enemy.fall()
+		elif enemy.wants_ride() and footing.way_from(island) >= 0:
+			_take_enemy(enemy, [currents[footing.way_from(island)]], false)
+
+
+## One of `among` takes the enemy where it is; false when none does.
+func _take_enemy(enemy: NelvarEnemy, among: Array[NelvarWindCurrent], over_sky: bool) -> bool:
+	var at := enemy.global_position
+	for current in among:
+		if not current.takes(at, over_sky):
+			continue
+		var rider := Rider.new()
+		rider.enemy = enemy
+		rider.current = current
+		rider.sense = current.sense_at(at, enemy.velocity)
+		riders.append(rider)
+		NelvarOneShotSound.play(self, RIDE_TAKE, at, -12.0, 1.2, 0.1)
+		enemy.ride(current.flow(at, rider.sense))
+		return true
+	return false
+
+
+## Carries the rider on for a step; false once it is no longer carried: dead or gone, at the
+## end, out of the width, or stopped on the ground across by something in the way.
+func _carry_enemy(rider: Rider) -> bool:
+	if not is_instance_valid(rider.enemy) or rider.enemy.is_dead():
+		return false
+	var enemy := rider.enemy
+	var current := rider.current
+	var at := enemy.global_position
+	var along := current.locate(at).x
+	if current.ends(along, rider.sense) or not current.holds(at):
+		return false
+	var across := along > current.shore_b if rider.sense > 0.0 else along < current.shore_a
+	if across and enemy.get_real_velocity().length() < NelvarWindCurrent.SPEED * 0.2:
+		return false
+	# With the Wanderer in it, its wind is seen to blow their way.
+	if current != riding:
+		current.blow(rider.sense)
+	enemy.ride(current.flow(at, rider.sense))
+	return true
 
 
 ## F3: the chunks, the trunks' and the rocks' colliders.

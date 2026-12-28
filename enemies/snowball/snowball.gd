@@ -225,6 +225,8 @@ var _state_time := 0.0
 ## The way it looks, radians (screen: 0 right, PI/2 down).
 var _facing := PI * 0.5
 var _move_velocity := Vector2.ZERO
+## The grip under it this physics step, asked of the ground once.
+var _grip_now := 1.0
 var _side := 1.0
 var _clump := false
 ## A push has broken the clump; it falls apart at the end of the frame.
@@ -429,6 +431,24 @@ func _on_hold() -> void:
 	_alert_band()
 
 
+func can_ride() -> bool:
+	return not is_dead()
+
+
+func wants_ride() -> bool:
+	return (_state == State.ROLL or _state == State.CLUMP) and band != null and band.alerted and super()
+
+
+# A wind current takes it (a guest on the islands): whatever it was at is lost.
+func _on_ride() -> void:
+	if band != null and band.huddle.has(self):
+		band.cancel_huddle()
+	_cancel_attack()
+	_stabbing = false
+	_move_velocity = Vector2.ZERO
+	_back_to_roll()
+
+
 func _cancel_attack() -> void:
 	_fade_out(aim_sound, 0.06)
 	_charge_mark.clear()
@@ -463,7 +483,10 @@ func _physics_process(delta: float) -> void:
 	_guard_left -= delta
 	if band != null:
 		band.tick(self, delta)
+	if _update_ride(delta):
+		return
 	var grip := _grip()
+	_grip_now = grip
 	if _hold_left > 0.0:
 		_move_velocity = Vector2.ZERO
 		if _count_hold(delta):
@@ -648,6 +671,11 @@ func _update_roll(delta: float, grip: float) -> void:
 			return
 	if not gathering and _can_throw(distance, to):
 		_stand()
+		return
+	# On another of the islands: to the current that leads to the player's.
+	var mouth := _crossing(delta)
+	if mouth.is_finite():
+		_roll_to(mouth, roll_speed, delta, grip)
 		return
 	var spot := band.slot_point(self, _player) if band != null else _player.global_position
 	_roll_to(spot, roll_speed, delta, grip)
@@ -957,7 +985,8 @@ func _update_clump(delta: float, grip: float) -> void:
 		# Too near for a run: it rolls back to take one.
 		_roll_to(global_position - to / maxf(distance, 0.01) * 60.0, clump_speed * 0.7, delta, grip)
 		return
-	_roll_to(_player.global_position, clump_speed, delta, grip)
+	var mouth := _crossing(delta)
+	_roll_to(mouth if mouth.is_finite() else _player.global_position, clump_speed, delta, grip)
 
 
 func _can_charge(distance: float, to: Vector2) -> bool:
@@ -1059,7 +1088,7 @@ func _steer(direction: Vector2) -> Vector2:
 
 ## How far it rolls on before it stops, at its speed and on this grip.
 func _stop_distance() -> float:
-	var accel := roll_accel * maxf(_grip(), min_grip)
+	var accel := roll_accel * maxf(_grip_now, min_grip)
 	var speed := _move_velocity.length()
 	return maxf(speed * speed / (2.0 * accel), 24.0)
 
@@ -1199,6 +1228,11 @@ func _update_look(delta: float) -> void:
 			State.TUMBLE:
 				pose = Pose.TUMBLE
 				tilt = sin(_anim_time * 12.0) * 0.15
+	if is_riding():
+		lift = _ride_height()
+		if not _clump:
+			pose = Pose.TUMBLE
+			tilt = sin(_anim_time * 12.0) * 0.15
 	if _hold_left > 0.0:
 		shake = 1.0 if int(_anim_time * 25.0) % 2 == 0 else -1.0
 	var view := View.FRONT

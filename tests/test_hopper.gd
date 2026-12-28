@@ -580,6 +580,10 @@ func _check_double_jump() -> void:
 	var length := late._jump_velocity.length() * late.jump_duration
 	var short := length >= late.jump_distance_min * late.double_jump_reach - 1.0 \
 		and length <= late.jump_distance_max * late.double_jump_reach + 1.0
+	# Killed in the air of the second jump, it takes the mark with it.
+	var mark := late._mark
+	var in_air := _jumping(late) and late._second_jump
+	late.take_damage(late.max_health * 100.0)
 	var early_again := false
 	for _i in 30:
 		await physics_frame
@@ -587,3 +591,5 @@ func _check_double_jump() -> void:
 	_check(second and marked and short and not early_again,
 		"Double jump: late second %s (marked %s, %.0f long), early second %s" % [
 			second, marked, length, early_again])
+	_check(in_air and marked and not is_instance_valid(mark),
+		"Double jump: killed in the air (%s), its mark stayed" % in_air)

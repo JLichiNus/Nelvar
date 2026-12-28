@@ -595,7 +595,11 @@ func _kill_enemies(a: Dictionary) -> void:
 			spared += 1
 			continue
 		if which.is_empty() or _kind_of(node) == which:
-			node.call("take_damage", KILL_DAMAGE)
+			# Not a hit: a guard (the Sky Jelly up on its gas) would take it all.
+			if node is NelvarEnemy:
+				(node as NelvarEnemy).slay()
+			else:
+				node.call("take_damage", KILL_DAMAGE)
 			count += 1
 	var note := " Мини-босса убивает /miniboss kill." if spared > 0 else ""
 	if count == 0 and spared == 0:
@@ -658,7 +662,7 @@ func _kill_mini_boss(_a: Dictionary) -> void:
 	if not boss.is_inside_tree():
 		_tree.error("Мини-босс ещё не выпущен на карту.")
 		return
-	boss.take_damage(KILL_DAMAGE)
+	boss.slay()
 	_tree.good("Мини-босс убит: %s." % boss.display_name)
 
 
@@ -1038,12 +1042,8 @@ func _tp() -> NelvarConsoleNode:
 			_teleport(player, Vector2(a["x"], a["y"])))))
 
 
-# No camera slide to the new place; dead or falling into the abyss, the player stays.
 func _teleport(player: NelvarPlayer, point: Vector2) -> void:
-	if not player.is_dead() and not player.is_falling():
-		player.global_position = point
-		player.velocity = Vector2.ZERO
-		player.camera.reset_smoothing()
+	player.teleport(point)
 	_tree.good("Игрок в точке %s." % NelvarCommandTree.point(point))
 
 

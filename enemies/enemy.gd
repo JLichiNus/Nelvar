@@ -19,6 +19,13 @@ const LETHAL_DAMAGE := 10000.0
 const SNARE_GUARD := 3.0
 ## The map number from which the late moves open by default (GDD §6.2: maps 3 and 4).
 const LATE_FROM := 3
+## How often it asks the ground for the way to a crossing (_crossing()), seconds.
+const CROSSING_STEP := 0.25
+## Set down by a wind current, it slides on with this share of its speed.
+const RIDE_KEEP := 0.5
+## The longest step of _spring(), seconds. One step a frame is unstable from ~0.09 s on: the
+## squash would grow every frame, and the sprite with it, without end.
+const SPRING_STEP := 1.0 / 30.0
 
 @export_category("Health")
 @export var max_health: float = 40.0
@@ -106,6 +113,16 @@ var _sleeper_hit := false
 ## Blinking (_blinking()): time left with the eyes shut, and till the next blink.
 var _blink_left := 0.0
 var _next_blink := 0.0
+## In a wind current of the islands (ride()): it carries it while the map asks every step.
+var _riding := false
+var _ride_asked := false
+var _ride_flow := Vector2.ZERO
+var _ride_time := 0.0
+## The brinks stopped it before the current took it.
+var _ride_edges := false
+## NelvarGround.crossing() as last asked, and till it is asked again.
+var _crossing_to := Vector2.INF
+var _crossing_left := randf() * CROSSING_STEP
 
 ## on_ground() of this frame and what it was built from.
 static var _ground_cache: Array[NelvarEnemy] = []
@@ -124,6 +141,13 @@ func _ready() -> void:
 	_take_mutations()
 	if hurt_sound != null:
 		hurt_sound.stream = hurt_stream
+
+
+## Asks its art for every look it may take (NelvarEnemyArt.looks_of(): they are painted ahead
+## on a thread, NelvarArtWarmer), the commonest first. Only a kind whose looks take a
+## millisecond or more each does it. Called on one out of the tree, before its _ready().
+func ask_looks() -> void:
+	pass
 
 
 ## The living enemies on the ground, where the map's hazards reach them (not in the air).
@@ -208,6 +232,18 @@ func take_damage(amount: float, from: Vector2 = Vector2.INF) -> void:
 ## that cares where the line goes answers it itself; any other takes it as take_damage().
 func take_shot(amount: float, from: Vector2, _direction: Vector2) -> void:
 	take_damage(amount, from)
+
+
+## Killed at once, past every guard (_absorb: the Sky Jelly up on its gas, a Cloud Ray under
+## the clouds), as by a hit: the reward and all. For the console.
+func slay() -> void:
+	if _dead:
+		return
+	health = 0.0
+	_flash()
+	_on_hurt()
+	_play_hurt_sound()
+	_die()
 
 
 ## Into a drop the map has found under it.
@@ -308,9 +344,42 @@ func is_held() -> bool:
 	return _squeeze_left > 0.0
 
 
-## Off the ground (a hopper mid-jump): the hazards on it do not reach it.
+## Off the ground (a hopper mid-jump, one in a wind current): the hazards on it do not
+## reach it.
 func is_airborne() -> bool:
+	return _riding and not _dead
+
+
+## A wind current of the islands can carry it (NelvarWindCurrent): the ones that go on foot
+## and call _update_ride() say yes.
+func can_ride() -> bool:
 	return false
+
+
+## It would step into a current's mouth now, on its way to the player (a concrete enemy adds:
+## not in the middle of an attack).
+func wants_ride() -> bool:
+	return can_ride() and not _riding and _hold_left <= 0.0 and not is_rooted() and _player_alive()
+
+
+## Carried by a wind current this physics step at `flow` (world units a second): the map asks
+## every step the current holds it, before it moves. Meanwhile it is airborne and does nothing
+## of its own, the brinks do not stop it, and a push can throw it out: over the sky it falls.
+func ride(flow: Vector2) -> void:
+	_ride_flow = flow
+	_ride_asked = true
+	if _riding or _dead:
+		return
+	_ride_time = 0.0
+	_ride_edges = collision_mask & NelvarGround.EDGE_LAYER != 0
+	_on_ride()
+	_riding = true
+	collision_mask &= ~NelvarGround.EDGE_LAYER
+
+
+## True while a wind current carries it.
+func is_riding() -> bool:
+	return _riding and not _dead
 
 
 ## How wide a track it rolls in the snow under it (NelvarSnowMarks): the radius of a
@@ -385,6 +454,44 @@ func _count_hold(delta: float) -> bool:
 	return _hold_left <= 0.0
 
 
+## First in the _physics_process of one that can_ride(): moves it along the current and is
+## true while that is all it does. Held (compression) it is not moved: its own hold runs.
+func _update_ride(delta: float) -> bool:
+	if not _riding:
+		return false
+	if not _ride_asked:
+		# Set down, or thrown out of it.
+		_riding = false
+		_crossing_left = 0.0
+		if _ride_edges:
+			collision_mask |= NelvarGround.EDGE_LAYER
+		_knockback_velocity += _ride_flow * RIDE_KEEP
+		return false
+	_ride_asked = false
+	_ride_time += delta
+	if _hold_left > 0.0:
+		return false
+	velocity = _ride_flow + _knockback_velocity
+	move_and_slide()
+	_settle_knockback(delta)
+	return true
+
+
+## How high it hangs over a current, bobbing (art px); 0 on the ground.
+func _ride_height() -> float:
+	return 2.0 + sin(_ride_time * 5.0) * 0.8 if is_riding() else 0.0
+
+
+## Where to go to get over to the player by a crossing (NelvarGround.crossing(), asked every
+## CROSSING_STEP); INF when there is none to make for.
+func _crossing(delta: float) -> Vector2:
+	_crossing_left -= delta
+	if _crossing_left <= 0.0:
+		_crossing_left = CROSSING_STEP
+		_crossing_to = ground.crossing(global_position) if ground != null else Vector2.INF
+	return _crossing_to
+
+
 ## Seconds of physics time: the roots' clock stands still on pause.
 static func _physics_now() -> float:
 	return float(Engine.get_physics_frames()) / Engine.physics_ticks_per_second
@@ -420,10 +527,14 @@ func _kick(amount: Vector2) -> void:
 	_pulse += amount
 
 
-## The squash springs back (`stiffness`, `damping`).
+## The squash springs back (`stiffness`, `damping`); a long frame goes in steps of SPRING_STEP
+## at most.
 func _spring(delta: float, stiffness: float, damping: float) -> void:
-	_pulse_velocity += (-stiffness * _pulse - damping * _pulse_velocity) * delta
-	_pulse += _pulse_velocity * delta
+	var steps := maxi(1, ceili(delta / SPRING_STEP))
+	var step := delta / steps
+	for i in steps:
+		_pulse_velocity += (-stiffness * _pulse - damping * _pulse_velocity) * step
+		_pulse += _pulse_velocity * step
 
 
 ## True while the eyes are shut in a blink of `length` seconds, now and then.
@@ -530,6 +641,11 @@ func _on_knockback() -> void:
 
 ## Caught by R compression: break off what it was doing.
 func _on_hold() -> void:
+	pass
+
+
+## Taken by a wind current (ride()): break off what it was doing.
+func _on_ride() -> void:
 	pass
 
 

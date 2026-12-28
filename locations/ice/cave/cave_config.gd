@@ -105,7 +105,7 @@ extends Resource
 @export var statues: Vector2i = Vector2i(2, 3)
 
 @export_group("Shed")
-## Линька (GDD §3.6): a hide frozen into an ice flow at the foot of a south face, its circle
+## Линька (GDD §3.6): a block of ice with a hollow in it at the foot of a south face, its circle
 ## on the floor before it this far out from the face. At least this far from the start and
 ## from where the Frozen Beast lands (nearer only when nothing fits).
 ## Share of maps that get a Линька at all (about one in six).

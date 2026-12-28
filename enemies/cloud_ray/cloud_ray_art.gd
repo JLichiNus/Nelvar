@@ -55,9 +55,9 @@ static func shadow(r: NelvarCloudRay, sector: int) -> ImageTexture:
 
 
 static func _texture(r: NelvarCloudRay, kind: String, pose: int, sector: int, painter: Callable) -> ImageTexture:
-	var key := "cloud_ray|%s|%d|%d|%d|%s" % [kind, pose, sector, r.pixel_size, [
+	var key := "cloud_ray|%s|%d|%d|%d|%s" % [kind, pose, sector, r.pixel_size, NelvarEnemyArt.palette_key([
 		r.body_color, r.wing_shade, r.belly_color, r.outline_color, r.eye_color, r.glow_color,
-		r.glow_core, r.glow_rim, r.cloud_color, r.cloud_shade, r.shadow_color]]
+		r.glow_core, r.glow_rim, r.cloud_color, r.cloud_shade, r.shadow_color])]
 	return NelvarEnemyArt.texture(key, painter)
 
 

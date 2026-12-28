@@ -39,7 +39,7 @@ func _setup() -> void:
 
 func _step(_delta: float) -> void:
 	var k := age / life
-	_light.energy = 2.2 * sin(clampf(k, 0.0, 1.0) * PI)
+	NelvarVoidFx.set_energy(_light, 2.2 * sin(clampf(k, 0.0, 1.0) * PI))
 	if age >= life + 1.2:
 		queue_free()
 

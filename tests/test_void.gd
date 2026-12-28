@@ -56,7 +56,8 @@ func _run() -> void:
 	_finish(summary)
 
 
-## Walking must not clear a LEAP, running must; flight covers every FLIGHT gap.
+## Walking must not clear a LEAP, running must, whatever the Wanderer's speed; flight covers
+## every FLIGHT gap.
 func _check_reach_constants() -> void:
 	# A fall is noticed on the first physics step past the coyote time.
 	var tolerance := NelvarVoidData.EDGE_TOLERANCE * 2.0
@@ -67,6 +68,10 @@ func _check_reach_constants() -> void:
 	_check(NelvarVoidData.LEAP_GAP.x > walk + 5.0, "A leap can be walked over")
 	_check(NelvarVoidData.LEAP_GAP.y < run - 5.0, "A leap is out of running reach")
 	_check(NelvarVoidData.FLIGHT_GAP.x > run + 50.0, "A flight gap can be run over")
+	for slow: float in [270.0, 240.0, 150.0]:
+		var reach := slow * 1.5 * (NelvarVoidData.coyote_time(slow) + 1.0 / 60.0) + tolerance
+		_check(NelvarVoidData.LEAP_GAP.y < reach - 5.0, "A leap is out of reach running from a walk of %.0f" % slow)
+		_check(NelvarVoidData.LEAP_GAP.x > reach / 1.5 + 5.0, "A leap can be walked over at %.0f" % slow)
 	_check(NelvarVoidData.SLACK_LIMITS[NelvarVoidData.Gap.STEP] < walk - 15.0,
 		"A step taken off-centre is out of walking reach")
 	_check(NelvarVoidData.SLACK_LIMITS[NelvarVoidData.Gap.LEAP] < run - 5.0,
@@ -129,9 +134,9 @@ func _check_void(data: NelvarVoidData) -> void:
 
 ## Drives the real player through the Void scene. Walking straight over a leap is
 ## a fall that hurts and brings the player back; then a bot plays whole Voids from
-## the spawn to the arena the way a player would (see _walk_route), and the arena
-## seals the monolith. Walks `first_walk` .. `first_walk + walks - 1`; `fights`: also the
-## leap fall, the hazards and the boss.
+## the spawn to the arena the way a player would (see _walk_route), each time as the next
+## Wanderer, and the arena seals the monolith. Walks `first_walk` .. `first_walk + walks - 1`;
+## `fights`: also the leap fall, the hazards and the boss.
 func _check_gameplay(first_walk: int, walks: int, fights: bool) -> void:
 	var generator := NelvarVoidGenerator.new()
 	var leap_seed := -1
@@ -165,9 +170,11 @@ func _check_gameplay(first_walk: int, walks: int, fights: bool) -> void:
 		await process_frame
 	for i in range(first_walk, first_walk + walks):
 		var world_seed := 20261124 + i * 104729
-		var game = await _spawn(world_seed)
+		var wanderer := NelvarWanderers.ALL[i % NelvarWanderers.ALL.size()]
+		var game = await _spawn(world_seed, wanderer)
 		var failure: String = await _walk_route(game)
-		_check(failure.is_empty(), "Seed %d: the bot could not reach the arena: %s" % [world_seed, failure])
+		_check(failure.is_empty(), "Seed %d, %s: the bot could not reach the arena: %s" % [
+			world_seed, wanderer, failure])
 		if failure.is_empty():
 			await _check_seal(game)
 		game.queue_free()
@@ -321,12 +328,44 @@ func _check_hazards() -> void:
 	await process_frame
 
 
+## The monolith is drawn by the parts of it that hold anything, and hides the sky where it
+## fills the view; a light with nothing left to give is put out.
+func _check_monolith_drawing(game) -> void:
+	var node: NelvarVoidDebris = game.monolith_node
+	while node.art == null:
+		await process_frame
+	var art := node.art
+	for layer: Array in [["surface", art.surface_image, art.surface_tiles],
+			["underside", art.underside_image, art.underside_tiles], ["glow", art.glow_image, art.glow_tiles]]:
+		var image: Image = layer[1]
+		var drawn := Image.create(image.get_width(), image.get_height(), false, image.get_format())
+		for tile: Rect2i in layer[2]:
+			drawn.blit_rect(image, tile, tile.position)
+		# A clear pixel may keep a colour nobody sees.
+		image = image.duplicate()
+		image.premultiply_alpha()
+		drawn.premultiply_alpha()
+		_check(drawn.get_data() == image.get_data(), "Part of the monolith's %s is not drawn" % layer[0])
+	var centre: Vector2 = game.data.arena_center
+	_check(node.covers(Rect2(centre - Vector2(300.0, 200.0), Vector2(600.0, 400.0))),
+		"The monolith does not cover its own middle")
+	_check(not node.covers(Rect2(centre + Vector2(500.0, 300.0), Vector2(600.0, 400.0))),
+		"The monolith covers a view past its edge")
+	var light := NelvarVoidFx.make_light(NelvarVoidFx.VIOLET, 1.0, 100.0)
+	NelvarVoidFx.set_energy(light, 0.0)
+	_check(not light.enabled, "A light with no energy is still lit")
+	NelvarVoidFx.set_energy(light, 1.0)
+	_check(light.enabled, "A light did not come back on")
+	light.free()
+
+
 ## The Only One: forms invulnerable, goes through the phases at their thresholds
 ## (invulnerable while it changes), dies and lifts the seal. Losing the fight
 ## brings the next Void back with the same seed at the arena's door. Played as the Devourer,
 ## so the ending keeps a version other than Air.
 func _check_boss() -> void:
 	var game = await _spawn(777, NelvarWanderers.SOUL_DEVOURER)
+	await _check_monolith_drawing(game)
 	var data: NelvarVoidData = game.data
 	var player: NelvarPlayer = game.player
 	player.max_health = 1.0e6
@@ -349,7 +388,9 @@ func _check_boss() -> void:
 	boss.phase_changed.connect(func(phase: int) -> void: phases.append(phase))
 	_check(boss.max_health == NelvarTheOne.PHASE_HEALTH, "A phase does not have its own health")
 	for i in NelvarTheOne.PHASE_COUNT - 1:
+		player.health = player.get_max_health() * 0.5
 		boss.take_damage(boss.health + 1.0)
+		_check(player.health == player.get_max_health(), "Phase %d did not heal the player" % (i + 2))
 		var during := boss.health
 		_check(during == 0.0, "The bar did not empty at the end of phase %d" % (i + 1))
 		boss.take_damage(50.0)
@@ -379,9 +420,9 @@ func _check_boss() -> void:
 
 
 ## The end of the run after the Only One: the seal holds, the Void takes the Wanderer to the
-## sigil (no keys, no harm), the three versions other than the Wanderer's own leave and the
-## body takes the Only One's form, then the ending reports it is over. `game` plays the
-## Devourer: Fire stays.
+## sigil (no keys, no harm), the three versions other than the Wanderer's own leave, its own
+## goes back into its chest and the body takes the Only One's form, then the ending reports it is
+## over. `game` plays the Devourer: Fire stays, the souls and fire around the body go out.
 func _check_ending(game) -> void:
 	var player: NelvarPlayer = game.player
 	var center: Vector2 = game.data.arena_center
@@ -423,7 +464,15 @@ func _check_ending(game) -> void:
 		NelvarMutation.Version.ICE], "The versions came out as %s, not Fire first" % [ending.version_order()])
 	_check(last_light == "Version_%s" % NelvarMutation.VERSION_NAMES[fire],
 		"The version left in the body was '%s', not Fire" % last_light)
-	_check(_version_lights(ending) == 0, "A version outlived the ending")
+	_check(_version_lights(ending) == 0, "A version's light shows in the Only One's form")
+	_check(is_zero_approx(player.aura.strength), "The Devourer's fire burns on in the Void's form")
+	var closest := INF
+	for i in NelvarVersionLight.COLORS.size():
+		for j in i:
+			var a := NelvarVersionLight.COLORS[i]
+			var b := NelvarVersionLight.COLORS[j]
+			closest = minf(closest, Vector3(a.r, a.g, a.b).distance_to(Vector3(b.r, b.g, b.b)))
+	_check(closest > 0.35, "Two versions' lights look alike: %.2f apart" % closest)
 	_check(ending.form != null and is_equal_approx(ending.form.get_shader_parameter("void_amount"), 1.0),
 		"The Void did not fill the body")
 	_check(game.arena.resealed, "The seal did not light up again for the next Wanderer")
@@ -455,7 +504,8 @@ func _spawn(world_seed: int, wanderer: StringName = &""):
 ## Plays the route like a player: walk to the middle of the piece, wait for the
 ## right moment (a drifting piece at the near or far end, a flickering one solid
 ## for a while, the flight recharged), then go straight for the middle of the next
-## piece — walking, with a run-up or flying, as the crossing needs. Returns "" when
+## piece — walking, with a run-up or flying, as the crossing needs. A Wanderer that cannot fly
+## walks onto the stream of a FLIGHT gap: there, back and there again. Returns "" when
 ## the arena fight starts, otherwise what went wrong.
 func _walk_route(game) -> String:
 	var data: NelvarVoidData = game.data
@@ -484,6 +534,11 @@ func _walk_route(game) -> String:
 				return "waited too long before " + what
 		if not await _cross(game, here, there, here.gap):
 			return ("fell on " if last_cross_fell else "never got a footing after ") + what
+		if here.gap == NelvarVoidData.Gap.FLIGHT and not _flies(player):
+			if not await _cross(game, there, here, here.gap):
+				return "did not come back on the stream over " + what
+			if not await _cross(game, here, there, here.gap):
+				return "did not cross the second time " + what
 	# Onto the monolith and into the arena.
 	_press(player.global_position.direction_to(data.arena_center))
 	for frame in 60 * 12:
@@ -527,7 +582,7 @@ func _good_moment(game, here: NelvarVoidData.Debris, there: NelvarVoidData.Debri
 		var solid_left := NelvarVoidData.FLICKER_SOLID_SHARE * there.period - there.cycle_at(time) * there.period
 		if not there.is_solid_at(time) or solid_left < 2.0:
 			return false
-	if here.gap == NelvarVoidData.Gap.FLIGHT:
+	if here.gap == NelvarVoidData.Gap.FLIGHT and _flies(game.player):
 		# Flight must be ready (NelvarPlayer.SpeedBoostState.READY).
 		return game.player.get("_speed_boost_state") == 0
 	return true
@@ -557,7 +612,7 @@ func _cross(game, _here: NelvarVoidData.Debris, there: NelvarVoidData.Debris,
 	if gap == NelvarVoidData.Gap.LEAP:
 		await physics_frame
 		await _tap("toggle_run")
-	elif gap == NelvarVoidData.Gap.FLIGHT:
+	elif gap == NelvarVoidData.Gap.FLIGHT and _flies(player):
 		await _tap("speed_boost")
 	var arrived := false
 	for frame in 60 * 5:
@@ -580,6 +635,10 @@ func _cross(game, _here: NelvarVoidData.Debris, there: NelvarVoidData.Debris,
 		await _wait_frames(90)
 		return false
 	return arrived
+
+
+func _flies(player: NelvarPlayer) -> bool:
+	return player.abilities().has(&"flight")
 
 
 ## Holds an action across a whole idle frame, so `is_action_just_pressed` sees it.

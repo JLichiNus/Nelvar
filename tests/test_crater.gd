@@ -43,6 +43,8 @@ func _run() -> void:
 		if index == 0:
 			_check_field(data)
 			_check_art(data)
+			_check_lava_falls(data)
+			_check_lava_edge(data)
 			_check_swimming(data)
 	print("Volcano: %d seeds in %.2f s · %.1f floes each" % [count,
 		float(Time.get_ticks_msec() - started) / 1000.0, float(floes) / count])
@@ -51,6 +53,47 @@ func _run() -> void:
 
 
 # --- Layout --------------------------------------------------------------------
+
+## fall_at() takes a short way to the lava: it says what lava_depth_at() does.
+func _check_lava_falls(data: NelvarCraterData) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var differ := 0
+	var falls := 0
+	for i in 1500:
+		data.now = i * 0.05
+		var point := data.lake.center + Vector2.from_angle(rng.randf() * TAU) * rng.randf() * data.lake.reach() * 1.2
+		if data.rim_depth(point) < -NelvarGround.DROP_MARGIN:
+			continue
+		var fall := data.fall_at(point) == NelvarCraterData.Fall.LAVA
+		falls += int(fall)
+		differ += int(fall != (data.lava_depth_at(point, data.now) > NelvarGround.DROP_MARGIN))
+	data.now = 0.0
+	_check(differ == 0 and falls > 0, "Seed %d: fall_at() differs from the lava's depth at %d points (%d falls)" % [
+		data.world_seed, differ, falls])
+
+
+## lava_edge() finds the lava on a ray just where asking is_lava_at() step by step does.
+func _check_lava_edge(data: NelvarCraterData) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = data.world_seed
+	var differ := 0
+	var met := 0
+	for i in 400:
+		data.now = i * 1.7
+		var from := data.lake.center + Vector2.from_angle(rng.randf() * TAU) * rng.randf() * data.lake.reach() * 1.2
+		var way := Vector2.from_angle(rng.randf() * TAU)
+		var plain := INF
+		for k in range(1, 31):
+			if data.is_lava_at(from + way * k * 4.0):
+				plain = k * 4.0
+				break
+		met += int(plain < INF)
+		differ += int(data.lava_edge(from, way, 120.0, 4.0) != plain)
+	data.now = 0.0
+	_check(differ == 0 and met > 0, "Seed %d: lava_edge() differs from is_lava_at() on %d rays (%d met lava)" % [
+		data.world_seed, differ, met])
+
 
 ## The lake has lava a Fire Shark can come up in (not by the vent), and the spawner puts
 ## a kind that swims in it.
@@ -511,7 +554,7 @@ func _check_falls(game: Node, data: NelvarCraterData, player: NelvarPlayer) -> v
 	_check(game.burns == burns, "A moment over the lava was already a fall")
 
 
-## A floe that sinks takes whoever stands on it down: they burn and are told why.
+## A floe that sinks takes whoever stands on it down: they burn and come back.
 func _check_sinking(game: Node, data: NelvarCraterData, player: NelvarPlayer) -> void:
 	var floe: NelvarCraterData.Isle = null
 	for candidate in data.floes:
@@ -528,7 +571,7 @@ func _check_sinking(game: Node, data: NelvarCraterData, player: NelvarPlayer) ->
 	await _fast_wait(NelvarCraterData.DESCENT + 0.4)
 	_check(game.burns == burns + 1, "A sinking floe did not take the player down")
 	await _fast_wait(0.9)
-	_check(game.message.text == game.HINT_SINK, "Going down with a floe said nothing")
+	_check(not player.is_falling() and not game.guard.falling, "The player did not come back from a sunken floe")
 
 
 ## The first time after `after` the floe starts going down.

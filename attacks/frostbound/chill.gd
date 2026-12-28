@@ -40,6 +40,9 @@ const SHARDS: Array[Color] = [
 	Color8(28, 50, 140),
 ]
 
+## Глыбы, уже нарисованные, по размеру (_half): картинка и её левая верхняя клетка.
+static var _blocks := {}
+
 ## 0..1: насколько враг охлаждён.
 var amount := 0.0
 var _host: Node2D
@@ -230,34 +233,43 @@ func _draw() -> void:
 		_draw_frost()
 
 
-# Глыба льда вокруг врага: многоугольник по сетке текселей — заливка, тёмная глубина
-# снизу, светлая грань по контуру и блик.
+# Глыба льда вокруг врага — готовая картинка: рисовать её по клеткам на каждом замёрзшем
+# стоило бы кадра, когда замерзает толпа.
 func _draw_block() -> void:
-	var w := _half.x
-	var h := _half.y
+	if not _blocks.has(_half):
+		_blocks[_half] = _paint_block(_half)
+	var block: Array = _blocks[_half]
+	var texture: ImageTexture = block[0]
+	draw_texture_rect(texture, Rect2(Vector2(block[1]) * TEXEL, texture.get_size() * TEXEL), false)
+
+
+# [картинка, её левая верхняя клетка] глыбы размером `half`: многоугольник по сетке
+# текселей — заливка, тёмная глубина снизу, светлая грань по контуру и блик.
+static func _paint_block(half: Vector2) -> Array:
+	var w := half.x
+	var h := half.y
 	var outline := PackedVector2Array([
 		Vector2(-w, 0.0), Vector2(-w * 1.05, -h * 0.62), Vector2(-w * 0.55, -h), Vector2(w * 0.2, -h * 0.9),
 		Vector2(w * 0.95, -h * 0.68), Vector2(w, -h * 0.1), Vector2(w * 0.6, h * 0.12), Vector2(-w * 0.7, h * 0.1),
 	])
 	var cells := {}
-	var x0 := floori(-w * 1.1 / TEXEL)
-	var x1 := ceili(w * 1.1 / TEXEL)
-	var y0 := floori(-h * 1.05 / TEXEL)
-	var y1 := ceili(h * 0.2 / TEXEL)
-	for cy in range(y0, y1 + 1):
-		for cx in range(x0, x1 + 1):
+	var from := Vector2i(floori(-w * 1.1 / TEXEL), floori(-h * 1.05 / TEXEL))
+	var to := Vector2i(ceili(w * 1.1 / TEXEL), ceili(h * 0.2 / TEXEL))
+	for cy in range(from.y, to.y + 1):
+		for cx in range(from.x, to.x + 1):
 			if Geometry2D.is_point_in_polygon(Vector2(cx + 0.5, cy + 0.5) * TEXEL, outline):
 				cells[Vector2i(cx, cy)] = true
+	var image := Image.create(to.x - from.x + 1, to.y - from.y + 1, false, Image.FORMAT_RGBA8)
 	for cell: Vector2i in cells:
 		var edge := not (cells.has(cell + Vector2i.LEFT) and cells.has(cell + Vector2i.RIGHT)
 			and cells.has(cell + Vector2i.UP) and cells.has(cell + Vector2i.DOWN))
-		var color := ICE_EDGE if edge else (ICE_DEEP if cell.y * TEXEL > -h * 0.3 else ICE_FILL)
-		draw_rect(Rect2(Vector2(cell) * TEXEL, Vector2.ONE * TEXEL), color)
+		image.set_pixelv(cell - from, ICE_EDGE if edge else (ICE_DEEP if cell.y * TEXEL > -h * 0.3 else ICE_FILL))
 	# Блик — косая черта в верхней левой части.
 	for k in 4:
 		var cell := Vector2i(floori(-w * 0.55 / TEXEL) + k, floori(-h * 0.78 / TEXEL) + k)
 		if cells.has(cell):
-			draw_rect(Rect2(Vector2(cell) * TEXEL, Vector2.ONE * TEXEL), ICE_GLINT)
+			image.set_pixelv(cell - from, ICE_GLINT)
+	return [ImageTexture.create_from_image(image), from]
 
 
 # Иней: светлые тексели вокруг врага, тем больше, чем он холоднее; узор постоянный.

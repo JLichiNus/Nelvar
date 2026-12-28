@@ -705,6 +705,13 @@ func _lance_pose() -> Pose:
 	return Pose.LANCE_UP if _aim.y < 0.0 else Pose.LANCE_DOWN
 
 
+## Every look (NelvarEnemy).
+func ask_looks() -> void:
+	for cracks in 4:
+		for pose: Pose in Pose.values():
+			NelvarIciclerArt.body(self, pose, cracks)
+
+
 func _set_pose(pose: Pose) -> void:
 	var cracks := clampi(int((1.0 - health / maxf(max_health, 1.0)) * 4.0), 0, 3)
 	if pose == _pose and cracks == _cracks:

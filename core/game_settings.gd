@@ -156,6 +156,9 @@ var confirm_run_exit := true
 ## first command closed to a standard run makes it modified as it runs (NelvarCommandTree.
 ## auto_unlock), and the console says so. Off: such commands wait for `/modified`.
 var console_without_modified := false
+## Every run is modified from the start, without Alt+F12 or `/modified`, and the main menu
+## does not make it standard again (GameMode.reset()).
+var always_developer := false
 ## The VSync mode last set on the window (-1: none yet).
 var _applied_vsync := -1
 ## When a slider's setting is to be written (Time.get_ticks_msec; -1: nothing waits).
@@ -200,6 +203,7 @@ func _ready() -> void:
 		confirm_run_exit = _flag(config, "game", "confirm_run_exit", confirm_run_exit)
 		console_without_modified = _flag(config, "game", "console_without_modified",
 			console_without_modified)
+		always_developer = _flag(config, "game", "always_developer", always_developer)
 		max_fps = int(_fit(EXACT_MAX_FPS, _number(config, "display", "max_fps", max_fps),
 			is_exact(EXACT_MAX_FPS)))
 		vsync = _flag(config, "display", "vsync", vsync)
@@ -303,6 +307,14 @@ func set_console_without_modified(enabled: bool) -> void:
 	game_changed.emit()
 
 
+func set_always_developer(enabled: bool) -> void:
+	if enabled == always_developer:
+		return
+	always_developer = enabled
+	_save()
+	game_changed.emit()
+
+
 func set_mute_music_in_background(enabled: bool) -> void:
 	if enabled == mute_music_in_background:
 		return
@@ -348,7 +360,8 @@ func _set_gain(gain: float, bus: StringName) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if event.is_action_pressed("toggle_info_panel"):
+	# Exactly F12: Alt+F12 is the developer mode (DevConsole).
+	if event.is_action_pressed("toggle_info_panel", false, true):
 		set_show_info_panel(not show_info_panel)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("toggle_fullscreen"):
@@ -813,6 +826,7 @@ func _save() -> void:
 	config.set_value("game", "run_mode", run_mode)
 	config.set_value("game", "confirm_run_exit", confirm_run_exit)
 	config.set_value("game", "console_without_modified", console_without_modified)
+	config.set_value("game", "always_developer", always_developer)
 	config.set_value("display", "max_fps", max_fps)
 	config.set_value("display", "vsync", vsync)
 	config.set_value("display", "window_mode", window_mode)

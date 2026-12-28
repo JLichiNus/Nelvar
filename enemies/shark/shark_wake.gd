@@ -92,8 +92,12 @@ func _draw() -> void:
 			var half := int(round(1.6 * sqrt(1.0 - pow(x / 6.5, 2.0))))
 			for y in range(-half, half + 1):
 				_cell(_shadow_at + Vector2(x, y) * TEXEL, shadow_color)
+	# Ripples off the screen are not drawn (VIEW_SPARE is more than any of them reaches).
+	var seen := NelvarViewRect.of(get_viewport(), NelvarViewRect.VIEW_SPARE)
 	# The V: two lines of ripples spreading back from the fin, fading.
 	for point in _trail:
+		if not seen.has_point(point.pos):
+			continue
 		var t: float = point.age / TRAIL_LIFE
 		var dir: Vector2 = point.dir
 		var side := dir.orthogonal()
@@ -108,6 +112,8 @@ func _draw() -> void:
 				_cell(at + Vector2(0.0, TEXEL), Color(dark, dark.a * a))
 				_cell(at, Color(crest, crest.a * a))
 	for item in _rings:
+		if not seen.has_point(item.pos):
+			continue
 		var t: float = item.age / item.life
 		var radius: float = lerpf(item.from, item.to, 1.0 - (1.0 - t) * (1.0 - t))
 		var a := 1.0 - smoothstep(0.5, 1.0, t)

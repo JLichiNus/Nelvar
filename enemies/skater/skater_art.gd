@@ -114,7 +114,7 @@ static func frames(pose: Pose) -> int:
 ## `heading` — 0 up … HEADINGS - 1 down; `lean` — the side the ring's middle is on (CUT): 1 its
 ## right, -1 its left.
 static func body(s: NelvarSkater, pose: Pose, frame: int, heading: int, lean: int) -> ImageTexture:
-	var key := "skater|%d|%d|%d|%d|%s" % [pose, frame, heading, lean, s.palette()]
+	var key := "skater|%d|%d|%d|%d|%s" % [pose, frame, heading, lean, NelvarEnemyArt.palette_key(s.palette())]
 	return NelvarEnemyArt.texture(key, paint.bind(s, pose, frame, heading, lean))
 
 

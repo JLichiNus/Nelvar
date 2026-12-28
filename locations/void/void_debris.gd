@@ -12,9 +12,9 @@ var art: NelvarDebrisPainter.Art
 ## Extra glow on top of the breathing (the arena flares up when the fight starts).
 var glow_boost := 0.0
 
-var _underside: Sprite2D
-var _surface: Sprite2D
-var _glow: Sprite2D
+var _underside: Node2D
+var _surface: Node2D
+var _glow: Node2D
 var _glow_phase := 0.0
 
 
@@ -31,24 +31,46 @@ func setup(data: NelvarVoidData.Debris, artwork: NelvarDebrisPainter.Art) -> voi
 ## piece already stands and can be walked on meanwhile.
 func set_art(artwork: NelvarDebrisPainter.Art) -> void:
 	art = artwork
-	_underside = _sprite(art.underside, -1)
-	_surface = _sprite(art.surface, 0)
+	_underside = _layer(art.underside, -1, art.underside_meshes)
+	_surface = _layer(art.surface, 0, art.surface_meshes)
 	if art.glow != null:
-		_glow = _sprite(art.glow, 1)
+		_glow = _layer(art.glow, 1, art.glow_meshes)
 		var mat := CanvasItemMaterial.new()
 		mat.blend_mode = GLOW_MATERIAL_BLEND
 		_glow.material = mat
 
 
-func _sprite(texture: Texture2D, z: int) -> Sprite2D:
-	var sprite := Sprite2D.new()
-	sprite.texture = texture
-	sprite.centered = false
-	sprite.position = art.rect.position
-	sprite.scale = Vector2.ONE * NelvarDebrisPainter.PIXEL
-	sprite.z_index = z
-	add_child(sprite)
-	return sprite
+## One layer of the art: the whole texture, or only the parts of it in `meshes`.
+func _layer(texture: Texture2D, z: int, meshes: Array[ArrayMesh]) -> Node2D:
+	var layer: Node2D
+	if meshes.is_empty():
+		var sprite := Sprite2D.new()
+		sprite.texture = texture
+		sprite.centered = false
+		layer = sprite
+	else:
+		layer = Node2D.new()
+		for mesh in meshes:
+			var part := MeshInstance2D.new()
+			part.mesh = mesh
+			part.texture = texture
+			part.use_parent_material = true
+			layer.add_child(part)
+	layer.position = art.rect.position
+	layer.scale = Vector2.ONE * NelvarDebrisPainter.PIXEL
+	layer.z_index = z
+	add_child(layer)
+	return layer
+
+
+## Whether this piece's surface hides everything below it all over `area` (world).
+func covers(area: Rect2) -> bool:
+	if art == null or not Rect2(position + art.rect.position, art.rect.size).encloses(area):
+		return false
+	var local := Rect2(area.position - position, area.size)
+	var corners := PackedVector2Array([local.position, Vector2(local.end.x, local.position.y),
+		local.end, Vector2(local.position.x, local.end.y)])
+	return Geometry2D.clip_polygons(corners, piece.polygon).is_empty()
 
 
 func sync(time: float) -> void:

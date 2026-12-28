@@ -326,6 +326,33 @@ func _process(delta: float) -> void:
 	_pay_blood_price()
 
 
+## Alt+LMB in a modified run (GameMode): the player is put where the click landed, and this
+## press of the button does not attack.
+func _unhandled_input(event: InputEvent) -> void:
+	var click := event as InputEventMouseButton
+	if click == null or not click.pressed or click.button_index != MOUSE_BUTTON_LEFT \
+			or not click.alt_pressed or held:
+		return
+	var mode := get_node_or_null(^"/root/GameMode")
+	if mode == null or not mode.modified:
+		return
+	teleport(get_canvas_transform().affine_inverse() * click.position)
+	# The abilities poll the action: let go until the button is pressed anew.
+	Input.action_release(&"attack_primary")
+	get_viewport().set_input_as_handled()
+
+
+## Puts the player at `point` at once, with no camera slide there (/tp, Alt+LMB). Dead or
+## falling into the abyss, the player stays: false.
+func teleport(point: Vector2) -> bool:
+	if _is_dead or _is_falling:
+		return false
+	global_position = point
+	velocity = Vector2.ZERO
+	camera.reset_smoothing()
+	return true
+
+
 ## Air's sounds follow the shots and the flight.
 func _update_sounds(delta: float) -> void:
 	sounds.update(delta)
@@ -362,6 +389,12 @@ func _update_aim() -> void:
 # Центр тела, от которого целятся и вылетают атаки.
 func get_aim_origin() -> Vector2:
 	return aim_pivot.global_position
+
+
+## How much of what burns around the body is left, 1 to 0 (the ending puts it out as the
+## Void takes the Wanderer): the souls, light and sparks of the Devourer; the others have none.
+func set_aura(_strength: float) -> void:
+	pass
 
 
 func adjust_zoom(multiplier: float) -> void:

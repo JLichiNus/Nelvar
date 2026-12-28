@@ -18,3 +18,14 @@ extends Resource
 ## The map's reality grows intolerant of the Wanderer and throws them on (NelvarRejection,
 ## GDD §1.2). Off on the Void, where the run ends.
 @export var rejection := true
+## The shaders of the map's backdrops (its NelvarCloudSea layers): GameFlow has them compiled
+## under a run's first curtain, or each would stop the game when the map is made ahead. Any
+## other shader first needed in the middle of play goes here too (the crater's splashes).
+@export var backdrops: Array[Shader] = []
+## The same for shaders of the map that draw a mesh (a wind current's): on a mesh the engine
+## compiles a shader apart, one drawn on a rectangle does not count.
+@export var mesh_shaders: Array[Shader] = []
+## For a map with lights (Light2D), its shaders that a light may fall on: what is lit is drawn
+## by a variant of its shader compiled apart. Such a map also has the engine's plain shader and
+## the Wanderer's compiled lit.
+@export var lit_shaders: Array[Shader] = []

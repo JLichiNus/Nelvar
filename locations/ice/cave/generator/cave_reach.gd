@@ -65,9 +65,7 @@ func _reach_base() -> void:
 	# Written here, so the buffer is its own before the row tasks write into it.
 	_walk.resize(_reach_size.x * _reach_size.y)
 	_walk.fill(0)
-	var group := WorkerThreadPool.add_group_task(_reach_row, _reach_size.y, NelvarPaintQueue.threads, true,
-		"Cave reach")
-	WorkerThreadPool.wait_for_group_task_completion(group)
+	NelvarPaintQueue.split(_reach_row, _reach_size.y, "Cave reach")
 	_free = _walk.count(1)
 
 
@@ -105,15 +103,14 @@ func _with_blocked(box: Rect2, depth: Callable) -> PackedByteArray:
 		var base := _walk
 		var width := _reach_size.x
 		var origin := _data.bounds.position
-		var group := WorkerThreadPool.add_group_task(func(r: int) -> void:
+		NelvarPaintQueue.split(func(r: int) -> void:
 			var y := from.y + r
 			var found := PackedInt32Array()
 			for x in range(from.x, to.x + 1):
 				var index := y * width + x
 				if base[index] == 1 and float(depth.call(origin + (Vector2(x, y) + Vector2(0.5, 0.5)) * CELL)) > -4.0:
 					found.append(index)
-			rows[r] = found, rows.size(), NelvarPaintQueue.threads, true, "Cave blocks")
-		WorkerThreadPool.wait_for_group_task_completion(group)
+			rows[r] = found, rows.size(), "Cave blocks")
 	var walk := _walk.duplicate()
 	_newly_blocked = 0
 	for found in rows:

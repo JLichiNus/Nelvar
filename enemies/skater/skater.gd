@@ -687,6 +687,15 @@ func _flipped() -> bool:
 	return absi(_heading_step) > 4
 
 
+## Every look (NelvarEnemy): it leans only round its ring (CUT).
+func ask_looks() -> void:
+	for pose: Pose in Pose.values():
+		for lean: int in ([1, -1] if pose == Pose.CUT else [0]):
+			for frame in NelvarSkaterArt.frames(pose):
+				for heading in NelvarSkaterArt.HEADINGS:
+					NelvarSkaterArt.body(self, pose, frame, heading, lean)
+
+
 func _set_look(pose: Pose, lean: int = 0) -> void:
 	# From up through right to down: 0..8.
 	var heading := _heading_step + 4

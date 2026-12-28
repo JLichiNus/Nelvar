@@ -50,6 +50,13 @@ godot --headless --path . --script tests/test_flow.gd       # один тест
 - Скриншоты без окна на экране пользователя: `Xvfb :97 -screen 0 1280x800x24 &`, затем
   `DISPLAY=:97 WAYLAND_DISPLAY= godot --path . --display-driver x11 --audio-driver Dummy --script <скрипт>`.
 
+## Просадки FPS и фризы
+
+Каждый забег, запущенный не из экспортированной сборки, сам пишет лог кадров в `user://perf/`.
+Пользователь поиграл и просит посмотреть, где тормозит, — читать
+`python3 tools/frame_report.py` (`--list`, `--session=2`, `--from=60 --to=90`), подробности — в
+`DEVELOPMENT.md` §Frame log.
+
 ## Арт и звуки
 
 Процедурный арт, шрифт, иконки и звуки делают Python-генераторы в `tools/` (список — в
