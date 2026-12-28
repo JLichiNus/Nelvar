@@ -116,6 +116,21 @@ class Cape:
 		return tip + base.direction_to(tip) * width_at(1.0)
 
 
+## The lake heaving before the volcano erupts (shake_floes()): all floes rock as one, over their
+## own sway, harder and harder; as one, so the gaps between them stay as they were laid out.
+class Quake:
+	## How far (world units) and how fast (radians a second) on x and y; seconds to its height.
+	const REACH := Vector2(3.0, 6.0)
+	const PACE := Vector2(3.7, 5.2)
+	const GROWTH := 7.0
+	## The clock's time it began at.
+	var since := 0.0
+
+	func offset_at(time: float) -> Vector2:
+		var turn := PACE * (time - since)
+		return REACH * Vector2(sin(turn.x), sin(turn.y)) * smoothstep(0.0, GROWTH, time - since)
+
+
 ## A floe of magma crust swaying round its own place. Its outline is a table of radii
 ## round that place, evenly round the circle and straight in between: the logic, the
 ## art and the gaps between floes all read the same table.
@@ -134,6 +149,8 @@ class Isle:
 	var sink_phase := 0.0
 	var sink_under := 6.0
 	var appearance_seed := 0
+	## The lake heaving, the same for all floes; null: it lies still.
+	var quake: Quake
 	## Smallest and largest radius of the shape.
 	var inner := 0.0
 	var outer := 0.0
@@ -143,7 +160,8 @@ class Isle:
 
 	## How far the swell has taken it from its place at `time`: what stands on it moves as much.
 	func offset_at(time: float) -> Vector2:
-		return Vector2(drift.x * sin(drift.z * time + drift_phase.x), drift.y * sin(drift.w * time + drift_phase.y))
+		var sway := Vector2(drift.x * sin(drift.z * time + drift_phase.x), drift.y * sin(drift.w * time + drift_phase.y))
+		return sway if quake == null else sway + quake.offset_at(time)
 
 	func sinks() -> bool:
 		return sink_period > 0.0
@@ -615,6 +633,16 @@ func index_floes() -> void:
 				if not _floe_cells.has(key):
 					_floe_cells[key] = []
 				_floe_cells[key].append(floe)
+
+
+## The floes begin to rock (Quake) at `now`, or lie still again.
+func shake_floes(on: bool) -> void:
+	var quake: Quake = null
+	if on:
+		quake = Quake.new()
+		quake.since = now
+	for floe in floes:
+		floe.quake = quake
 
 
 func _floes_near(point: Vector2) -> Array:

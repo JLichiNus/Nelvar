@@ -108,9 +108,7 @@ func _ready() -> void:
 	if max_health <= 0.0:
 		max_health = base_health
 		health = max_health
-	var loop := HUM.duplicate() as AudioStreamWAV
-	loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	loop.loop_end = loop.data.size() / 2
+	var loop := NelvarSoundLoop.of(HUM)
 	_hum = AudioStreamPlayer2D.new()
 	_hum.stream = loop
 	_hum.bus = &"SFX"

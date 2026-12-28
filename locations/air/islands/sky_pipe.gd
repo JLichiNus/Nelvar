@@ -71,9 +71,7 @@ func _ready() -> void:
 		spout.setup(_seed + 53 * (i + 1))
 		on.add_child(spout)
 		spouts.append(spout)
-	var loop := WHISTLE.duplicate() as AudioStreamWAV
-	loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	loop.loop_end = loop.data.size() / 2
+	var loop := NelvarSoundLoop.of(WHISTLE)
 	for i in sockets.size():
 		var whistle := AudioStreamPlayer2D.new()
 		whistle.stream = loop

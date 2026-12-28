@@ -380,6 +380,8 @@ func _check_rejection(game, run: NelvarRunState) -> void:
 			await process_frame
 		await process_frame
 		_check(not preview.can_process(), "The map made ahead runs on unseen, all painted")
+		_check(not preview.is_physics_processing(),
+			"Seen through the cracks, the map made ahead would throw this map's enemies off its islands")
 	_check(console.execute("/rejection 100").is_empty(), "/rejection 100 refused")
 	_check(rejection.phase == rejection.Phase.RUPTURE and rejection.expulsion is NelvarRifts,
 		"A full meter did not tear the reality")
@@ -414,7 +416,7 @@ func _check_rejection(game, run: NelvarRunState) -> void:
 	_check(after.world_seed == preview_seed, "The map played is not the one seen through the cracks")
 	_check(after == preview, "The map seen through the cracks was made again instead of played")
 	_check(after.player is NelvarSoulDevourer, "The Rejection changed the run's Wanderer")
-	_check(after.can_process(), "The map made ahead stands still once it is played")
+	_check(after.can_process() and after.is_physics_processing(), "The map made ahead stands still once it is played")
 	_check(get_nodes_in_group(&"player") == [after.player] and after.player.visible
 		and after.player.can_process(), "The map made ahead woke with no player to play")
 	_check(after.ui.get_node("HUD/HealthBar").get(&"player") == after.player and after.ui.process_mode != Node.PROCESS_MODE_DISABLED
@@ -445,6 +447,8 @@ func _check_own_passage(run: NelvarRunState) -> void:
 	var game = _flow.location
 	var from: NelvarLocationDef = game.definition
 	var to := run.next_location(catalog)
+	# The catalog is the game's own: what its maps have goes back.
+	var was := [from.expulsion, to.landing]
 	from.expulsion = Thrower
 	to.landing = Lander
 	var tear: CanvasLayer = _flow.get_node("Tear")
@@ -456,17 +460,18 @@ func _check_own_passage(run: NelvarRunState) -> void:
 	_check(after != null and after.definition == to and not after.player.held and not after.player.rejected
 		and after.find_children("*", "NelvarLanding", true, false).is_empty()
 		and Engine.time_scale == 1.0 and not paused, "The landing left something behind")
-	from.expulsion = null
-	to.landing = null
+	from.expulsion = was[0]
+	to.landing = was[1]
 
 	var last := NelvarRunState.create(SEED)
 	var visit: NelvarVisit = null
 	for map in catalog.random_starts():
 		visit = NelvarVisit.next(last, map)
+		var own := map.expulsion
 		map.expulsion = Thrower
 		_check(NelvarRejection.expulsion_of(visit) == (null if last.next_location(catalog).id == &"void" else Thrower),
 			"The expulsion from map %d of the run is not its own, or the way to the Void has one" % last.visits.size())
-		map.expulsion = null
+		map.expulsion = own
 
 
 ## The map GameFlow is changing to, once it is activated and the curtain is up; null if

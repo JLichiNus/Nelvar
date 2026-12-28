@@ -9,6 +9,10 @@ Writes assets/audio/sfx/rejection_*.wav (44.1 kHz, 16-bit mono):
   tear_crackle cracks crawl out from the Wanderer: dense electric crackle, a rising rip
   tear_open    the cracks part: a swelling whoosh, glass tinkling, a falling sub
   arrive       the next reality takes the Wanderer: a deep boom and a bright tail
+  eruption_rumble  the volcano about to erupt (loops seamlessly, 4 s): the ground's rumble,
+               lava gurgling in it
+  eruption_blast   it erupts under the Wanderer: a boom, rock cracking, a long roar of fire
+  eruption_flood   the lava comes over the brim: a roar swelling to the blast, hissing, gurgling
 Seeded: the same files every run.
 """
 import os
@@ -158,9 +162,84 @@ def arrive():
     return boom + blast + air + bright
 
 
+def looped(make, length, blend=1.0):
+    """`make(seconds)` of noise made periodic: its end blended into its start."""
+    n, over = int(length * RATE), int(blend * RATE)
+    x = make(length + blend)
+    body, tail = x[:n].copy(), x[n:n + over]
+    k = np.linspace(0, 1, over)
+    # Equal power: noise blended straight would dip in the middle of the seam.
+    body[:over] = body[:over] * np.sin(k * np.pi / 2) + tail * np.cos(k * np.pi / 2)
+    return body
+
+
+def eruption_rumble():
+    length = 4.0
+    t = t_of(length)
+
+    def ground(seconds):
+        noise = rng.standard_normal(int(seconds * RATE))
+        return lowpass(lowpass(noise, 90), 120)
+
+    def grit(seconds):
+        return bandpass(rng.standard_normal(int(seconds * RATE)), 180, 520)
+
+    def gurgle(seconds):
+        # Bubbles of lava: short low sweeps upward at random moments.
+        out = np.zeros(int(seconds * RATE))
+        for _ in range(int(seconds * 7)):
+            size = int(rng.uniform(0.06, 0.16) * RATE)
+            start = rng.integers(0, len(out) - size)
+            tt = np.arange(size) / RATE
+            f = rng.uniform(70, 150)
+            out[start:start + size] += np.sin(2 * np.pi * (f * tt + f * 3.0 * tt * tt)) \
+                * np.sin(np.pi * np.arange(size) / size) ** 2 * rng.uniform(0.3, 1.0)
+        return out
+
+    drone = np.zeros_like(t)
+    for f, amp in [(32.0, 1.0), (32.5, 0.7), (48.0, 0.5), (64.25, 0.25)]:
+        drone += np.sin(2 * np.pi * f * t + rng.uniform(0, 6.28)) * amp
+    heave = 0.7 + 0.3 * np.sin(2 * np.pi * 0.5 * t) * np.sin(2 * np.pi * 0.75 * t + 1.0)
+    return (looped(ground, length) * 16.0 + drone * 0.35) * heave + looped(grit, length) * 0.7 \
+        + looped(gurgle, length) * 0.35
+
+
+def eruption_blast():
+    t = t_of(3.2)
+    boom = sweep(t, 78, 22) * env(t, 0.004, 0.6) * 1.5
+    burst = lowpass(rng.standard_normal(len(t)), 1500) * env(t, 0.002, 0.13) * 3.2
+    rocks = crackle(3.2, 700, 0, 350, 3200, 0.012) * env(t, 0.01, 0.5) * 2.2
+    # The column's roar, flapping, dying as it falls behind.
+    flap = 0.75 + 0.25 * lowpass(rng.standard_normal(len(t)), 14) * 24.0
+    roar = lowpass(rng.standard_normal(len(t)), 260 + 1500 * np.exp(-t / 0.9)) * flap \
+        * np.minimum(t / 0.08, 1.0) * np.exp(-np.maximum(t - 0.7, 0.0) / 0.75) * 2.4
+    return np.tanh((boom + burst + rocks + roar) * 0.8)
+
+
+def eruption_flood():
+    t = t_of(1.15)
+    k = t / t[-1]
+    surge = lowpass(lowpass(rng.standard_normal(len(t)), 90 + 520 * k ** 2), 900) * (0.15 + k ** 1.6) * 5.0
+    hiss = highpass(lowpass(rng.standard_normal(len(t)), 5200), 1700) * np.sin(np.pi * np.minimum(k * 1.15, 1.0)) * 0.3
+    sub = sweep(t, 30, 66) * k ** 1.3 * 0.8
+    rock = crackle(1.15, 260, 40, 250, 2600, 0.014) * (1.0 - 0.6 * k) * 1.6
+    gurgle = np.zeros_like(t)
+    for _ in range(16):
+        size = int(rng.uniform(0.05, 0.12) * RATE)
+        start = rng.integers(0, len(t) - size)
+        tt = np.arange(size) / RATE
+        f = rng.uniform(80, 190)
+        gurgle[start:start + size] += np.sin(2 * np.pi * (f * tt + f * 3.5 * tt * tt)) \
+            * np.sin(np.pi * np.arange(size) / size) ** 2 * rng.uniform(0.3, 1.0)
+    return np.tanh((surge + hiss + sub + rock + gurgle * 0.5) * 0.9)
+
+
 if __name__ == "__main__":
     write("rift_open", rift_open())
     write("rupture_hum", rupture_hum(), 0.8)
     write("tear_crackle", tear_crackle())
     write("tear_open", tear_open())
     write("arrive", arrive())
+    write("eruption_rumble", eruption_rumble(), 0.8)
+    write("eruption_blast", eruption_blast())
+    write("eruption_flood", eruption_flood())

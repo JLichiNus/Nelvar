@@ -47,9 +47,7 @@ var _mote := 0.0
 
 func _ready() -> void:
 	z_index = -1
-	var loop := LOOP.duplicate() as AudioStreamWAV
-	loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	loop.loop_end = loop.data.size() / 2
+	var loop := NelvarSoundLoop.of(LOOP)
 	_sound = AudioStreamPlayer2D.new()
 	_sound.stream = loop
 	_sound.bus = &"SFX"

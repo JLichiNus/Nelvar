@@ -28,6 +28,8 @@ const READY_REACH := 700.0
 const APPEAR := 0.35
 ## Floes this far outside the view are still kept in place on screen.
 const FLOE_VIEW_MARGIN := 400.0
+## How strong the lava's light is (`strength` in fire_glow.gdshader).
+const GLOW_STRENGTH := 0.62
 const MOLTEN_SHADER := preload("res://locations/fire/common/fire_molten.gdshader")
 ## Burning in the lava.
 const LAVA_DAMAGE := 20.0
@@ -80,6 +82,9 @@ var burns: int:
 	get:
 		return guard.falls if guard != null else 0
 var eruptions := 0
+## 0..1: the lake before the volcano erupts (NelvarCraterExpulsion): it brightens, boils and
+## swells along its shores, the floes rock on it. Only looks: no shore moves, nothing hurts.
+var unrest := 0.0
 
 var _painter := NelvarFirePainter.new()
 var _queue: NelvarPaintQueue
@@ -820,7 +825,7 @@ func _process(delta: float) -> void:
 	for node in isle_nodes:
 		var isle := node.isle
 		if floe_view.grow(isle.outer + isle.drift_reach()).has_point(isle.center):
-			node.sync(clock, time)
+			node.sync(clock, time, unrest)
 	var gusts := NelvarWind.gusts_in(self)
 	embers.gusts = gusts
 	smoke.gusts = gusts
@@ -851,6 +856,7 @@ func _process(delta: float) -> void:
 		states.append(Vector4.ZERO)
 	var mat := ground.backdrop_material()
 	mat.set_shader_parameter("time", time)
+	mat.set_shader_parameter("unrest", unrest)
 	mat.set_shader_parameter("geysers", states)
 	# The nearest flares to the player light and shimmer.
 	var center := player.global_position
@@ -869,6 +875,7 @@ func _process(delta: float) -> void:
 	while lit.size() < 16:
 		lit.append(Vector4.ZERO)
 	glow.backdrop_material().set_shader_parameter("time", time)
+	glow.backdrop_material().set_shader_parameter("strength", GLOW_STRENGTH + 0.16 * unrest)
 	glow.backdrop_material().set_shader_parameter("flares", lit)
 	glow.backdrop_material().set_shader_parameter("flare_count", lit_count)
 

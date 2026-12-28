@@ -217,9 +217,7 @@ func _ready() -> void:
 	add_child(_hit)
 	_shape_collision()
 	_rumble = AudioStreamPlayer2D.new()
-	var loop := RUMBLE.duplicate() as AudioStreamWAV
-	loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	loop.loop_end = loop.data.size() / 2
+	var loop := NelvarSoundLoop.of(RUMBLE)
 	_rumble.stream = loop
 	_rumble.bus = &"SFX"
 	_rumble.max_distance = 900.0

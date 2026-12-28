@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="NelvarLocationDef" load_steps=13 format=3]
+[gd_resource type="Resource" script_class="NelvarLocationDef" load_steps=18 format=3]
 
 [ext_resource type="Script" path="res://core/location_def.gd" id="1"]
 [ext_resource type="Resource" path="res://core/realities/fire.tres" id="2"]
@@ -12,6 +12,11 @@
 [ext_resource type="Shader" path="res://locations/fire/common/heat_haze.gdshader" id="w3"]
 [ext_resource type="Shader" path="res://enemies/fire_giant/fire_giant.gdshader" id="w4"]
 [ext_resource type="Shader" path="res://enemies/pterodactyl/pterodactyl_shadow.gdshader" id="w5"]
+[ext_resource type="Script" path="res://locations/fire/crater/crater_expulsion.gd" id="expulsion"]
+[ext_resource type="Shader" path="res://locations/fire/crater/eruption_crack.gdshader" id="e1"]
+[ext_resource type="Shader" path="res://locations/fire/crater/eruption_lava.gdshader" id="e2"]
+[ext_resource type="Shader" path="res://locations/fire/crater/eruption_smoke.gdshader" id="e3"]
+[ext_resource type="Shader" path="res://locations/fire/crater/eruption_slab.gdshader" id="e4"]
 
 [resource]
 script = ExtResource("1")
@@ -20,4 +25,5 @@ reality = ExtResource("2")
 title = "ОГОНЬ · ВУЛКАН"
 scene = "res://locations/fire/crater/crater.tscn"
 random_start = true
-backdrops = Array[Shader]([ExtResource("3"), ExtResource("4"), ExtResource("5"), ExtResource("6"), ExtResource("7"), ExtResource("w1"), ExtResource("w2"), ExtResource("w3"), ExtResource("w4"), ExtResource("w5")])
+expulsion = ExtResource("expulsion")
+backdrops = Array[Shader]([ExtResource("3"), ExtResource("4"), ExtResource("5"), ExtResource("6"), ExtResource("7"), ExtResource("w1"), ExtResource("w2"), ExtResource("w3"), ExtResource("w4"), ExtResource("w5"), ExtResource("e1"), ExtResource("e2"), ExtResource("e3"), ExtResource("e4")])

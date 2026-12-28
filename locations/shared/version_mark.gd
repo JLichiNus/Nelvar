@@ -90,9 +90,7 @@ func _ready() -> void:
 	time_left = trial_time
 	if not guests_set:
 		guests = NelvarGuestKinds.for_mark(version, NelvarGuestKinds.home_of(map))
-	var loop := HUM.duplicate() as AudioStreamWAV
-	loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	loop.loop_end = loop.data.size() / 2
+	var loop := NelvarSoundLoop.of(HUM)
 	_hum = AudioStreamPlayer2D.new()
 	_hum.stream = loop
 	_hum.bus = &"SFX"

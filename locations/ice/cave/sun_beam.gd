@@ -147,9 +147,7 @@ func _ready() -> void:
 
 
 func _loop(stream: AudioStreamWAV, volume: float, reach: float) -> AudioStreamPlayer2D:
-	var loop := stream.duplicate() as AudioStreamWAV
-	loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	loop.loop_end = loop.data.size() / 2
+	var loop := NelvarSoundLoop.of(stream)
 	var player := AudioStreamPlayer2D.new()
 	player.stream = loop
 	player.bus = &"SFX"

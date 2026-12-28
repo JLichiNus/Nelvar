@@ -20,6 +20,9 @@ uniform float sink_px = 30.0;
 uniform float warn = 0.0;
 // 1 just come up, 0 cooled.
 uniform float hot = 0.0;
+// 0..1: before the eruption the floe rocks on the swollen lake, its seams burning. Only light
+// and shade: its edge, the ground, stays where it is.
+uniform float unrest = 0.0;
 // 0..1: fading in (painted after the first frame).
 uniform float appear = 1.0;
 
@@ -56,6 +59,20 @@ void fragment() {
 	if (color.r < 0.4) {
 		color *= 0.72;
 	}
+	float low = 0.0;
+	if (unrest > 0.0) {
+		// Tipping one way and the other, each floe its own way and in its own time: the side
+		// going down is in shade and the lava laps at it.
+		vec2 way = vec2(cos(seed_offset.x), sin(seed_offset.x));
+		float side = dot(UV - 0.5, way) * 2.0;
+		low = side * sin(time * 3.1 + seed_offset.y) * unrest;
+		if (color.r < 0.4) {
+			color *= max(1.0 - floor(low * 5.0 + (bayer(px) + 0.5) / 16.0) / 5.0 * 1.3, 0.4);
+		}
+		if (cell.y < 0.1 && value_noise(np * 0.045 + vec2(time * 0.6, 0.0)) < unrest * 0.5) {
+			color = PAL[LAVA + 3];
+		}
+	}
 	// Before it sinks by itself: the seams flare, bubbles along the edge.
 	if (warn > 0.0) {
 		vec3 c = cells(np / 6.0);
@@ -76,7 +93,7 @@ void fragment() {
 	}
 	// The edge: red-hot where the lava laps at it; the south face lit from below.
 	if (depth < 1.0) {
-		color = PAL[LAVA];
+		color = low > 0.12 ? PAL[LAVA + 3] : PAL[LAVA];
 	}
 	if (sink > 0.0 && inside < sink + 0.06) {
 		color = inside < sink + 0.03 ? PAL[LAVA + 4] : PAL[LAVA + 2];

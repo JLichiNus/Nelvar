@@ -33,24 +33,16 @@ uniform vec2 seed_offset;            // set by NelvarCloudSea; unused here
 
 uniform float texel_size = 4.0;
 uniform float time = 0.0;
+// 0..1: the lake before the eruption, brighter, boiling, swelling along its shores (the shore
+// itself stays where it is).
+uniform float unrest = 0.0;
 uniform vec2 noise_offset;
 uniform sampler2D field_tex : filter_nearest, repeat_disable;
 uniform vec2 field_origin;
 uniform vec2 field_size;
-// The lake (a NelvarRadial).
-uniform vec2 lake_center;
-uniform vec2 lake_axes = vec2(1640.0, 1540.0);
-uniform float lake_amp[6];
-uniform float lake_phase[6];
 // The summit's edge: its radius in each of `edge_count` directions round lake_center.
 uniform sampler2D edge_tex : filter_nearest, repeat_disable;
 uniform int edge_count = 1;
-// Capes: base and tip (world), then the half width at the base and at the tip, the
-// wobble and its phase.
-uniform vec4 cape_line[6];
-uniform vec4 cape_form[6];
-uniform int cape_count = 0;
-uniform float cape_blend = 48.0;
 // The vent: world centre and radius. Boiling patches: world centre and radius.
 uniform vec3 vent = vec3(0.0, 0.0, 70.0);
 uniform vec3 boils[6];
@@ -71,6 +63,8 @@ uniform vec2 view_center;
 uniform float below_parallax = 0.6;
 
 #include "res://locations/fire/common/fire_common.gdshaderinc"
+#include "res://locations/fire/crater/crater_lake.gdshaderinc"
+#include "res://locations/fire/crater/lake_lava.gdshaderinc"
 #include "res://locations/fire/crater/crater_clouds.gdshaderinc"
 
 // The mountain's side. The camera looks down from the south: a point of the side d art
@@ -127,50 +121,6 @@ const vec3 PIT = vec3(20.0, 14.0, 18.0) / 255.0;
 float flare(float angle) {
 	float s = sin(angle);
 	return mix(mix(FLARE_NORTH, FLARE_FLANK, smoothstep(-0.45, 0.1, s)), FLARE_SOUTH, smoothstep(0.5, 0.95, s));
-}
-
-float smooth_max(float a, float b, float k) {
-	float h = max(k - abs(a - b), 0.0) / k;
-	return max(a, b) + h * h * k * 0.25;
-}
-
-// NelvarRadial.signed_distance of the lake.
-float lake_sd(vec2 world) {
-	vec2 offset = world - lake_center;
-	float angle = atan(offset.y, offset.x);
-	float c = cos(angle);
-	float s = sin(angle);
-	float radius = lake_axes.x * lake_axes.y
-		/ sqrt(lake_axes.y * lake_axes.y * c * c + lake_axes.x * lake_axes.x * s * s);
-	float bend = 1.0;
-	for (int i = 0; i < 6; i++) {
-		bend += lake_amp[i] * cos(float(i + 2) * angle + lake_phase[i]);
-	}
-	return radius * bend - length(offset);
-}
-
-// NelvarCraterData.Cape.signed_distance.
-float cape_sd(int c, vec2 world) {
-	vec2 base = cape_line[c].xy;
-	vec2 axis = cape_line[c].zw - base;
-	float t = clamp(dot(world - base, axis) / max(dot(axis, axis), 0.0001), 0.0, 1.0);
-	float width = mix(cape_form[c].x, cape_form[c].y, t) * (1.0 + cape_form[c].z * sin(t * 9.0 + cape_form[c].w));
-	return width - length(world - (base + axis * t));
-}
-
-// NelvarCraterData.lava_depth: positive in the lake's lava, world units.
-float lava_depth(vec2 world) {
-	float ground = -lake_sd(world);
-	if (ground > 600.0) {
-		return -ground;
-	}
-	for (int c = 0; c < 6; c++) {
-		if (c >= cape_count) {
-			break;
-		}
-		ground = smooth_max(ground, cape_sd(c, world), cape_blend);
-	}
-	return -ground;
 }
 
 // The summit's radius in a direction from lake_center (NelvarCraterData.Profile).
@@ -438,14 +388,16 @@ vec3 crater_lava(vec2 pixel, vec2 np, float depth, vec2 world) {
 	}
 	float near_vent = 1.0 - smoothstep(0.0, 56.0, mouth);
 	float boil = boiling(world, np);
-	float swirl = value_noise(np / 22.0) * 0.7 + value_noise(np / 9.0 + 3.0) * 0.3;
-	float heat = swirl * 0.8 + boil * 0.35 + near_vent * 0.45;
-	vec3 color = heat < 0.4 ? PAL[LAVA + 2] : (heat < 0.64 ? PAL[LAVA + 3] : (heat < 0.84 ? PAL[LAVA + 4] : PAL[LAVA + 5]));
+	float heat = lava_swirl(np) * 0.8 + boil * 0.35 + near_vent * 0.45;
+	vec3 color = lava_tone(heat);
 	float bubbles = 0.002 + boil * 0.05 + near_vent * 0.04;
 	if (hash12(floor(np / 3.0) + floor(time * (1.2 + boil * 2.0)) * 7.0) < bubbles) {
 		color = PAL[LAVA + 5];
 	}
-	if (depth < 1.0) {
+	if (unrest > 0.0) {
+		color = risen_lava(np, heat, unrest, time);
+		color = swollen_shore(color, np, depth, unrest, time);
+	} else if (depth < 1.0) {
 		color = PAL[LAVA + 3];
 	}
 	return color;
@@ -574,8 +526,10 @@ void fragment() {
 			color = geyser_mouth(color, pixel, np);
 			if (lava > -1.0) {
 				color = PAL[CRUST];
-			} else if (lava > -6.0) {
-				float warm = (6.0 + lava) / 6.0;
+			} else if (lava > -6.0 - 12.0 * unrest) {
+				// The rock warmed by the lava, further in as it rises.
+				float reach = 6.0 + 12.0 * unrest;
+				float warm = (reach + lava) / reach;
 				if (warm * 16.0 > bayer(pixel) + 0.5) {
 					color = mix(color, SCORCH, 0.5);
 				}

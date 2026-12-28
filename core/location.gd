@@ -171,6 +171,11 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	world_seed = visit.seed
+	if visit.preview:
+		# Till awaken(): seen through the cracks it moves, but its hazards must not reach the
+		# enemies of the map still played (they are found through the tree: over what is sky or
+		# lava here they would all fall, and count as kills).
+		set_physics_process(false)
 	if definition != null and definition.rejection and not visit.preview:
 		rejection = NelvarRejection.new()
 		rejection.setup(self, visit.run.rejection)
@@ -390,6 +395,7 @@ func _notification(what: int) -> void:
 ## few frames, the first wave last.
 func awaken(real: NelvarVisit) -> void:
 	visit = real
+	set_physics_process(true)
 	for node: Node in _groups:
 		if is_instance_valid(node):
 			for group: StringName in _groups[node]:

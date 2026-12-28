@@ -23,6 +23,7 @@ var _material: ShaderMaterial
 var _rect := Rect2()
 ## The sink, warn and hot last sent to the shader.
 var _state := Vector3(-1.0, -1.0, -1.0)
+var _unrest := 0.0
 
 
 func setup(spec: NelvarCraterData.Isle, image: Image) -> void:
@@ -39,6 +40,17 @@ func setup(spec: NelvarCraterData.Isle, image: Image) -> void:
 	_material.set_shader_parameter("sink_px", spec.sink_depth() / STEP)
 	material = _material
 	sync(0.0, 0.0)
+
+
+## The floe alone as it looks now, a texel per art pixel, its middle at the node's origin: a
+## copy to be drawn elsewhere (NelvarCraterExpulsion). It does not float.
+func portrait() -> Sprite2D:
+	var copy := Sprite2D.new()
+	copy.texture = mask
+	copy.material = _material.duplicate()
+	copy.centered = false
+	copy.offset = Vector2(-reach, -reach)
+	return copy
 
 
 ## Painted after the first frame: shows over `seconds` (the shader ignores modulate).
@@ -91,8 +103,9 @@ func _draw() -> void:
 		draw_texture_rect(mask, _rect, false)
 
 
-## Place and state at `time` (the shared clock), on whole art pixels; `clock` animates.
-func sync(time: float, clock: float) -> void:
+## Place and state at `time` (the shared clock), on whole art pixels; `clock` animates;
+## `unrest`: how the lake heaves before the eruption (NelvarCraterMain.unrest).
+func sync(time: float, clock: float, unrest := 0.0) -> void:
 	position = (isle.position_at(time) / STEP).round() * STEP
 	_material.set_shader_parameter("time", clock)
 	# Sent only when changed: a steady isle keeps 0, 0, 0.
@@ -102,3 +115,6 @@ func sync(time: float, clock: float) -> void:
 		_material.set_shader_parameter("sink", state.x)
 		_material.set_shader_parameter("warn", state.y)
 		_material.set_shader_parameter("hot", state.z)
+	if unrest != _unrest:
+		_unrest = unrest
+		_material.set_shader_parameter("unrest", unrest)

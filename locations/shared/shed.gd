@@ -65,9 +65,7 @@ var _hum: AudioStreamPlayer2D
 
 func _ready() -> void:
 	z_index = -1
-	var loop := HUM.duplicate() as AudioStreamWAV
-	loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	loop.loop_end = loop.data.size() / 2
+	var loop := NelvarSoundLoop.of(HUM)
 	_hum = AudioStreamPlayer2D.new()
 	_hum.stream = loop
 	_hum.bus = &"SFX"

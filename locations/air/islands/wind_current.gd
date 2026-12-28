@@ -146,9 +146,7 @@ func _ready() -> void:
 	_notifier.position = _bounds.get_center()
 	_notifier.rect = Rect2(-_bounds.size * 0.5, _bounds.size)
 	add_child(_notifier)
-	var loop := SOUND.duplicate() as AudioStreamWAV
-	loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	loop.loop_end = loop.data.size() / 2
+	var loop := NelvarSoundLoop.of(SOUND)
 	for end in 2:
 		var sound := AudioStreamPlayer2D.new()
 		sound.stream = loop

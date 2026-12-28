@@ -544,7 +544,9 @@ its spawner is held (`NelvarEnemySpawner.held`: start() is kept for release()), 
 is off and unseen (its camera frames the view), its interface is stripped to the texts the
 map writes (`NelvarLocationUI.strip()`; `awaken()` makes a whole one), it and the layers over
 the world are off and hidden, and its nodes leave their groups, so nobody finds its player or
-its enemies. It is built beside the fight going on, so never in one go: a map's `_build()`
+its enemies. Its physics step is off until `awaken()`, too: a map's own `_physics_process`
+walks over all enemies in the tree, and a preview's would move and kill those of the map being
+played (the Islands dropped them off their coasts). It is built beside the fight going on, so never in one go: a map's `_build()`
 is a coroutine that calls `await breathe()` between its steps (a preview goes on in the
 next frame once it has used `BUILD_SHARE_USEC` of this one), `await painted(queue)` for
 its urgent art and `await aside(work)` for long sums (on a thread). Coming into the tree is
@@ -632,6 +634,14 @@ other, so any map follows any other.
   comes down on the map. `GameFlow._land()` calls `prepare()` while the tear covers the
   screen, `fall()` as the map shows in a flash (`NelvarRejectionTear.open_up()`), the
   Wanderer held and the game slow, and `hit()` with the tear's shockwave. It frees itself.
+
+What every tearing reality shares, whatever its expulsion shows on the ground — the violet
+edges and streaks, a loop that swells, the camera's tremble and its `kick()` — is
+`NelvarRuptureSigns` (`fx/rejection/rupture_signs.gd`), a child the expulsion makes with a
+loop of its own (`setup(rejection, stream)`).
+
+The volcano's expulsion is the first: `NelvarCraterExpulsion`, see
+[The volcano](#the-volcano-fire).
 
 Both run in real time (`NelvarExpulsion.real_tween()`). To add one: the script in the map's
 folder (`locations/fire/crater/crater_expulsion.gd`), the field in the map's `.tres`, its
@@ -2063,8 +2073,47 @@ their boils light the lava as flares. A grabbed player is airborne, so the floes
 carry them and the lava does not burn them; a resting Pterodactyl is on the ground, so
 the floes carry it and a Fire Shark hunts it as it hunts Fire Hoppers.
 
-The floor (`locations/fire/crater/crater_ground.gdshader`) computes the lake, the capes and
-the summit's edge exactly as `NelvarCraterData` does (the edge from a table of
+**The eruption** (`NelvarCraterExpulsion`, `crater_expulsion.gd`) is how the volcano throws
+the Wanderer out (see «A map's own passage» in [The Rejection](#the-rejection)): all of it
+erupts, the whole lake is its vent.
+
+- **While the reality tears** the expulsion raises `NelvarCraterMain.unrest` (0..1), and the
+  floor, the floes and the glow show it: the lake brightens, boils and swells along its
+  shores, the rock by it warms. **No shore moves**: the lava that hurts is
+  `NelvarCraterData.lava_depth_at()`, and the drawn one must agree with it. The floes rock
+  (`NelvarCraterData.Quake`, part of `Isle.offset_at()`, so the logic rocks with the
+  picture), all of them as one, which leaves the gaps between them as they were. Up to 10
+  cracks open in the rock 90–330 from the Wanderer, by the lava rather than far from it
+  (`NelvarEruptionCrack`: its map is painted once, a texel per art pixel, under a
+  millisecond, and `eruption_crack.gdshader` opens it from the middle and lights it; it stops
+  where the rock does, rides its floe and keeps off the floes that sink). All of it harmless.
+- **The flood** (`FLOOD`, 1 s): a crack runs round the rock under the Wanderer, the lava comes
+  in from the lake's shores and the floes' outlines over the whole screen
+  (`eruption_lava.gdshader`), the rock breaks loose and floats up as a slab
+  (`eruption_slab.gdshader`). On the rim and on a broad floe, which is as big as the screen,
+  the slab is the piece under them (`SLAB`), on a stone in the lake the whole stone. Only a
+  picture: the lava's logic knows nothing of it, and nobody is moved.
+- **The blast** (`FLIGHT`, 1.3 s): the whole surface goes up as a wall wider than the screen
+  and carries the slab, which flies to pieces at `SHATTER`; the Wanderer tumbles on, black
+  smoke (`eruption_smoke.gdshader`) covers the screen by `COVERED`, and the Void's cracks open
+  over it.
+
+`throw_out()` places everything by its own clock (`_at`, `_fly()`), in real seconds. The picture
+is on a screen layer (the map's Glow, SmokeShadows and HeatHaze draw over world nodes) that
+lies on the map as the camera saw it at first: the lava with the slab and the smoke are
+`SubViewport`s of one fragment per art pixel, so they cost little on any screen, and the
+Wanderer is a copy of the body's sprites, the player itself hidden. The camera's drawing back
+is that layer's scale; the camera's own zoom is never touched, its `offset` only shakes during
+the flood. Once the lava covers the map, the map is not drawn (`_hide_map()`). `_exit_tree()`
+puts all of it back. `can_throw()` is false over the lava, on a floe about to go down and on a
+floe whose art is not in yet.
+
+The lake's shape (`crater_lake.gdshaderinc`) and the look of risen lava with the Void's violet
+veins (`lake_lava.gdshaderinc`) are shared by the floor and the eruption. Sounds:
+`rejection_eruption_*.wav`. Test: `tests/test_eruption.gd`.
+
+The floor (`locations/fire/crater/crater_ground.gdshader`; the lake and the capes in
+`crater_lake.gdshaderinc`) computes the lake, the capes and the summit's edge exactly as `NelvarCraterData` does (the edge from a table of
 radii), and reads roads and sulfur from `NelvarCraterField`. It takes the fire's palette
 and surfaces from `locations/fire/common/fire_common.gdshaderinc`. The lava lies still in broad
 flat swirls (no dithering, nothing to shimmer); everything that floats on it is a sprite
@@ -2374,7 +2423,7 @@ folder: it has a `.gdignore`). Install their dependencies with
 | `gen_attack_sprites.py` | the sheets of the three attacks `attacks/*/…_sheet.png`; `--preview FILE` also writes an enlarged preview |
 | `gen_sfx.py` | sound effects, see [Effects](#effects) |
 | `gen_boss_sfx.py` | the boss's sounds, see [Boss sounds](#boss-sounds) |
-| `gen_rejection_sounds.py` | the Rejection's sounds `assets/audio/sfx/rejection_*.wav`: a rift opening, the rupture's hum (a seamless loop), the cracks crawling, parting, the landing |
+| `gen_rejection_sounds.py` | the Rejection's sounds `assets/audio/sfx/rejection_*.wav`: a rift opening, the rupture's hum (a seamless loop), the cracks crawling, parting, the landing, the volcano's eruption (its rumble, a seamless loop, its blast, the lava flooding the map). The sounds share one random generator: add a new one at the end, or the others change |
 
 The generators use fixed seeds, so a rerun of an unchanged script gives the same art; it overwrites
 the files in place.
@@ -2427,6 +2476,7 @@ godot --headless --path . --script tests/test_mutations.gd
 godot --headless --path . --script tests/test_locations.gd
 godot --headless --path . --script tests/test_console.gd
 godot --headless --path . --script tests/test_flow.gd
+godot --headless --path . --script tests/test_eruption.gd
 godot --headless --path . --script tests/test_whistler.gd
 godot --headless --path . --script tests/test_runner.gd
 godot --headless --path . --script tests/test_butterfly.gd
@@ -2554,6 +2604,11 @@ the project has been imported again (`godot --headless --import --path .`, or op
   mutations and stops at full, which tears the reality and opens rifts; the tear carries
   the run on to a reality not yet seen, with the left meter in the sum, full health,
   the level and the mutations carried, and leaves no tear, pause or slow motion.
+- **Eruption** — the volcano's own expulsion: the lake stirs and its floes rock as one, drawn
+  where they are; cracks open in the rock only, and all of it heals without a trace; nobody is
+  thrown out from over the lava, the slab is cut out of ground, an eruption cut short gives the
+  Wanderer, the map and the camera back, a whole one covers the map before the Void's cracks open and leaves
+  nothing on the next map.
 - **Locations** — the catalog knows every scene and «Играть» opens the right
   map; a chosen start wins over the random one; the console opens on the Wanderer
   choice, and closing it makes the mode standard again; every map builds on `NelvarLocation` and gets the shared
