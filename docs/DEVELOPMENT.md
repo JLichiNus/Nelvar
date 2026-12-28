@@ -1312,7 +1312,9 @@ Rules are in `GDD.md` §3. In code:
 - `mutations/mutation_director.gd` — `NelvarMutationDirector` under the player:
   the adaptation meter, the owner queue, the choice and its interception (the
   rules; the numbers are the run's `NelvarMutationState`,
-  `mutations/mutation_state.gd`);
+  `mutations/mutation_state.gd`). Its `dormant` stops the meter: the Void sets it
+  (Nelvar's laws do not hold there), so nothing ripens; a mutation already waiting can
+  still be chosen;
 - `ui/mutations/` — the HUD, the cards and the inventory.
 
 ## Sound
@@ -2210,6 +2212,10 @@ trunks, ice, cooling basalt, cloud-stone, paved ruins and violet shards —
 hanging over the dark Void, and makes their way to the monolith: a black-grey
 angular island that is the same in every run. The monolith is painted on a
 worker thread, so the Void loads quickly.
+
+Nelvar's laws do not hold here: `NelvarVoidMain._build()` makes the player's
+`NelvarMutationDirector` `dormant`, and the adaptation meter stands still for the rest of
+the run (`GDD.md` §3.1). `tests/test_void.gd` checks it after the leap fall.
 
 Gaps are measured the way a player crosses them: straight from the middle of
 one piece towards the middle of the next, and lines a little to either side

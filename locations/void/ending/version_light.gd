@@ -1,7 +1,7 @@
 class_name NelvarVersionLight
 extends Node2D
-## One of the four versions that share the Wanderer's body, seen apart from it for a moment
-## at the end of the run (NelvarVoidEnding): a small light of its reality's colour, tied to
+## The Wanderer's bond to one of the four versions of its unity (each has a body of its own,
+## in its own reality: LORE §4), seen apart from it for a moment at the end of the run (NelvarVoidEnding): a small light of its reality's colour, tied to
 ## the body by a thin thread. Whoever moves it sets its position and `anchor` (the body's
 ## chest, global) every frame; snap() breaks the thread, settle() leaves it in the chest.
 

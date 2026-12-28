@@ -160,10 +160,15 @@ func _check_gameplay(first_walk: int, walks: int, fights: bool) -> void:
 		player.global_position = here.position
 		# Air's Невесомость spares it: a Wanderer without it is hurt by a fall.
 		player.falls_hurt = true
+		# Nelvar's laws do not hold here: neither time nor the fall's wound grows adaptation.
+		var director := player.get_node(^"Mutations") as NelvarMutationDirector
+		var adaptation := director.adaptation
 		await _wait_frames(2)
 		_check(not await _cross(game, here, there, NelvarVoidData.Gap.STEP),
 			"Walking straight over a leap did not fail")
 		_check(player.health < player.max_health, "A fall did not hurt")
+		_check(director.dormant and is_equal_approx(director.adaptation, adaptation),
+			"Adaptation grew in the Void (%.2f -> %.2f)" % [adaptation, director.adaptation])
 		_check(not player.is_falling() and data.support_at(player.global_position, game._time) != null,
 			"The player did not come back onto debris after a fall")
 		game.queue_free()

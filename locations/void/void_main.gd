@@ -92,6 +92,10 @@ static func prepare(_scene: PackedScene, run_seed: int) -> Variant:
 
 
 func _build() -> void:
+	# Nelvar's laws do not hold in the Void: no mutation ripens here (LORE §6, GDD §5.1).
+	var director := player.get_node_or_null(^"Mutations") as NelvarMutationDirector
+	if director != null:
+		director.dormant = true
 	data = prepared if prepared != null else NelvarVoidGenerator.new().generate(world_seed)
 	prepared = null
 	if data == null:

@@ -41,6 +41,10 @@ signal mutation_shed(mutation: NelvarMutation, stage: int)
 ## A Version Mark gave the next turn (upcoming_owners()[0]) to `version`.
 signal turn_claimed(version: int)
 
+## Nelvar's laws do not hold here (the Void, LORE §6): the meter stands still, nothing
+## ripens. A mutation already waiting can still be chosen. The Void's map sets it.
+var dormant := false
+
 @export_category("Adaptation")
 @export var first_threshold: float = 100.0
 ## Every ripening makes the next one need this many times more adaptation.
@@ -98,7 +102,7 @@ func _ready() -> void:
 		set_process(false)
 		return
 	# Only cards that do something to this Wanderer (no flight for the Soul Devourer):
-	# every version picks for the same body.
+	# whatever a version picks, the same mutation grows on this body too.
 	_pool.assign(_pool.filter(_player.can_mutate))
 	_player.enemy_killed.connect(func() -> void: add_adaptation(per_kill))
 	_player.damaged.connect(func(amount: float, _from: Vector2) -> void:
@@ -153,10 +157,11 @@ func set_seed(value: int) -> void:
 
 
 ## Grows the meter (scaled by the adaptation_gain stat). Nothing grows while
-## the player's mutation waits, nor from a killing blow: `damaged` comes before the
-## player dies (health already 0), and a mutation must not ripen in the run's last moment.
+## the player's mutation waits, in the Void (dormant), nor from a killing blow:
+## `damaged` comes before the player dies (health already 0), and a mutation must not
+## ripen in the run's last moment.
 func add_adaptation(amount: float) -> void:
-	if state.pending or _player == null or _player.is_dead() or _player.health <= 0.0 or amount <= 0.0:
+	if state.pending or dormant or _player == null or _player.is_dead() or _player.health <= 0.0 or amount <= 0.0:
 		return
 	adaptation += amount * _player.stats.value(&"adaptation_gain")
 	while adaptation >= threshold and not state.pending:
