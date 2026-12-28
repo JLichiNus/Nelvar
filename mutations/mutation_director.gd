@@ -16,7 +16,7 @@ extends Node
 ## - Spontaneous: a random mutation.
 ##
 ## The player's share of ripenings goes from start_share to final_share as
-## the mutations pile up: every mutation wakes the other versions more (LORE §4.4).
+## the mutations pile up: every shared one makes their bond stronger (LORE §4.4).
 ##
 ## Colorless mutations (NelvarMutation.colorless) suit no element: the other versions
 ## never pick them. Отвергнутое (stat "forsake") gives every ripening to the player, and

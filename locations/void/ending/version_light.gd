@@ -1,9 +1,9 @@
 class_name NelvarVersionLight
 extends Node2D
-## The Wanderer's bond to one of the four versions of its unity (each has a body of its own,
-## in its own reality: LORE §4), seen apart from it for a moment at the end of the run (NelvarVoidEnding): a small light of its reality's colour, tied to
-## the body by a thin thread. Whoever moves it sets its position and `anchor` (the body's
-## chest, global) every frame; snap() breaks the thread, settle() leaves it in the chest.
+## The Wanderer's bond to one of the four versions of its unity (each has a body of its own:
+## LORE §4), seen apart from it for a moment at the end of the run (NelvarVoidEnding): a
+## small light of its reality's colour, tied to the body by a thin thread. Whoever moves it
+## sets its position and `anchor` (the body's chest, global) every frame; snap() breaks the thread, settle() leaves it in the chest.
 
 const GRID := 3.0
 ## The halo's radius, in art pixels: circling the body, and settled in its chest.
