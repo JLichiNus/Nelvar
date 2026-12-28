@@ -262,6 +262,14 @@ func _warm_shaders(wanderer: StringName) -> void:
 			await _warm_plain()
 
 
+## The Wanderers' bodies compiled as the main menu opens: else the first showing of one on the
+## Wanderer choice drops frames.
+func warm_bodies() -> void:
+	await get_tree().process_frame
+	for shader in BODY_SHADERS:
+		await _warm_shader(shader)
+
+
 ## `shader` drawn once where nobody sees it, a few texels of it, as `how` says: it is
 ## compiled from then on. A frame each.
 func _warm_shader(shader: Shader, how := Draw.RECT) -> void:

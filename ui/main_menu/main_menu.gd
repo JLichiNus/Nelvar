@@ -137,6 +137,8 @@ func _ready() -> void:
 	wanderer_panel.wanderer_shown.connect(_on_wanderer_shown)
 	wanderer_panel.start_requested.connect(_start_run)
 	menu_column.sort_children.connect(_on_menu_sorted)
+	wanderer_panel.prepare(GameSettings.wanderer)
+	GameFlow.warm_bodies()
 	about_panel.hide()
 	settings_panel.accent = settings_element.accent
 	about_panel.accent = about_element.accent

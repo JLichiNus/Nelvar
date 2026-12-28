@@ -267,7 +267,10 @@ keeps which one it plays (`NelvarRunState.wanderer`), and `NelvarLocation._enter
 swaps that one's scene in before anything under `Actors` enters the tree (same name, place
 and order; the spawner's `player` follows). «Играть» opens the Wanderer choice
 (`ui/main_menu/wanderer_panel.tscn`, grown out of the button by `NelvarPanelMorph` like the
-settings); the slot chosen and «Начать» save the choice (`GameSettings.wanderer`, `[game] wanderer`,
+settings); while the menu is open the panel makes every Wanderer's body ahead, the last chosen first, its files
+loaded on the engine's threads (`prepare()`, `_make_ahead()`): loaded in the press that first
+showed it, each stopped the menu for 0.25-0.5 s on a weak PC. The bodies' shaders are compiled as
+the menu opens (`GameFlow.warm_bodies()`). The slot chosen and «Начать» save the choice (`GameSettings.wanderer`, `[game] wanderer`,
 written once the choice rests, as a slider's setting) and «Начать» starts
 the run as it. The slot under the cursor lights up like the chosen one but is not chosen until
 pressed (or focused with the keys); «Назад» and «Начать» are lit while in focus, which the mouse takes. `/restart` keeps the run's. A map opened on its own (F6, a test) plays Air unless its visit says otherwise.

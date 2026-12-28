@@ -177,6 +177,10 @@ func _check_wanderer_choice() -> void:
 	root.add_child(menu)
 	await process_frame
 	var panel: NelvarWandererPanel = menu.wanderer_panel
+	# Made while the menu is open, not in the press that first shows them; the chosen one first.
+	_check(panel._coming.front() == NelvarWanderers.SOUL_DEVOURER, "The Wanderer chosen last is not made first")
+	_check(await _until(func() -> bool: return panel._previews.size() == NelvarWanderers.ALL.size()),
+		"The menu does not make the Wanderers ahead")
 	menu.play_button.pressed.emit()
 	_check(await _until(func() -> bool: return menu._play_morph.progress == 1.0), "«Играть» did not open the Wanderer choice")
 	await process_frame

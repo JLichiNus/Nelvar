@@ -77,6 +77,14 @@ func held_attacks() -> Array[StringName]:
 	return []
 
 
+## The files of the sheets, one per animation.
+func sheets() -> Array[String]:
+	var files: Array[String] = []
+	for base: StringName in frame_counts():
+		files.append(sheet_path() % base)
+	return files
+
+
 ## Every animation in every view, cut from the sheets.
 func frames() -> SpriteFrames:
 	return cut_sheets(sheet_path(), frame_counts(), frame_rates(), frame_size())

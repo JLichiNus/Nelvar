@@ -61,6 +61,12 @@ var _idle_style: StyleBox
 var _hovered_slot: Button
 ## Wanderer id -> its body standing on the stage (made the first time it is chosen).
 var _previews: Dictionary = {}
+## Wanderers whose bodies are still to be made ahead (_make_ahead()), the first one's files
+## loading now: its scene, then its body's sheets.
+var _coming: Array[StringName] = []
+var _coming_files: Array[String] = []
+## The files of the first one loaded already, held until its body is made.
+var _coming_loaded: Array[Resource] = []
 ## Wanderer id -> Vector3(health, armour, speed) from its scene.
 var _stats: Dictionary = {}
 var _stat_values: Array[Label] = []
@@ -122,6 +128,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_make_ahead()
 	var body: NelvarWandererBody = _previews.get(chosen)
 	if body == null or not is_visible_in_tree():
 		return
@@ -335,6 +342,67 @@ func _preview(id: StringName) -> NelvarWandererBody:
 	body.visible = false
 	_previews[id] = body
 	return body
+
+
+## From now on every Wanderer's body is made before it is chosen, `first` (the one the choice
+## opens on) before the others, one after another (_make_ahead()).
+func prepare(first: StringName) -> void:
+	_coming.assign(NelvarWanderers.ALL)
+	if first in _coming:
+		_coming.erase(first)
+		_coming.push_front(first)
+
+
+## A step of it, every frame: a Wanderer's files load on the engine's threads, and only the
+## making itself is on this one. Loaded in the press that first shows it, a Wanderer stopped
+## the menu for 0.25-0.5 s on a weak PC. One chosen sooner than that is loaded on the spot
+## (_preview()).
+func _make_ahead() -> void:
+	if _coming.is_empty():
+		return
+	var id := _coming[0]
+	if not _previews.has(id):
+		if _coming_files.is_empty():
+			_load_ahead([NelvarWanderers.scene_path(id)])
+			return
+		for file in _coming_files:
+			if ResourceLoader.load_threaded_get_status(file) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				return
+		var sheets_next := _coming_loaded.is_empty()
+		_take_loaded()
+		if sheets_next:
+			var sheets := _sheets_of(_coming_loaded[0] as PackedScene)
+			if not sheets.is_empty():
+				_load_ahead(sheets)
+				return
+		_preview(id)
+	# Chosen meanwhile, it was made without these: what was asked for is still to be taken.
+	_take_loaded()
+	_coming_loaded.clear()
+	_coming.pop_front()
+
+
+func _load_ahead(files: Array[String]) -> void:
+	_coming_files = files
+	for file in files:
+		ResourceLoader.load_threaded_request(file)
+
+
+func _take_loaded() -> void:
+	for file in _coming_files:
+		_coming_loaded.append(ResourceLoader.load_threaded_get(file))
+	_coming_files = []
+
+
+## The sheets a Wanderer's body cuts its sprites from: the scene does not name them.
+static func _sheets_of(scene: PackedScene) -> Array[String]:
+	if scene == null:
+		return []
+	var player := scene.instantiate()
+	var body := player.get_node(^"Body") as NelvarSheetBody
+	var sheets: Array[String] = body.sheets() if body != null else ([] as Array[String])
+	player.free()
+	return sheets
 
 
 static func _drop_owner(node: Node) -> void:
