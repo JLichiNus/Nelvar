@@ -25,6 +25,8 @@ func _run() -> void:
 	if await _wait(func() -> bool: return _flow.location != null and not _flow.busy, "The islands did not open"):
 		var game = _flow.location
 		game.player.god_mode = true
+		_check(game.lair_node != null and game.lair_node.z_as_relative and game.lair_node.z_index > 0,
+			"The Sky Jelly's furrows lie under the islands' art")
 		await _check_rupture(game)
 		_check_footing(game)
 		await _check_cut_short(game)

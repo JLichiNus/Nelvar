@@ -1822,7 +1822,8 @@ and at least 4 bushes stand in a ring of 260–420 round it (`_lair_bushes`). Th
 and a `NelvarJellyLair` (`jelly_lair.gd`) for the furrows: 12–18 old ones at first, new
 ones traced by its tentacle tips, fading over 40 s, at most 60, drawn on a 4 grid (each a node
 of its own, drawn again only when it grows, fading by its modulate; a still tip adds no
-more points past `STILL`). A preview holds the jelly out of the tree. `NelvarIslandsGround`
+more points past `STILL`). It is a child of `NelvarWorldView`, so its `z_index` counts from
+the view's −10: 1 puts the furrows over the islands' art. A preview holds the jelly out of the tree. `NelvarIslandsGround`
 answers `island_at`, `island_center` and `is_firm` for it. A bush rustles
 (`NelvarProp.rustle()`): it sways a pixel and drops two or three leaves.
 

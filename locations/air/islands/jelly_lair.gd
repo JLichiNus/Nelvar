@@ -34,7 +34,8 @@ var _redraw_left := 0.0
 
 ## The lair's old furrows: in the clearing and round the bushes near it.
 func setup(lair: NelvarWorldData.JellyLair, bushes: PackedVector2Array = PackedVector2Array()) -> void:
-	z_index = -1
+	# A child of NelvarWorldView (-10): over its own art, under what lies flat on the ground (-1).
+	z_index = 1
 	_rng.seed = lair.appearance_seed
 	for furrow in _furrows:
 		furrow.queue_free()
