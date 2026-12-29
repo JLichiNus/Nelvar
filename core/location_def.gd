@@ -19,7 +19,7 @@ extends Resource
 ## GDD §1.2). Off on the Void, where the run ends.
 @export var rejection := true
 ## How the map throws the Wanderer out (a script extending NelvarExpulsion); none: rifts and
-## the tear, as from every map to the Void.
+## the tear.
 @export var expulsion: GDScript
 ## How the Wanderer comes down on the map after a Rejection (a script extending
 ## NelvarLanding); none: the tear's shockwave alone.

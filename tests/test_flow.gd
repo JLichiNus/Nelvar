@@ -446,7 +446,7 @@ func _check_rejection(game, run: NelvarRunState) -> void:
 
 
 ## A map with an expulsion of its own throws the Wanderer out before the cracks, one with a
-## landing takes them in after; on the way to the Void there is no expulsion but the rifts.
+## landing takes them in after; the last map, on the way to the Void, has its own too.
 func _check_own_passage(run: NelvarRunState) -> void:
 	var catalog := NelvarLocations.catalog()
 	var game = _flow.location
@@ -474,8 +474,8 @@ func _check_own_passage(run: NelvarRunState) -> void:
 		visit = NelvarVisit.next(last, map)
 		var own := map.expulsion
 		map.expulsion = Thrower
-		_check(NelvarRejection.expulsion_of(visit) == (null if last.next_location(catalog).id == &"void" else Thrower),
-			"The expulsion from map %d of the run is not its own, or the way to the Void has one" % last.visits.size())
+		_check(NelvarRejection.expulsion_of(visit) == Thrower,
+			"The expulsion from map %d of the run is not its own" % last.visits.size())
 		map.expulsion = own
 
 

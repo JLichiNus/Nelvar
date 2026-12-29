@@ -11,8 +11,8 @@ extends NelvarExpulsion
 ## violet edges, the hum, the camera trembling and kicking at every rift), and sparks fly from
 ## the rifts (NelvarSparks).
 ##
-## The expulsion of a map with none of its own, and of the last map before the Void: it
-## throws nobody out, the tear (NelvarRejectionTear) does it all.
+## The expulsion of a map with none of its own: it throws nobody out, the tear
+## (NelvarRejectionTear) does it all.
 
 const HUM := preload("res://assets/audio/sfx/rejection_rupture_hum.wav")
 const MOTE := Color(0.72, 0.56, 1.0)

@@ -231,13 +231,10 @@ func _own_expulsion() -> GDScript:
 	return expulsion_of(visit) if visit != null else null
 
 
-## The expulsion `visit`'s map has of its own; null if none, and on the way to the Void: there
-## the reality always just tears, whichever it is.
+## The expulsion `visit`'s map has of its own, wherever the run goes next, the Void too; null
+## if none.
 static func expulsion_of(visit: NelvarVisit) -> GDScript:
-	if visit.location == null or visit.location.expulsion == null:
-		return null
-	var next := visit.run.next_location(NelvarLocations.catalog())
-	return visit.location.expulsion if next != null and next.rejection else null
+	return visit.location.expulsion if visit.location != null else null
 
 
 func _reject() -> bool:

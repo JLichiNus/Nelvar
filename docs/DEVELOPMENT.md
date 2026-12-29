@@ -628,8 +628,8 @@ other, so any map follows any other.
   `throw_out()`; the tear follows over what it left on the screen, its slowing down skipped
   (2.65 s instead of 3.5). If `can_throw()` is false (by default: in the air, falling,
   caught) the tear alone takes the Wanderer. It may be freed at any time and puts back what
-  it changed in its `_exit_tree()`. The last way, to the Void, never has one
-  (`NelvarRejection.expulsion_of()`).
+  it changed in its `_exit_tree()`. The last way, to the Void, is
+  the same: the map left throws the Wanderer out its own way (`NelvarRejection.expulsion_of()`).
 - `landing`, a script extending `NelvarLanding` (`fx/rejection/landing.gd`): how the Wanderer
   comes down on the map. `GameFlow._land()` calls `prepare()` while the tear covers the
   screen, `fall()` as the map shows in a flash (`NelvarRejectionTear.open_up()`), the
