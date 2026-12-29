@@ -27,7 +27,7 @@ runs only see a new class once it is imported.
 | [`docs/VISION.md`](docs/VISION.md) | what the game should be and why; nothing contradicts it |
 | [`docs/GDD.md`](docs/GDD.md) | rules, mechanics and numbers |
 | [`docs/ENEMIES.md`](docs/ENEMIES.md) | the enemies of each location |
-| [`docs/LORE.md`](docs/LORE.md) | the world and its laws |
+| `docs/LORE.md` | the world and its laws; encrypted to keep the story unspoiled, only the authors can read it |
 | [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) | how the code works, section by section |
 
 The design documents are in Russian, `DEVELOPMENT.md` is in English. When you

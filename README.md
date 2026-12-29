@@ -124,7 +124,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how to work on the project.
 The design documents are in Russian.
 
 - [`docs/VISION.md`](docs/VISION.md) — what the game should be and why.
-- [`docs/LORE.md`](docs/LORE.md) — the world of Nelvar.
 - [`docs/GDD.md`](docs/GDD.md) — rules, mechanics and numbers.
 - [`docs/ENEMIES.md`](docs/ENEMIES.md) — the enemies of each location.
 - [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — how the code works:
