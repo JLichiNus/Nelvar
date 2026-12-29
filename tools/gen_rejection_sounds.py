@@ -22,6 +22,11 @@ Writes assets/audio/sfx/rejection_*.wav (44.1 kHz, 16-bit mono):
   agaric_grow      the giant fly agaric heaves out of the floor, swells, then squats: earth
                tearing, wet stretching, a creak winding up
   agaric_fling     its cap springs: a deep twang, leaves lashing past, then the open sky
+  islands_rumble   the islands about to fall (loops seamlessly, 4 s): rock grinding deep down,
+               stones breaking off, the wind gusting
+  islands_drop     one island goes: it breaks loose with a crack and sinks away, whistling
+  islands_break    the last island cracks all over under the Wanderer, then bursts to pieces
+  islands_fall     the fall among the pieces: open wind, then the clouds close over
 Seeded: the same files every run.
 """
 import os
@@ -391,6 +396,82 @@ def agaric_fling():
     return np.tanh((boom + twang + puff + lash + rustle + burst) * 0.8) + wind + void
 
 
+def islands_rumble():
+    length = 4.0
+    t = t_of(length)
+
+    def ground(seconds):
+        return lowpass(lowpass(rng.standard_normal(int(seconds * RATE)), 100), 100)
+
+    def grinding(seconds):
+        # Rock against rock: rough noise in slow uneven strokes.
+        n = int(seconds * RATE)
+        strokes = np.clip(lowpass(rng.standard_normal(n), 2.2) * 55.0, 0.0, 1.0)
+        return bandpass(rng.standard_normal(n), 140, 720) * strokes
+
+    def stones(seconds):
+        return crackle(seconds, 11, 11, 260, 2400, 0.022)
+
+    def gusts(seconds):
+        n = int(seconds * RATE)
+        by = np.clip(lowpass(rng.standard_normal(n), 1.6) * 60.0, -1.0, 1.0)
+        return bandpass(rng.standard_normal(n), 300, 900 + 500 * by) * (0.55 + 0.45 * by)
+
+    drone = np.zeros_like(t)
+    # Whole cycles in the loop's 4 s: no seam.
+    for f, amp in [(34.0, 1.0), (34.5, 0.8), (51.25, 0.5), (68.0, 0.25), (293.75, 0.03)]:
+        drone += np.sin(2 * np.pi * f * t + rng.uniform(0, 6.28)) * amp
+    heave = 0.75 + 0.25 * np.sin(2 * np.pi * 0.25 * t)
+    return (looped(ground, length) * 9.5 + drone * 0.32) * heave + looped(grinding, length) * 0.75 \
+        + looped(stones, length) * 0.6 + looped(gusts, length) * 0.3
+
+
+def islands_drop():
+    t = t_of(2.8)
+    snap = crackle(2.8, 900, 0, 300, 4200, 0.012) * env(t, 0.002, 0.2) * 2.4
+    boom = sweep(t, 74, 26) * env(t, 0.004, 0.5) * 1.5
+    slide = lowpass(rng.standard_normal(len(t)), 260 + 900 * np.exp(-t / 0.5)) * env(t, 0.05, 0.7) * 2.2
+    # Going down: the air whistles lower and farther.
+    away = np.clip(t / 0.25, 0, 1) * np.exp(-np.maximum(t - 0.5, 0.0) / 0.65) * np.clip((2.8 - t) / 0.5, 0, 1)
+    f = 150 + 330 * np.exp(-t / 0.9)
+    whistle = np.sin(2 * np.pi * np.cumsum(f) / RATE) * away * 0.22
+    air = bandpass(rng.standard_normal(len(t)), 120, 380 + 900 * np.exp(-t / 0.8)) * away * 1.3
+    return np.tanh((snap + boom + slide) * 0.8) * np.clip((2.8 - t) / 0.4, 0, 1) + whistle + air
+
+
+def islands_break():
+    # The burst comes SPLIT (islands_expulsion.gd) after the first crack.
+    burst_at = 0.7
+    t = t_of(3.0)
+    after = np.maximum(t - burst_at, 0.0)
+    on = t >= burst_at
+    k = np.minimum(t / burst_at, 1.0)
+    first = crackle(3.0, 700, 700, 300, 5200, 0.01) * env(t, 0.001, 0.08) * 2.2
+    race = crackle(3.0, 80, 5200, 350, 5200, 0.01) * k ** 1.6 * (~on) * 1.3
+    strain = lowpass(rng.standard_normal(len(t)), 80 + 240 * k ** 2) * k * (~on) * 4.0
+    boom = sweep(np.maximum(after, 1e-6), 96, 24) * env(after, 0.004, 0.6) * on * 1.6
+    blast = lowpass(rng.standard_normal(len(t)), 1900) * env(after, 0.001, 0.13) * on * 2.8
+    rocks = crackle(3.0, 1100, 0, 220, 2800, 0.018) * env(after, 0.01, 0.6) * on * 2.4
+    void = highpass(shimmer(t, 60, 900, 3600, 0.25), 700) * env(after, 0.03, 0.7) * on * 0.3
+    return np.tanh((first + race + strain + boom + blast + rocks + void) * 0.8) * np.clip((3.0 - t) / 0.3, 0, 1)
+
+
+def islands_fall():
+    # In the clouds IN_CLOUDS seconds after the burst (islands_expulsion.gd).
+    t = t_of(4.4)
+    rise = np.minimum(t / 0.7, 1.0) ** 1.3
+    away = np.clip((4.4 - t) / 1.5, 0.0, 1.0)
+    cloud = np.clip((t - 0.6) / 0.6, 0.0, 1.0)
+    by = np.clip(lowpass(rng.standard_normal(len(t)), 5) * 30.0, -1, 1)
+    # Open air, wide and bright; the clouds muffle it.
+    wind = bandpass(rng.standard_normal(len(t)), 220 - 90 * cloud, (2600 + 700 * by) * (1.0 - cloud) + (620 + 160 * by) * cloud)
+    puffs = lowpass(rng.standard_normal(len(t)), 320) * np.clip(np.sin(2 * np.pi * 3.1 * t + 1.5 * by), 0, 1) ** 3 * cloud * 2.0
+    rocks = crackle(4.4, 50, 2, 240, 2000, 0.02) * np.exp(-t / 1.0) * 1.2
+    void = (np.sin(2 * np.pi * 55 * t) + np.sin(2 * np.pi * 55.7 * t) + 0.3 * np.sin(2 * np.pi * 165.3 * t)) \
+        * np.clip((t - 1.0) / 1.2, 0, 1) * 0.2
+    return (wind * 1.4 + puffs + rocks + void) * rise * away
+
+
 if __name__ == "__main__":
     write("rift_open", rift_open())
     write("rupture_hum", rupture_hum(), 0.8)
@@ -406,3 +487,7 @@ if __name__ == "__main__":
     write("agaric_creep", agaric_creep(), 0.8)
     write("agaric_grow", agaric_grow())
     write("agaric_fling", agaric_fling())
+    write("islands_rumble", islands_rumble(), 0.8)
+    write("islands_drop", islands_drop())
+    write("islands_break", islands_break())
+    write("islands_fall", islands_fall(), 0.8)

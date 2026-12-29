@@ -39,6 +39,7 @@ const TESTS := [
 	["eruption", [], 120],
 	["crevasse", [], 120],
 	["agaric", [], 120],
+	["collapse", [], 120],
 	["whistler", [], 120],
 	["runner", [], 120],
 	["butterfly", [], 120],

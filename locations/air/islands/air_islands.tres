@@ -1,9 +1,15 @@
-[gd_resource type="Resource" script_class="NelvarLocationDef" load_steps=5 format=3]
+[gd_resource type="Resource" script_class="NelvarLocationDef" load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://core/location_def.gd" id="1"]
 [ext_resource type="Resource" path="res://core/realities/air.tres" id="2"]
 [ext_resource type="Shader" path="res://locations/shared/cloud_sea.gdshader" id="3"]
 [ext_resource type="Shader" path="res://locations/air/islands/wind_current.gdshader" id="4"]
+[ext_resource type="Script" path="res://locations/air/islands/islands_expulsion.gd" id="expulsion"]
+[ext_resource type="Shader" path="res://locations/air/islands/island_cells.gdshader" id="e1"]
+[ext_resource type="Shader" path="res://locations/air/islands/falling_island.gdshader" id="e2"]
+[ext_resource type="Shader" path="res://locations/air/islands/cloud_fall.gdshader" id="e3"]
+[ext_resource type="Shader" path="res://locations/air/islands/cloud_rush.gdshader" id="e4"]
+[ext_resource type="Shader" path="res://locations/air/islands/island_pieces.gdshader" id="e5"]
 
 [resource]
 script = ExtResource("1")
@@ -12,5 +18,6 @@ reality = ExtResource("2")
 title = "ВОЗДУХ · ОСТРОВА"
 scene = "res://locations/air/islands/islands.tscn"
 random_start = true
-backdrops = Array[Shader]([ExtResource("3")])
-mesh_shaders = Array[Shader]([ExtResource("4")])
+expulsion = ExtResource("expulsion")
+backdrops = Array[Shader]([ExtResource("3"), ExtResource("e1"), ExtResource("e2"), ExtResource("e3"), ExtResource("e4")])
+mesh_shaders = Array[Shader]([ExtResource("4"), ExtResource("e5")])

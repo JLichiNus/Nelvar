@@ -191,6 +191,8 @@ var marks: Array[Mark] = []
 var nests: Array[Nest] = []
 ## Тайник; null on a map without one (most). Placed after the lair, before the trees.
 var cache: Cache
+## The islands fallen into the clouds (NelvarIslandsExpulsion), id -> true: sky from then on.
+var fallen := {}
 
 
 ## True when a circle of `radius` at `point` reaches within `gap` of a current's mouth or of
@@ -231,7 +233,7 @@ func island_at(point: Vector2) -> int:
 	if chunk == null:
 		return -1
 	for id in chunk.island_ids:
-		if in_polygon(point, islands[id].polygon):
+		if not fallen.has(id) and in_polygon(point, islands[id].polygon):
 			return id
 	return -1
 
@@ -243,7 +245,7 @@ func is_walkable(point: Vector2) -> bool:
 	if chunk == null:
 		return false
 	for id in chunk.island_ids:
-		if in_polygon(point, islands[id].polygon):
+		if not fallen.has(id) and in_polygon(point, islands[id].polygon):
 			return true
 	return false
 

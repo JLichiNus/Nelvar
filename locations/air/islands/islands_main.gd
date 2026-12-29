@@ -641,6 +641,27 @@ static func _haze(art: NelvarIslandArt) -> void:
 		image.blend_rect_mask(fog, image.duplicate() as Image, Rect2i(Vector2i.ZERO, image.get_size()), Vector2i.ZERO)
 
 
+## All that stands or lies on island `id` and goes where it goes (NelvarIslandsExpulsion): no
+## enemies, nor what flies or passes over it.
+func standing_on(id: int) -> Array[Node2D]:
+	var found: Array[Node2D] = []
+	var bounds := world_data.islands[id].bounds
+	for parent: Node in [self, actors]:
+		for child in parent.get_children():
+			if not (child is NelvarTree or child is NelvarProp or child is NelvarNest or child is NelvarVersionMark
+					or child is NelvarVersionMarkLook or child is NelvarShed or child is NelvarRaySkin
+					or child is NelvarSkyPipe or child is NelvarLiftPlate or child is NelvarLiftPlate.Socket
+					or child is NelvarEarthSpout or child is NelvarPlugStone or child is NelvarPlugStone.Pit
+					or child is NelvarSkyShadow):
+				continue
+			var node := child as Node2D
+			if bounds.has_point(node.global_position) and world_data.island_at(node.global_position) == id:
+				found.append(node)
+	if lair_node != null and world_data.jelly_lair.island_id == id:
+		found.append(lair_node)
+	return found
+
+
 func _spawner_kind(scene: PackedScene) -> NelvarEnemyKind:
 	if enemy_spawner != null:
 		for kind in enemy_spawner.enemy_kinds:

@@ -33,9 +33,9 @@ func setup(data: NelvarWorldData, leaf: NelvarWorldData.Chunk,
 func _draw() -> void:
 	if chunk == null:
 		return
-	var hidden := (get_parent() as NelvarWorldView).hidden_island if get_parent() is NelvarWorldView else -1
+	var view := get_parent() as NelvarWorldView
 	for id in chunk.island_ids:
-		if id == hidden:
+		if view != null and not view.shows(id):
 			continue
 		var art := terrain_art[id]
 		var shown := chunk.rect.intersection(art.world_rect)

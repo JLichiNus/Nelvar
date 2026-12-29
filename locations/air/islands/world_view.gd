@@ -12,6 +12,8 @@ var terrain_art: Array[NelvarIslandArt] = []
 var details: Node2D
 ## An island drawn elsewhere (Тайник's upper island, over everything: the map's own), or -1.
 var hidden_island := -1
+## The islands sinking into the clouds or gone (NelvarFallingIsland draws them), id -> true.
+var _taken := {}
 
 
 ## `islands`: their art, baked (in the order of the data's islands); `breathe`: awaited after
@@ -34,6 +36,25 @@ func build(data: NelvarWorldData, islands: Array[NelvarIslandArt], breathe := Ca
 	queue_redraw()
 
 
+## Island `id` is drawn by someone else from now on, or here again.
+func take(id: int, taken: bool) -> void:
+	if taken == _taken.has(id):
+		return
+	if taken:
+		_taken[id] = true
+	else:
+		_taken.erase(id)
+	queue_redraw()
+	for child in get_children():
+		if child is NelvarWorldChunk and (child as NelvarWorldChunk).chunk.island_ids.has(id):
+			(child as NelvarWorldChunk).queue_redraw()
+
+
+## The island is drawn here.
+func shows(id: int) -> bool:
+	return id != hidden_island and not _taken.has(id)
+
+
 ## F3: the chunk grid and the collision boundaries.
 func show_chunks(shown: bool) -> void:
 	if details == null:
@@ -46,5 +67,5 @@ func _draw() -> void:
 	if world == null:
 		return
 	for i in terrain_art.size():
-		if i != hidden_island:
+		if shows(i):
 			draw_texture_rect(terrain_art[i].underside_texture, terrain_art[i].world_rect, false)

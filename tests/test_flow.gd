@@ -382,6 +382,10 @@ func _check_rejection(game, run: NelvarRunState) -> void:
 		_check(not preview.can_process(), "The map made ahead runs on unseen, all painted")
 		_check(not preview.is_physics_processing(),
 			"Seen through the cracks, the map made ahead would throw this map's enemies off its islands")
+	# The rifts, as on a map with no expulsion of its own; every map has one, the catalog gets it back.
+	var here: NelvarLocationDef = game.definition
+	var own := here.expulsion
+	here.expulsion = null
 	_check(console.execute("/rejection 100").is_empty(), "/rejection 100 refused")
 	_check(rejection.phase == rejection.Phase.RUPTURE and rejection.expulsion is NelvarRifts,
 		"A full meter did not tear the reality")
@@ -408,6 +412,7 @@ func _check_rejection(game, run: NelvarRunState) -> void:
 	# The commands and the tree hold each other: cleared, they are freed.
 	console.clear()
 	var after = await _settled()
+	here.expulsion = own
 	_check(after != null and after != game, "The Rejection did not carry the Wanderer on")
 	if after == null:
 		return

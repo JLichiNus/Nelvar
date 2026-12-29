@@ -645,9 +645,10 @@ fragment per art pixel (`art_view()`, `backdrop()`, `shown()`), the map's parts 
 it (`hide_part()`, `show_parts()`), a sound (`play()`); the Wanderer in the picture is
 `NelvarThrownBody` (`fx/rejection/thrown_body.gd`), a copy of the body's sprites.
 
-Three maps have one: `NelvarCraterExpulsion`, see [The volcano](#the-volcano-fire),
-`NelvarCaveExpulsion`, see [The ice cave](#the-ice-cave-ice), and `NelvarThicketExpulsion`, see
-[The giant forest](#the-giant-forest-earth).
+All four maps have one: `NelvarCraterExpulsion`, see [The volcano](#the-volcano-fire),
+`NelvarCaveExpulsion`, see [The ice cave](#the-ice-cave-ice), `NelvarThicketExpulsion`, see
+[The giant forest](#the-giant-forest-earth), and `NelvarIslandsExpulsion`, see
+[The collapse](#the-collapse).
 
 Both run in real time (`NelvarExpulsion.real_tween()`). To add one: the script in the map's
 folder (`locations/fire/crater/crater_expulsion.gd`), the field in the map's `.tres`, its
@@ -1825,6 +1826,43 @@ more points past `STILL`). A preview holds the jelly out of the tree. `NelvarIsl
 answers `island_at`, `island_center` and `is_firm` for it. A bush rustles
 (`NelvarProp.rustle()`): it sways a pixel and drops two or three leaves.
 
+### The collapse
+
+`NelvarIslandsExpulsion` (`islands_expulsion.gd`) is how the islands throw the Wanderer out (see
+«A map's own passage» in [The Rejection](#the-rejection)): the islands fall one by one, theirs the
+last, and it breaks to pieces under them.
+
+- **While the reality tears** the islands go, the farthest from the Wanderer first (`LAST`,
+  `PACE`: the last one by 82% of the rupture). Each is drawn by a `NelvarFallingIsland`
+  (`falling_island.gd`) in place of the map's picture of it (`NelvarWorldView.take()`): it cracks,
+  shakes for `SHAKE_TIME`, then sinks with all that stands on it (`standing_on()` of the map: **a
+  new thing that stands on an island goes into that list**), smaller toward the middle of the view
+  as the sea under it does, and is lost in the clouds. From the moment it goes it is sky
+  (`NelvarWorldData.fallen`: `island_at()` and `is_walkable()` do not know it), so enemies left on it
+  fall as from any shore, with the usual reward for a kill; its currents die (`held`).
+- **The ground the Wanderer needs never goes** (`_kept()`): the island they stand on, both ends of
+  the current carrying them, the one a fall brings them back to, the hub while they are on the
+  upper island. No island begins to go while they are off the ground, and one they step onto as it
+  shakes holds on (`calm()`): another goes in its place. Their own island only cracks, closer and
+  closer to them.
+- **The crack** (`SPLIT`, 0.7 s): the cracks close under their feet; islands still standing in view
+  (the console's `/rejection`) go at once.
+- **The fall** (`FALL`, 1.95 s): the island breaks along those very cracks (`NelvarIslandPieces`),
+  trees, rocks and enemies going with their pieces, those in the air staying up there; the sea of
+  clouds comes nearer, they are in it by `IN_CLOUDS`, it thickens to violet and the Void's cracks open
+  over that. A Wanderer whom falls do not hurt (`falls_hurt` off: the Vortex) glides instead of
+  tumbling.
+
+Where an island breaks is one picture, `island_cells.gdshader`, drawn once a fragment per art pixel
+when the island begins to crack (its piece, how far the nearest crack is): the cracks
+(`falling_island.gdshader`) and the pieces (`island_pieces.gdshader`, all in one draw call) both
+read it, and `NelvarIslandPieces.site_of()` knows the same sites. The sky under the fall
+(`cloud_fall.gdshader`) begins as the map's own sea, pixel for pixel: both take it from
+`locations/shared/cloud_sea.gdshaderinc`. The map stands still on the screen, only what falls is
+moved on it, its `_physics_process` stopped. `_exit_tree()` puts all of it back. `can_throw()` is
+false over the sky, on a current, on Тайник's plate and upper island. Sounds:
+`rejection_islands_*.wav`. Test: `tests/test_collapse.gd`.
+
 ## The giant forest (earth)
 
 `/start earth_thicket` (a modified run, on the Wanderer choice)
@@ -2490,7 +2528,7 @@ folder: it has a `.gdignore`). Install their dependencies with
 | `gen_sfx.py` | sound effects, see [Effects](#effects) |
 | `gen_boss_sfx.py` | the boss's sounds, see [Boss sounds](#boss-sounds) |
 | `gen_rejection_art.py` | the mushrooms sprouting over the tearing forest `locations/earth/thicket/stray_mushrooms.png` (a row per kind, small then big, a column per step of growth) and the violet ones' light `stray_glow.png`; `--preview FILE` also writes them enlarged |
-| `gen_rejection_sounds.py` | the Rejection's sounds `assets/audio/sfx/rejection_*.wav`: a rift opening, the rupture's hum (a seamless loop), the cracks crawling, parting, the landing, the volcano's eruption (its rumble, a seamless loop, its blast, the lava flooding the map), the cave's crevasse (the ice groaning, a seamless loop, splitting, the fall), the forest's agaric (mushrooms sprouting, a seamless loop, the growth and the squat, the spring and the flight). The sounds share one random generator: add a new one at the end, or the others change |
+| `gen_rejection_sounds.py` | the Rejection's sounds `assets/audio/sfx/rejection_*.wav`: a rift opening, the rupture's hum (a seamless loop), the cracks crawling, parting, the landing, the volcano's eruption (its rumble, a seamless loop, its blast, the lava flooding the map), the cave's crevasse (the ice groaning, a seamless loop, splitting, the fall), the forest's agaric (mushrooms sprouting, a seamless loop, the growth and the squat, the spring and the flight), the islands' collapse (their rumble, a seamless loop, one of them going, the last one breaking, the fall). The sounds share one random generator: add a new one at the end, or the others change |
 
 The generators use fixed seeds, so a rerun of an unchanged script gives the same art; it overwrites
 the files in place.
@@ -2546,6 +2584,7 @@ godot --headless --path . --script tests/test_flow.gd
 godot --headless --path . --script tests/test_eruption.gd
 godot --headless --path . --script tests/test_crevasse.gd
 godot --headless --path . --script tests/test_agaric.gd
+godot --headless --path . --script tests/test_collapse.gd
 godot --headless --path . --script tests/test_whistler.gd
 godot --headless --path . --script tests/test_runner.gd
 godot --headless --path . --script tests/test_butterfly.gd
@@ -2688,6 +2727,11 @@ the project has been imported again (`godot --headless --import --path .`, or op
   or out of Тайник's hollow; a toss cut short gives the Wanderer, the map, its hazards and the
   camera back; a whole one is over the crowns before the Void's cracks open and leaves nothing on
   the next map.
+- **Collapse** — the islands' own expulsion: they fall one by one, the far ones first, with their
+  currents, never the one the Wanderer stands on or steps onto as it shakes, theirs the last; it heals
+  with every island and all that stood on them back; nobody is thrown out from over the sky or from the
+  upper island; a fall cut short gives the Wanderer, the map and the camera back; a whole one is in
+  the clouds before the Void's cracks open and leaves nothing on the next map.
 - **Locations** — the catalog knows every scene and «Играть» opens the right
   map; a chosen start wins over the random one; the console opens on the Wanderer
   choice, and closing it makes the mode standard again; every map builds on `NelvarLocation` and gets the shared
