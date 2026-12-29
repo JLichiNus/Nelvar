@@ -18,6 +18,9 @@ extends Node2D
 
 var rejection: NelvarRejection
 
+## What of the map is not drawn (hide_part()): [node, property, what it was].
+var _hidden: Array[Array] = []
+
 
 func setup(on_map: NelvarRejection) -> void:
 	rejection = on_map
@@ -45,3 +48,63 @@ static func real_tween(node: Node) -> Tween:
 	tween.set_ignore_time_scale(true)
 	tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	return tween
+
+
+# --- For a map's own expulsion: a picture of its own over the map's -----------------------
+
+## A view of `pixels` art pixels, a fragment each. `still`: not drawn till asked.
+func art_view(title: String, pixels: Vector2i, still: bool) -> SubViewport:
+	var view := SubViewport.new()
+	view.name = title
+	view.disable_3d = true
+	view.transparent_bg = true
+	view.size = pixels
+	view.render_target_update_mode = SubViewport.UPDATE_DISABLED if still else SubViewport.UPDATE_ALWAYS
+	add_child(view)
+	return view
+
+
+## `shader` over all of `view`; its material.
+static func backdrop(view: SubViewport, shader: Shader) -> ShaderMaterial:
+	var rect := ColorRect.new()
+	rect.size = Vector2(view.size)
+	rect.material = ShaderMaterial.new()
+	(rect.material as ShaderMaterial).shader = shader
+	view.add_child(rect)
+	return rect.material
+
+
+## `view` on the screen, `art` units an art pixel.
+static func shown(view: SubViewport, art: float) -> Sprite2D:
+	var sprite := Sprite2D.new()
+	sprite.centered = false
+	sprite.texture = view.get_texture()
+	sprite.scale = Vector2.ONE * art
+	return sprite
+
+
+## A part of the map under the picture need not be drawn: `property` of `node` is `value` till
+## show_parts().
+func hide_part(node: Node, property: StringName, value: bool) -> void:
+	if node != null:
+		_hidden.append([node, property, node.get(property)])
+		node.set(property, value)
+
+
+## All that hide_part() hid is as it was.
+func show_parts() -> void:
+	for entry in _hidden:
+		if is_instance_valid(entry[0]):
+			(entry[0] as Node).set(entry[1], entry[2])
+	_hidden.clear()
+
+
+## A sound over the whole screen, once.
+func play(stream: AudioStream, volume: float) -> void:
+	var sound := AudioStreamPlayer.new()
+	sound.stream = stream
+	sound.bus = &"SFX"
+	sound.volume_db = volume
+	sound.finished.connect(sound.queue_free)
+	add_child(sound)
+	sound.play()

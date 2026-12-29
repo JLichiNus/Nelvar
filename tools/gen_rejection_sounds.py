@@ -13,6 +13,10 @@ Writes assets/audio/sfx/rejection_*.wav (44.1 kHz, 16-bit mono):
                lava gurgling in it
   eruption_blast   it erupts under the Wanderer: a boom, rock cracking, a long roar of fire
   eruption_flood   the lava comes over the brim: a roar swelling to the blast, hissing, gurgling
+  crevasse_groan   the ice cave about to split (loops seamlessly, 4 s): the ice groaning under
+               its own weight, creaking, a cold ring in it
+  crevasse_split   the ice splits under the Wanderer: cracks racing off, then it bursts
+  crevasse_fall    the fall down the crevasse: air rushing past close walls, shards ringing
 Seeded: the same files every run.
 """
 import os
@@ -234,6 +238,68 @@ def eruption_flood():
     return np.tanh((surge + hiss + sub + rock + gurgle * 0.5) * 0.9)
 
 
+def crevasse_groan():
+    length = 4.0
+    t = t_of(length)
+
+    def ground(seconds):
+        return lowpass(lowpass(rng.standard_normal(int(seconds * RATE)), 110), 110)
+
+    def groan(seconds):
+        # Ice bending: low tones that sag and rise, rough as a bow on a string.
+        out = np.zeros(int(seconds * RATE))
+        for _ in range(int(seconds * 1.6)):
+            size = int(rng.uniform(0.7, 1.5) * RATE)
+            start = rng.integers(0, len(out) - size)
+            k = np.arange(size) / size
+            f = rng.uniform(58, 120) * (1.0 + 0.35 * np.sin(np.pi * k * rng.uniform(0.7, 1.6)) * rng.choice([-1, 1]))
+            phase = 2 * np.pi * np.cumsum(f) / RATE
+            tone = np.sin(phase) + 0.5 * np.sin(2.01 * phase) + 0.3 * np.sin(3.98 * phase)
+            rough = 0.6 + 0.4 * np.sign(np.sin(2 * np.pi * rng.uniform(17, 34) * k * size / RATE))
+            out[start:start + size] += lowpass(tone * rough, 900) * np.sin(np.pi * k) ** 2 * rng.uniform(0.4, 1.0)
+        return out
+
+    def creaks(seconds):
+        return crackle(seconds, 9, 9, 700, 4200, 0.018)
+
+    ring = np.zeros_like(t)
+    # Whole cycles in the loop's 4 s: no seam.
+    for f, amp in [(41.0, 1.0), (41.5, 0.7), (246.5, 0.1), (369.25, 0.06), (740.0, 0.03)]:
+        ring += np.sin(2 * np.pi * f * t + rng.uniform(0, 6.28)) * amp
+    heave = 0.75 + 0.25 * np.sin(2 * np.pi * 0.25 * t)
+    return (looped(ground, length) * 9.0 + ring * 0.3) * heave + looped(groan, length) * 0.55 \
+        + looped(creaks, length) * 0.5
+
+
+def crevasse_split():
+    # The burst comes SPLIT (cave_expulsion.gd) after the first crack.
+    burst_at = 0.55
+    t = t_of(2.6)
+    after = np.maximum(t - burst_at, 0.0)
+    on = t >= burst_at
+    snap = crackle(2.6, 900, 900, 900, 7000, 0.006) * env(t, 0.001, 0.07) * 2.4
+    race = crackle(2.6, 60, 2400, 700, 8000, 0.006) * np.minimum(t / burst_at, 1.0) ** 1.5 * (~on) * 1.3
+    boom = sweep(np.maximum(after, 1e-6), 84, 24) * env(after, 0.004, 0.5) * on * 1.5
+    blast = lowpass(rng.standard_normal(len(t)), 2400) * env(after, 0.001, 0.1) * on * 2.8
+    blocks = crackle(2.6, 900, 0, 300, 3600, 0.014) * env(after, 0.01, 0.45) * on * 2.2
+    glass = highpass(shimmer(t, 90, 1900, 6800, 0.16), 1400) * env(after, 0.02, 0.55) * on * 0.5
+    return np.tanh((snap + race + boom + blast + blocks + glass) * 0.8)
+
+
+def crevasse_fall():
+    t = t_of(4.4)
+    rise = np.minimum(t / 0.9, 1.0) ** 1.4
+    away = np.clip((4.4 - t) / 1.5, 0.0, 1.0)
+    # The walls going by: the rush opens and closes unevenly.
+    by = lowpass(rng.standard_normal(len(t)), 5) * 30.0
+    rush = bandpass(rng.standard_normal(len(t)), 160, 700 + 900 * rise * (1.0 + 0.4 * np.clip(by, -1, 1)))
+    whistle = np.sin(2 * np.pi * np.cumsum(520 + 160 * np.sin(2 * np.pi * 0.31 * t) + 60 * np.clip(by, -1, 1)) / RATE)
+    low = lowpass(rng.standard_normal(len(t)), 90) * 5.0
+    shards = highpass(shimmer(t, 34, 1700, 5200, 0.22), 1300) * 0.12
+    void = (np.sin(2 * np.pi * 55 * t) + np.sin(2 * np.pi * 55.7 * t)) * np.clip((t - 1.0) / 1.5, 0, 1) * 0.16
+    return (rush * 1.5 + whistle * 0.05 + low * 0.7 + shards + void) * rise * away
+
+
 if __name__ == "__main__":
     write("rift_open", rift_open())
     write("rupture_hum", rupture_hum(), 0.8)
@@ -243,3 +309,6 @@ if __name__ == "__main__":
     write("eruption_rumble", eruption_rumble(), 0.8)
     write("eruption_blast", eruption_blast())
     write("eruption_flood", eruption_flood())
+    write("crevasse_groan", crevasse_groan(), 0.8)
+    write("crevasse_split", crevasse_split())
+    write("crevasse_fall", crevasse_fall(), 0.8)

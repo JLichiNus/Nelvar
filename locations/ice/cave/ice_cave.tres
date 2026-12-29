@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="NelvarLocationDef" load_steps=8 format=3]
+[gd_resource type="Resource" script_class="NelvarLocationDef" load_steps=13 format=3]
 
 [ext_resource type="Script" path="res://core/location_def.gd" id="1"]
 [ext_resource type="Resource" path="res://core/realities/ice.tres" id="2"]
@@ -7,6 +7,11 @@
 [ext_resource type="Shader" path="res://locations/ice/cave/cave_shade.gdshader" id="5"]
 [ext_resource type="Shader" path="res://locations/ice/cave/cave_shine.gdshader" id="6"]
 [ext_resource type="Shader" path="res://locations/ice/common/ice_depths.gdshader" id="w1"]
+[ext_resource type="Script" path="res://locations/ice/cave/cave_expulsion.gd" id="expulsion"]
+[ext_resource type="Shader" path="res://locations/ice/cave/ice_fissure.gdshader" id="e1"]
+[ext_resource type="Shader" path="res://locations/ice/cave/ice_fissure_light.gdshader" id="e2"]
+[ext_resource type="Shader" path="res://locations/ice/cave/crevasse.gdshader" id="e3"]
+[ext_resource type="Shader" path="res://locations/ice/cave/crevasse_floor.gdshader" id="e4"]
 
 [resource]
 script = ExtResource("1")
@@ -15,4 +20,5 @@ reality = ExtResource("2")
 title = "ЛЁД · ПЕЩЕРА"
 scene = "res://locations/ice/cave/cave.tscn"
 random_start = true
-backdrops = Array[Shader]([ExtResource("3"), ExtResource("4"), ExtResource("5"), ExtResource("6"), ExtResource("w1")])
+expulsion = ExtResource("expulsion")
+backdrops = Array[Shader]([ExtResource("3"), ExtResource("4"), ExtResource("5"), ExtResource("6"), ExtResource("w1"), ExtResource("e1"), ExtResource("e2"), ExtResource("e3"), ExtResource("e4")])

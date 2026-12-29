@@ -138,14 +138,9 @@ var _smoke: Sprite2D
 var _smoke_material: ShaderMaterial
 var _flash: ColorRect
 var _spray: NelvarSparks
-var _flyer: Node2D
-## Where the flyer's middle was as they stood, and their feet.
-var _stood := Vector2.ZERO
-var _feet := Vector2.ZERO
+var _flyer: NelvarThrownBody
 var _turned := 0.0
 var _scroll := 0.0
-## What of the map is not drawn: [node, property, what it was].
-var _hidden: Array[Array] = []
 
 
 func _ready() -> void:
@@ -174,10 +169,7 @@ func _exit_tree() -> void:
 	rejection.map.set(&"unrest", 0.0)
 	if _data != null:
 		_data.shake_floes(false)
-	for entry in _hidden:
-		if is_instance_valid(entry[0]):
-			(entry[0] as Node).set(entry[1], entry[2])
-	_hidden.clear()
+	show_parts()
 	var player := rejection.player
 	if not _thrown or not is_instance_valid(player):
 		return
@@ -283,7 +275,7 @@ func _open(round_point: Vector2, late: float) -> void:
 	_sparks.burst(best, 14, Vector2(60.0, 190.0), EMBER, Vector2(0.3, 0.7), Color(COAL, 0.0), 260.0,
 		Vector2.UP, 1.1)
 	_sparks.burst(best, 5, Vector2(20.0, 60.0), VOID_SPARK, Vector2(0.6, 1.1), Color(VOID_SPARK, 0.0), -30.0)
-	_play(CRACK, -7.0)
+	play(CRACK, -7.0)
 
 
 func _crowded(at: Vector2, size: float) -> bool:
@@ -312,8 +304,8 @@ func throw_out() -> void:
 	_canvas = get_viewport().get_canvas_transform()
 	_screen = get_viewport().get_visible_rect().size
 	_make_picture(player)
-	_play(CRACK, -3.0)
-	_play(SURGE, -1.0)
+	play(CRACK, -3.0)
+	play(SURGE, -1.0)
 	var tween := real_tween(self)
 	tween.tween_property(self, "_at", FLOOD + FLIGHT, FLOOD + FLIGHT)
 	await tween.finished
@@ -334,23 +326,23 @@ func _make_picture(player: NelvarPlayer) -> void:
 	var pixels := Vector2i((_screen / DRAWN_BACK / art).ceil()) + Vector2i.ONE * (MARGIN * 2 + 1)
 	_under = Node2D.new()
 	_layer.add_child(_under)
-	_lava_view = _art_view("Lava", pixels, false)
-	_lava = _backdrop(_lava_view, LAVA_SHADER)
+	_lava_view = art_view("Lava", pixels, false)
+	_lava = backdrop(_lava_view, LAVA_SHADER)
 	_lava.set_shader_parameter(&"base_pixel", Vector2(base))
 	_lava.set_shader_parameter(&"size", Vector2(pixels))
 	var foot := Vector2i((player.global_position / STEP).floor())
 	_flood_from_shores(Rect2(Vector2(base) * STEP, Vector2(pixels) * STEP))
 	_cut_slab(foot, base, pixels)
-	var lava := _shown(_lava_view, art)
+	var lava := shown(_lava_view, art)
 	lava.position = _canvas * (Vector2(base) * STEP)
 	_under.add_child(lava)
 
 	pixels = Vector2i((_screen / art).ceil()) + Vector2i.ONE
-	_smoke_view = _art_view("Smoke", pixels, true)
-	_smoke_material = _backdrop(_smoke_view, SMOKE_SHADER)
+	_smoke_view = art_view("Smoke", pixels, true)
+	_smoke_material = backdrop(_smoke_view, SMOKE_SHADER)
 	_smoke_material.set_shader_parameter(&"size", Vector2(pixels))
 	_smoke_material.set_shader_parameter(&"source", (_canvas * player.global_position).x / art)
-	_smoke = _shown(_smoke_view, art)
+	_smoke = shown(_smoke_view, art)
 	_smoke.visible = false
 	_layer.add_child(_smoke)
 
@@ -363,7 +355,8 @@ func _make_picture(player: NelvarPlayer) -> void:
 	_spray.name = "Spray"
 	_spray.real_time = true
 	over_map.add_child(_spray)
-	_make_flyer(player, over_map)
+	_flyer = NelvarThrownBody.of(player)
+	over_map.add_child(_flyer)
 
 	_flash = ColorRect.new()
 	_flash.name = "Flash"
@@ -371,66 +364,6 @@ func _make_picture(player: NelvarPlayer) -> void:
 	_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_flash.color = Color(SPARK, 0.0)
 	_layer.add_child(_flash)
-
-
-## The Wanderer's copy, on the map as they stand; they themselves are hidden.
-func _make_flyer(player: NelvarPlayer, over_map: Node2D) -> void:
-	var body := player.body_visual
-	var sprites := body.sprites()
-	var top := sprites[sprites.size() - 1]
-	_feet = player.global_position
-	_stood = body.global_position + (top.position + top.offset) * body.global_scale
-	_flyer = Node2D.new()
-	_flyer.name = "Flyer"
-	_flyer.position = _stood
-	over_map.add_child(_flyer)
-	var copy := Node2D.new()
-	copy.name = "Copy"
-	copy.position = body.global_position - _stood
-	copy.scale = body.global_scale
-	copy.modulate = body.modulate
-	_flyer.add_child(copy)
-	for sprite in sprites:
-		# No signals: they would reach the body itself.
-		var twin := sprite.duplicate(0) as AnimatedSprite2D
-		if sprite.material is ShaderMaterial:
-			twin.material = sprite.material.duplicate()
-		copy.add_child(twin)
-		twin.play(sprite.animation)
-		twin.set_frame_and_progress(sprite.frame, sprite.frame_progress)
-		twin.speed_scale = 1.0 / maxf(Engine.time_scale, 0.1)
-	player.visible = false
-
-
-## A view of `pixels` art pixels, a fragment each.
-func _art_view(title: String, pixels: Vector2i, still: bool) -> SubViewport:
-	var view := SubViewport.new()
-	view.name = title
-	view.disable_3d = true
-	view.transparent_bg = true
-	view.size = pixels
-	view.render_target_update_mode = SubViewport.UPDATE_DISABLED if still else SubViewport.UPDATE_ALWAYS
-	add_child(view)
-	return view
-
-
-## `shader` over all of `view`; its material.
-func _backdrop(view: SubViewport, shader: Shader) -> ShaderMaterial:
-	var rect := ColorRect.new()
-	rect.size = Vector2(view.size)
-	rect.material = ShaderMaterial.new()
-	(rect.material as ShaderMaterial).shader = shader
-	view.add_child(rect)
-	return rect.material
-
-
-## `view` on the screen, `art` units an art pixel.
-func _shown(view: SubViewport, art: float) -> Sprite2D:
-	var sprite := Sprite2D.new()
-	sprite.centered = false
-	sprite.texture = view.get_texture()
-	sprite.scale = Vector2.ONE * art
-	return sprite
 
 
 ## The lava is told the shores it comes from: the lake's (the floor's own numbers) and those of
@@ -482,7 +415,7 @@ func _cut_slab(foot: Vector2i, base: Vector2i, pixels: Vector2i) -> void:
 		radii.append(_ground_along(Vector2(foot) * STEP, way, radius))
 		_slab_reach = maxf(_slab_reach, radii[i])
 	var half := ceili(_slab_reach) + 2
-	var view := _art_view("Ground", Vector2i.ONE * half * 2, true)
+	var view := art_view("Ground", Vector2i.ONE * half * 2, true)
 	if floe != null:
 		var node := _floe_node(floe)
 		var copy: Sprite2D = node.portrait()
@@ -566,17 +499,17 @@ func _flood() -> void:
 		var since := _at - LOOSE
 		lift = SLAB_SIDE * (1.0 - exp(-since * 9.0) * cos(since * 15.0)) + 5.0 * swell
 	_move_slab(0.0, lift)
-	_flyer.position = _stood - Vector2(0.0, roundf(lift)) * STEP
+	_flyer.position = _flyer.stood - Vector2(0.0, roundf(lift)) * STEP
 	_place(1.0 + 1.6 * _at / FLOOD + 2.0 * swell, 1.0)
 
 
 func _break_loose() -> void:
 	_is_loose = true
 	_slab_rect.visible = true
-	_play(CRACK, -1.0)
+	play(CRACK, -1.0)
 	for i in 70:
 		var out := Vector2.from_angle(randf() * TAU)
-		var at := _feet + out * SLAB * STEP * randf_range(0.75, 1.05)
+		var at := _flyer.feet + out * SLAB * STEP * randf_range(0.75, 1.05)
 		var color: Color = ROCKS.pick_random() if randf() < 0.6 else EMBER
 		_spray.emit(at, out * randf_range(30.0, 170.0) + Vector2(0.0, -randf_range(60.0, 260.0)), color,
 			randf_range(0.3, 0.6), color, Vector2.ONE * randi_range(1, 3), 900.0)
@@ -599,7 +532,7 @@ func _rise(real: float) -> void:
 	if _air >= SHATTER and not _shattered:
 		_shatter()
 	if _air < COVERED:
-		_move_slab(maxf(_air - SHATTER, 0.0), (_stood.y - _flyer.position.y) / STEP if not _shattered else _slab_lift)
+		_move_slab(maxf(_air - SHATTER, 0.0), (_flyer.stood.y - _flyer.position.y) / STEP if not _shattered else _slab_lift)
 	elif _under.visible:
 		# Nothing of the lava is seen any more.
 		_under.visible = false
@@ -611,7 +544,7 @@ func _blow() -> void:
 	_burst = true
 	_smoke.visible = true
 	_smoke_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	_play(BLAST, 0.0)
+	play(BLAST, 0.0)
 	# Gobs of lava and rock thrown up ahead of the wall, all along it.
 	var seen := _canvas.affine_inverse() * Rect2(Vector2.ZERO, _screen)
 	for i in 150:
@@ -630,12 +563,10 @@ func _blow() -> void:
 ## The slab flies to pieces under the Wanderer; from here on they have no shadow on it.
 func _shatter() -> void:
 	_shattered = true
-	_slab_lift = (_stood.y - _flyer.position.y) / STEP
-	_play(CRACK, 0.0)
-	for twin: CanvasItem in _flyer.get_node(^"Copy").get_children():
-		if twin.material is ShaderMaterial:
-			(twin.material as ShaderMaterial).set_shader_parameter(&"hide_shadow", true)
-	var at := _flyer.position + _feet - _stood
+	_slab_lift = (_flyer.stood.y - _flyer.position.y) / STEP
+	play(CRACK, 0.0)
+	_flyer.drop_shadow()
+	var at := _flyer.position + _flyer.feet - _flyer.stood
 	for i in 60:
 		var way := Vector2.from_angle(randf() * TAU)
 		var color: Color = ROCKS.pick_random()
@@ -665,7 +596,7 @@ func _float(real: float) -> void:
 	var start := (SLAB_SIDE + 5.0) * STEP
 	var lift := lerpf(start, LEAP, ease(minf(_air / 0.3, 1.0), 0.5)) * (1.0 - smoothstep(0.35, 1.1, _air))
 	var sway := Vector2(sin(_time * 2.3) * 14.0, cos(_time * 1.7) * 9.0) * calm
-	_flyer.position = _stood + ((sway - Vector2(0.0, lift)) / STEP).round() * STEP
+	_flyer.position = _flyer.stood + ((sway - Vector2(0.0, lift)) / STEP).round() * STEP
 	_flyer.rotation = roundf(_turned / TAU * SPIN_STEPS) * TAU / SPIN_STEPS
 	_flyer.scale = Vector2.ONE * (1.0 + 0.25 * smoothstep(0.0, 0.3, _air))
 	_flyer.modulate = Color(1.15, 1.05, 0.95).lerp(Color(0.86, 0.8, 0.95), calm)
@@ -690,25 +621,9 @@ func _place(shake: float, zoom: float) -> void:
 ## The lava covers all of the map: it need not be drawn.
 func _hide_map() -> void:
 	for sea: StringName in [&"below", &"ground", &"smoke_shadows", &"glow"]:
-		_hide(rejection.map.get(sea), &"covered", true)
+		hide_part(rejection.map.get(sea), &"covered", true)
 	for part: StringName in [&"heat_haze", &"world_layer", &"actors", &"critters", &"embers", &"geysers", &"smoke"]:
-		_hide(rejection.map.get(part), &"visible", false)
+		hide_part(rejection.map.get(part), &"visible", false)
 	_sparks.visible = false
 	for crack in cracks:
 		crack.visible = false
-
-
-func _hide(node: Node, property: StringName, value: bool) -> void:
-	if node != null:
-		_hidden.append([node, property, node.get(property)])
-		node.set(property, value)
-
-
-func _play(stream: AudioStream, volume: float) -> void:
-	var sound := AudioStreamPlayer.new()
-	sound.stream = stream
-	sound.bus = &"SFX"
-	sound.volume_db = volume
-	sound.finished.connect(sound.queue_free)
-	add_child(sound)
-	sound.play()

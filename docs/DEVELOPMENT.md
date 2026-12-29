@@ -640,8 +640,13 @@ edges and streaks, a loop that swells, the camera's tremble and its `kick()` —
 `NelvarRuptureSigns` (`fx/rejection/rupture_signs.gd`), a child the expulsion makes with a
 loop of its own (`setup(rejection, stream)`).
 
-The volcano's expulsion is the first: `NelvarCraterExpulsion`, see
-[The volcano](#the-volcano-fire).
+What an expulsion with a picture of its own needs is in the base class too: a view of one
+fragment per art pixel (`art_view()`, `backdrop()`, `shown()`), the map's parts not drawn under
+it (`hide_part()`, `show_parts()`), a sound (`play()`); the Wanderer in the picture is
+`NelvarThrownBody` (`fx/rejection/thrown_body.gd`), a copy of the body's sprites.
+
+Two maps have one: `NelvarCraterExpulsion`, see [The volcano](#the-volcano-fire), and
+`NelvarCaveExpulsion`, see [The ice cave](#the-ice-cave-ice).
 
 Both run in real time (`NelvarExpulsion.real_tween()`). To add one: the script in the map's
 folder (`locations/fire/crater/crater_expulsion.gd`), the field in the map's `.tres`, its
@@ -2264,6 +2269,35 @@ Playing it (`NelvarCaveMain`; the falls, the thin ice and the holes are the ice 
   (a slow step of the player on it breaks it), on such a crack it breaks through; the wind wave and the compression stop at the walls
   (`NelvarPlayer.sight_mask`, 0 on every other map).
 
+**The crevasse** (`NelvarCaveExpulsion`, `cave_expulsion.gd`) is how the cave throws the
+Wanderer out (see «A map's own passage» in [The Rejection](#the-rejection)): the ice splits
+under them wherever they stand, and they fall.
+
+- **While the reality tears** the cave groans, crumbs of ice fall from the roof (one or two art
+  pixels: nothing like an Icicler's icicle), and up to 10 cracks run over the floor toward the
+  Wanderer (`NelvarIceFissure`), from a wall's foot or the screen's edge, each stopping nearer
+  (150 to 56). Each crack's map is painted once, a texel per art pixel
+  (`ice_fissure.gdshader`); its violet light is a sprite apart (`ice_fissure_light.gdshader`)
+  on a layer over the dusk, which would swallow it. They keep to the floor (`is_floor()`: no
+  walls, no drops, no water). All of it harmless.
+- **The split** (`SPLIT`, 0.55 s): one crack races through under their feet from edge to edge
+  of the screen, the ice round them breaks up.
+- **The fall** (`FALL`, 1.85 s): the crack bursts open, the floor parts and rushes out past the
+  screen's edges, the eye follows the Wanderer down between two walls of ice, blocks fall with
+  them (`NelvarCrevasseShards`), the Void's veins come out in the walls and the bottom turns
+  violet. The fall goes on under the Void's cracks.
+
+The crevasse is real geometry: `crevasse.gdshader`, one fragment per art pixel in a view of its
+own, follows each pixel's ray down until it meets a wall, the eye `HEIGHT` over the Wanderer and
+sinking with them (`drop`), looking from the south as the game does and then straight down
+(`tilt`). The floor is the screen itself, moved (`crevasse_floor.gdshader`): its halves pushed
+apart, then nearer and nearer. Both take the crevasse's shape from `crevasse_slot.gdshaderinc`,
+so the floor ends where the crevasse begins. The map's `_physics_process` stands still from the
+split on: thin or melting ice would give under a Wanderer who stands and take them elsewhere.
+Once the floor is out of sight the map is not drawn (`_go_inside()`); `_exit_tree()` puts all of
+it back. `can_throw()` is false over a drop or the water. Sounds: `rejection_crevasse_*.wav`.
+Test: `tests/test_crevasse.gd`.
+
 The floor (`locations/ice/cave/cave_ground.gdshader`) draws the walls' south faces (layers of
 blue ice, light running down, icicles, frost and shards at their foot), the translucent
 tops of the ice (slabs with cracks; `NelvarIceDepths` shows deep ice with bubbles and the
@@ -2423,7 +2457,7 @@ folder: it has a `.gdignore`). Install their dependencies with
 | `gen_attack_sprites.py` | the sheets of the three attacks `attacks/*/…_sheet.png`; `--preview FILE` also writes an enlarged preview |
 | `gen_sfx.py` | sound effects, see [Effects](#effects) |
 | `gen_boss_sfx.py` | the boss's sounds, see [Boss sounds](#boss-sounds) |
-| `gen_rejection_sounds.py` | the Rejection's sounds `assets/audio/sfx/rejection_*.wav`: a rift opening, the rupture's hum (a seamless loop), the cracks crawling, parting, the landing, the volcano's eruption (its rumble, a seamless loop, its blast, the lava flooding the map). The sounds share one random generator: add a new one at the end, or the others change |
+| `gen_rejection_sounds.py` | the Rejection's sounds `assets/audio/sfx/rejection_*.wav`: a rift opening, the rupture's hum (a seamless loop), the cracks crawling, parting, the landing, the volcano's eruption (its rumble, a seamless loop, its blast, the lava flooding the map), the cave's crevasse (the ice groaning, a seamless loop, splitting, the fall). The sounds share one random generator: add a new one at the end, or the others change |
 
 The generators use fixed seeds, so a rerun of an unchanged script gives the same art; it overwrites
 the files in place.
@@ -2477,6 +2511,7 @@ godot --headless --path . --script tests/test_locations.gd
 godot --headless --path . --script tests/test_console.gd
 godot --headless --path . --script tests/test_flow.gd
 godot --headless --path . --script tests/test_eruption.gd
+godot --headless --path . --script tests/test_crevasse.gd
 godot --headless --path . --script tests/test_whistler.gd
 godot --headless --path . --script tests/test_runner.gd
 godot --headless --path . --script tests/test_butterfly.gd
@@ -2609,6 +2644,11 @@ the project has been imported again (`godot --headless --import --path .`, or op
   thrown out from over the lava, the slab is cut out of ground, an eruption cut short gives the
   Wanderer, the map and the camera back, a whole one covers the map before the Void's cracks open and leaves
   nothing on the next map.
+- **Crevasse** — the ice cave's own expulsion: cracks run toward the Wanderer over the floor
+  only, and heal without a trace; nobody is thrown out from over a chasm; a fall cut short gives
+  the Wanderer, the map, its hazards and the camera back; a whole one, begun on melting ice that
+  must not give meanwhile, hides the map before the Void's cracks open and leaves nothing on the
+  next map.
 - **Locations** — the catalog knows every scene and «Играть» opens the right
   map; a chosen start wins over the random one; the console opens on the Wanderer
   choice, and closing it makes the mode standard again; every map builds on `NelvarLocation` and gets the shared
