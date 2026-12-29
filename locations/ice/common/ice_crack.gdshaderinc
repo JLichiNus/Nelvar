@@ -1,5 +1,5 @@
 // The cracks round a point where the ice gives: under the Wanderer on thin and melting ice
-// (ice_common.gdshaderinc), before the crevasse opens (cave/crevasse.gdshader).
+// (ice_common.gdshaderinc).
 #ifndef NELVAR_ICE_CRACK
 #define NELVAR_ICE_CRACK
 

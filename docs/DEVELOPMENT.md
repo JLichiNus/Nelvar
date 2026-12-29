@@ -2340,9 +2340,9 @@ Playing it (`NelvarCaveMain`; the falls, the thin ice and the holes are the ice 
   (a slow step of the player on it breaks it), on such a crack it breaks through; the wind wave and the compression stop at the walls
   (`NelvarPlayer.sight_mask`, 0 on every other map).
 
-**The crevasse** (`NelvarCaveExpulsion`, `cave_expulsion.gd`) is how the cave throws the
-Wanderer out (see «A map's own passage» in [The Rejection](#the-rejection)): the ice splits
-under them wherever they stand, and they fall.
+**The crystal** (`NelvarCaveExpulsion`, `cave_expulsion.gd`) is how the cave throws the
+Wanderer out (see «A map's own passage» in [The Rejection](#the-rejection)): a crystal of ice
+grows round them wherever they stand, seals them in, and breaks, the cave with it.
 
 - **While the reality tears** the cave groans, crumbs of ice fall from the roof (one or two art
   pixels: nothing like an Icicler's icicle), and up to 10 cracks run over the floor toward the
@@ -2351,23 +2351,25 @@ under them wherever they stand, and they fall.
   (`ice_fissure.gdshader`); its violet light is a sprite apart (`ice_fissure_light.gdshader`)
   on a layer over the dusk, which would swallow it. They keep to the floor (`is_floor()`: no
   walls, no drops, no water). All of it harmless.
-- **The split** (`SPLIT`, 0.55 s): one crack races through under their feet from edge to edge
-  of the screen, the ice round them breaks up.
-- **The fall** (`FALL`, 1.85 s): the crack bursts open, the floor parts and rushes out past the
-  screen's edges, the eye follows the Wanderer down between two walls of ice, blocks fall with
-  them (`NelvarCrevasseShards`), the Void's veins come out in the walls and the bottom turns
-  violet. The fall goes on under the Void's cracks.
+- **The growth** (`GROW`, 0.9 s): rime spreads over all that is seen, 11 small crystals shoot up
+  round the Wanderer, the great one closes over them and lifts them; they are still from then on.
+- **The hush** (`HUSH`, 0.35 s): nothing moves, a glint passes over the ice.
+- **The cracks** (`CRACK_TIME`, 0.62 s): in three jolts (`JOLTS`) the Void's light cracks the
+  crystal from the Wanderer out, then the whole floor.
+- **The break** (`BREAK`, 1.15 s): the crystals fly to pieces (`NelvarCrystalShards`), the frozen
+  cave breaks into plates, from the Wanderer out, that sink into the Void. The Wanderer hangs
+  there under the Void's cracks.
 
-The crevasse is real geometry: `crevasse.gdshader`, one fragment per art pixel in a view of its
-own, follows each pixel's ray down until it meets a wall, the eye `HEIGHT` over the Wanderer and
-sinking with them (`drop`), looking from the south as the game does and then straight down
-(`tilt`). The floor is the screen itself, moved (`crevasse_floor.gdshader`): its halves pushed
-apart, then nearer and nearer. Both take the crevasse's shape from `crevasse_slot.gdshaderinc`,
-so the floor ends where the crevasse begins. The map's `_physics_process` stands still from the
-split on: thin or melting ice would give under a Wanderer who stands and take them elsewhere.
-Once the floor is out of sight the map is not drawn (`_go_inside()`); `_exit_tree()` puts all of
-it back. `can_throw()` is false over a drop or the water. Sounds: `rejection_crevasse_*.wav`.
-Test: `tests/test_crevasse.gd`.
+The crystals (`crystal.gdshader`) are flat-faced prisms seen as the game sees everything, drawn in
+two views of one fragment per art pixel, behind the Wanderer's copy and before it. The floor is
+the screen itself (`crystal_floor.gdshader`), no pixel of it ever bigger than the map's own; its
+plates are painted once into a map (`crystal_plates.gdshader`): worked out in every screen pixel
+they cost four times as much at 4K. Rime, cracks and break are sized by the screen (`_reach`), so
+they cover it zoomed out too. The map's `_physics_process` stands still from the throw on: thin or
+melting ice would give under a Wanderer who stands and take them elsewhere. Once the floor is gone
+the map is not drawn (`_go_inside()`); `_exit_tree()` puts all of it back. `can_throw()` is false
+over a drop or the water. Sounds: `rejection_crevasse_groan.wav`, `rejection_crystal_*.wav`.
+Test: `tests/test_crystal.gd`.
 
 The floor (`locations/ice/cave/cave_ground.gdshader`) draws the walls' south faces (layers of
 blue ice, light running down, icicles, frost and shards at their foot), the translucent
@@ -2529,7 +2531,7 @@ folder: it has a `.gdignore`). Install their dependencies with
 | `gen_sfx.py` | sound effects, see [Effects](#effects) |
 | `gen_boss_sfx.py` | the boss's sounds, see [Boss sounds](#boss-sounds) |
 | `gen_rejection_art.py` | the mushrooms sprouting over the tearing forest `locations/earth/thicket/stray_mushrooms.png` (a row per kind, small then big, a column per step of growth) and the violet ones' light `stray_glow.png`; `--preview FILE` also writes them enlarged |
-| `gen_rejection_sounds.py` | the Rejection's sounds `assets/audio/sfx/rejection_*.wav`: a rift opening, the rupture's hum (a seamless loop), the cracks crawling, parting, the landing, the volcano's eruption (its rumble, a seamless loop, its blast, the lava flooding the map), the cave's crevasse (the ice groaning, a seamless loop, splitting, the fall), the forest's agaric (mushrooms sprouting, a seamless loop, the growth and the squat, the spring and the flight), the islands' collapse (their rumble, a seamless loop, one of them going, the last one breaking, the fall). The sounds share one random generator: add a new one at the end, or the others change |
+| `gen_rejection_sounds.py` | the Rejection's sounds `assets/audio/sfx/rejection_*.wav`: a rift opening, the rupture's hum (a seamless loop), the cracks crawling, parting, the landing, the volcano's eruption (its rumble, a seamless loop, its blast, the lava flooding the map), the ice cave groaning (a seamless loop), the forest's agaric (mushrooms sprouting, a seamless loop, the growth and the squat, the spring and the flight), the islands' collapse (their rumble, a seamless loop, one of them going, the last one breaking, the fall), the cave's crystal (the growth, the break). The sounds share one random generator: add a new one at the end, or the others change |
 
 The generators use fixed seeds, so a rerun of an unchanged script gives the same art; it overwrites
 the files in place.
@@ -2583,7 +2585,7 @@ godot --headless --path . --script tests/test_locations.gd
 godot --headless --path . --script tests/test_console.gd
 godot --headless --path . --script tests/test_flow.gd
 godot --headless --path . --script tests/test_eruption.gd
-godot --headless --path . --script tests/test_crevasse.gd
+godot --headless --path . --script tests/test_crystal.gd
 godot --headless --path . --script tests/test_agaric.gd
 godot --headless --path . --script tests/test_collapse.gd
 godot --headless --path . --script tests/test_whistler.gd
@@ -2718,8 +2720,8 @@ the project has been imported again (`godot --headless --import --path .`, or op
   thrown out from over the lava, the slab is cut out of ground, an eruption cut short gives the
   Wanderer, the map and the camera back, a whole one covers the map before the Void's cracks open and leaves
   nothing on the next map.
-- **Crevasse** — the ice cave's own expulsion: cracks run toward the Wanderer over the floor
-  only, and heal without a trace; nobody is thrown out from over a chasm; a fall cut short gives
+- **Crystal** — the ice cave's own expulsion: cracks run toward the Wanderer over the floor
+  only, and heal without a trace; nobody is thrown out from over a chasm; a freeze cut short gives
   the Wanderer, the map, its hazards and the camera back; a whole one, begun on melting ice that
   must not give meanwhile, hides the map before the Void's cracks open and leaves nothing on the
   next map.

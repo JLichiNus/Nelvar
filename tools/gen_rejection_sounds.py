@@ -15,8 +15,6 @@ Writes assets/audio/sfx/rejection_*.wav (44.1 kHz, 16-bit mono):
   eruption_flood   the lava comes over the brim: a roar swelling to the blast, hissing, gurgling
   crevasse_groan   the ice cave about to split (loops seamlessly, 4 s): the ice groaning under
                its own weight, creaking, a cold ring in it
-  crevasse_split   the ice splits under the Wanderer: cracks racing off, then it bursts
-  crevasse_fall    the fall down the crevasse: air rushing past close walls, shards ringing
   agaric_creep     mushrooms sprouting all over the giant forest (loops seamlessly, 4 s): roots
                creaking, soft pops of mushrooms coming up, a low swell
   agaric_grow      the giant fly agaric heaves out of the floor, swells, then squats: earth
@@ -27,6 +25,9 @@ Writes assets/audio/sfx/rejection_*.wav (44.1 kHz, 16-bit mono):
   islands_drop     one island goes: it breaks loose with a crack and sinks away, whistling
   islands_break    the last island cracks all over under the Wanderer, then bursts to pieces
   islands_fall     the fall among the pieces: open wind, then the clouds close over
+  crystal_grow     ice crystals shoot up round the Wanderer, the great one seals them in, and
+               all is still
+  crystal_break    the crystal cracks in three jolts, bursts, and the frozen cave goes with it
 Seeded: the same files every run.
 """
 import os
@@ -282,7 +283,6 @@ def crevasse_groan():
 
 
 def crevasse_split():
-    # The burst comes SPLIT (cave_expulsion.gd) after the first crack.
     burst_at = 0.55
     t = t_of(2.6)
     after = np.maximum(t - burst_at, 0.0)
@@ -472,6 +472,45 @@ def islands_fall():
     return (wind * 1.4 + puffs + rocks + void) * rise * away
 
 
+def crystal_grow():
+    # The times are cave_expulsion.gd's: the great crystal at SEALED, all grown at GROW.
+    sealed, grown = 0.42, 0.9
+    t = t_of(1.7)
+    k = np.minimum(t / grown, 1.0)
+    after = np.maximum(t - sealed, 0.0)
+    on = t >= sealed
+    rime = highpass(crackle(1.7, 300, 5200, 2400, 11000, 0.003), 2000) * k * (t < grown) * 1.1
+    frost = bandpass(rng.standard_normal(len(t)), 2500, 7500) * k ** 2 * np.exp(-np.maximum(t - grown, 0) / 0.05) * 0.35
+    strain = sweep(t, 90, 340) * k ** 2 * np.exp(-np.maximum(t - sealed, 0) / 0.12) * 0.35
+    thud = sweep(np.maximum(after, 1e-6), 120, 38) * env(after, 0.003, 0.2) * on * 1.3
+    slam = lowpass(rng.standard_normal(len(t)), 3000) * env(after, 0.001, 0.05) * on * 1.6
+    # The ice rings on in the hush, like a glass.
+    ring = np.zeros_like(t)
+    for f, amp in [(1174.7, 1.0), (1760.0, 0.6), (2637.0, 0.5), (3951.0, 0.25)]:
+        ring += np.sin(2 * np.pi * f * after) * amp * env(after, 0.004, 0.42) * on
+    return np.tanh((rime + frost + strain + thud + slam + ring * 0.3) * 0.9) * np.clip((1.7 - t) / 0.3, 0, 1)
+
+
+def crystal_break():
+    # The jolts and the burst after the first of them: JOLTS, CRACK_TIME (cave_expulsion.gd).
+    burst_at = 0.62
+    t = t_of(3.4)
+    out = np.zeros_like(t)
+    for at, force in [(0.0, 0.7), (0.26, 0.85), (0.46, 1.0)]:
+        local = np.maximum(t - at, 0.0)
+        on = t >= at
+        out += crackle(3.4, 3000, 3000, 900, 9000, 0.005) * env(local, 0.001, 0.05) * on * 2.4 * force
+        out += sweep(np.maximum(local, 1e-6), 150, 50) * env(local, 0.002, 0.07) * on * 0.7 * force
+    after = np.maximum(t - burst_at, 0.0)
+    on = t >= burst_at
+    boom = sweep(np.maximum(after, 1e-6), 88, 24) * env(after, 0.004, 0.55) * on * 1.4
+    blast = lowpass(rng.standard_normal(len(t)), 4200) * env(after, 0.001, 0.09) * on * 2.6
+    glass = highpass(shimmer(t, 170, 1900, 7400, 0.14), 1500) * env(after, 0.01, 0.6) * on * 0.7
+    plates = crackle(3.4, 1100, 0, 300, 3400, 0.014) * env(after, 0.05, 0.5) * on * 2.0
+    void = (np.sin(2 * np.pi * 55 * t) + np.sin(2 * np.pi * 55.7 * t)) * np.clip(after / 0.9, 0, 1) * 0.16
+    return np.tanh((out + boom + blast + glass + plates + void) * 0.8) * np.clip((3.4 - t) / 1.2, 0, 1)
+
+
 if __name__ == "__main__":
     write("rift_open", rift_open())
     write("rupture_hum", rupture_hum(), 0.8)
@@ -482,8 +521,10 @@ if __name__ == "__main__":
     write("eruption_blast", eruption_blast())
     write("eruption_flood", eruption_flood())
     write("crevasse_groan", crevasse_groan(), 0.8)
-    write("crevasse_split", crevasse_split())
-    write("crevasse_fall", crevasse_fall(), 0.8)
+    # No longer in the game and not written, but still made: the sounds after them take their
+    # random numbers from where these leave off.
+    crevasse_split()
+    crevasse_fall()
     write("agaric_creep", agaric_creep(), 0.8)
     write("agaric_grow", agaric_grow())
     write("agaric_fling", agaric_fling())
@@ -491,3 +532,5 @@ if __name__ == "__main__":
     write("islands_drop", islands_drop())
     write("islands_break", islands_break())
     write("islands_fall", islands_fall(), 0.8)
+    write("crystal_grow", crystal_grow())
+    write("crystal_break", crystal_break())

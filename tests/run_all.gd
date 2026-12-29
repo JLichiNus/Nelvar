@@ -37,7 +37,7 @@ const TESTS := [
 	["console", [], 120],
 	["flow", [], 120],
 	["eruption", [], 120],
-	["crevasse", [], 120],
+	["crystal", [], 120],
 	["agaric", [], 120],
 	["collapse", [], 120],
 	["whistler", [], 120],

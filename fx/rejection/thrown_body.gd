@@ -45,3 +45,9 @@ func drop_shadow() -> void:
 	for twin: CanvasItem in _copy.get_children():
 		if twin.material is ShaderMaterial:
 			(twin.material as ShaderMaterial).set_shader_parameter(&"hide_shadow", true)
+
+
+## They stand still as they are (frozen), or move again.
+func stop(still := true) -> void:
+	for twin: AnimatedSprite2D in _copy.get_children():
+		twin.speed_scale = 0.0 if still else 1.0 / maxf(Engine.time_scale, 0.1)

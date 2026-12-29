@@ -1,31 +1,34 @@
 class_name NelvarCaveExpulsion
 extends NelvarExpulsion
-## The ice cave drops the Wanderer (NelvarExpulsion, GDD §1.2): the ice splits under them,
-## wherever they stand, and they fall down a crevasse.
+## The ice cave freezes the Wanderer (NelvarExpulsion, GDD §1.2): a crystal of ice as tall as the
+## walls grows round them, wherever they stand, seals them in, and breaks, the cave with it.
 ##
 ## While the reality tears the cave groans, crumbs of ice come down from the roof, and cracks run
 ## over the floor toward the Wanderer with the Void's light in them (NelvarIceFissure), each
 ## stopping nearer. Only signs: nothing hurts, nothing falls in.
 ##
-## throw_out(), by its own clock (_fall()):
-## - the split (SPLIT): one crack races through under their feet from edge to edge of the
-##   screen, the ice round them breaks up;
-## - the fall: the crack bursts open, the floor parts (crevasse_floor.gdshader) and rushes out
-##   past the screen's edges as the eye follows them down between two walls of blue ice
-##   (crevasse.gdshader), blocks of ice falling with them (NelvarCrevasseShards). The Void's
-##   veins come out in the walls, the dark below turns violet, and the Void's cracks open over
-##   that; the fall goes on under them.
+## throw_out(), by its own clock (_freeze()):
+## - the growth (GROW): rime spreads over all that is seen (crystal_floor.gdshader), crystals
+##   shoot up round them, the great one closes over them and lifts them off the floor
+##   (crystal.gdshader);
+## - the hush (HUSH): nothing moves, a glint passes over the ice;
+## - the cracks (CRACK): in JOLTS jolts the Void's light cracks the crystal from the Wanderer
+##   out, then the floor;
+## - the break (BREAK): the crystal flies to pieces (NelvarCrystalShards), the frozen cave breaks
+##   into plates that sink into the Void, and the Void's cracks open over that, the Wanderer
+##   hanging there under them.
 ##
-## The picture is on a screen layer over the map's: the floor is the screen itself, moved; the
-## crevasse a view of one fragment per art pixel; the Wanderer a copy of their body. Once the
-## floor is out of sight the map is not drawn. So little is changed outside: the Wanderer
+## The picture is on a screen layer over the map's: the floor is the screen itself, rimed; the
+## crystals two views of one fragment per art pixel, the Wanderer, a copy of their body, between
+## them. Once the floor is gone the map is not drawn. So little is changed outside: the Wanderer
 ## hidden, the map hidden and its hazards still, the camera's shake while the floor is seen.
 
-const CREVASSE_SHADER := preload("res://locations/ice/cave/crevasse.gdshader")
-const FLOOR_SHADER := preload("res://locations/ice/cave/crevasse_floor.gdshader")
+const CRYSTAL_SHADER := preload("res://locations/ice/cave/crystal.gdshader")
+const FLOOR_SHADER := preload("res://locations/ice/cave/crystal_floor.gdshader")
+const PLATES_SHADER := preload("res://locations/ice/cave/crystal_plates.gdshader")
 const GROAN := preload("res://assets/audio/sfx/rejection_crevasse_groan.wav")
-const SPLITTING := preload("res://assets/audio/sfx/rejection_crevasse_split.wav")
-const FALLING := preload("res://assets/audio/sfx/rejection_crevasse_fall.wav")
+const GROWING := preload("res://assets/audio/sfx/rejection_crystal_grow.wav")
+const BREAKING := preload("res://assets/audio/sfx/rejection_crystal_break.wav")
 const CRACK := preload("res://assets/audio/sfx/beast_crack.tres")
 ## Not GameSettings: the tests compile this before the autoloads exist.
 const Settings := preload("res://core/game_settings.gd")
@@ -49,37 +52,50 @@ const CRUMBS := Vector2(5.0, 46.0)
 const CRUMB_HEIGHT := 420.0
 const CRUMB_FALL := 1100.0
 
-## throw_out() in real seconds: the crack runs through, then the fall.
-const SPLIT := 0.55
-const FALL := 1.85
-## Of the split: the crack has reached the screen's edges.
-const ACROSS := 0.3
-## The crevasse's half-width at the Wanderer while it is a crack, and open; how long it opens.
-const CRACK_GAP := 1.2
-const GAP := 27.0
-const OPEN_TIME := 0.2
-## How high the eye is over the Wanderer, art pixels; how it looks down at first (see
-## crevasse.gdshader) and how long it takes to look straight down.
-const HEIGHT := 100.0
-const TILT := 0.5
-const LEVEL_TIME := 0.7
-## The fall, art pixels a second: faster and faster, up to a point.
-const PULL := 1300.0
-const SPEED := 380.0
-## Its slope is at most this far off the screen's width, radians.
-const SLOPE := Vector2(0.2, 0.5)
-## The tumbling, turns a second: at first, and later. It goes by whole steps of a turn.
-const SPIN := Vector2(1.1, 0.16)
+## throw_out() in real seconds.
+const GROW := 0.9
+const HUSH := 0.35
+const CRACK_TIME := 0.62
+const BREAK := 1.15
+## Of the cracking: when each jolt comes, and how far the cracks are after it (0..1).
+const JOLTS: Array[Vector2] = [Vector2(0.0, 0.34), Vector2(0.26, 0.64), Vector2(0.46, 1.0)]
+const JOLT_TIME := 0.1
+## Of the growth: when the great crystal shoots up, the last of the small ones; how long one
+## takes.
+const SEALED := 0.42
+const LAST := 0.68
+const SHOOT := 0.24
+## The great crystal's half-width, length and point; how high it holds them, art pixels.
+const GREAT := Vector3(22.0, 56.0, 28.0)
+const HELD := 11.0
+## The small ones round it, and how far their feet are from the Wanderer's.
+const AROUND := 11
+const RING := Vector2(33.0, 13.0)
+## The crystals' view, art pixels, and the Wanderer's feet in it.
+const VIEW := Vector2i(176, 150)
+const FOOT := Vector2(88.0, 116.0)
+## How far the rime and the cracks go, of the way to the screen's farthest corner (_reach).
+const FROST := 1.5
+const RUN := 1.35
+## The break runs to that corner in this long; the floor is gone this long after it.
+const BREAK_RUN := 0.38
+const FLOOR_GONE := 1.12
+## The tumbling once free, turns a second. It goes by whole steps of a turn.
+const SPIN := Vector2(0.7, 0.12)
 const SPIN_STEPS := 16
-const BURST_SHAKE := 6.0
-const FLASH_TIME := 0.14
-## Art pixels the picture reaches past the screen, for the shake.
+## Art pixels the plates' map reaches past the screen, for the shake.
 const MARGIN := 10
+## The floor lies aslant (crystal_floor.gdshader).
+const PLAN := Vector2(1.0, 1.5)
+const BREAK_SHAKE := 7.0
+const FLASH_TIME := 0.16
 
 const ICE := Color8(222, 242, 250)
 const PALE := Color8(140, 190, 222)
 const DUSK := Color8(56, 94, 144)
 const VOID_SPARK := Color(0.72, 0.56, 1.0)
+## The Wanderer in the ice: bluer, dark against the light round them.
+const FROZEN := Color(0.5, 0.68, 0.98)
 
 var fissures: Array[NelvarIceFissure] = []
 
@@ -96,26 +112,35 @@ var _crumbs := PackedVector3Array()
 var _crumbs_due := 0.0
 
 var _thrown := false
-## Real seconds of throw_out(), and since the ice burst (negative before it).
+## Real seconds of throw_out(), and since the crystal broke (negative before it).
 var _at := 0.0
-var _air := -SPLIT
-var _burst := false
-## The floor is out of sight, the map hidden.
+var _air := -GROW - HUSH - CRACK_TIME
+var _jolted := 0
+var _broken := false
+## The floor is gone, the map hidden.
 var _is_inside := false
-## How far they have fallen and how fast, art pixels.
-var _drop := 0.0
-var _speed := 0.0
-var _axis := Vector2.RIGHT
 ## The canvas as the camera saw it at first, and the screen: the picture lies on that.
 var _canvas := Transform2D.IDENTITY
 var _screen := Vector2.ZERO
 ## Screen units per art pixel.
 var _art := 4.0
+## Art pixels over the floor's plan from the Wanderer to the screen's farthest corner.
+var _reach := 230.0
+## The crystals, far to near: foot, lean, half-width; length, point; when each shoots up.
+var _spots: Array[Vector4] = []
+var _sizes: Array[Vector2] = []
+var _starts: Array[float] = []
+var _great := 0
+## Which have come out already.
+var _out := {}
 var _floor: ColorRect
 var _floor_material: ShaderMaterial
-var _crevasse: ShaderMaterial
-var _shards: NelvarCrevasseShards
-## What lies on the map as it was at first: the crevasse, the Wanderer, the spray.
+## The crystals behind the Wanderer and before them.
+var _crystals: Array[ShaderMaterial] = []
+var _crystal_views: Array[SubViewport] = []
+var _crystal_sprites: Array[Sprite2D] = []
+var _shards: NelvarCrystalShards
+## What lies on the map as it was at first: the crystals, the Wanderer, the spray.
 var _under: Node2D
 var _flash: ColorRect
 var _spray: NelvarSparks
@@ -124,12 +149,12 @@ var _turned := 0.0
 
 
 func _ready() -> void:
-	name = "Crevasse"
+	name = "Crystal"
 	# After the camera has moved this frame, before the map's backdrops follow it (100).
 	process_priority = 50
 	_data = rejection.map.get(&"data")
 	var visit: NelvarVisit = rejection.map.get(&"visit")
-	_rng = visit.rng("crevasse") if visit != null else RandomNumberGenerator.new()
+	_rng = visit.rng("crystal") if visit != null else RandomNumberGenerator.new()
 	_signs = NelvarRuptureSigns.new()
 	_signs.setup(rejection, GROAN)
 	add_child(_signs)
@@ -174,7 +199,7 @@ func _process(delta: float) -> void:
 	_time += real
 	var progress := rejection.rupture_progress()
 	if _thrown:
-		_fall(real)
+		_freeze(real)
 		if _is_inside:
 			return
 	else:
@@ -282,7 +307,7 @@ func _draw() -> void:
 		draw_rect(Rect2(at - Vector2(0.0, floorf(crumb.z / STEP) * STEP), Vector2(STEP, STEP * 2.0)), ICE)
 
 
-# --- The fall ------------------------------------------------------------------------
+# --- The crystal ---------------------------------------------------------------------
 
 func throw_out() -> void:
 	var player := rejection.player
@@ -294,174 +319,271 @@ func throw_out() -> void:
 	_canvas = get_viewport().get_canvas_transform()
 	_screen = get_viewport().get_visible_rect().size
 	_art = STEP * _canvas.get_scale().x
+	_plan_crystals()
 	_make_picture(player)
-	play(SPLITTING, 0.0)
+	play(GROWING, 0.0)
+	var whole := GROW + HUSH + CRACK_TIME + BREAK
 	var tween := real_tween(self)
-	tween.tween_property(self, "_at", SPLIT + FALL, SPLIT + FALL)
+	tween.tween_property(self, "_at", whole, whole)
 	await tween.finished
 
 
-## The screen layer: the floor, the crevasse, the Wanderer's copy, the spray, the flash.
+## Where the crystals grow: small ones round the great one, leaning out, the ones before the
+## Wanderer low.
+func _plan_crystals() -> void:
+	var made: Array[Array] = [[Vector4(0.0, 5.0, 0.0, GREAT.x), Vector2(GREAT.y, GREAT.z), SEALED]]
+	for i in AROUND:
+		var way := Vector2.from_angle(TAU * (i + _rng.randf_range(-0.3, 0.3)) / AROUND)
+		var foot := Vector2(0.0, 5.0) + way * RING * _rng.randf_range(0.75, 1.1)
+		var near := maxf(way.y, 0.0)
+		var tall := _rng.randf_range(16.0, 40.0) * (1.0 - 0.62 * near)
+		var wide := _rng.randf_range(4.5, 9.0)
+		made.append([Vector4(foot.x, foot.y, way.x * _rng.randf_range(0.35, 0.75), wide),
+			Vector2(tall, wide * _rng.randf_range(1.3, 1.9)), _rng.randf_range(0.0, LAST)])
+	made.sort_custom(func(a: Array, b: Array) -> bool: return a[0].y < b[0].y)
+	for crystal in made:
+		if crystal[0].w == GREAT.x:
+			_great = _spots.size()
+		_spots.append(crystal[0])
+		_sizes.append(crystal[1])
+		_starts.append(crystal[2])
+
+
+## The screen layer: the floor, the crystals and the Wanderer's copy between them, the shards,
+## the spray, the flash.
 func _make_picture(player: NelvarPlayer) -> void:
 	var layer := CanvasLayer.new()
-	layer.name = "Fall"
+	layer.name = "Freeze"
 	layer.layer = NelvarRuptureSigns.VIGNETTE_LAYER
 	add_child(layer)
+	var salt := _rng.randf_range(0.0, 500.0)
 
-	_floor = ColorRect.new()
-	_floor.name = "Floor"
-	_floor.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_floor.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_floor = _screen_rect("Floor")
 	_floor_material = ShaderMaterial.new()
 	_floor_material.shader = FLOOR_SHADER
 	_floor.material = _floor_material
 	_floor_material.set_shader_parameter(&"screen", _screen)
 	_floor_material.set_shader_parameter(&"art", _art)
+	_floor_material.set_shader_parameter(&"salt", salt)
 	layer.add_child(_floor)
 
 	_under = Node2D.new()
 	layer.add_child(_under)
 	var foot := (player.global_position / STEP).floor()
-	var base := (_canvas.affine_inverse() * Vector2.ZERO / STEP).floor() - Vector2.ONE * MARGIN
-	var pixels := Vector2i((_screen / _art).ceil()) + Vector2i.ONE * (MARGIN * 2 + 1)
-	var view := art_view("Walls", pixels, false)
-	_crevasse = backdrop(view, CREVASSE_SHADER)
-	_crevasse.set_shader_parameter(&"size", Vector2(pixels))
-	_crevasse.set_shader_parameter(&"center", foot - base)
-	_crevasse.set_shader_parameter(&"height", HEIGHT)
-	_shards = NelvarCrevasseShards.new()
-	_shards.position = foot - base
-	view.add_child(_shards)
-	var walls := shown(view, _art)
-	walls.position = _canvas * (base * STEP)
-	_under.add_child(walls)
-
-	_axis = Vector2.from_angle(_rng.randf_range(SLOPE.x, SLOPE.y) * (1.0 if _rng.randf() < 0.5 else -1.0))
-	var salt := _rng.randf_range(0.0, 500.0)
-	for made: ShaderMaterial in [_crevasse, _floor_material]:
-		made.set_shader_parameter(&"axis", _axis)
-		made.set_shader_parameter(&"across", _axis.orthogonal() * signf(_axis.orthogonal().y))
+	var corner := (_canvas.affine_inverse() * Vector2.ZERO / STEP).floor()
+	var pixels := Vector2i((_screen / _art).ceil()) + Vector2i.ONE
+	var from := foot - corner
+	_reach = (from.max(Vector2(pixels) - from) * PLAN).length()
+	_floor_material.set_shader_parameter(&"spread", _reach / BREAK_RUN)
+	var plates := art_view("Plates", pixels + Vector2i.ONE * MARGIN * 2, true)
+	var plate_map := backdrop(plates, PLATES_SHADER)
+	var center := foot - corner + Vector2.ONE * MARGIN
+	plate_map.set_shader_parameter(&"size", Vector2(plates.size))
+	plate_map.set_shader_parameter(&"center", center)
+	plate_map.set_shader_parameter(&"salt", salt)
+	plates.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_floor_material.set_shader_parameter(&"plates", plates.get_texture())
+	_floor_material.set_shader_parameter(&"center", center)
+	for near: bool in [false, true]:
+		var view := art_view("Near" if near else "Far", VIEW, false)
+		var made := backdrop(view, CRYSTAL_SHADER)
+		made.set_shader_parameter(&"size", Vector2(VIEW))
+		made.set_shader_parameter(&"center", FOOT)
+		made.set_shader_parameter(&"front", near)
+		made.set_shader_parameter(&"count", _spots.size())
+		made.set_shader_parameter(&"spots", _spots)
+		made.set_shader_parameter(&"great", _great)
 		made.set_shader_parameter(&"salt", salt)
+		var sprite := shown(view, _art)
+		sprite.position = _canvas * ((foot - FOOT) * STEP)
+		_crystals.append(made)
+		_crystal_views.append(view)
+		_crystal_sprites.append(sprite)
+	_under.add_child(_crystal_sprites[0])
+	var with_them := Node2D.new()
+	with_them.transform = _canvas
+	_under.add_child(with_them)
+	_flyer = NelvarThrownBody.of(player)
+	with_them.add_child(_flyer)
+	_under.add_child(_crystal_sprites[1])
+
+	var flying := art_view("Shards", pixels, true)
+	_shards = NelvarCrystalShards.new()
+	_shards.position = foot - corner
+	flying.add_child(_shards)
+	var shards := shown(flying, _art)
+	shards.position = _canvas * (corner * STEP)
+	_under.add_child(shards)
 
 	var on_map := Node2D.new()
 	on_map.transform = _canvas
 	_under.add_child(on_map)
-	_flyer = NelvarThrownBody.of(player)
-	on_map.add_child(_flyer)
 	_spray = NelvarSparks.new()
 	_spray.name = "Spray"
 	_spray.real_time = true
 	on_map.add_child(_spray)
 
-	_flash = ColorRect.new()
-	_flash.name = "Flash"
-	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_flash = _screen_rect("Flash")
 	_flash.color = Color(ICE, 0.0)
 	layer.add_child(_flash)
+	_freeze(0.0)
 
 
-## The throw, every frame from its start on; under the Void's cracks it goes on falling.
-func _fall(real: float) -> void:
-	_air = _at - SPLIT
-	var shake := 1.0 + 1.6 * _at / SPLIT
-	var gap := CRACK_GAP * smoothstep(0.0, ACROSS, _at)
-	if _air >= 0.0:
-		if not _burst:
-			_break_open()
-		_speed = minf(_speed + PULL * real, SPEED)
-		_drop += _speed * real
-		gap = lerpf(CRACK_GAP, GAP, ease(minf(_air / OPEN_TIME, 1.0), 0.45))
-		shake = BURST_SHAKE * maxf(1.0 - _air / 0.7, 0.0) + 0.6
-		_tumble(real)
+func _screen_rect(title: String) -> ColorRect:
+	var rect := ColorRect.new()
+	rect.name = title
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	return rect
+
+
+## The throw, every frame from its start on; under the Void's cracks they go on hanging there.
+func _freeze(real: float) -> void:
+	var cracking := _at - GROW - HUSH
+	_air = cracking - CRACK_TIME
+	var shake := 0.0
+	if _at < GROW:
+		_grow()
+		shake = 0.8 + 1.4 * smoothstep(SEALED, SEALED + 0.08, _at) * (1.0 - smoothstep(SEALED + 0.08, GROW, _at))
+	elif cracking >= 0.0 and _air < 0.0:
+		shake = _crack(cracking)
+	elif _air >= 0.0:
+		if not _broken:
+			_break()
+		shake = BREAK_SHAKE * maxf(1.0 - _air / 0.6, 0.0)
 		_shards.advance(real)
-		_blow_past(real)
-	_flash.color.a = 0.55 * Settings.flash_scale() * clampf(1.0 - _air / FLASH_TIME, 0.0, 1.0) if _burst else 0.0
-	var tilt := TILT * (1.0 - smoothstep(0.0, LEVEL_TIME, _air))
-	var run := 330.0 * ease(minf(_at / ACROSS, 1.0), 1.4)
-	for made: ShaderMaterial in [_crevasse, _floor_material]:
-		made.set_shader_parameter(&"gap", gap)
-		made.set_shader_parameter(&"run", run)
-	_crevasse.set_shader_parameter(&"drop", _drop)
-	_crevasse.set_shader_parameter(&"tilt", tilt)
-	_crevasse.set_shader_parameter(&"time", _time)
-	_crevasse.set_shader_parameter(&"shatter", clampf((_at - 0.12) / (SPLIT - 0.12), 0.0, 1.0))
-	_crevasse.set_shader_parameter(&"veins", smoothstep(0.25, FALL, _air))
-	_crevasse.set_shader_parameter(&"deep", smoothstep(FALL * 0.4, FALL, _air))
+		_drift(real)
+	_floor_material.set_shader_parameter(&"time", _time)
+	_floor_material.set_shader_parameter(&"frost", _reach * FROST * ease(minf(_at / GROW, 1.0), 1.7))
+	_floor_material.set_shader_parameter(&"dusk", smoothstep(0.2, GROW + HUSH, _at))
+	_floor_material.set_shader_parameter(&"broken", _air)
+	if not _broken:
+		_show_crystals(cracking)
+	_flash.color.a = 0.6 * Settings.flash_scale() * clampf(1.0 - _air / FLASH_TIME, 0.0, 1.0) if _broken else 0.0
 	_place(shake)
-	if _is_inside:
-		return
-	var left := HEIGHT - _drop
-	if left <= HEIGHT * 0.06:
+	if not _is_inside and _air >= FLOOR_GONE:
 		_go_inside()
-		return
-	_floor_material.set_shader_parameter(&"zoom", HEIGHT / left)
-	_floor_material.set_shader_parameter(&"rise", tilt * _drop)
-	_floor_material.set_shader_parameter(&"dark", 0.6 * _drop / HEIGHT)
 
 
-## The crack bursts open under them.
-func _break_open() -> void:
-	_burst = true
-	_flyer.drop_shadow()
-	_shards.burst(_axis, GAP)
-	play(FALLING, -2.0)
-	for i in 90:
-		var along := randf_range(-1.0, 1.0)
-		var at := _flyer.feet + _axis * along * 560.0
-		var color: Color = [ICE, PALE, DUSK].pick_random()
-		_spray.emit(at, Vector2(randf_range(-150.0, 150.0), -randf_range(120.0, 620.0)), color, randf_range(0.35, 0.8), color,
-			Vector2.ONE * randi_range(1, 3), 1300.0)
-	for i in 24:
-		_spray.emit(_flyer.feet + _axis * randf_range(-1.0, 1.0) * 480.0, Vector2(0.0, -randf_range(120.0, 420.0)), VOID_SPARK,
-			randf_range(0.5, 0.9), Color(VOID_SPARK, 0.0), Vector2(1.0, 3.0))
+## How much of crystal `i` is out: it shoots up and settles with a ring.
+func _out_of(i: int) -> float:
+	var t := clampf((_at - _starts[i]) / SHOOT, 0.0, 1.0)
+	return 1.0 - pow(1.0 - t, 3.0) * cos(t * 6.0)
 
 
-## The Wanderer falling: away from the eye at first, till it catches up, tumbling ever slower,
-## the light going blue, then violet.
-func _tumble(real: float) -> void:
-	var calm := smoothstep(0.1, FALL, _air)
-	_turned += real * TAU * lerpf(SPIN.x, SPIN.y, calm)
-	var dip := smoothstep(0.0, 0.18, _air) * (1.0 - smoothstep(0.25, 0.9, _air))
-	var sway := Vector2(sin(_time * 2.1) * 12.0, cos(_time * 1.6) * 8.0) * calm
-	# Out over the middle of the crevasse, where it is dark behind them.
-	var middle := (_flyer.feet - _flyer.stood) * smoothstep(0.0, 0.35, _air)
-	_flyer.position = _flyer.stood + ((middle + sway + Vector2(0.0, 30.0 * dip)) / STEP).round() * STEP
-	_flyer.rotation = roundf(_turned / TAU * SPIN_STEPS) * TAU / SPIN_STEPS
-	_flyer.scale = Vector2.ONE * (1.0 - 0.2 * dip + 0.15 * calm)
-	_flyer.modulate = Color.WHITE.lerp(Color(0.86, 0.94, 1.1), smoothstep(0.0, 0.5, _air)) \
-		.lerp(Color(1.0, 0.9, 1.15), smoothstep(FALL * 0.5, FALL, _air))
+func _show_crystals(cracking: float) -> void:
+	var bodies: Array[Vector3] = []
+	for i in _spots.size():
+		bodies.append(Vector3(_sizes[i].x, _sizes[i].y, _out_of(i)))
+	var glint := clampf((_at - GROW + 0.08) / (HUSH + 0.05), 0.0, 1.0)
+	for made in _crystals:
+		made.set_shader_parameter(&"bodies", bodies)
+		made.set_shader_parameter(&"glint", glint)
+		made.set_shader_parameter(&"cracks", _cracks_at(cracking))
+		made.set_shader_parameter(&"time", _time)
+	_floor_material.set_shader_parameter(&"run", _reach * RUN * maxf(_cracks_at(cracking) - 0.3, 0.0) / 0.7)
 
 
-## Chips and dust of ice left behind: they fly out past the eye, along the walls.
-func _blow_past(real: float) -> void:
-	var rate := 130.0 * _speed / SPEED
-	for i in int(rate * real + randf()):
+## How far the cracks have run `cracking` seconds after the first jolt, 0..1.
+func _cracks_at(cracking: float) -> float:
+	var far := 0.0
+	for jolt in JOLTS:
+		if cracking >= jolt.x:
+			far = lerpf(far, jolt.y, ease(minf((cracking - jolt.x) / JOLT_TIME, 1.0), 0.4))
+	return far
+
+
+## The crystals shoot up; the great one takes the Wanderer up with it, and they are still.
+func _grow() -> void:
+	for i in _starts.size():
+		if _at >= _starts[i] and not _out.has(i):
+			_out[i] = true
+			_chip(_spots[i], i == _great)
+	var sealed := clampf(_out_of(_great), 0.0, 1.0)
+	if sealed > 0.0:
+		_flyer.stop()
+	_flyer.position = _flyer.stood - Vector2(0.0, roundf(HELD * sealed)) * STEP
+	_flyer.modulate = Color.WHITE.lerp(FROZEN, sealed)
+
+
+## Chips of ice off the floor where a crystal comes out.
+func _chip(spot: Vector4, is_great: bool) -> void:
+	var at := _flyer.feet + Vector2(spot.x, spot.y) * STEP
+	for i in 46 if is_great else 9:
 		var way := Vector2.from_angle(randf() * TAU)
-		var from := way * randf_range(40.0, 260.0)
-		_spray.emit(_flyer.stood + from, way * (180.0 + from.length() * 4.0), VOID_SPARK if randf() < 0.25 else (ICE if randf() < 0.5 else PALE),
-			randf_range(0.2, 0.45), Color(DUSK, 0.0), Vector2.ONE * (2.0 if randf() < 0.2 else 1.0))
+		var color: Color = [ICE, PALE, DUSK].pick_random()
+		_spray.emit(at + way * Vector2(1.0, 0.45) * spot.w * STEP, Vector2(way.x * randf_range(40.0, 260.0), -randf_range(90.0, 420.0)),
+			color, randf_range(0.25, 0.6), color, Vector2.ONE * randi_range(1, 2), 1300.0)
+	if not is_great:
+		play(CRACK, -13.0)
 
 
-## The picture on the map, jumping by up to `shake` art pixels. While the floor is seen the
-## camera shakes, and the picture with it.
+## The cracks jolt on; how hard it shakes.
+func _crack(cracking: float) -> float:
+	var shake := 0.0
+	for i in JOLTS.size():
+		var since := cracking - JOLTS[i].x
+		if since < 0.0:
+			break
+		shake = (1.6 + 1.4 * i) * maxf(1.0 - since / 0.16, 0.0)
+		if i >= _jolted:
+			_jolted = i + 1
+			if i == 0:
+				play(BREAKING, 0.0)
+			for k in 12 + 10 * i:
+				var way := Vector2.from_angle(randf() * TAU)
+				_spray.emit(_flyer.position + way * Vector2(20.0, 34.0) * STEP * JOLTS[i].y, way * randf_range(60.0, 260.0),
+					VOID_SPARK if randf() < 0.6 else ICE, randf_range(0.25, 0.55), Color(VOID_SPARK, 0.0),
+					Vector2.ONE * randi_range(1, 2), 300.0)
+	return shake
+
+
+## The crystals fly to pieces, the floor begins to go.
+func _break() -> void:
+	_broken = true
+	_flyer.drop_shadow()
+	_flyer.stop(false)
+	_floor_material.set_shader_parameter(&"run", _reach * RUN)
+	for i in _crystal_views.size():
+		_crystal_sprites[i].visible = false
+		_crystal_views[i].render_target_update_mode = SubViewport.UPDATE_DISABLED
+	(get_node(^"Shards") as SubViewport).render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var heart := Vector2(0.0, -24.0)
+	for i in _spots.size():
+		_shards.burst(Vector2(_spots[i].x, _spots[i].y), _spots[i].z, _sizes[i].x + _sizes[i].y * 0.6, _spots[i].w, heart,
+			64 if i == _great else 7)
+	for i in 130:
+		var way := Vector2.from_angle(randf() * TAU)
+		var color: Color = VOID_SPARK if randf() < 0.35 else [ICE, PALE].pick_random()
+		_spray.emit(_flyer.position + way * randf_range(4.0, 26.0) * STEP, way * randf_range(120.0, 900.0), color,
+			randf_range(0.4, 1.0), Color(color, 0.0), Vector2.ONE * randi_range(1, 3), 160.0, 2.0)
+
+
+## The Wanderer free, over nothing: turning ever slower, the light going violet.
+func _drift(real: float) -> void:
+	var calm := smoothstep(0.0, BREAK, _air)
+	_turned += real * TAU * lerpf(SPIN.x, SPIN.y, calm)
+	var sway := Vector2(sin(_time * 2.1) * 10.0, cos(_time * 1.6) * 7.0) * calm
+	var up := HELD + 9.0 * sin(minf(_air / 0.5, 1.0) * PI * 0.5) - 8.0 * calm
+	_flyer.position = _flyer.stood + (sway / STEP - Vector2(0.0, up)).round() * STEP
+	_flyer.rotation = roundf(_turned / TAU * SPIN_STEPS) * TAU / SPIN_STEPS
+	_flyer.modulate = FROZEN.lerp(Color(1.0, 0.9, 1.15), calm)
+
+
+## The picture on the map, the camera jumping by up to `shake` art pixels and it with the map.
 func _place(shake: float) -> void:
 	shake *= Settings.camera_shake_scale()
 	var jump := Vector2(roundf(randf_range(-shake, shake)), roundf(randf_range(-shake, shake))) * STEP
 	rejection.player.camera.offset = Vector2.ZERO if _is_inside else jump
 	var canvas := get_viewport().get_canvas_transform()
-	var moved := canvas * _canvas.affine_inverse()
-	if _is_inside:
-		moved = Transform2D(0.0, -jump * _canvas.get_scale()) * moved
-	_under.transform = moved
+	_under.transform = canvas * _canvas.affine_inverse()
 	_floor_material.set_shader_parameter(&"feet", canvas * ((_flyer.feet / STEP).floor() * STEP))
 
 
-## The floor is past the screen's edges: neither it nor the map need be drawn.
+## No plate of the floor is left: the map need not be drawn.
 func _go_inside() -> void:
 	_is_inside = true
 	rejection.player.camera.offset = Vector2.ZERO
-	_floor.visible = false
 	for sea: StringName in [&"abyss", &"ground", &"shade", &"shine"]:
 		hide_part(rejection.map.get(sea), &"covered", true)
 	for part: StringName in [&"depths", &"world_layer", &"actors", &"skylights", &"geysers", &"steam"]:
