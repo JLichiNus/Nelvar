@@ -2255,7 +2255,7 @@ the next attack and plays it through the boss's helpers (`wait`, `spawn`,
 
 - **I · Единственный** — a hunched figure with an empty face and a huge left arm.
 - **II · Искажение** — the limbs come loose from the body.
-- **III · Отторжение** — it stretches, squashes and blinks part by part.
+- **III · Надлом** — it stretches, squashes and blinks part by part.
 - **IV · Поглощённый** — only a crawling silhouette hovering in the centre.
 
 The fight is lit by the boss and its attacks (violet 2D lights on the dark
@@ -2272,7 +2272,7 @@ Each phase change also heals the player to full (`_on_boss_phase` in `void_main.
 ### The ending
 
 Defeating the Only One does not lift the seal: the map starts `NelvarVoidEnding`
-(`locations/void/ending/`), the end of the run (GDD §5.3, LORE §7.1: the Wanderer takes
+(`locations/void/ending/`), the end of the run (GDD §5.3, LORE §7.2: the Wanderer takes
 the Only One's place). Its stages — `quiet`, `call`, `versions`, `form`, `after` — run on
 the map's own time (tweens of the ending node, so the pause stops them and leaving the map
 ends them), and then it emits `finished`; the map hands the run back to GameFlow if it is

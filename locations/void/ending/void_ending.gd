@@ -1,6 +1,6 @@
 class_name NelvarVoidEnding
 extends Node2D
-## The end of the run: the replacement (LORE, Part II §7). The Only One has come apart and
+## The end of the run: the replacement (LORE §7.2). The Only One has come apart and
 ## the Void is left without a form; the Wanderer who destroyed it takes its place.
 ##
 ##   quiet    — the Only One is gone. For a few seconds the Wanderer is free, the Void

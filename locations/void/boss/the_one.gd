@@ -29,7 +29,7 @@ signal defeated
 signal _dash_finished
 
 const DISPLAY_NAME := "Единственный"
-const PHASE_TITLES: Array[String] = ["Единственный", "Искажение", "Отторжение", "Поглощённый"]
+const PHASE_TITLES: Array[String] = ["Единственный", "Искажение", "Надлом", "Поглощённый"]
 const PHASE_NUMERALS: Array[String] = ["I", "II", "III", "IV"]
 ## Health of each phase; the bar shows the current phase only.
 const PHASE_HEALTH := 3200.0

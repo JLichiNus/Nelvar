@@ -1,7 +1,7 @@
 class_name NelvarVersionMark
 extends Node2D
 ## След версии (GDD §3.7): the place where the bond between the Wanderer's versions (Air,
-## Earth, Fire, Ice; the player's own among them) wore this reality through (LORE §4.5): the
+## Earth, Fire, Ice; the player's own among them) wore this reality through (LORE §4.7): the
 ## version's thread leads to the reality of its own element. Its trial gives
 ## the next mutation's turn to that version (NelvarMutationDirector.claim_turn()): the
 ## queue's first owner becomes it. Three on a map, one for each version but the map's own
