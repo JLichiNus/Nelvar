@@ -1,13 +1,14 @@
 class_name NelvarVoidEnding
 extends Node2D
-## The end of the run: the replacement (LORE, Part II §7). The Only One has come apart and
+## The end of the run: the replacement (LORE §7.2). The Only One has come apart and
 ## the Void is left without a form; the Wanderer who destroyed it takes its place.
 ##
 ##   quiet    — the Only One is gone. For a few seconds the Wanderer is free, the Void
 ##              falls silent and its music fades; the seal stays, there is no way back.
 ##   call     — the sigil wakes again, the Void streams to its centre and draws the
 ##              Wanderer in: the keys no longer answer (NelvarPlayer.held), the HUD goes.
-##   versions — the four versions that share the body come out of it as lights of their
+##   versions — the Wanderer's bonds to the four versions of its unity (each has a
+##              body of its own: LORE §4) come out of it as lights of their
 ##              realities' colours (NelvarVersionLight), the player's own first, at the
 ##              top. The three others are torn away into the Void one by one, their threads
 ##              snapping, and the colour drains from the body with each. The player's own

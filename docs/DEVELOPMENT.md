@@ -1312,7 +1312,9 @@ Rules are in `GDD.md` §3. In code:
 - `mutations/mutation_director.gd` — `NelvarMutationDirector` under the player:
   the adaptation meter, the owner queue, the choice and its interception (the
   rules; the numbers are the run's `NelvarMutationState`,
-  `mutations/mutation_state.gd`);
+  `mutations/mutation_state.gd`). Its `dormant` stops the meter: the Void sets it
+  (Nelvar's laws do not hold there), so nothing ripens; a mutation already waiting can
+  still be chosen;
 - `ui/mutations/` — the HUD, the cards and the inventory.
 
 ## Sound
@@ -2211,6 +2213,10 @@ hanging over the dark Void, and makes their way to the monolith: a black-grey
 angular island that is the same in every run. The monolith is painted on a
 worker thread, so the Void loads quickly.
 
+Nelvar's laws do not hold here: `NelvarVoidMain._build()` makes the player's
+`NelvarMutationDirector` `dormant`, and the adaptation meter stands still for the rest of
+the run (`GDD.md` §3.1). `tests/test_void.gd` checks it after the leap fall.
+
 Gaps are measured the way a player crosses them: straight from the middle of
 one piece towards the middle of the next, and lines a little to either side
 must stay within reach too (`NelvarVoidData.crossing_gap`, `slack_gap`). The
@@ -2249,7 +2255,7 @@ the next attack and plays it through the boss's helpers (`wait`, `spawn`,
 
 - **I · Единственный** — a hunched figure with an empty face and a huge left arm.
 - **II · Искажение** — the limbs come loose from the body.
-- **III · Отторжение** — it stretches, squashes and blinks part by part.
+- **III · Надлом** — it stretches, squashes and blinks part by part.
 - **IV · Поглощённый** — only a crawling silhouette hovering in the centre.
 
 The fight is lit by the boss and its attacks (violet 2D lights on the dark
@@ -2266,7 +2272,7 @@ Each phase change also heals the player to full (`_on_boss_phase` in `void_main.
 ### The ending
 
 Defeating the Only One does not lift the seal: the map starts `NelvarVoidEnding`
-(`locations/void/ending/`), the end of the run (GDD §5.3, LORE §7.1: the Wanderer takes
+(`locations/void/ending/`), the end of the run (GDD §5.3, LORE §7.2: the Wanderer takes
 the Only One's place). Its stages — `quiet`, `call`, `versions`, `form`, `after` — run on
 the map's own time (tweens of the ending node, so the pause stops them and leaving the map
 ends them), and then it emits `finished`; the map hands the run back to GameFlow if it is

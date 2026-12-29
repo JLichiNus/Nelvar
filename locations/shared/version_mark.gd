@@ -1,10 +1,11 @@
 class_name NelvarVersionMark
 extends Node2D
-## След версии (GDD §3.7): the place where another version of the Wanderer (Air, Earth,
-## Fire, Ice; the player's own among them) touched this reality from its own. Its trial gives
+## След версии (GDD §3.7): the place where the bond between the Wanderer's versions (Air,
+## Earth, Fire, Ice; the player's own among them) wore this reality through (LORE §4.7): the
+## version's thread leads to the reality of its own element. Its trial gives
 ## the next mutation's turn to that version (NelvarMutationDirector.claim_turn()): the
 ## queue's first owner becomes it. Three on a map, one for each version but the map's own
-## (that one lives here), each once.
+## (its thread leads to this same element: no hole), each once.
 ##
 ## This node is the circle on the ground; the light over it (`look`, a
 ## NelvarVersionMarkLook the map puts among its actors) is told set_dim(), set_active() and

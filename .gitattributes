@@ -6,3 +6,6 @@
 *.wav binary
 *.mp3 binary
 *.ogg binary
+
+# Encrypted with git-crypt: readable only with the key (AGENTS.md, Git).
+docs/LORE.md filter=git-crypt diff=git-crypt
