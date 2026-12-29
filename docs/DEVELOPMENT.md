@@ -645,8 +645,9 @@ fragment per art pixel (`art_view()`, `backdrop()`, `shown()`), the map's parts 
 it (`hide_part()`, `show_parts()`), a sound (`play()`); the Wanderer in the picture is
 `NelvarThrownBody` (`fx/rejection/thrown_body.gd`), a copy of the body's sprites.
 
-Two maps have one: `NelvarCraterExpulsion`, see [The volcano](#the-volcano-fire), and
-`NelvarCaveExpulsion`, see [The ice cave](#the-ice-cave-ice).
+Three maps have one: `NelvarCraterExpulsion`, see [The volcano](#the-volcano-fire),
+`NelvarCaveExpulsion`, see [The ice cave](#the-ice-cave-ice), and `NelvarThicketExpulsion`, see
+[The giant forest](#the-giant-forest-earth).
 
 Both run in real time (`NelvarExpulsion.real_tween()`). To add one: the script in the map's
 folder (`locations/fire/crater/crater_expulsion.gd`), the field in the map's `.tres`, its
@@ -1977,6 +1978,37 @@ and leashes, the Mushrooms (body, wake radius, cloud reach, volley range), the t
 hollow (dark, a ring of swollen bark) and eyes glint in it. The warnings are heard as well as seen (`tools/gen_sfx.py`:
 `acorn_rustle`, `acorn_thud`, `branch_crack`, `puffball_pop`).
 
+**The giant agaric** (`NelvarThicketExpulsion`, `thicket_expulsion.gd`) is how the forest throws
+the Wanderer out (see «A map's own passage» in [The Rejection](#the-rejection)): a fly agaric
+grows under them wherever they stand, and its cap tosses them up through the crowns.
+
+- **While the reality tears** mushrooms sprout one by one all over the map (`NelvarStrayMushrooms`,
+  `stray_mushrooms.gd`): the first few and far between, then ever more, bigger and more often
+  violet with the Void. Every `GAP` square of the map has a place and a moment of its own, drawn
+  from its square, but it is looked at only once near the view: one whose moment has passed by
+  then is found grown, so the whole forest is overgrown at the price of a screen of it. They are
+  sprites among the map's `actors`, freed with the expulsion, on clear floor only
+  (`has_clearance()`); the violet ones' light is a sprite on a layer over the dusk, weaker in the
+  sun. Both sheets (`stray_mushrooms.png`, `stray_glow.png`) are `tools/gen_rejection_art.py`'s.
+  All of it harmless and in nobody's way; those where the agaric comes up are flung off.
+- **The growth** (`GROW`, 0.8 s): a pale egg heaves up out of the floor, its veil tears into the
+  white warts, a red cap spreads and lifts them, the camera following part of the way.
+- **The squat** (`SQUAT`, 0.28 s): the cap gives under them, the Void's veins flare in it.
+- **The flight** (`FLIGHT`, 1.75 s): it springs in a burst of spores, the floor drops away, they go
+  up through the gloom and the leaves (`crowns.gdshader`; loose ones: `NelvarCrownLeaves`), out
+  over the treetops under the open sky, which thickens to violet. They hang there under the
+  Void's cracks.
+
+The mushroom is a height field drawn in a view of its own, a fragment per art pixel, seen aslant
+as the game sees everything (`agaric.gdshader`: each pixel's ray is followed to the cap), so it
+swells, squats and springs with its pixels whole. While the map is seen it is the camera itself
+that goes up (its `offset`), so the forest north of them comes into view as it should; once the
+crowns cover the screen the map is not drawn and the camera is back (`_go_inside()`), as the
+Void's cracks need it. The map's `_physics_process` stands still from the growth on: a raft would
+carry them off, the agaric of Тайник take them up itself. `_exit_tree()` puts all of it back.
+`can_throw()` is false in the water and in Тайник's hollow (`inside`, `carried`); from a lily pad
+or a raft they are thrown. Sounds: `rejection_agaric_*.wav`. Test: `tests/test_agaric.gd`.
+
 ## The volcano (fire)
 
 `/start fire_crater` (a modified run, on the Wanderer choice) makes «Играть» open
@@ -2457,7 +2489,8 @@ folder: it has a `.gdignore`). Install their dependencies with
 | `gen_attack_sprites.py` | the sheets of the three attacks `attacks/*/…_sheet.png`; `--preview FILE` also writes an enlarged preview |
 | `gen_sfx.py` | sound effects, see [Effects](#effects) |
 | `gen_boss_sfx.py` | the boss's sounds, see [Boss sounds](#boss-sounds) |
-| `gen_rejection_sounds.py` | the Rejection's sounds `assets/audio/sfx/rejection_*.wav`: a rift opening, the rupture's hum (a seamless loop), the cracks crawling, parting, the landing, the volcano's eruption (its rumble, a seamless loop, its blast, the lava flooding the map), the cave's crevasse (the ice groaning, a seamless loop, splitting, the fall). The sounds share one random generator: add a new one at the end, or the others change |
+| `gen_rejection_art.py` | the mushrooms sprouting over the tearing forest `locations/earth/thicket/stray_mushrooms.png` (a row per kind, small then big, a column per step of growth) and the violet ones' light `stray_glow.png`; `--preview FILE` also writes them enlarged |
+| `gen_rejection_sounds.py` | the Rejection's sounds `assets/audio/sfx/rejection_*.wav`: a rift opening, the rupture's hum (a seamless loop), the cracks crawling, parting, the landing, the volcano's eruption (its rumble, a seamless loop, its blast, the lava flooding the map), the cave's crevasse (the ice groaning, a seamless loop, splitting, the fall), the forest's agaric (mushrooms sprouting, a seamless loop, the growth and the squat, the spring and the flight). The sounds share one random generator: add a new one at the end, or the others change |
 
 The generators use fixed seeds, so a rerun of an unchanged script gives the same art; it overwrites
 the files in place.
@@ -2512,6 +2545,7 @@ godot --headless --path . --script tests/test_console.gd
 godot --headless --path . --script tests/test_flow.gd
 godot --headless --path . --script tests/test_eruption.gd
 godot --headless --path . --script tests/test_crevasse.gd
+godot --headless --path . --script tests/test_agaric.gd
 godot --headless --path . --script tests/test_whistler.gd
 godot --headless --path . --script tests/test_runner.gd
 godot --headless --path . --script tests/test_butterfly.gd
@@ -2649,6 +2683,11 @@ the project has been imported again (`godot --headless --import --path .`, or op
   the Wanderer, the map, its hazards and the camera back; a whole one, begun on melting ice that
   must not give meanwhile, hides the map before the Void's cracks open and leaves nothing on the
   next map.
+- **Agaric** — the giant forest's own expulsion: mushrooms come up one by one all over
+  the map, none in the water or a trunk, and heal without a trace; nobody is thrown out from the water
+  or out of Тайник's hollow; a toss cut short gives the Wanderer, the map, its hazards and the
+  camera back; a whole one is over the crowns before the Void's cracks open and leaves nothing on
+  the next map.
 - **Locations** — the catalog knows every scene and «Играть» opens the right
   map; a chosen start wins over the random one; the console opens on the Wanderer
   choice, and closing it makes the mode standard again; every map builds on `NelvarLocation` and gets the shared

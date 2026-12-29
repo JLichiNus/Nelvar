@@ -17,6 +17,11 @@ Writes assets/audio/sfx/rejection_*.wav (44.1 kHz, 16-bit mono):
                its own weight, creaking, a cold ring in it
   crevasse_split   the ice splits under the Wanderer: cracks racing off, then it bursts
   crevasse_fall    the fall down the crevasse: air rushing past close walls, shards ringing
+  agaric_creep     mushrooms sprouting all over the giant forest (loops seamlessly, 4 s): roots
+               creaking, soft pops of mushrooms coming up, a low swell
+  agaric_grow      the giant fly agaric heaves out of the floor, swells, then squats: earth
+               tearing, wet stretching, a creak winding up
+  agaric_fling     its cap springs: a deep twang, leaves lashing past, then the open sky
 Seeded: the same files every run.
 """
 import os
@@ -300,6 +305,92 @@ def crevasse_fall():
     return (rush * 1.5 + whistle * 0.05 + low * 0.7 + shards + void) * rise * away
 
 
+def agaric_creep():
+    length = 4.0
+    t = t_of(length)
+
+    def ground(seconds):
+        return lowpass(lowpass(rng.standard_normal(int(seconds * RATE)), 130), 130)
+
+    def creaks(seconds):
+        # Roots and stems stretching: slow stick and slip, its pitch sliding.
+        out = np.zeros(int(seconds * RATE))
+        for _ in range(int(seconds * 2.2)):
+            size = int(rng.uniform(0.3, 0.8) * RATE)
+            start = rng.integers(0, len(out) - size)
+            k = np.arange(size) / size
+            f = rng.uniform(26, 60) * (1.0 + rng.uniform(0.3, 1.0) * k)
+            saw = (np.cumsum(f) / RATE) % 1.0
+            tick = np.exp(-saw * 9.0) * rng.uniform(0.4, 1.0)
+            out[start:start + size] += bandpass(tick, 260, 1500) * np.sin(np.pi * k) ** 1.5
+        return out
+
+    def pops(seconds):
+        out = np.zeros(int(seconds * RATE))
+        for _ in range(int(seconds * 6)):
+            size = int(rng.uniform(0.04, 0.08) * RATE)
+            start = rng.integers(0, len(out) - size)
+            tt = np.arange(size) / RATE
+            f = rng.uniform(170, 420)
+            out[start:start + size] += np.sin(2 * np.pi * (f * tt + f * 7.0 * tt * tt)) \
+                * np.sin(np.pi * np.arange(size) / size) ** 2 * rng.uniform(0.2, 1.0)
+        return out
+
+    drone = np.zeros_like(t)
+    # Whole cycles in the loop's 4 s: no seam.
+    for f, amp in [(36.75, 1.0), (37.25, 0.8), (55.0, 0.5), (73.5, 0.3), (220.5, 0.05), (331.25, 0.03)]:
+        drone += np.sin(2 * np.pi * f * t + rng.uniform(0, 6.28)) * amp
+    heave = 0.72 + 0.28 * np.sin(2 * np.pi * 0.5 * t)
+    return (looped(ground, length) * 8.0 + drone * 0.34) * heave + looped(creaks, length) * 1.5 \
+        + looped(pops, length) * 0.28
+
+
+def agaric_grow():
+    # GROW, then SQUAT (thicket_expulsion.gd): the spring comes at 1.08 s.
+    grow, spring = 0.8, 1.08
+    t = t_of(1.2)
+    k = np.minimum(t / grow, 1.0)
+    heave = sweep(t, 38, 96) * np.sin(np.pi * np.minimum(k * 0.9 + 0.1, 1.0)) * 1.1
+    tear = crackle(1.2, 1500, 60, 240, 2400, 0.012) * np.exp(-t / 0.32) * 2.4
+    dirt = lowpass(rng.standard_normal(len(t)), 700) * env(t, 0.03, 0.22) * 2.2
+    # Flesh stretching: a wet rubbery tone going up as it swells.
+    f = 90 + 210 * k ** 1.5 + 9.0 * np.sin(2 * np.pi * 13 * t)
+    stretch = np.sin(2 * np.pi * np.cumsum(f) / RATE)
+    stretch = lowpass(np.tanh(stretch * 2.5), 900) * np.sin(np.pi * np.minimum(k, 1.0)) * 0.6
+    # The squat: it winds down under the weight, creaking tighter and tighter.
+    on = np.clip((t - grow) / (spring - grow), 0.0, 1.0)
+    ticks = (np.cumsum(40 + 150 * on ** 2) / RATE) % 1.0
+    wind = bandpass(np.exp(-ticks * 8.0), 300, 2600) * (on > 0) * (0.3 + on) * 1.8
+    down = np.sin(2 * np.pi * np.cumsum(190 - 90 * on) / RATE) * (on > 0) * np.sin(np.pi * on) * 0.6
+    return np.tanh((heave + tear + dirt + stretch + wind + down) * 0.8) * np.clip((1.2 - t) / 0.1, 0, 1)
+
+
+def agaric_fling():
+    # Over the crowns OUT seconds after the spring (thicket_expulsion.gd).
+    out_at = 0.64
+    t = t_of(4.2)
+    boom = sweep(t, 88, 30) * env(t, 0.003, 0.3) * 1.5
+    # A great rubber string let go: the pitch jumps up and wobbles down.
+    wobble = 1.0 + 0.28 * np.exp(-t / 0.22) * np.sin(2 * np.pi * 11 * t)
+    f = (112 + 170 * np.exp(-t / 0.09)) * wobble
+    phase = 2 * np.pi * np.cumsum(f) / RATE
+    twang = (np.sin(phase) + 0.5 * np.sin(2 * phase) + 0.25 * np.sin(3 * phase)) * env(t, 0.003, 0.26) * 1.1
+    puff = lowpass(rng.standard_normal(len(t)), 2600) * env(t, 0.002, 0.1) * 1.8
+    # Leaves lashing past, till they are out over them.
+    among = np.clip((t - 0.1) / 0.14, 0, 1) * np.exp(-np.maximum(t - out_at, 0.0) / 0.13)
+    lash = highpass(crackle(4.2, 1500, 1500, 900, 6500, 0.02), 700) * among * 2.2
+    rustle = bandpass(rng.standard_normal(len(t)), 900, 5200) * among \
+        * (0.6 + 0.4 * np.sign(np.sin(2 * np.pi * 17 * t + 2.0 * np.sin(2 * np.pi * 3 * t)))) * 0.8
+    burst = lowpass(rng.standard_normal(len(t)), 3400) * env(np.maximum(t - out_at, 0.0), 0.01, 0.2) * (t >= out_at) * 1.0
+    # The open sky: wind, slower and slower, and the Void coming in under it.
+    by = np.clip(lowpass(rng.standard_normal(len(t)), 4) * 34.0, -1, 1)
+    high = np.clip((t - out_at) / 0.4, 0, 1) * np.clip((4.2 - t) / 1.6, 0, 1)
+    wind = bandpass(rng.standard_normal(len(t)), 240, 900 + 380 * by) * high * 0.9
+    void = (np.sin(2 * np.pi * 55 * t) + np.sin(2 * np.pi * 55.7 * t) + 0.3 * np.sin(2 * np.pi * 165.3 * t)) \
+        * np.clip((t - 1.1) / 1.2, 0, 1) * np.clip((4.2 - t) / 1.4, 0, 1) * 0.2
+    return np.tanh((boom + twang + puff + lash + rustle + burst) * 0.8) + wind + void
+
+
 if __name__ == "__main__":
     write("rift_open", rift_open())
     write("rupture_hum", rupture_hum(), 0.8)
@@ -312,3 +403,6 @@ if __name__ == "__main__":
     write("crevasse_groan", crevasse_groan(), 0.8)
     write("crevasse_split", crevasse_split())
     write("crevasse_fall", crevasse_fall(), 0.8)
+    write("agaric_creep", agaric_creep(), 0.8)
+    write("agaric_grow", agaric_grow())
+    write("agaric_fling", agaric_fling())
